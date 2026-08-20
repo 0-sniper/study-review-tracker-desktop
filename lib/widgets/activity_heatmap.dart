@@ -1,11 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/statistics.dart';
 import '../utils/time_utils.dart';
 
-/// A desktop-friendly 4-week activity calendar. Unlike a generic GridView,
-/// its height is explicit and it preserves weekday orientation, so the chart
-/// remains readable in a resizable statistics panel.
+/// A compact, responsive activity calendar. The grid derives its cell width
+/// from the available card width, while its vertical footprint remains stable.
 class ActivityHeatmap extends StatelessWidget {
   const ActivityHeatmap({super.key, required this.days});
 
@@ -23,127 +24,77 @@ class ActivityHeatmap extends StatelessWidget {
     final weekCount = ((firstWeekdayOffset + days.length) / 7).ceil().clamp(1, 8);
     final cells = _buildCalendarCells(weekCount);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colors.primaryContainer,
-              ),
-              child: Icon(Icons.calendar_month_rounded, color: colors.onPrimaryContainer),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('فعالیت روزانه', style: theme.textTheme.titleMedium),
-                  Text(
-                    '${days.length} روز اخیر · $totalReviews مرور',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Text(
-              formatDuration(totalSeconds),
-              textDirection: TextDirection.ltr,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: colors.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            const labelWidth = 24.0;
-            const gap = 6.0;
-            final rawSize = (constraints.maxWidth - labelWidth - (gap * (weekCount - 1))) / weekCount;
-            // The calendar must fit inside its card vertically. Width should
-            // not inflate day cells beyond the seven-row desktop layout.
-            final cellSize = rawSize.clamp(22.0, 28.0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 300;
+        final showWeekdayLabels = constraints.maxWidth >= 250;
+        const gap = 5.0;
+        final labelWidth = showWeekdayLabels ? 20.0 : 0.0;
+        final availableWidth = math.max(
+          0.0,
+          constraints.maxWidth - labelWidth - (gap * (weekCount - 1)),
+        );
+        final cellSize = (availableWidth / weekCount).clamp(18.0, compact ? 25.0 : 30.0);
 
-            return SizedBox(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _HeatmapHeader(
+              compact: compact,
+              days: days.length,
+              reviews: totalReviews,
+              total: formatDuration(totalSeconds),
+            ),
+            SizedBox(height: compact ? 12 : 16),
+            SizedBox(
               height: cellSize * 7,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                SizedBox(
-                  width: labelWidth,
-                  child: Column(
-                    children: [
-                      for (final label in _weekdays)
-                        SizedBox(
-                          height: cellSize,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              label,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.onSurfaceVariant,
+                  if (showWeekdayLabels)
+                    SizedBox(
+                      width: labelWidth,
+                      child: Column(
+                        children: [
+                          for (final label in _weekdays)
+                            SizedBox(
+                              height: cellSize,
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  label,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant.withValues(alpha: 0.8),
+                                    fontSize: compact ? 9 : 10,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                for (var week = 0; week < weekCount; week++) ...[
-                  if (week > 0) const SizedBox(width: gap),
-                  SizedBox(
-                    width: cellSize,
-                    child: Column(
-                      children: [
-                        for (var weekday = 0; weekday < 7; weekday++)
-                          _ActivityCell(
-                            day: cells[week * 7 + weekday],
-                            size: cellSize,
-                            color: _cellColor(theme, cells[week * 7 + weekday]?.reviewCount ?? 0),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                  for (var week = 0; week < weekCount; week++) ...[
+                    if (week > 0) const SizedBox(width: gap),
+                    SizedBox(
+                      width: cellSize,
+                      child: Column(
+                        children: [
+                          for (var weekday = 0; weekday < 7; weekday++)
+                            _ActivityCell(
+                              day: cells[week * 7 + weekday],
+                              size: cellSize,
+                              color: _cellColor(theme, cells[week * 7 + weekday]?.reviewCount ?? 0),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
-              ],
               ),
-            );
-          },
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Text('کم', style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant)),
-            const SizedBox(width: 6),
-            for (final count in [0, 1, 2, 4]) ...[
-              Container(
-                width: 15,
-                height: 15,
-                margin: const EdgeInsets.only(right: 4),
-                decoration: BoxDecoration(
-                  color: _cellColor(theme, count),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ],
-            const SizedBox(width: 2),
-            Text('زیاد', style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant)),
-            const Spacer(),
-            Text(
-              'هر خانه یک روز است',
-              style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
             ),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -160,10 +111,77 @@ class ActivityHeatmap extends StatelessWidget {
 
   Color _cellColor(ThemeData theme, int count) {
     final primary = theme.colorScheme.primary;
-    if (count == 0) return theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
-    if (count == 1) return primary.withValues(alpha: 0.28);
-    if (count <= 3) return primary.withValues(alpha: 0.58);
-    return primary.withValues(alpha: 0.9);
+    if (count == 0) return theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.46);
+    if (count == 1) return primary.withValues(alpha: 0.30);
+    if (count <= 3) return primary.withValues(alpha: 0.62);
+    return primary.withValues(alpha: 0.92);
+  }
+}
+
+class _HeatmapHeader extends StatelessWidget {
+  const _HeatmapHeader({
+    required this.compact,
+    required this.days,
+    required this.reviews,
+    required this.total,
+  });
+
+  final bool compact;
+  final int days;
+  final int reviews;
+  final String total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Row(
+      children: [
+        Container(
+          width: compact ? 30 : 34,
+          height: compact ? 30 : 34,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: colors.primaryContainer,
+          ),
+          child: Icon(
+            Icons.calendar_month_rounded,
+            size: compact ? 17 : 19,
+            color: colors.onPrimaryContainer,
+          ),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'فعالیت روزانه',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                '$days روز اخیر · $reviews مرور',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          total,
+          textDirection: TextDirection.ltr,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: colors.primary,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -186,22 +204,21 @@ class _ActivityCell extends StatelessWidget {
       child: SizedBox(
         height: size,
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 5),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.only(bottom: 4),
+          child: DecoratedBox(
             decoration: BoxDecoration(
               color: color,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(7),
               border: Border.all(
                 color: day!.reviewCount > 0
                     ? theme.colorScheme.primary.withValues(alpha: 0.18)
-                    : theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+                    : theme.colorScheme.outlineVariant.withValues(alpha: 0.32),
               ),
               boxShadow: day!.reviewCount >= 4
                   ? [
                       BoxShadow(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.18),
-                        blurRadius: 10,
+                        color: theme.colorScheme.primary.withValues(alpha: 0.16),
+                        blurRadius: 7,
                       ),
                     ]
                   : null,
