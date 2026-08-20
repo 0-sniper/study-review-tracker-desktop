@@ -28,7 +28,7 @@ void main() {
     expect(find.byType(Tooltip), findsNWidgets(28));
     final cells = find.descendant(
       of: find.byType(Tooltip),
-      matching: find.byType(DecoratedBox),
+      matching: find.byType(AnimatedContainer),
     );
     expect(cells, findsNWidgets(28));
     for (var index = 0; index < 28; index++) {
@@ -46,7 +46,7 @@ void main() {
     final heatmapRect = tester.getRect(find.byType(ActivityHeatmap));
     final cells = find.descendant(
       of: find.byType(Tooltip),
-      matching: find.byType(DecoratedBox),
+      matching: find.byType(AnimatedContainer),
     );
     for (var index = 0; index < 28; index++) {
       final rect = tester.getRect(cells.at(index));
@@ -66,7 +66,7 @@ void main() {
       expect(find.byType(Tooltip), findsNWidgets(28), reason: 'width: $width');
       final cells = find.descendant(
         of: find.byType(Tooltip),
-        matching: find.byType(DecoratedBox),
+        matching: find.byType(AnimatedContainer),
       );
       expect(cells, findsNWidgets(28), reason: 'width: $width');
       for (var index = 0; index < 28; index++) {
