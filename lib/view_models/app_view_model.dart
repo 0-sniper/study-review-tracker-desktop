@@ -1,0 +1,182 @@
+import 'package:flutter/foundation.dart';
+
+import '../data/exceptions.dart';
+import '../data/lesson_repository.dart';
+import '../data/review_repository.dart';
+import '../models/lesson.dart';
+import '../models/review_session.dart';
+import '../models/statistics.dart';
+import '../services/import_service.dart';
+import '../services/statistics_service.dart';
+
+/// The app-wide ViewModel: owns lessons, per-lesson stats, overall
+/// statistics, and review history. A single refresh() reloads everything
+/// together, so every tab stays in sync after any mutation - simpler than
+/// coordinating several small ViewModels for an app this size.
+class AppViewModel extends ChangeNotifier {
+  AppViewModel({required this.lessonRepository, required this.reviewRepository})
+    : statisticsService = StatisticsService(lessonRepository, reviewRepository),
+      importService = ImportService(lessonRepository, reviewRepository);
+
+  final LessonRepository lessonRepository;
+  final ReviewRepository reviewRepository;
+  final StatisticsService statisticsService;
+  final ImportService importService;
+
+  bool isLoading = true;
+  String? loadError;
+
+  List<Lesson> lessons = [];
+  Map<int, LessonStats> statsByLessonId = {};
+  int? selectedLessonId;
+
+  OverallStats? overallStats;
+
+  /// Oldest-first, last 28 days, for the activity heatmap and (as a
+  /// trailing 7-day slice) the trend chart.
+  List<DailyActivity> dailyActivity = [];
+
+  List<ReviewSession> historySessions = [];
+  int? historyFilterLessonId;
+
+  Lesson? get selectedLesson {
+    final id = selectedLessonId;
+    if (id == null) return null;
+    for (final lesson in lessons) {
+      if (lesson.lessonId == id) return lesson;
+    }
+    return null;
+  }
+
+  Future<void> refresh() async {
+    isLoading = true;
+    notifyListeners();
+
+    try {
+      // OPTIMIZATION: Load all data sources in parallel
+      final results = await Future.wait([
+        lessonRepository.getAll(),
+        reviewRepository.getPerLessonStats(),
+        statisticsService.getOverallStats(),
+        reviewRepository.getAll(lessonId: historyFilterLessonId),
+        reviewRepository.getDailyActivity(days: 28),
+      ]);
+
+      lessons = results[0] as List<Lesson>;
+      statsByLessonId = {
+        for (final s in results[1] as List<LessonStats>) s.lessonId: s,
+      };
+      overallStats = results[2] as OverallStats;
+      historySessions = results[3] as List<ReviewSession>;
+      dailyActivity = results[4] as List<DailyActivity>;
+
+      if (selectedLessonId == null && lessons.isNotEmpty) {
+        selectedLessonId = lessons.first.lessonId;
+      } else if (selectedLessonId != null &&
+          !lessons.any((l) => l.lessonId == selectedLessonId)) {
+        selectedLessonId = lessons.isNotEmpty ? lessons.first.lessonId : null;
+      }
+
+      loadError = null;
+    } catch (e) {
+      loadError = 'Could not load data: $e';
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  void selectLesson(int? lessonId) {
+    selectedLessonId = lessonId;
+    notifyListeners();
+  }
+
+  Future<void> setHistoryFilter(int? lessonId) async {
+    historyFilterLessonId = lessonId;
+    historySessions = await reviewRepository.getAll(lessonId: lessonId);
+    notifyListeners();
+  }
+
+  /// Opens a file picker and imports the selected CSV, refreshing on
+  /// success. Returns null if the user cancelled the picker. Throws
+  /// ValidationException/RepositoryException on failure - callers catch
+  /// these directly, same as the export actions already do.
+  Future<ImportResult?> importCsv() async {
+    final result = await importService.pickAndImportCsv();
+    if (result != null) {
+      await refresh();
+    }
+    return result;
+  }
+
+  /// Imports already-read CSV text with no file picker - used by
+  /// auto-sync, which reads the file itself from a watched folder. Same
+  /// merge-by-name and skip-duplicate-session guarantees as [importCsv],
+  /// so it's always safe to call again on a file that hasn't changed.
+  Future<ImportResult> importCsvContent(String csvText) async {
+    final result = await importService.importCsv(csvText);
+    await refresh();
+    return result;
+  }
+
+  // Each mutation below returns null on success or a user-presentable error
+  // message on failure, so widgets can show it directly with no try/catch.
+
+  Future<String?> addLesson(
+    String name,
+    String? category,
+    String? description,
+  ) => _guard(() async {
+    await lessonRepository.create(name, category, description);
+    await refresh();
+  });
+
+  Future<String?> updateLesson(
+    int lessonId,
+    String name,
+    String? category,
+    String? description,
+  ) => _guard(() async {
+    await lessonRepository.update(lessonId, name, category, description);
+    await refresh();
+  });
+
+  Future<String?> archiveLesson(int lessonId) => _guard(() async {
+    await lessonRepository.setArchived(lessonId, true);
+    await refresh();
+  });
+
+  Future<String?> deleteLesson(int lessonId) => _guard(() async {
+    await lessonRepository.delete(lessonId);
+    await refresh();
+  });
+
+  Future<String?> deleteReviewSession(int sessionId) => _guard(() async {
+    await reviewRepository.delete(sessionId);
+    await refresh();
+  });
+
+  Future<String?> addManualReview(
+    int lessonId,
+    DateTime start,
+    DateTime end, {
+    String? notes,
+  }) => _guard(() async {
+    await reviewRepository.create(lessonId, start, end, notes: notes);
+    await refresh();
+  });
+
+  Future<String?> _guard(Future<void> Function() action) async {
+    try {
+      await action();
+      return null;
+    } on ValidationException catch (e) {
+      return e.message;
+    } on RepositoryException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Something went wrong: $e';
+    }
+  }
+}
+

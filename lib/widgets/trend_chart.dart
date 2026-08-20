@@ -1,0 +1,128 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+
+import '../models/statistics.dart';
+
+class TrendChart extends StatelessWidget {
+  const TrendChart({super.key, required this.days});
+
+  final List<DailyActivity> days;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.primary;
+
+    final spots = <FlSpot>[
+      for (var i = 0; i < days.length; i++)
+        FlSpot(i.toDouble(), days[i].totalSeconds / 60.0),
+    ];
+
+    var maxMinutes = 0.0;
+    for (final day in days) {
+      final minutes = day.totalSeconds / 60.0;
+      if (minutes > maxMinutes) maxMinutes = minutes;
+    }
+    final chartMaxY = maxMinutes <= 0 ? 30.0 : maxMinutes * 1.3;
+    final gridInterval = chartMaxY / 4;
+
+    final dayLabels = [for (final d in days) _weekdayAbbrev(d.date.weekday)];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('7-day study trend', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 2),
+        Text('Minutes studied per day', style: theme.textTheme.bodySmall),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 180,
+          child: LineChart(
+            LineChartData(
+              minX: 0,
+              maxX: (days.isEmpty ? 1 : days.length - 1).toDouble(),
+              minY: 0,
+              maxY: chartMaxY,
+              gridData: FlGridData(
+                show: true,
+                drawVerticalLine: false,
+                horizontalInterval: gridInterval,
+              ),
+              borderData: FlBorderData(show: false),
+              titlesData: FlTitlesData(
+                topTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                rightTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 36,
+                    interval: gridInterval,
+                    getTitlesWidget: (value, meta) {
+                      return SideTitleWidget(
+                        axisSide: meta.axisSide,
+                        child: Text(
+                          '${value.round()}m',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 26,
+                    interval: 1,
+                    getTitlesWidget: (value, meta) {
+                      final index = value.round();
+                      if (index < 0 || index >= dayLabels.length) {
+                        return const SizedBox.shrink();
+                      }
+                      return SideTitleWidget(
+                        axisSide: meta.axisSide,
+                        child: Text(
+                          dayLabels[index],
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              lineBarsData: [
+                LineChartBarData(
+                  spots: spots,
+                  isCurved: true,
+                  color: color,
+                  barWidth: 3,
+                  isStrokeCapRound: true,
+                  dotData: const FlDotData(show: true),
+                  belowBarData: BarAreaData(
+                    show: true,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        color.withValues(alpha: 0.35),
+                        color.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _weekdayAbbrev(int weekday) {
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return names[(weekday - 1) % 7];
+  }
+}

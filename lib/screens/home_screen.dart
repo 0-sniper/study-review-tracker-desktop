@@ -1,0 +1,652 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import '../data/lesson_repository.dart';
+import '../data/review_repository.dart';
+import '../services/auto_import_service.dart';
+import '../services/export_service.dart';
+import '../services/firestore_sync_service.dart';
+import '../services/import_service.dart';
+import '../view_models/active_review_view_model.dart';
+import '../view_models/app_view_model.dart';
+import '../widgets/history_tab.dart';
+import '../widgets/lesson_dialog.dart';
+import '../widgets/lesson_sidebar.dart';
+import '../widgets/liquid_glass_nav_bar.dart';
+import '../widgets/manual_review_dialog.dart';
+import '../widgets/review_session_controls.dart';
+import '../widgets/review_tab.dart';
+import '../widgets/statistics_tab.dart';
+
+/// Below this width the persistent sidebar becomes a Drawer and the AppBar
+/// actions collapse into a single overflow menu. Matches Material's
+/// standard "compact" window-size-class breakpoint (phones in portrait are
+/// almost always under this; tablets and desktop windows are almost always
+/// over it).
+const double _narrowBreakpoint = 600;
+
+enum _MenuAction {
+  edit,
+  archive,
+  delete,
+  importCsv,
+  exportCsv,
+  exportExcel,
+  enableAutoSync,
+}
+
+/// Folder Syncthing keeps in sync with the "Study OS" recorder's Downloads
+/// folder on Windows. Must match the folder name picked in the Syncthing
+/// Android app - see the auto-sync setup notes.
+const String _autoSyncFolderPath = '/storage/emulated/0/Download/StudyOS_Sync';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    required this.lessonRepository,
+    required this.reviewRepository,
+    required this.themeMode,
+    required this.onCycleThemeMode,
+  });
+
+  final LessonRepository lessonRepository;
+  final ReviewRepository reviewRepository;
+  final ThemeMode themeMode;
+  final VoidCallback onCycleThemeMode;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final AppViewModel _appViewModel;
+  late final ActiveReviewViewModel _activeReviewViewModel;
+  late final TabController _tabController;
+  late final AutoImportService _autoImportService;
+  late final FirestoreSyncService _firestoreSyncService;
+  final _exportService = const ExportService();
+
+  @override
+  void initState() {
+    super.initState();
+    _appViewModel = AppViewModel(
+      lessonRepository: widget.lessonRepository,
+      reviewRepository: widget.reviewRepository,
+    );
+    _activeReviewViewModel = ActiveReviewViewModel(
+      reviewRepository: widget.reviewRepository,
+    );
+    _tabController = TabController(length: 3, vsync: this);
+    _autoImportService = AutoImportService(folderPath: _autoSyncFolderPath);
+    _firestoreSyncService = FirestoreSyncService(
+      importService: _appViewModel.importService,
+      onSynced: _handleFirestoreSync,
+    );
+    _appViewModel.refresh();
+
+    WidgetsBinding.instance.addObserver(this);
+    // Picks up anything Syncthing already synced while the app was closed -
+    // silent, so it never interrupts opening the app with a permission
+    // prompt; that only happens when the user explicitly turns this on via
+    // the menu (see _enableAutoSync).
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkAutoImport());
+    // Cloud sync starts on its own timeline (auth + first snapshot) and
+    // stays running for the life of the screen via its own listeners -
+    // unlike the Syncthing check above, it doesn't need a resume hook.
+    _firestoreSyncService.start();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _firestoreSyncService.dispose();
+    _appViewModel.dispose();
+    _activeReviewViewModel.dispose();
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Covers switching back from Syncthing (or anywhere else) after the
+      // file has just landed, without the user having to reopen the app.
+      _checkAutoImport();
+    }
+  }
+
+  /// Callback for FirestoreSyncService - refreshes the UI and lets the user
+  /// know only when a sync pass actually changed something, so this stays
+  /// quiet on the (common) passes that find nothing new.
+  void _handleFirestoreSync(ImportResult result) {
+    if (!mounted) return;
+    if (result.lessonsCreated == 0 && result.sessionsImported == 0) return;
+    _appViewModel.refresh().then((_) {
+      if (mounted) _showInfo('Synced from cloud: ${_summarizeImport(result)}');
+    });
+  }
+
+  Future<void> _addLesson() async {
+    await showLessonDialog(context, viewModel: _appViewModel);
+  }
+
+  Future<void> _editLesson() async {
+    final lesson = _appViewModel.selectedLesson;
+    if (lesson == null) return;
+    await showLessonDialog(context, viewModel: _appViewModel, lesson: lesson);
+  }
+
+  Future<void> _archiveLesson() async {
+    final lesson = _appViewModel.selectedLesson;
+    if (lesson == null) return;
+    final confirmed = await _confirm(
+      title: 'Archive lesson',
+      message:
+          'Archive "${lesson.name}"? It will be hidden from the active '
+          'list, but its history is kept.',
+      confirmLabel: 'Archive',
+    );
+    if (confirmed) {
+      final error = await _appViewModel.archiveLesson(lesson.lessonId!);
+      if (error != null) _showInfo(error);
+    }
+  }
+
+  Future<void> _deleteLesson() async {
+    final lesson = _appViewModel.selectedLesson;
+    if (lesson == null) return;
+    final count =
+        _appViewModel.statsByLessonId[lesson.lessonId]?.reviewCount ?? 0;
+    final confirmed = await _confirm(
+      title: 'Delete lesson',
+      message:
+          'Permanently delete "${lesson.name}" and its $count review '
+          'session${count == 1 ? '' : 's'}? This cannot be undone.',
+      confirmLabel: 'Delete',
+      isDestructive: true,
+    );
+    if (confirmed) {
+      final error = await _appViewModel.deleteLesson(lesson.lessonId!);
+      if (error != null) _showInfo(error);
+    }
+  }
+
+  Future<void> _manualEntry() async {
+    if (_appViewModel.lessons.isEmpty) {
+      _showInfo('Add a lesson first.');
+      return;
+    }
+    await showManualReviewDialog(
+      context,
+      viewModel: _appViewModel,
+      lessons: _appViewModel.lessons,
+      initialLessonId: _appViewModel.selectedLessonId,
+    );
+  }
+
+  Future<void> _importCsv() async {
+    final confirmed = await _confirm(
+      title: 'Import CSV',
+      message:
+          'This adds lessons and review sessions from the file into your '
+          'data. Lessons are merged by name, and sessions that already '
+          'exist (same lesson and start time) are skipped automatically '
+          '- importing the same file twice is safe.',
+      confirmLabel: 'Choose file',
+    );
+    if (!confirmed) return;
+
+    try {
+      final result = await _appViewModel.importCsv();
+      if (result == null) return; // user cancelled the file picker
+      _showInfo(_summarizeImport(result));
+    } catch (e) {
+      _showInfo('Import failed: $e');
+    }
+  }
+
+  /// Silent check for a newer backup file in the Syncthing folder. Called
+  /// on startup and app resume - never shows an error, since the user
+  /// didn't ask for anything just by opening the app. [announceIfIdle]
+  /// only matters for the explicit "Enable auto-sync" action below, so the
+  /// user gets *some* confirmation even when there's nothing new yet.
+  Future<void> _checkAutoImport({bool announceIfIdle = false}) async {
+    if (!Platform.isAndroid) return;
+    if (!await Permission.manageExternalStorage.isGranted) return;
+
+    try {
+      final file = await _autoImportService.findNewBackupFile();
+      if (file == null) {
+        if (announceIfIdle) _showInfo('Already up to date.');
+        return;
+      }
+      final content = await file.readAsString();
+      final result = await _appViewModel.importCsvContent(content);
+      await _autoImportService.markImported(file);
+      _showInfo('Auto-synced: ${_summarizeImport(result)}');
+    } catch (e) {
+      if (announceIfIdle) _showInfo('Auto-sync check failed: $e');
+      // Otherwise silent - a background check failing shouldn't interrupt
+      // the user; manual import via the menu still reports errors.
+    }
+  }
+
+  /// One-time setup, reached from the overflow menu: requests the storage
+  /// permission auto-sync needs, then runs an immediate check so the user
+  /// sees it work right away instead of waiting for the next app resume.
+  Future<void> _enableAutoSync() async {
+    final status = await Permission.manageExternalStorage.request();
+    if (!status.isGranted) {
+      _showInfo(
+        'Storage permission is needed for auto-sync. You can grant it '
+        'later from the app\'s system settings page.',
+      );
+      return;
+    }
+    await _checkAutoImport(announceIfIdle: true);
+  }
+
+  String _summarizeImport(ImportResult result) {
+    final parts = <String>[
+      '${result.sessionsImported} session'
+          '${result.sessionsImported == 1 ? '' : 's'} imported',
+      '${result.totalLessonsTouched} lesson'
+          '${result.totalLessonsTouched == 1 ? '' : 's'} '
+          '(${result.lessonsCreated} new, ${result.lessonsMatched} merged)',
+    ];
+    if (result.sessionsSkippedDuplicate > 0) {
+      parts.add(
+        '${result.sessionsSkippedDuplicate} duplicate'
+        '${result.sessionsSkippedDuplicate == 1 ? '' : 's'} skipped',
+      );
+    }
+    if (result.rowsSkippedInvalid > 0) {
+      parts.add(
+        '${result.rowsSkippedInvalid} invalid row'
+        '${result.rowsSkippedInvalid == 1 ? '' : 's'} skipped',
+      );
+    }
+    return parts.join(' \u00b7 ');
+  }
+
+  Future<void> _exportCsv() async {
+    final sessions = await widget.reviewRepository.getAll();
+    if (sessions.isEmpty) {
+      _showInfo('There is no review history yet.');
+      return;
+    }
+    try {
+      final saved = await _exportService.exportCsv(sessions);
+      if (saved) _showInfo('Exported to CSV.');
+    } catch (e) {
+      _showInfo('Export failed: $e');
+    }
+  }
+
+  Future<void> _exportExcel() async {
+    final sessions = await widget.reviewRepository.getAll();
+    if (sessions.isEmpty) {
+      _showInfo('There is no review history yet.');
+      return;
+    }
+    try {
+      final saved = await _exportService.exportExcel(sessions);
+      if (saved) _showInfo('Exported to Excel.');
+    } catch (e) {
+      _showInfo('Export failed: $e');
+    }
+  }
+
+  void _showInfo(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<bool> _confirm({
+    required String title,
+    required String message,
+    required String confirmLabel,
+    bool isDestructive = false,
+  }) async {
+    final theme = Theme.of(context);
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: isDestructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: theme.colorScheme.error,
+                    foregroundColor: theme.colorScheme.onError,
+                  )
+                : null,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  /// [inDrawer] controls whether picking a lesson (or tapping "add") should
+  /// also close the enclosing Drawer - only relevant on narrow screens,
+  /// where the sidebar lives inside one.
+  Widget _buildSidebar(BuildContext sidebarContext, {required bool inDrawer}) {
+    return LessonSidebar(
+      lessons: _appViewModel.lessons,
+      statsByLessonId: _appViewModel.statsByLessonId,
+      selectedLessonId: _appViewModel.selectedLessonId,
+      enabled: !_activeReviewViewModel.isRunning,
+      onSelect: (id) {
+        _appViewModel.selectLesson(id);
+        if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
+      },
+      onAdd: () {
+        if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
+        _addLesson();
+      },
+    );
+  }
+
+  Widget _buildTabs() {
+    return TabBarView(
+      controller: _tabController,
+      children: [
+        ReviewTab(
+          viewModel: _activeReviewViewModel,
+          selectedLesson: _appViewModel.selectedLesson,
+          onStopped: _appViewModel.refresh,
+          onManualEntry: _manualEntry,
+        ),
+        HistoryTab(
+          sessions: _appViewModel.historySessions,
+          lessons: _appViewModel.lessons,
+          filterLessonId: _appViewModel.historyFilterLessonId,
+          onFilterChanged: _appViewModel.setHistoryFilter,
+          onDelete: (id) async {
+            final error = await _appViewModel.deleteReviewSession(id);
+            if (error != null) _showInfo(error);
+          },
+        ),
+        StatisticsTab(
+          stats: _appViewModel.overallStats,
+          dailyActivity: _appViewModel.dailyActivity,
+        ),
+      ],
+    );
+  }
+
+  IconData _themeModeIcon() {
+    switch (widget.themeMode) {
+      case ThemeMode.light:
+        return Icons.light_mode_outlined;
+      case ThemeMode.dark:
+        return Icons.dark_mode_outlined;
+      case ThemeMode.system:
+        return Icons.brightness_auto_outlined;
+    }
+  }
+
+  String _themeModeLabel() {
+    switch (widget.themeMode) {
+      case ThemeMode.light:
+        return 'Light';
+      case ThemeMode.dark:
+        return 'Dark';
+      case ThemeMode.system:
+        return 'System';
+    }
+  }
+
+  Widget _themeToggleButton() {
+    return IconButton(
+      onPressed: widget.onCycleThemeMode,
+      icon: Icon(_themeModeIcon()),
+      tooltip: 'Theme: ${_themeModeLabel()} (tap to change)',
+    );
+  }
+
+  List<Widget> _wideActions(bool hasSelection) {
+    return [
+      IconButton(
+        onPressed: hasSelection ? _editLesson : null,
+        icon: const Icon(Icons.edit_outlined),
+        tooltip: 'Edit lesson',
+      ),
+      IconButton(
+        onPressed: hasSelection ? _archiveLesson : null,
+        icon: const Icon(Icons.archive_outlined),
+        tooltip: 'Archive lesson',
+      ),
+      IconButton(
+        onPressed: hasSelection ? _deleteLesson : null,
+        icon: const Icon(Icons.delete_outline),
+        tooltip: 'Delete lesson',
+      ),
+      const SizedBox(width: 16),
+      IconButton(
+        onPressed: _importCsv,
+        icon: const Icon(Icons.upload_file_outlined),
+        tooltip: 'Import CSV',
+      ),
+      IconButton(
+        onPressed: _exportCsv,
+        icon: const Icon(Icons.description_outlined),
+        tooltip: 'Export CSV',
+      ),
+      IconButton(
+        onPressed: _exportExcel,
+        icon: const Icon(Icons.grid_on_outlined),
+        tooltip: 'Export Excel',
+      ),
+      IconButton(
+        onPressed: _enableAutoSync,
+        icon: const Icon(Icons.sync),
+        tooltip: 'Enable auto-sync from Downloads',
+      ),
+      const SizedBox(width: 8),
+    ];
+  }
+
+  List<Widget> _narrowActions(bool hasSelection) {
+    return [
+      PopupMenuButton<_MenuAction>(
+        onSelected: (action) {
+          switch (action) {
+            case _MenuAction.edit:
+              _editLesson();
+              break;
+            case _MenuAction.archive:
+              _archiveLesson();
+              break;
+            case _MenuAction.delete:
+              _deleteLesson();
+              break;
+            case _MenuAction.importCsv:
+              _importCsv();
+              break;
+            case _MenuAction.exportCsv:
+              _exportCsv();
+              break;
+            case _MenuAction.exportExcel:
+              _exportExcel();
+              break;
+            case _MenuAction.enableAutoSync:
+              _enableAutoSync();
+              break;
+          }
+        },
+        itemBuilder: (context) => [
+          PopupMenuItem(
+            value: _MenuAction.edit,
+            enabled: hasSelection,
+            child: const ListTile(
+              leading: Icon(Icons.edit_outlined),
+              title: Text('Edit lesson'),
+            ),
+          ),
+          PopupMenuItem(
+            value: _MenuAction.archive,
+            enabled: hasSelection,
+            child: const ListTile(
+              leading: Icon(Icons.archive_outlined),
+              title: Text('Archive lesson'),
+            ),
+          ),
+          PopupMenuItem(
+            value: _MenuAction.delete,
+            enabled: hasSelection,
+            child: const ListTile(
+              leading: Icon(Icons.delete_outline),
+              title: Text('Delete lesson'),
+            ),
+          ),
+          const PopupMenuDivider(),
+          const PopupMenuItem(
+            value: _MenuAction.importCsv,
+            child: ListTile(
+              leading: Icon(Icons.upload_file_outlined),
+              title: Text('Import CSV'),
+            ),
+          ),
+          const PopupMenuItem(
+            value: _MenuAction.exportCsv,
+            child: ListTile(
+              leading: Icon(Icons.description_outlined),
+              title: Text('Export CSV'),
+            ),
+          ),
+          const PopupMenuItem(
+            value: _MenuAction.exportExcel,
+            child: ListTile(
+              leading: Icon(Icons.grid_on_outlined),
+              title: Text('Export Excel'),
+            ),
+          ),
+          const PopupMenuDivider(),
+          const PopupMenuItem(
+            value: _MenuAction.enableAutoSync,
+            child: ListTile(
+              leading: Icon(Icons.sync),
+              title: Text('Enable auto-sync from Downloads'),
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      // Merged because the sidebar's enabled state depends on the review
+      // timer, while everything else depends on the app data - one rebuild
+      // scope keeps this simple for an app of this size.
+      listenable: Listenable.merge([_appViewModel, _activeReviewViewModel]),
+      builder: (context, _) {
+        final hasSelection = _appViewModel.selectedLesson != null;
+        final isInitialLoad =
+            _appViewModel.isLoading && _appViewModel.lessons.isEmpty;
+        final isNarrow = MediaQuery.sizeOf(context).width < _narrowBreakpoint;
+
+        return Scaffold(
+          floatingActionButton: AnimatedBuilder(
+            animation: _tabController,
+            builder: (context, _) {
+              return LiquidGlassNavBar(
+                tabs: const [
+                  GlassNavTab(icon: Icons.timer, label: 'Review'),
+                  GlassNavTab(icon: Icons.history, label: 'History'),
+                  GlassNavTab(icon: Icons.bar_chart, label: 'Statistics'),
+                ],
+                selectedIndex: _tabController.index,
+                onTabSelected: (i) => _tabController.animateTo(i),
+                actionIcon: Icons.add_rounded,
+                actionTooltip: 'Add lesson',
+                onAction: _activeReviewViewModel.isRunning
+                    ? null
+                    : _addLesson,
+              );
+            },
+          ),
+          floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+          appBar: AppBar(
+            title: const Text('Study Review Tracker'),
+            actions: [
+              ...isNarrow
+                  ? _narrowActions(hasSelection)
+                  : _wideActions(hasSelection),
+              _themeToggleButton(),
+            ],
+          ),
+          // Scaffold auto-adds the AppBar's hamburger icon whenever a
+          // drawer is supplied, and omits it when this is null - no manual
+          // wiring needed for open/close on the button side.
+          drawer: isNarrow
+              ? Drawer(
+                  child: SafeArea(
+                    child: Builder(
+                      builder: (drawerContext) =>
+                          _buildSidebar(drawerContext, inDrawer: true),
+                    ),
+                  ),
+                )
+              : null,
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: isInitialLoad
+                    ? const Center(child: CircularProgressIndicator())
+                    : _appViewModel.loadError != null
+                    ? Center(child: Text(_appViewModel.loadError!))
+                    : isNarrow
+                    ? _buildTabs()
+                    : Row(
+                        children: [
+                          SizedBox(
+                            width: 280,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  right: BorderSide(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.outlineVariant,
+                                  ),
+                                ),
+                              ),
+                              child: _buildSidebar(context, inDrawer: false),
+                            ),
+                          ),
+                          Expanded(child: _buildTabs()),
+                        ],
+                      ),
+              ),
+              if (_activeReviewViewModel.isRunning)
+                Positioned(
+                  right: isNarrow ? 16 : 28,
+                  bottom: isNarrow ? 94 : 24,
+                  child: ReviewSessionControls(
+                    viewModel: _activeReviewViewModel,
+                    onStopped: _appViewModel.refresh,
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
