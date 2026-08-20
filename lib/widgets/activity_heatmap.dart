@@ -68,11 +68,15 @@ class ActivityHeatmap extends StatelessWidget {
             const labelWidth = 24.0;
             const gap = 6.0;
             final rawSize = (constraints.maxWidth - labelWidth - (gap * (weekCount - 1))) / weekCount;
-            final cellSize = rawSize.clamp(26.0, 46.0);
+            // The calendar must fit inside its card vertically. Width should
+            // not inflate day cells beyond the seven-row desktop layout.
+            final cellSize = rawSize.clamp(22.0, 28.0);
 
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+            return SizedBox(
+              height: cellSize * 7,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                 SizedBox(
                   width: labelWidth,
                   child: Column(
@@ -110,6 +114,7 @@ class ActivityHeatmap extends StatelessWidget {
                   ),
                 ],
               ],
+              ),
             );
           },
         ),
