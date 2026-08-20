@@ -12,6 +12,7 @@ class HistoryTab extends StatelessWidget {
     required this.lessons,
     required this.filterLessonId,
     required this.onFilterChanged,
+    required this.onEdit,
     required this.onDelete,
   });
 
@@ -19,6 +20,13 @@ class HistoryTab extends StatelessWidget {
   final List<Lesson> lessons;
   final int? filterLessonId;
   final ValueChanged<int?> onFilterChanged;
+  final Future<String?> Function(
+    int sessionId,
+    int lessonId,
+    DateTime start,
+    DateTime end, {
+    String? title,
+  }) onEdit;
   final ValueChanged<int> onDelete;
 
   @override
@@ -32,22 +40,19 @@ class HistoryTab extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              Text('Lesson:', style: theme.textTheme.bodyMedium),
+              Text('درس:', style: theme.textTheme.bodyMedium),
               const SizedBox(width: 12),
               Expanded(
                 child: DropdownButton<int?>(
                   isExpanded: true,
                   value: filterLessonId,
-                  hint: const Text('All lessons'),
+                  hint: const Text('همهٔ درس‌ها'),
                   items: [
-                    const DropdownMenuItem<int?>(
-                      value: null,
-                      child: Text('All lessons'),
-                    ),
+                    const DropdownMenuItem<int?>(value: null, child: Text('همهٔ درس‌ها')),
                     ...lessons.map(
-                      (l) => DropdownMenuItem<int?>(
-                        value: l.lessonId,
-                        child: Text(l.name, overflow: TextOverflow.ellipsis),
+                      (lesson) => DropdownMenuItem<int?>(
+                        value: lesson.lessonId,
+                        child: Text(lesson.name, overflow: TextOverflow.ellipsis),
                       ),
                     ),
                   ],
@@ -59,43 +64,53 @@ class HistoryTab extends StatelessWidget {
         ),
         Expanded(
           child: sessions.isEmpty
-              ? Center(
-                  child: Text(
-                    'No review history yet.',
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                )
+              ? Center(child: Text('هنوز هیچ مرور ثبت نشده است.', style: theme.textTheme.bodyLarge))
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
                   itemCount: sessions.length,
-                  separatorBuilder: (context, index) =>
-                      const Divider(height: 1),
+                  separatorBuilder: (context, index) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
-                    final s = sessions[index];
-                    final start = DateTime.parse(s.startTime);
-                    final end = DateTime.parse(s.endTime);
-                    final hasNotes = s.notes != null && s.notes!.isNotEmpty;
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: lessonColor(s.lessonId),
-                        foregroundColor: Colors.white,
-                        child: Text(
-                          lessonInitial(s.lessonName ?? '?'),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                    final session = sessions[index];
+                    final start = DateTime.parse(session.startTime);
+                    final end = DateTime.parse(session.endTime);
+                    final hasTitle = session.notes != null && session.notes!.isNotEmpty;
+                    return Card(
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                        leading: CircleAvatar(
+                          backgroundColor: lessonColor(session.lessonId),
+                          foregroundColor: Colors.white,
+                          child: Text(
+                            lessonInitial(session.lessonName ?? '?'),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
-                      ),
-                      title: Text(s.lessonName ?? 'Unknown lesson'),
-                      subtitle: Text(
-                        '${formatDateShort(start)} \u00b7 '
-                        '${formatTimeShort(start)}\u2013${formatTimeShort(end)} '
-                        '\u00b7 ${formatDuration(s.durationSeconds)}'
-                        '${hasNotes ? '\n${s.notes}' : ''}',
-                      ),
-                      isThreeLine: hasNotes,
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline),
-                        tooltip: 'Delete',
-                        onPressed: () => _confirmDelete(context, s),
+                        title: Text(
+                          hasTitle ? session.notes! : (session.lessonName ?? 'درس نامشخص'),
+                          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '${session.lessonName ?? ''}  ·  ${formatDateShort(start)}  ·  '
+                          '${formatTimeShort(start)}–${formatTimeShort(end)}  ·  '
+                          '${formatDuration(session.durationSeconds)}',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.edit_outlined),
+                              tooltip: 'ویرایش مرور',
+                              onPressed: session.sessionId == null
+                                  ? null
+                                  : () => _editSession(context, session),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              tooltip: 'حذف',
+                              onPressed: () => _confirmDelete(context, session),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },
@@ -105,28 +120,146 @@ class HistoryTab extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmDelete(BuildContext context, ReviewSession s) async {
+  Future<void> _editSession(BuildContext context, ReviewSession session) async {
+    var lessonId = session.lessonId;
+    var start = DateTime.parse(session.startTime);
+    var end = DateTime.parse(session.endTime);
+    final titleController = TextEditingController(text: session.notes ?? '');
+    String? error;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('ویرایش مرور'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<int>(
+                    initialValue: lessonId,
+                    decoration: const InputDecoration(labelText: 'درس'),
+                    items: lessons
+                        .where((lesson) => lesson.lessonId != null)
+                        .map((lesson) => DropdownMenuItem(value: lesson.lessonId, child: Text(lesson.name)))
+                        .toList(),
+                    onChanged: (value) => setDialogState(() => lessonId = value ?? lessonId),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: titleController,
+                    maxLength: 80,
+                    decoration: const InputDecoration(
+                      labelText: 'عنوان مرور',
+                      hintText: 'مثلاً مشتق — جلسهٔ ۲',
+                      prefixIcon: Icon(Icons.drive_file_rename_outline_rounded),
+                      counterText: '',
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  _DateTimePickerTile(
+                    icon: Icons.login_rounded,
+                    label: 'شروع',
+                    value: start,
+                    onChanged: (value) => setDialogState(() => start = value),
+                  ),
+                  _DateTimePickerTile(
+                    icon: Icons.logout_rounded,
+                    label: 'پایان',
+                    value: end,
+                    onChanged: (value) => setDialogState(() => end = value),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('انصراف'),
+            ),
+            FilledButton.icon(
+              onPressed: () async {
+                final message = await onEdit(
+                  session.sessionId!,
+                  lessonId,
+                  start,
+                  end,
+                  title: titleController.text,
+                );
+                if (message == null && dialogContext.mounted) {
+                  Navigator.of(dialogContext).pop();
+                } else if (dialogContext.mounted) {
+                  setDialogState(() => error = message);
+                }
+              },
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('ذخیره'),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleController.dispose();
+  }
+
+  Future<void> _confirmDelete(BuildContext context, ReviewSession session) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete review'),
-        content: const Text(
-          'Delete this review session? This cannot be undone.',
-        ),
+        title: const Text('حذف مرور'),
+        content: const Text('این جلسهٔ مرور حذف شود؟ این عمل قابل بازگردانی نیست.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete'),
-          ),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('حذف')),
         ],
       ),
     );
-    if (confirmed == true && s.sessionId != null) {
-      onDelete(s.sessionId!);
-    }
+    if (confirmed == true && session.sessionId != null) onDelete(session.sessionId!);
+  }
+}
+
+class _DateTimePickerTile extends StatelessWidget {
+  const _DateTimePickerTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String label;
+  final DateTime value;
+  final ValueChanged<DateTime> onChanged;
+
+  Future<void> _pick(BuildContext context) async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: value,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+    );
+    if (date == null || !context.mounted) return;
+    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(value));
+    if (time == null) return;
+    onChanged(DateTime(date.year, date.month, date.day, time.hour, time.minute));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(label),
+      subtitle: Text('${formatDateShort(value)} · ${formatTimeShort(value)}'),
+      trailing: const Icon(Icons.edit_calendar_outlined),
+      onTap: () => _pick(context),
+    );
   }
 }

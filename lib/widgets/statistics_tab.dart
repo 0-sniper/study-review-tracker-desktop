@@ -121,65 +121,7 @@ class StatisticsTab extends StatelessWidget {
         const SizedBox(height: 24),
         Text('Per-lesson breakdown', style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
-        Card(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              columns: const [
-                DataColumn(label: Text('Lesson')),
-                DataColumn(label: Text('Reviews'), numeric: true),
-                DataColumn(label: Text('Total time')),
-                DataColumn(label: Text('Average')),
-                DataColumn(label: Text('Last reviewed')),
-              ],
-              rows: s.perLesson.map((lesson) {
-                return DataRow(
-                  cells: [
-                    DataCell(
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircleAvatar(
-                            radius: 10,
-                            backgroundColor: lessonColor(lesson.lessonId),
-                            foregroundColor: Colors.white,
-                            child: Text(
-                              lessonInitial(lesson.name),
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(lesson.name),
-                        ],
-                      ),
-                    ),
-                    DataCell(Text('${lesson.reviewCount}')),
-                    DataCell(Text(formatDuration(lesson.totalSeconds))),
-                    DataCell(
-                      Text(
-                        lesson.reviewCount > 0
-                            ? formatDuration(lesson.averageSeconds)
-                            : '\u2014',
-                      ),
-                    ),
-                    DataCell(
-                      Text(
-                        lesson.lastReviewed != null
-                            ? formatDateShort(
-                                DateTime.parse(lesson.lastReviewed!),
-                              )
-                            : '\u2014',
-                      ),
-                    ),
-                  ],
-                );
-              }).toList(),
-            ),
-          ),
-        ),
+        _LessonBreakdownCard(lessons: s.perLesson),
       ],
     );
   }
@@ -223,6 +165,152 @@ class _StatCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LessonBreakdownCard extends StatelessWidget {
+  const _LessonBreakdownCard({required this.lessons});
+
+  final List<LessonStats> lessons;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+            color: colors.surfaceContainerHighest.withValues(alpha: 0.44),
+            child: const Row(
+              children: [
+                Expanded(flex: 4, child: Text('درس')),
+                Expanded(flex: 2, child: Text('مرورها', textAlign: TextAlign.center)),
+                Expanded(flex: 3, child: Text('زمان کل', textAlign: TextAlign.center)),
+                Expanded(flex: 3, child: Text('میانگین', textAlign: TextAlign.center)),
+                Expanded(flex: 3, child: Text('آخرین مرور', textAlign: TextAlign.end)),
+              ],
+            ),
+          ),
+          for (var index = 0; index < lessons.length; index++)
+            _LessonBreakdownRow(
+              lesson: lessons[index],
+              showDivider: index < lessons.length - 1,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LessonBreakdownRow extends StatefulWidget {
+  const _LessonBreakdownRow({required this.lesson, required this.showDivider});
+
+  final LessonStats lesson;
+  final bool showDivider;
+
+  @override
+  State<_LessonBreakdownRow> createState() => _LessonBreakdownRowState();
+}
+
+class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final lesson = widget.lesson;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        color: _hovered ? colors.primaryContainer.withValues(alpha: 0.34) : Colors.transparent,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+        decoration: BoxDecoration(
+          border: widget.showDivider
+              ? Border(bottom: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.6)))
+              : null,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 4,
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: lessonColor(lesson.lessonId),
+                    foregroundColor: Colors.white,
+                    child: Text(
+                      lessonInitial(lesson.name),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      lesson.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: _TableMetric(value: '${lesson.reviewCount}', label: 'جلسه'),
+            ),
+            Expanded(
+              flex: 3,
+              child: _TableMetric(value: formatDuration(lesson.totalSeconds)),
+            ),
+            Expanded(
+              flex: 3,
+              child: _TableMetric(
+                value: lesson.reviewCount > 0 ? formatDuration(lesson.averageSeconds) : '—',
+              ),
+            ),
+            Expanded(
+              flex: 3,
+              child: Text(
+                lesson.lastReviewed == null
+                    ? '—'
+                    : formatDateShort(DateTime.parse(lesson.lastReviewed!)),
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TableMetric extends StatelessWidget {
+  const _TableMetric({required this.value, this.label});
+
+  final String value;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(value, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+        if (label != null)
+          Text(label!, style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+      ],
     );
   }
 }

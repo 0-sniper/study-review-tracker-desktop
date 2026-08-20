@@ -49,6 +49,43 @@ class TrendChart extends StatelessWidget {
                 horizontalInterval: gridInterval,
               ),
               borderData: FlBorderData(show: false),
+              lineTouchData: LineTouchData(
+                handleBuiltInTouches: true,
+                touchTooltipData: LineTouchTooltipData(
+                  tooltipRoundedRadius: 12,
+                  tooltipPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  tooltipMargin: 14,
+                  fitInsideHorizontally: true,
+                  fitInsideVertically: true,
+                  tooltipBorder: BorderSide(
+                    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.9),
+                  ),
+                  getTooltipColor: (_) => theme.colorScheme.inverseSurface,
+                  getTooltipItems: (spots) => spots.map((spot) {
+                    final index = spot.x.round();
+                    final day = index >= 0 && index < days.length ? days[index] : null;
+                    final date = day == null ? '' : '${day.date.year}/${day.date.month.toString().padLeft(2, '0')}/${day.date.day.toString().padLeft(2, '0')}';
+                    return LineTooltipItem(
+                      '${spot.y.toStringAsFixed(1)} دقیقه\n',
+                      TextStyle(
+                        color: theme.colorScheme.onInverseSurface,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: date,
+                          style: TextStyle(
+                            color: theme.colorScheme.onInverseSurface.withValues(alpha: 0.76),
+                            fontWeight: FontWeight.w500,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    );
+                  }).toList(),
+                ),
+              ),
               titlesData: FlTitlesData(
                 topTitles: const AxisTitles(
                   sideTitles: SideTitles(showTitles: false),

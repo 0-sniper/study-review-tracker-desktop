@@ -54,6 +54,43 @@ class ReviewRepository {
     }
   }
 
+  Future<void> update(
+    int sessionId,
+    int lessonId,
+    DateTime startTime,
+    DateTime endTime, {
+    String? notes,
+  }) async {
+    if (!endTime.isAfter(startTime)) {
+      throw const ValidationException('End time must be after start time.');
+    }
+    final duration = endTime.difference(startTime).inSeconds;
+    if (duration < AppConfig.minSessionSeconds) {
+      throw ValidationException(
+        'A review session must last at least ${AppConfig.minSessionSeconds} seconds.',
+      );
+    }
+    try {
+      final count = await db.update(
+        'review_sessions',
+        {
+          'lesson_id': lessonId,
+          'start_time': startTime.toIso8601String(),
+          'end_time': endTime.toIso8601String(),
+          'duration_seconds': duration,
+          'notes': notes,
+        },
+        where: 'session_id = ?',
+        whereArgs: [sessionId],
+      );
+      if (count == 0) {
+        throw const ValidationException('Review session was not found.');
+      }
+    } on DatabaseException catch (e) {
+      throw RepositoryException('Could not update review session: $e');
+    }
+  }
+
   Future<void> delete(int sessionId) async {
     final count = await db.delete(
       'review_sessions',

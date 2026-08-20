@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -10,9 +11,16 @@ import 'data/lesson_repository.dart';
 import 'data/review_repository.dart';
 import 'screens/home_screen.dart';
 import 'theme/app_theme.dart';
+import 'windows/review_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  final windowController = await WindowController.fromCurrentEngine();
+  if (windowController.arguments == 'review-overlay') {
+    runApp(const ReviewOverlayApp());
+    return;
+  }
 
   try {
     await Firebase.initializeApp(

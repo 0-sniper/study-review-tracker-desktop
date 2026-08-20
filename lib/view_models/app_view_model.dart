@@ -151,7 +151,25 @@ class AppViewModel extends ChangeNotifier {
     await refresh();
   });
 
+    Future<String?> updateReviewSession(
+    int sessionId,
+    int lessonId,
+    DateTime start,
+    DateTime end, {
+    String? title,
+  }) => _guard(() async {
+    await reviewRepository.update(
+      sessionId,
+      lessonId,
+      start,
+      end,
+      notes: title?.trim().isEmpty ?? true ? null : title!.trim(),
+    );
+    await refresh();
+  });
+
   Future<String?> deleteReviewSession(int sessionId) => _guard(() async {
+
     await reviewRepository.delete(sessionId);
     await refresh();
   });

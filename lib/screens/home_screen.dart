@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -16,7 +17,6 @@ import '../widgets/lesson_dialog.dart';
 import '../widgets/lesson_sidebar.dart';
 import '../widgets/liquid_glass_nav_bar.dart';
 import '../widgets/manual_review_dialog.dart';
-import '../widgets/review_session_controls.dart';
 import '../widgets/review_tab.dart';
 import '../widgets/statistics_tab.dart';
 
@@ -68,6 +68,8 @@ class _HomeScreenState extends State<HomeScreen>
   late final AutoImportService _autoImportService;
   late final FirestoreSyncService _firestoreSyncService;
   final _exportService = const ExportService();
+  WindowController? _reviewOverlayWindow;
+  bool _reviewOverlayVisible = false;
 
   @override
   void initState() {
@@ -86,6 +88,8 @@ class _HomeScreenState extends State<HomeScreen>
       onSynced: _handleFirestoreSync,
     );
     _appViewModel.refresh();
+    _activeReviewViewModel.addListener(_syncReviewOverlay);
+    _setupReviewOverlayChannel();
 
     WidgetsBinding.instance.addObserver(this);
     // Picks up anything Syncthing already synced while the app was closed -
@@ -103,10 +107,61 @@ class _HomeScreenState extends State<HomeScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _firestoreSyncService.dispose();
+    _activeReviewViewModel.removeListener(_syncReviewOverlay);
+    if (_reviewOverlayVisible) {
+      _reviewOverlayWindow?.hide();
+    }
     _appViewModel.dispose();
     _activeReviewViewModel.dispose();
     _tabController.dispose();
     super.dispose();
+  }
+
+  Future<void> _setupReviewOverlayChannel() async {
+    final mainWindow = await WindowController.fromCurrentEngine();
+    await mainWindow.setWindowMethodHandler((call) async {
+      if (call.method != 'review_command') return null;
+      final command = (call.arguments as Map?)?['command'] as String?;
+      switch (command) {
+        case 'pause':
+          _activeReviewViewModel.pause();
+        case 'resume':
+          _activeReviewViewModel.resume();
+        case 'stop':
+          final error = await _activeReviewViewModel.stop();
+          await _appViewModel.refresh();
+          if (error != null && mounted) _showInfo(error);
+      }
+      return null;
+    });
+  }
+
+  void _syncReviewOverlay() {
+    _updateReviewOverlay();
+  }
+
+  Future<void> _updateReviewOverlay() async {
+    if (!_activeReviewViewModel.isRunning) {
+      if (_reviewOverlayVisible) {
+        await _reviewOverlayWindow?.hide();
+        _reviewOverlayVisible = false;
+      }
+      return;
+    }
+
+    _reviewOverlayWindow ??= await WindowController.create(
+      const WindowConfiguration(arguments: 'review-overlay', hiddenAtLaunch: true),
+    );
+    if (!_reviewOverlayVisible) {
+      await _reviewOverlayWindow!.show();
+      _reviewOverlayVisible = true;
+    }
+    await _reviewOverlayWindow!.invokeMethod('review_state', {
+      'lessonName': _activeReviewViewModel.lesson?.name ?? 'مرور',
+      'sessionTitle': _activeReviewViewModel.sessionTitle,
+      'elapsedSeconds': _activeReviewViewModel.elapsed.inSeconds,
+      'paused': _activeReviewViewModel.isPaused,
+    });
   }
 
   @override
@@ -375,6 +430,17 @@ class _HomeScreenState extends State<HomeScreen>
           lessons: _appViewModel.lessons,
           filterLessonId: _appViewModel.historyFilterLessonId,
           onFilterChanged: _appViewModel.setHistoryFilter,
+          onEdit: (sessionId, lessonId, start, end, {title}) async {
+            final error = await _appViewModel.updateReviewSession(
+              sessionId,
+              lessonId,
+              start,
+              end,
+              title: title,
+            );
+            if (error != null) _showInfo(error);
+            return error;
+          },
           onDelete: (id) async {
             final error = await _appViewModel.deleteReviewSession(id);
             if (error != null) _showInfo(error);
@@ -634,15 +700,6 @@ class _HomeScreenState extends State<HomeScreen>
                         ],
                       ),
               ),
-              if (_activeReviewViewModel.isRunning)
-                Positioned(
-                  right: isNarrow ? 16 : 28,
-                  bottom: isNarrow ? 94 : 24,
-                  child: ReviewSessionControls(
-                    viewModel: _activeReviewViewModel,
-                    onStopped: _appViewModel.refresh,
-                  ),
-                ),
             ],
           ),
         );

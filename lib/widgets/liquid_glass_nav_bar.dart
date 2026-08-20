@@ -2,7 +2,6 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
-/// One tab entry in a [LiquidGlassNavBar].
 class GlassNavTab {
   const GlassNavTab({required this.icon, required this.label});
 
@@ -10,13 +9,8 @@ class GlassNavTab {
   final String label;
 }
 
-/// A floating, frosted-glass pill tab switcher with a separate circular
-/// action button beside it - the "Liquid Glass" look (iOS 26's Apple News
-/// tab bar + search button), translated to Material.
-///
-/// Meant to be used as a [Scaffold.floatingActionButton] with
-/// [FloatingActionButtonLocation.centerFloat], so it floats above the
-/// scrolling body rather than taking up its own row in the layout.
+/// A single, compact frosted navigation surface. The lesson action belongs in
+/// the same visual group as the tabs instead of floating as an unrelated orb.
 class LiquidGlassNavBar extends StatelessWidget {
   const LiquidGlassNavBar({
     super.key,
@@ -33,59 +27,40 @@ class LiquidGlassNavBar extends StatelessWidget {
   final ValueChanged<int> onTabSelected;
   final IconData actionIcon;
   final String actionTooltip;
-
-  /// Null disables the action button (shown dimmed, but never hidden -
-  /// tab switching must stay available even when the action can't run).
   final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = Theme.of(context).colorScheme;
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _GlassPill(
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < tabs.length; i++)
-                  _NavTabButton(
-                    icon: tabs[i].icon,
-                    label: tabs[i].label,
-                    selected: i == selectedIndex,
-                    onTap: () => onTabSelected(i),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        AnimatedOpacity(
-          duration: const Duration(milliseconds: 200),
-          opacity: onAction == null ? 0.45 : 1,
-          child: _GlassCircle(
-            color: colorScheme.primary,
-            child: Tooltip(
-              message: actionTooltip,
-              child: InkWell(
-                onTap: onAction,
-                customBorder: const CircleBorder(),
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Icon(
-                    actionIcon,
-                    color: colorScheme.onPrimary,
-                    size: 26,
-                  ),
-                ),
+    return _GlassPill(
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < tabs.length; i++)
+              _NavTabButton(
+                icon: tabs[i].icon,
+                label: tabs[i].label,
+                selected: i == selectedIndex,
+                onTap: () => onTabSelected(i),
               ),
+            Container(
+              width: 1,
+              height: 34,
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              color: colors.outlineVariant.withValues(alpha: 0.55),
             ),
-          ),
+            _NavActionButton(
+              icon: actionIcon,
+              label: 'Add lesson',
+              tooltip: actionTooltip,
+              onTap: onAction,
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -106,10 +81,8 @@ class _NavTabButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final color = selected
-        ? colorScheme.onPrimaryContainer
-        : colorScheme.onSurfaceVariant;
+    final colors = theme.colorScheme;
+    final color = selected ? colors.onPrimaryContainer : colors.onSurfaceVariant;
 
     return InkWell(
       onTap: onTap,
@@ -120,7 +93,7 @@ class _NavTabButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
-          color: selected ? colorScheme.primaryContainer : Colors.transparent,
+          color: selected ? colors.primaryContainer : Colors.transparent,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -141,9 +114,60 @@ class _NavTabButton extends StatelessWidget {
   }
 }
 
-/// The frosted pill behind the tabs: a blurred backdrop, a translucent
-/// tonal fill, a hairline highlight border, and a soft shadow - the three
-/// ingredients that read as "glass" rather than just "a rounded card".
+class _NavActionButton extends StatelessWidget {
+  const _NavActionButton({
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final enabled = onTap != null;
+
+    return Tooltip(
+      message: tooltip,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 180),
+        opacity: enabled ? 1 : 0.42,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              color: colors.secondaryContainer.withValues(alpha: 0.72),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 22, color: colors.onSecondaryContainer),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSecondaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _GlassPill extends StatelessWidget {
   const _GlassPill({required this.child});
 
@@ -161,9 +185,7 @@ class _GlassPill extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(28),
-            color: theme.colorScheme.surface.withValues(
-              alpha: isDark ? 0.55 : 0.78,
-            ),
+            color: theme.colorScheme.surface.withValues(alpha: isDark ? 0.55 : 0.78),
             border: Border.all(
               color: isDark
                   ? Colors.white.withValues(alpha: 0.12)
@@ -174,45 +196,6 @@ class _GlassPill extends StatelessWidget {
                 color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.1),
                 blurRadius: 28,
                 offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
-}
-
-/// Same glass recipe as [_GlassPill], circular and tinted with an accent
-/// color so it reads as the one primary action floating beside the tabs.
-class _GlassCircle extends StatelessWidget {
-  const _GlassCircle({required this.child, required this.color});
-
-  final Widget child;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return ClipOval(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color.withValues(alpha: isDark ? 0.85 : 0.92),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.16)
-                  : Colors.white.withValues(alpha: 0.75),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: color.withValues(alpha: 0.35),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
               ),
             ],
           ),

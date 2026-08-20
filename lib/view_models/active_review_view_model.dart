@@ -19,8 +19,10 @@ class ActiveReviewViewModel extends ChangeNotifier {
   Duration _accumulated = Duration.zero;
   Timer? _ticker;
   bool _isPaused = false;
+  String _sessionTitle = '';
 
   Lesson? get lesson => _lesson;
+  String get sessionTitle => _sessionTitle;
   bool get isRunning => _lesson != null && (_activeSegmentStartedAt != null || _isPaused);
   bool get isPaused => isRunning && _isPaused;
 
@@ -38,9 +40,10 @@ class ActiveReviewViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void start() {
+  void start({String? title}) {
     if (_lesson == null || isRunning) return;
     final now = DateTime.now();
+    _sessionTitle = title?.trim() ?? '';
     _sessionStartedAt = now;
     _activeSegmentStartedAt = now;
     _accumulated = Duration.zero;
@@ -84,6 +87,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _activeSegmentStartedAt = null;
     _accumulated = Duration.zero;
     _isPaused = false;
+    _sessionTitle = '';
     notifyListeners();
   }
 
@@ -96,6 +100,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     final activeDuration = _accumulated +
         (activeSegment == null ? Duration.zero : DateTime.now().difference(activeSegment));
     final lessonId = _lesson!.lessonId;
+    final sessionTitle = _sessionTitle;
     final startedAt = _sessionStartedAt!;
     final endedAt = DateTime.now();
 
@@ -106,6 +111,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _activeSegmentStartedAt = null;
     _accumulated = Duration.zero;
     _isPaused = false;
+    _sessionTitle = '';
     notifyListeners();
 
     try {
@@ -114,6 +120,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
         startedAt,
         endedAt,
         activeDuration: activeDuration,
+        notes: sessionTitle.isEmpty ? null : sessionTitle,
       );
       return null;
     } on ValidationException catch (e) {
