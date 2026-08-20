@@ -1,4 +1,7 @@
 # Project-level configuration.
+# Firebase's native Windows SDK still declares policies from CMake 3.5.
+# Keep CMake 4 compatible while the FlutterFire package updates that SDK.
+set(CMAKE_POLICY_VERSION_MINIMUM "3.5" CACHE STRING "Minimum policy version for native dependencies")
 cmake_minimum_required(VERSION 3.14)
 project(study_review_tracker LANGUAGES CXX)
 
