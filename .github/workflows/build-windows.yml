@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   build-windows:
@@ -32,6 +33,42 @@ jobs:
 
       - name: Build Windows release
         run: flutter build windows --release
+
+      # Enable this only after configuring Microsoft Artifact Signing and
+      # GitHub OIDC. When disabled, the build remains functional but unsigned.
+      - name: Authenticate for Artifact Signing
+        if: ${{ vars.ARTIFACT_SIGNING_ENABLED == 'true' }}
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign Windows application files
+        if: ${{ vars.ARTIFACT_SIGNING_ENABLED == 'true' }}
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_CERTIFICATE_PROFILE }}
+          files-folder: ${{ github.workspace }}\build\windows\x64\runner\Release
+          files-folder-filter: exe,dll
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Study Review Tracker
+
+      - name: Verify signed Windows files
+        if: ${{ vars.ARTIFACT_SIGNING_ENABLED == 'true' }}
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem build\windows\x64\runner\Release -Recurse -Include *.exe,*.dll
+          $invalid = $files | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }
+          if ($invalid) {
+            $invalid | ForEach-Object { Write-Error "Invalid signature: $($_.FullName)" }
+            exit 1
+          }
 
       - name: Package executable bundle
         shell: pwsh

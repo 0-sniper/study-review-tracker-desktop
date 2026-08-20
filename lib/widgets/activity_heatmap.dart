@@ -31,9 +31,11 @@ class ActivityHeatmap extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const gap = 9.0;
+        // The neighbouring trend card has a fixed chart height. Cap the squares
+        // so all four rows remain visible within the shared desktop card height.
+        const gap = 8.0;
         final widthBasedSize = (constraints.maxWidth - (gap * (_columns - 1))) / _columns;
-        final cellSize = widthBasedSize.clamp(22.0, 50.0);
+        final cellSize = widthBasedSize.clamp(20.0, 40.0);
         final gridWidth = (cellSize * _columns) + (gap * (_columns - 1));
         final gridHeight = (cellSize * _rows) + (gap * (_rows - 1));
 
@@ -45,7 +47,7 @@ class ActivityHeatmap extends StatelessWidget {
               reviews: totalReviews,
               total: formatDuration(totalSeconds),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             Center(
               child: SizedBox(
                 width: math.min(constraints.maxWidth, gridWidth),
@@ -180,7 +182,7 @@ class _ActivityCellState extends State<_ActivityCell> {
             duration: const Duration(milliseconds: 150),
             decoration: BoxDecoration(
               color: widget.color,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(9),
               border: Border.all(
                 color: day != null && day.reviewCount > 0
                     ? theme.colorScheme.primary.withValues(alpha: 0.26)

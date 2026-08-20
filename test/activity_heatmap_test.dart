@@ -35,6 +35,8 @@ void main() {
       final size = tester.getSize(cells.at(index));
       expect(size.width, greaterThan(10));
       expect(size.height, greaterThan(10));
+      expect(size.width, lessThanOrEqualTo(40));
+      expect(size.height, lessThanOrEqualTo(40));
     }
     expect(tester.takeException(), isNull);
   });
