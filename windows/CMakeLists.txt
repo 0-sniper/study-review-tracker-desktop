@@ -5,6 +5,10 @@ set(CMAKE_POLICY_VERSION_MINIMUM "3.5" CACHE STRING "Minimum policy version for 
 cmake_minimum_required(VERSION 3.14)
 project(study_review_tracker LANGUAGES CXX)
 
+# permission_handler's Windows backend still includes the legacy coroutine
+# header. Silence the Visual Studio 2026 deprecation error for all targets.
+add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "StudyReviewTracker")
