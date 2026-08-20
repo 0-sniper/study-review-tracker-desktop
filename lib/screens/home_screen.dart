@@ -128,6 +128,10 @@ class _HomeScreenState extends State<HomeScreen>
         case 'resume':
           _activeReviewViewModel.resume();
         case 'stop':
+          if (_reviewOverlayVisible) {
+            await _reviewOverlayWindow?.hide();
+            _reviewOverlayVisible = false;
+          }
           final error = await _activeReviewViewModel.stop();
           await _appViewModel.refresh();
           if (error != null && mounted) _showInfo(error);

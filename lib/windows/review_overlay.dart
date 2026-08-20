@@ -19,6 +19,7 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
   String _sessionTitle = '';
   Duration _elapsed = Duration.zero;
   bool _paused = false;
+  bool _isHovered = false;
 
   @override
   void initState() {
@@ -44,9 +45,9 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
       return null;
     });
     const options = WindowOptions(
-      size: Size(350, 92),
-      minimumSize: Size(350, 92),
-      maximumSize: Size(350, 92),
+      size: Size(380, 100),
+      minimumSize: Size(380, 100),
+      maximumSize: Size(380, 100),
       backgroundColor: Colors.transparent,
       skipTaskbar: true,
       titleBarStyle: TitleBarStyle.hidden,
@@ -60,6 +61,11 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
   }
 
   Future<void> _sendCommand(String command) async {
+    // Stop should disappear immediately, even if the main window is busy
+    // writing the session to SQLite or is temporarily behind another app.
+    if (command == 'stop') {
+      await windowManager.hide();
+    }
     final all = await WindowController.getAll();
     final mainWindow = all.where((window) => window.arguments != 'review-overlay').firstOrNull;
     if (mainWindow != null) {
@@ -77,9 +83,16 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
       home: Scaffold(
         backgroundColor: Colors.transparent,
         body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: ClipRRect(
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _isHovered = true),
+            onExit: (_) => setState(() => _isHovered = false),
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+              opacity: _isHovered ? 1.0 : 0.36,
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: ClipRRect(
               borderRadius: BorderRadius.circular(26),
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
@@ -89,7 +102,8 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                     final colors = theme.colorScheme;
                     final accent = _paused ? colors.tertiary : colors.primary;
                     return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+
                       decoration: BoxDecoration(
                         color: colors.surfaceContainerHigh.withValues(
                           alpha: theme.brightness == Brightness.dark ? 0.82 : 0.9,
@@ -154,6 +168,8 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                       ),
                     );
                   },
+                ),
+              ),
                 ),
               ),
             ),
