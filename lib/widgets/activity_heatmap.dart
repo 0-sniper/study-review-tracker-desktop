@@ -194,7 +194,7 @@ class _ActivityCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (day == null) return SizedBox(height: size);
+    if (day == null) return SizedBox(width: double.infinity, height: size);
     final theme = Theme.of(context);
     final details = '${formatDateShort(day!.date)}\n${day!.reviewCount} مرور · ${formatDuration(day!.totalSeconds)}';
 
@@ -202,6 +202,7 @@ class _ActivityCell extends StatelessWidget {
       message: details,
       waitDuration: const Duration(milliseconds: 250),
       child: SizedBox(
+        width: double.infinity,
         height: size,
         child: Padding(
           padding: const EdgeInsets.only(bottom: 4),
