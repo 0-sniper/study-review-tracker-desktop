@@ -56,7 +56,8 @@ class StatisticsTab extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: _cardPadded(ActivityHeatmap(days: dailyActivity)),
+                        child:
+                            _cardPadded(ActivityHeatmap(days: dailyActivity)),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -67,9 +68,7 @@ class StatisticsTab extends StatelessWidget {
                 ),
           const SizedBox(height: 24),
         ],
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
+        _ResponsiveStatGrid(
           children: [
             _StatCard(
               icon: Icons.schedule_outlined,
@@ -94,9 +93,7 @@ class StatisticsTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
+        _ResponsiveStatGrid(
           children: [
             _StatCard(
               icon: Icons.today_outlined,
@@ -127,7 +124,40 @@ class StatisticsTab extends StatelessWidget {
   }
 
   Widget _cardPadded(Widget child) {
-    return Card(child: Padding(padding: const EdgeInsets.all(16), child: child));
+    return Card(
+        child: Padding(padding: const EdgeInsets.all(16), child: child));
+  }
+}
+
+class _ResponsiveStatGrid extends StatelessWidget {
+  const _ResponsiveStatGrid({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desiredColumns = constraints.maxWidth >= 1080
+            ? 4
+            : constraints.maxWidth >= 620
+                ? 2
+                : 1;
+        final columns = desiredColumns.clamp(1, children.length);
+        const spacing = 12.0;
+        final cardWidth =
+            (constraints.maxWidth - (spacing * (columns - 1))) / columns;
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final child in children)
+              SizedBox(width: cardWidth, child: child),
+          ],
+        );
+      },
+    );
   }
 }
 
@@ -147,7 +177,6 @@ class _StatCard extends StatelessWidget {
     final theme = Theme.of(context);
     return Card(
       child: Container(
-        width: 200,
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -189,10 +218,18 @@ class _LessonBreakdownCard extends StatelessWidget {
             child: const Row(
               children: [
                 Expanded(flex: 4, child: Text('درس')),
-                Expanded(flex: 2, child: Text('مرورها', textAlign: TextAlign.center)),
-                Expanded(flex: 3, child: Text('زمان کل', textAlign: TextAlign.center)),
-                Expanded(flex: 3, child: Text('میانگین', textAlign: TextAlign.center)),
-                Expanded(flex: 3, child: Text('آخرین مرور', textAlign: TextAlign.end)),
+                Expanded(
+                    flex: 2,
+                    child: Text('مرورها', textAlign: TextAlign.center)),
+                Expanded(
+                    flex: 3,
+                    child: Text('زمان کل', textAlign: TextAlign.center)),
+                Expanded(
+                    flex: 3,
+                    child: Text('میانگین', textAlign: TextAlign.center)),
+                Expanded(
+                    flex: 3,
+                    child: Text('آخرین مرور', textAlign: TextAlign.end)),
               ],
             ),
           ),
@@ -231,11 +268,15 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
       onExit: (_) => setState(() => _hovered = false),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        color: _hovered ? colors.primaryContainer.withValues(alpha: 0.34) : Colors.transparent,
+        color: _hovered
+            ? colors.primaryContainer.withValues(alpha: 0.34)
+            : Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
         decoration: BoxDecoration(
           border: widget.showDivider
-              ? Border(bottom: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.6)))
+              ? Border(
+                  bottom: BorderSide(
+                      color: colors.outlineVariant.withValues(alpha: 0.6)))
               : null,
         ),
         child: Row(
@@ -258,7 +299,8 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
                     child: Text(
                       lesson.name,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                   ),
                 ],
@@ -266,7 +308,8 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
             ),
             Expanded(
               flex: 2,
-              child: _TableMetric(value: '${lesson.reviewCount}', label: 'جلسه'),
+              child:
+                  _TableMetric(value: '${lesson.reviewCount}', label: 'جلسه'),
             ),
             Expanded(
               flex: 3,
@@ -275,7 +318,9 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
             Expanded(
               flex: 3,
               child: _TableMetric(
-                value: lesson.reviewCount > 0 ? formatDuration(lesson.averageSeconds) : '—',
+                value: lesson.reviewCount > 0
+                    ? formatDuration(lesson.averageSeconds)
+                    : '—',
               ),
             ),
             Expanded(
@@ -285,7 +330,8 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
                     ? '—'
                     : formatDateShort(DateTime.parse(lesson.lastReviewed!)),
                 textAlign: TextAlign.end,
-                style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: colors.onSurfaceVariant),
               ),
             ),
           ],
@@ -307,9 +353,13 @@ class _TableMetric extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(value, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+        Text(value,
+            style: theme.textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700)),
         if (label != null)
-          Text(label!, style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          Text(label!,
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
       ],
     );
   }

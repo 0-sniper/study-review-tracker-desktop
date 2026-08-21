@@ -12,6 +12,7 @@ import '../services/firestore_sync_service.dart';
 import '../services/import_service.dart';
 import '../view_models/active_review_view_model.dart';
 import '../view_models/app_view_model.dart';
+import '../widgets/confirmation_dialog.dart';
 import '../widgets/history_tab.dart';
 import '../widgets/lesson_dialog.dart';
 import '../widgets/lesson_sidebar.dart';
@@ -154,7 +155,8 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     _reviewOverlayWindow ??= await WindowController.create(
-      const WindowConfiguration(arguments: 'review-overlay', hiddenAtLaunch: true),
+      const WindowConfiguration(
+          arguments: 'review-overlay', hiddenAtLaunch: true),
     );
     if (!_reviewOverlayVisible) {
       await _reviewOverlayWindow!.show();
@@ -201,10 +203,10 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _archiveLesson() async {
     final lesson = _appViewModel.selectedLesson;
     if (lesson == null) return;
-    final confirmed = await _confirm(
+    final confirmed = await showConfirmationDialog(
+      context,
       title: 'Archive lesson',
-      message:
-          'Archive "${lesson.name}"? It will be hidden from the active '
+      message: 'Archive "${lesson.name}"? It will be hidden from the active '
           'list, but its history is kept.',
       confirmLabel: 'Archive',
     );
@@ -219,10 +221,10 @@ class _HomeScreenState extends State<HomeScreen>
     if (lesson == null) return;
     final count =
         _appViewModel.statsByLessonId[lesson.lessonId]?.reviewCount ?? 0;
-    final confirmed = await _confirm(
+    final confirmed = await showConfirmationDialog(
+      context,
       title: 'Delete lesson',
-      message:
-          'Permanently delete "${lesson.name}" and its $count review '
+      message: 'Permanently delete "${lesson.name}" and its $count review '
           'session${count == 1 ? '' : 's'}? This cannot be undone.',
       confirmLabel: 'Delete',
       isDestructive: true,
@@ -247,10 +249,10 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _importCsv() async {
-    final confirmed = await _confirm(
+    final confirmed = await showConfirmationDialog(
+      context,
       title: 'Import CSV',
-      message:
-          'This adds lessons and review sessions from the file into your '
+      message: 'This adds lessons and review sessions from the file into your '
           'data. Lessons are merged by name, and sessions that already '
           'exist (same lesson and start time) are skipped automatically '
           '- importing the same file twice is safe.',
@@ -366,39 +368,6 @@ class _HomeScreenState extends State<HomeScreen>
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<bool> _confirm({
-    required String title,
-    required String message,
-    required String confirmLabel,
-    bool isDestructive = false,
-  }) async {
-    final theme = Theme.of(context);
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: isDestructive
-                ? FilledButton.styleFrom(
-                    backgroundColor: theme.colorScheme.error,
-                    foregroundColor: theme.colorScheme.onError,
-                  )
-                : null,
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(confirmLabel),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
-  }
-
   /// [inDrawer] controls whether picking a lesson (or tapping "add") should
   /// also close the enclosing Drawer - only relevant on narrow screens,
   /// where the sidebar lives inside one.
@@ -426,6 +395,7 @@ class _HomeScreenState extends State<HomeScreen>
         ReviewTab(
           viewModel: _activeReviewViewModel,
           selectedLesson: _appViewModel.selectedLesson,
+          overallStats: _appViewModel.overallStats,
           onStopped: _appViewModel.refresh,
           onManualEntry: _manualEntry,
         ),
@@ -505,26 +475,61 @@ class _HomeScreenState extends State<HomeScreen>
         icon: const Icon(Icons.delete_outline),
         tooltip: 'Delete lesson',
       ),
-      const SizedBox(width: 16),
-      IconButton(
-        onPressed: _importCsv,
-        icon: const Icon(Icons.upload_file_outlined),
-        tooltip: 'Import CSV',
-      ),
-      IconButton(
-        onPressed: _exportCsv,
-        icon: const Icon(Icons.description_outlined),
-        tooltip: 'Export CSV',
-      ),
-      IconButton(
-        onPressed: _exportExcel,
-        icon: const Icon(Icons.grid_on_outlined),
-        tooltip: 'Export Excel',
-      ),
-      IconButton(
-        onPressed: _enableAutoSync,
-        icon: const Icon(Icons.sync),
-        tooltip: 'Enable auto-sync from Downloads',
+      const SizedBox(width: 12),
+      PopupMenuButton<_MenuAction>(
+        tooltip: 'Data and sync',
+        icon: const Icon(Icons.more_horiz_rounded),
+        onSelected: (action) {
+          switch (action) {
+            case _MenuAction.importCsv:
+              _importCsv();
+              break;
+            case _MenuAction.exportCsv:
+              _exportCsv();
+              break;
+            case _MenuAction.exportExcel:
+              _exportExcel();
+              break;
+            case _MenuAction.enableAutoSync:
+              _enableAutoSync();
+              break;
+            case _MenuAction.edit:
+            case _MenuAction.archive:
+            case _MenuAction.delete:
+              break;
+          }
+        },
+        itemBuilder: (context) => const [
+          PopupMenuItem(
+            value: _MenuAction.importCsv,
+            child: ListTile(
+              leading: Icon(Icons.upload_file_outlined),
+              title: Text('Import CSV'),
+            ),
+          ),
+          PopupMenuItem(
+            value: _MenuAction.exportCsv,
+            child: ListTile(
+              leading: Icon(Icons.description_outlined),
+              title: Text('Export CSV'),
+            ),
+          ),
+          PopupMenuItem(
+            value: _MenuAction.exportExcel,
+            child: ListTile(
+              leading: Icon(Icons.grid_on_outlined),
+              title: Text('Export Excel'),
+            ),
+          ),
+          PopupMenuDivider(),
+          PopupMenuItem(
+            value: _MenuAction.enableAutoSync,
+            child: ListTile(
+              leading: Icon(Icons.sync),
+              title: Text('Enable auto-sync from Downloads'),
+            ),
+          ),
+        ],
       ),
       const SizedBox(width: 8),
     ];
@@ -630,6 +635,7 @@ class _HomeScreenState extends State<HomeScreen>
         final isInitialLoad =
             _appViewModel.isLoading && _appViewModel.lessons.isEmpty;
         final isNarrow = MediaQuery.sizeOf(context).width < _narrowBreakpoint;
+        final colors = Theme.of(context).colorScheme;
 
         return Scaffold(
           floatingActionButton: AnimatedBuilder(
@@ -645,13 +651,12 @@ class _HomeScreenState extends State<HomeScreen>
                 onTabSelected: (i) => _tabController.animateTo(i),
                 actionIcon: Icons.add_rounded,
                 actionTooltip: 'Add lesson',
-                onAction: _activeReviewViewModel.isRunning
-                    ? null
-                    : _addLesson,
+                onAction: _activeReviewViewModel.isRunning ? null : _addLesson,
               );
             },
           ),
-          floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+          floatingActionButtonLocation:
+              FloatingActionButtonLocation.centerFloat,
           appBar: AppBar(
             title: const Text('Study Review Tracker'),
             actions: [
@@ -677,32 +682,47 @@ class _HomeScreenState extends State<HomeScreen>
           body: Stack(
             children: [
               Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0.7, -0.9),
+                      radius: 1.25,
+                      colors: [
+                        colors.primaryContainer.withValues(alpha: 0.24),
+                        colors.surface,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
                 child: isInitialLoad
                     ? const Center(child: CircularProgressIndicator())
                     : _appViewModel.loadError != null
-                    ? Center(child: Text(_appViewModel.loadError!))
-                    : isNarrow
-                    ? _buildTabs()
-                    : Row(
-                        children: [
-                          SizedBox(
-                            width: 280,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  right: BorderSide(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.outlineVariant,
+                        ? Center(child: Text(_appViewModel.loadError!))
+                        : isNarrow
+                            ? _buildTabs()
+                            : Row(
+                                children: [
+                                  SizedBox(
+                                    width: 280,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        border: Border(
+                                          right: BorderSide(
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.outlineVariant,
+                                          ),
+                                        ),
+                                      ),
+                                      child: _buildSidebar(context,
+                                          inDrawer: false),
+                                    ),
                                   ),
-                                ),
+                                  Expanded(child: _buildTabs()),
+                                ],
                               ),
-                              child: _buildSidebar(context, inDrawer: false),
-                            ),
-                          ),
-                          Expanded(child: _buildTabs()),
-                        ],
-                      ),
               ),
             ],
           ),

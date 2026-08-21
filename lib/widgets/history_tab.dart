@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/lesson.dart';
+import 'confirmation_dialog.dart';
 import '../models/review_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
@@ -43,16 +44,23 @@ class HistoryTab extends StatelessWidget {
               Text('درس:', style: theme.textTheme.bodyMedium),
               const SizedBox(width: 12),
               Expanded(
-                child: DropdownButton<int?>(
+                child: DropdownButtonFormField<int?>(
+                  key: ValueKey('history-filter-$filterLessonId'),
                   isExpanded: true,
-                  value: filterLessonId,
+                  initialValue: filterLessonId,
+                  decoration: const InputDecoration(
+                    labelText: 'فیلتر درس',
+                    prefixIcon: Icon(Icons.filter_list_rounded),
+                  ),
                   hint: const Text('همهٔ درس‌ها'),
                   items: [
-                    const DropdownMenuItem<int?>(value: null, child: Text('همهٔ درس‌ها')),
+                    const DropdownMenuItem<int?>(
+                        value: null, child: Text('همهٔ درس‌ها')),
                     ...lessons.map(
                       (lesson) => DropdownMenuItem<int?>(
                         value: lesson.lessonId,
-                        child: Text(lesson.name, overflow: TextOverflow.ellipsis),
+                        child:
+                            Text(lesson.name, overflow: TextOverflow.ellipsis),
                       ),
                     ),
                   ],
@@ -64,19 +72,24 @@ class HistoryTab extends StatelessWidget {
         ),
         Expanded(
           child: sessions.isEmpty
-              ? Center(child: Text('هنوز هیچ مرور ثبت نشده است.', style: theme.textTheme.bodyLarge))
+              ? Center(
+                  child: Text('هنوز هیچ مرور ثبت نشده است.',
+                      style: theme.textTheme.bodyLarge))
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
                   itemCount: sessions.length,
-                  separatorBuilder: (context, index) => const SizedBox(height: 8),
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final session = sessions[index];
                     final start = DateTime.parse(session.startTime);
                     final end = DateTime.parse(session.endTime);
-                    final hasTitle = session.notes != null && session.notes!.isNotEmpty;
+                    final hasTitle =
+                        session.notes != null && session.notes!.isNotEmpty;
                     return Card(
                       child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 7),
                         leading: CircleAvatar(
                           backgroundColor: lessonColor(session.lessonId),
                           foregroundColor: Colors.white,
@@ -86,8 +99,11 @@ class HistoryTab extends StatelessWidget {
                           ),
                         ),
                         title: Text(
-                          hasTitle ? session.notes! : (session.lessonName ?? 'درس نامشخص'),
-                          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                          hasTitle
+                              ? session.notes!
+                              : (session.lessonName ?? 'درس نامشخص'),
+                          style: theme.textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         subtitle: Text(
                           '${session.lessonName ?? ''}  ·  ${formatDateShort(start)}  ·  '
@@ -143,9 +159,11 @@ class HistoryTab extends StatelessWidget {
                     decoration: const InputDecoration(labelText: 'درس'),
                     items: lessons
                         .where((lesson) => lesson.lessonId != null)
-                        .map((lesson) => DropdownMenuItem(value: lesson.lessonId, child: Text(lesson.name)))
+                        .map((lesson) => DropdownMenuItem(
+                            value: lesson.lessonId, child: Text(lesson.name)))
                         .toList(),
-                    onChanged: (value) => setDialogState(() => lessonId = value ?? lessonId),
+                    onChanged: (value) =>
+                        setDialogState(() => lessonId = value ?? lessonId),
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -173,7 +191,9 @@ class HistoryTab extends StatelessWidget {
                   ),
                   if (error != null) ...[
                     const SizedBox(height: 8),
-                    Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    Text(error!,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error)),
                   ],
                 ],
               ),
@@ -209,19 +229,16 @@ class HistoryTab extends StatelessWidget {
     titleController.dispose();
   }
 
-  Future<void> _confirmDelete(BuildContext context, ReviewSession session) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('حذف مرور'),
-        content: const Text('این جلسهٔ مرور حذف شود؟ این عمل قابل بازگردانی نیست.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('انصراف')),
-          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('حذف')),
-        ],
-      ),
+  Future<void> _confirmDelete(
+      BuildContext context, ReviewSession session) async {
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'حذف مرور',
+      message: 'این جلسهٔ مرور حذف شود؟ این عمل قابل بازگردانی نیست.',
+      confirmLabel: 'حذف',
+      isDestructive: true,
     );
-    if (confirmed == true && session.sessionId != null) onDelete(session.sessionId!);
+    if (confirmed && session.sessionId != null) onDelete(session.sessionId!);
   }
 }
 
@@ -246,9 +263,11 @@ class _DateTimePickerTile extends StatelessWidget {
       lastDate: DateTime.now().add(const Duration(days: 1)),
     );
     if (date == null || !context.mounted) return;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(value));
+    final time = await showTimePicker(
+        context: context, initialTime: TimeOfDay.fromDateTime(value));
     if (time == null) return;
-    onChanged(DateTime(date.year, date.month, date.day, time.hour, time.minute));
+    onChanged(
+        DateTime(date.year, date.month, date.day, time.hour, time.minute));
   }
 
   @override

@@ -53,6 +53,13 @@ class LessonSidebar extends StatelessWidget {
                   ),
                 ),
               ],
+              const Spacer(),
+              IconButton.filledTonal(
+                onPressed: enabled ? onAdd : null,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                tooltip: 'Add lesson',
+                visualDensity: VisualDensity.compact,
+              ),
             ],
           ),
         ),
@@ -106,32 +113,51 @@ class LessonSidebar extends StatelessWidget {
                     final isSelected = lesson.lessonId == selectedLessonId;
                     final color = lessonColor(lesson.lessonId);
 
-                    return ListTile(
-                      selected: isSelected,
-                      enabled: enabled,
-                      leading: CircleAvatar(
-                        backgroundColor: color,
-                        foregroundColor: Colors.white,
-                        child: Text(
-                          lessonInitial(lesson.name),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 170),
+                      curve: Curves.easeOut,
+                      margin: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? color.withValues(alpha: 0.15)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(16),
+                        border: BorderDirectional(
+                          start: BorderSide(
+                            color: isSelected ? color : Colors.transparent,
+                            width: 4,
+                          ),
                         ),
                       ),
-                      title: Text(
-                        lesson.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
+                      child: ListTile(
+                        selected: false,
+                        enabled: enabled,
+                        leading: CircleAvatar(
+                          backgroundColor: color,
+                          foregroundColor: Colors.white,
+                          child: Text(
+                            lessonInitial(lesson.name),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
+                        title: Text(
+                          lesson.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: isSelected ? color : null,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '$reviewCount review${reviewCount == 1 ? '' : 's'} '
+                          '\u00b7 ${formatDuration(stats?.totalSeconds ?? 0)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: () => onSelect(lesson.lessonId!),
                       ),
-                      subtitle: Text(
-                        '$reviewCount review${reviewCount == 1 ? '' : 's'} '
-                        '\u00b7 ${formatDuration(stats?.totalSeconds ?? 0)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onTap: () => onSelect(lesson.lessonId!),
                     );
                   },
                 ),
