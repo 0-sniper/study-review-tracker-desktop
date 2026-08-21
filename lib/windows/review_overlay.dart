@@ -108,10 +108,10 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                       final title =
                           _sessionTitle.isEmpty ? _lessonName : _sessionTitle;
                       final textColor = colors.onSurface.withValues(
-                        alpha: isIdle ? 0.90 : 1,
+                        alpha: isIdle ? 0.82 : 1,
                       );
                       final secondaryTextColor = colors.onSurfaceVariant
-                          .withValues(alpha: isIdle ? 0.88 : 1);
+                          .withValues(alpha: isIdle ? 0.78 : 1);
 
                       return AnimatedContainer(
                         duration: const Duration(milliseconds: 220),
@@ -126,19 +126,19 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                           // desktop pixels show through the text and controls.
                           color: colors.surfaceContainerHigh.withValues(
                             alpha: theme.brightness == Brightness.dark
-                                ? (isIdle ? 0.58 : 0.82)
-                                : (isIdle ? 0.70 : 0.90),
+                                ? (isIdle ? 0.42 : 0.82)
+                                : (isIdle ? 0.36 : 0.90),
                           ),
                           borderRadius: BorderRadius.circular(26),
                           border: Border.all(
                             color: Colors.white.withValues(
-                              alpha: isIdle ? 0.18 : 0.34,
+                              alpha: isIdle ? 0.10 : 0.34,
                             ),
                           ),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withValues(
-                                alpha: isIdle ? 0.12 : 0.25,
+                                alpha: isIdle ? 0.07 : 0.25,
                               ),
                               blurRadius: isIdle ? 18 : 28,
                               offset: const Offset(0, 12),
@@ -153,7 +153,7 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: accent.withValues(
-                                  alpha: isIdle ? 0.12 : 0.18,
+                                  alpha: isIdle ? 0.08 : 0.18,
                                 ),
                               ),
                               child: Icon(
@@ -161,7 +161,7 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                                     ? Icons.pause_rounded
                                     : Icons.timer_outlined,
                                 color: accent.withValues(
-                                  alpha: isIdle ? 0.78 : 1,
+                                  alpha: isIdle ? 0.68 : 1,
                                 ),
                               ),
                             ),
@@ -218,7 +218,7 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                               icon: Icon(
                                 Icons.stop_rounded,
                                 color: colors.error.withValues(
-                                  alpha: isIdle ? 0.82 : 1,
+                                  alpha: isIdle ? 0.70 : 1,
                                 ),
                               ),
                             ),
