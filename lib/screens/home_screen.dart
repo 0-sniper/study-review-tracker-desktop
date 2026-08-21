@@ -484,14 +484,6 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  Widget _themeToggleButton() {
-    return IconButton(
-      onPressed: widget.onCycleThemeMode,
-      icon: Icon(_themeModeIcon()),
-      tooltip: 'Theme: ${_themeModeLabel()} (tap to change)',
-    );
-  }
-
   List<Widget> _wideActions(bool hasSelection) {
     return [
       IconButton(
@@ -766,7 +758,6 @@ class _HomeScreenState extends State<HomeScreen>
               ...isNarrow
                   ? _narrowActions(hasSelection)
                   : _wideActions(hasSelection),
-              _themeToggleButton(),
             ],
           ),
           // Scaffold auto-adds the AppBar's hamburger icon whenever a
