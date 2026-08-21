@@ -676,14 +676,6 @@ class _HomeScreenState extends State<HomeScreen>
       selectedIndex: _tabController.index,
       labelType: NavigationRailLabelType.all,
       groupAlignment: -0.72,
-      leading: Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 18),
-        child: IconButton.filledTonal(
-          onPressed: _activeReviewViewModel.isRunning ? null : _addLesson,
-          icon: const Icon(Icons.add_rounded),
-          tooltip: 'Add lesson',
-        ),
-      ),
       destinations: const [
         NavigationRailDestination(
           icon: Icon(Icons.timer_outlined),
