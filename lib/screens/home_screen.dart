@@ -13,6 +13,7 @@ import '../services/import_service.dart';
 import '../view_models/active_review_view_model.dart';
 import '../view_models/app_view_model.dart';
 import '../widgets/confirmation_dialog.dart';
+import '../widgets/desktop_glass_navigation_pill.dart';
 import '../widgets/history_tab.dart';
 import '../widgets/lesson_dialog.dart';
 import '../widgets/lesson_sidebar.dart';
@@ -668,40 +669,77 @@ class _HomeScreenState extends State<HomeScreen>
     ];
   }
 
-  Widget _buildDesktopRail({required bool compact}) {
-    return NavigationRail(
-      minWidth: compact ? 72 : 84,
-      minExtendedWidth: 180,
-      backgroundColor: Colors.transparent,
-      selectedIndex: _tabController.index,
-      labelType: NavigationRailLabelType.all,
-      groupAlignment: -0.72,
-      destinations: const [
-        NavigationRailDestination(
-          icon: Icon(Icons.timer_outlined),
-          selectedIcon: Icon(Icons.timer_rounded),
-          label: Text('Review'),
-        ),
-        NavigationRailDestination(
-          icon: Icon(Icons.history_outlined),
-          selectedIcon: Icon(Icons.history_rounded),
-          label: Text('History'),
-        ),
-        NavigationRailDestination(
-          icon: Icon(Icons.bar_chart_outlined),
-          selectedIcon: Icon(Icons.bar_chart_rounded),
-          label: Text('Statistics'),
+  Widget _buildDesktopHeader({
+    required bool hasSelection,
+    required bool compact,
+  }) {
+    return SizedBox(
+      height: 72,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          AnimatedBuilder(
+            animation: _tabController,
+            builder: (context, _) => DesktopGlassNavigationPill(
+              tabs: const [
+                GlassNavTab(icon: Icons.timer_outlined, label: 'Review'),
+                GlassNavTab(icon: Icons.history_outlined, label: 'History'),
+                GlassNavTab(
+                  icon: Icons.bar_chart_outlined,
+                  label: 'Statistics',
+                ),
+              ],
+              selectedIndex: _tabController.index,
+              onTabSelected: (index) => _tabController.animateTo(index),
+              themeIcon: _themeModeIcon(),
+              themeTooltip: 'Theme: ${_themeModeLabel()} (tap to change)',
+              onThemeTap: widget.onCycleThemeMode,
+            ),
+          ),
+          Positioned(
+            right: 12,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: compact
+                  ? _narrowActions(hasSelection)
+                  : _wideActions(hasSelection),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopContent({
+    required BuildContext context,
+    required bool hasSelection,
+    required bool compact,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        _buildDesktopHeader(hasSelection: hasSelection, compact: compact),
+        Expanded(
+          child: Row(
+            children: [
+              SizedBox(
+                width: compact ? 264 : 304,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surface.withValues(alpha: 0.56),
+                    border: BorderDirectional(
+                      end: BorderSide(color: colors.outlineVariant),
+                    ),
+                  ),
+                  child: _buildSidebar(context, inDrawer: false),
+                ),
+              ),
+              VerticalDivider(width: 1, color: colors.outlineVariant),
+              Expanded(child: _buildTabs()),
+            ],
+          ),
         ),
       ],
-      onDestinationSelected: (index) => _tabController.animateTo(index),
-      trailing: Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: IconButton(
-          onPressed: widget.onCycleThemeMode,
-          icon: Icon(_themeModeIcon()),
-          tooltip: 'Theme: ${_themeModeLabel()} (tap to change)',
-        ),
-      ),
     );
   }
 
@@ -744,14 +782,12 @@ class _HomeScreenState extends State<HomeScreen>
               : null,
           floatingActionButtonLocation:
               FloatingActionButtonLocation.centerFloat,
-          appBar: AppBar(
-            title: const Text('Study Review Tracker'),
-            actions: [
-              ...isNarrow
-                  ? _narrowActions(hasSelection)
-                  : _wideActions(hasSelection),
-            ],
-          ),
+          appBar: isNarrow
+              ? AppBar(
+                  title: const Text('Study Review Tracker'),
+                  actions: _narrowActions(hasSelection),
+                )
+              : null,
           // Scaffold auto-adds the AppBar's hamburger icon whenever a
           // drawer is supplied, and omits it when this is null - no manual
           // wiring needed for open/close on the button side.
@@ -788,30 +824,10 @@ class _HomeScreenState extends State<HomeScreen>
                         ? Center(child: Text(_appViewModel.loadError!))
                         : isNarrow
                             ? _buildTabs()
-                            : Row(
-                                children: [
-                                  _buildDesktopRail(compact: isCompactDesktop),
-                                  VerticalDivider(
-                                    width: 1,
-                                    color: colors.outlineVariant,
-                                  ),
-                                  SizedBox(
-                                    width: isCompactDesktop ? 264 : 304,
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: colors.surface
-                                            .withValues(alpha: 0.56),
-                                        border: BorderDirectional(
-                                          end: BorderSide(
-                                              color: colors.outlineVariant),
-                                        ),
-                                      ),
-                                      child: _buildSidebar(context,
-                                          inDrawer: false),
-                                    ),
-                                  ),
-                                  Expanded(child: _buildTabs()),
-                                ],
+                            : _buildDesktopContent(
+                                context: context,
+                                hasSelection: hasSelection,
+                                compact: isCompactDesktop,
                               ),
               ),
             ],
