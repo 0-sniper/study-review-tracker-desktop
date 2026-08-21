@@ -118,12 +118,11 @@ class _DesktopPillTab extends StatelessWidget {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOut,
-              constraints: BoxConstraints(
-                minWidth: selected ? 126 : 48,
-                minHeight: 42,
-              ),
+              width: selected ? 132 : 48,
+              height: 42,
+              alignment: Alignment.center,
               padding: selected
-                  ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
+                  ? const EdgeInsets.symmetric(horizontal: 12)
                   : EdgeInsets.zero,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(22),
@@ -142,11 +141,15 @@ class _DesktopPillTab extends StatelessWidget {
                       children: [
                         Icon(icon, size: 20, color: foreground),
                         const SizedBox(width: 8),
-                        Text(
-                          label,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: foreground,
-                            fontWeight: FontWeight.w800,
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: foreground,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ],

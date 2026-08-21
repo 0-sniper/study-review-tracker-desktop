@@ -673,31 +673,43 @@ class _HomeScreenState extends State<HomeScreen>
     required bool hasSelection,
     required bool compact,
   }) {
+    // The action cluster stays anchored at the top edge. Reserve its lane so
+    // the centered navigation pill can never render beneath it on smaller
+    // desktop windows.
+    final actionLaneWidth = compact ? 72.0 : 300.0;
     return SizedBox(
       height: 72,
       child: Stack(
-        alignment: Alignment.center,
         children: [
-          AnimatedBuilder(
-            animation: _tabController,
-            builder: (context, _) => DesktopGlassNavigationPill(
-              tabs: const [
-                GlassNavTab(icon: Icons.timer_outlined, label: 'Review'),
-                GlassNavTab(icon: Icons.history_outlined, label: 'History'),
-                GlassNavTab(
-                  icon: Icons.bar_chart_outlined,
-                  label: 'Statistics',
+          Positioned.fill(
+            left: actionLaneWidth,
+            child: Center(
+              child: AnimatedBuilder(
+                animation: _tabController,
+                builder: (context, _) => DesktopGlassNavigationPill(
+                  tabs: const [
+                    GlassNavTab(icon: Icons.timer_outlined, label: 'Review'),
+                    GlassNavTab(
+                      icon: Icons.history_outlined,
+                      label: 'History',
+                    ),
+                    GlassNavTab(
+                      icon: Icons.bar_chart_outlined,
+                      label: 'Statistics',
+                    ),
+                  ],
+                  selectedIndex: _tabController.index,
+                  onTabSelected: (index) => _tabController.animateTo(index),
+                  themeIcon: _themeModeIcon(),
+                  themeTooltip: 'Theme: ${_themeModeLabel()} (tap to change)',
+                  onThemeTap: widget.onCycleThemeMode,
                 ),
-              ],
-              selectedIndex: _tabController.index,
-              onTabSelected: (index) => _tabController.animateTo(index),
-              themeIcon: _themeModeIcon(),
-              themeTooltip: 'Theme: ${_themeModeLabel()} (tap to change)',
-              onThemeTap: widget.onCycleThemeMode,
+              ),
             ),
           ),
           Positioned(
-            right: 12,
+            left: 12,
+            top: 12,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: compact
