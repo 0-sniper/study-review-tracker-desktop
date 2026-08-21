@@ -20,6 +20,7 @@ import '../widgets/liquid_glass_nav_bar.dart';
 import '../widgets/manual_review_dialog.dart';
 import '../widgets/review_tab.dart';
 import '../widgets/statistics_tab.dart';
+import '../widgets/sync_center_dialog.dart';
 
 /// Below this width the persistent sidebar becomes a Drawer and the AppBar
 /// actions collapse into a single overflow menu. Matches Material's
@@ -37,6 +38,7 @@ enum _MenuAction {
   exportCsv,
   exportExcel,
   enableAutoSync,
+  reviewCloudSync,
 }
 
 /// Folder Syncthing keeps in sync with the "Study OS" recorder's Downloads
@@ -89,8 +91,8 @@ class _HomeScreenState extends State<HomeScreen>
     _tabController = TabController(length: 3, vsync: this);
     _autoImportService = AutoImportService(folderPath: _autoSyncFolderPath);
     _firestoreSyncService = FirestoreSyncService(
-      importService: _appViewModel.importService,
-      onSynced: _handleFirestoreSync,
+      database: widget.lessonRepository.db,
+      onApplied: _appViewModel.refresh,
     );
     _appViewModel.refresh();
     if (_supportsReviewOverlay) {
@@ -104,16 +106,11 @@ class _HomeScreenState extends State<HomeScreen>
     // prompt; that only happens when the user explicitly turns this on via
     // the menu (see _enableAutoSync).
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkAutoImport());
-    // Cloud sync starts on its own timeline (auth + first snapshot) and
-    // stays running for the life of the screen via its own listeners -
-    // unlike the Syncthing check above, it doesn't need a resume hook.
-    _firestoreSyncService.start();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _firestoreSyncService.dispose();
     if (_supportsReviewOverlay) {
       _activeReviewViewModel.removeListener(_syncReviewOverlay);
     }
@@ -188,15 +185,14 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  /// Callback for FirestoreSyncService - refreshes the UI and lets the user
-  /// know only when a sync pass actually changed something, so this stays
-  /// quiet on the (common) passes that find nothing new.
-  void _handleFirestoreSync(ImportResult result) {
-    if (!mounted) return;
-    if (result.lessonsCreated == 0 && result.sessionsImported == 0) return;
-    _appViewModel.refresh().then((_) {
-      if (mounted) _showInfo('Synced from cloud: ${_summarizeImport(result)}');
-    });
+  Future<void> _openSyncCenter() async {
+    final applied = await showDialog<bool>(
+      context: context,
+      builder: (_) => SyncCenterDialog(service: _firestoreSyncService),
+    );
+    if (applied == true && mounted) {
+      await _appViewModel.refresh();
+    }
   }
 
   Future<void> _addLesson() async {
@@ -485,6 +481,12 @@ class _HomeScreenState extends State<HomeScreen>
         tooltip: 'Delete lesson',
       ),
       const SizedBox(width: 12),
+      IconButton.filledTonal(
+        onPressed: _openSyncCenter,
+        icon: const Icon(Icons.sync_alt_rounded),
+        tooltip: 'بازبینی و تأیید همگام‌سازی',
+      ),
+      const SizedBox(width: 8),
       PopupMenuButton<_MenuAction>(
         tooltip: 'Data and sync',
         icon: const Icon(Icons.more_horiz_rounded),
@@ -501,6 +503,9 @@ class _HomeScreenState extends State<HomeScreen>
               break;
             case _MenuAction.enableAutoSync:
               _enableAutoSync();
+              break;
+            case _MenuAction.reviewCloudSync:
+              _openSyncCenter();
               break;
             case _MenuAction.edit:
             case _MenuAction.archive:
@@ -570,6 +575,9 @@ class _HomeScreenState extends State<HomeScreen>
             case _MenuAction.enableAutoSync:
               _enableAutoSync();
               break;
+            case _MenuAction.reviewCloudSync:
+              _openSyncCenter();
+              break;
           }
         },
         itemBuilder: (context) => [
@@ -620,6 +628,13 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           const PopupMenuDivider(),
+          const PopupMenuItem(
+            value: _MenuAction.reviewCloudSync,
+            child: ListTile(
+              leading: Icon(Icons.sync_alt_rounded),
+              title: Text('بازبینی همگام‌سازی'),
+            ),
+          ),
           const PopupMenuItem(
             value: _MenuAction.enableAutoSync,
             child: ListTile(

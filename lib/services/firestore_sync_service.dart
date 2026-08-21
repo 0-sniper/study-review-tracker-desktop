@@ -1,134 +1,428 @@
-import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:sqflite/sqflite.dart';
 
-import '../config/sync_config.dart';
-import 'import_service.dart';
+import '../utils/sync_utils.dart';
 
-/// Pulls lessons and reviews from the Firestore project shared with the
-/// "Study OS" recorder (Rec.html) into local SQLite, via the same
-/// merge-by-name / dedupe-by-start-time rules as CSV import.
-///
-/// One direction only: recorder → this app. Lessons/reviews created here
-/// on the phone are NOT pushed back to Firestore - that matches what's
-/// actually been asked for (the recorder is where studying gets logged;
-/// this app is where it gets reviewed). Pushing the other direction too is
-/// a reasonable follow-up if it's ever wanted, using the same batched-write
-/// pattern already in Rec.html.
-///
-/// Runs alongside the existing folder-based AutoImportService rather than
-/// replacing it - both funnel through the same dedupe-safe ImportService,
-/// so having both active is harmless, and Syncthing keeps working as a
-/// fallback if Firebase is ever unreachable.
+enum SyncDirection { receive, upload }
+
+enum SyncEntity { lesson, review }
+
+class SyncChange {
+  const SyncChange({
+    required this.id,
+    required this.entity,
+    required this.direction,
+    required this.title,
+    required this.summary,
+    required this.remoteData,
+  });
+
+  final String id;
+  final SyncEntity entity;
+  final SyncDirection direction;
+  final String title;
+  final String summary;
+  final Map<String, dynamic>? remoteData;
+}
+
+class SyncPreview {
+  const SyncPreview({
+    required this.backupId,
+    required this.changes,
+    required this.createdAt,
+  });
+
+  final String backupId;
+  final List<SyncChange> changes;
+  final DateTime createdAt;
+
+  int get receivedCount => changes
+      .where((change) => change.direction == SyncDirection.receive)
+      .length;
+  int get uploadCount => changes
+      .where((change) => change.direction == SyncDirection.upload)
+      .length;
+}
+
+class SyncApplyResult {
+  const SyncApplyResult({required this.received, required this.uploaded});
+
+  final int received;
+  final int uploaded;
+}
+
+/// Explicit, user-reviewed sync for Firestore. Local SQLite remains the
+/// immediate source of truth; a complete local snapshot is saved before every
+/// prepared sync batch and remote changes are not applied until confirmed.
 class FirestoreSyncService {
-  FirestoreSyncService({required this.importService, required this.onSynced});
+  FirestoreSyncService({required this.database, required this.onApplied});
 
-  final ImportService importService;
+  final Database database;
+  final Future<void> Function() onApplied;
 
-  /// Called after every successful sync pass, including ones that found
-  /// nothing new - the caller decides what to do with an empty result.
-  final void Function(ImportResult result) onSynced;
+  User? get user => FirebaseAuth.instance.currentUser;
+  bool get isSignedIn => user != null;
 
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _lessonsSub;
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _reviewsSub;
-  bool _syncing = false;
-  bool _resyncQueued = false;
-
-  Future<void> start() async {
+  Future<String?> signIn(String email, String password) async {
     try {
       await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: SyncConfig.email,
-        password: SyncConfig.password,
+        email: email.trim(),
+        password: password,
       );
-    } catch (e) {
-      // No cloud sync this session (bad/placeholder credentials, offline,
-      // auth not set up yet) - local data is unaffected either way.
-      return;
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _authMessage(e);
+    } catch (_) {
+      return 'ورود انجام نشد. اتصال اینترنت و اطلاعات ورود را بررسی کنید.';
     }
-
-    final firestore = FirebaseFirestore.instance;
-    _lessonsSub = firestore.collection('lessons').snapshots().listen(
-      (_) => _requestResync(),
-    );
-    _reviewsSub = firestore.collectionGroup('reviews').snapshots().listen(
-      (_) => _requestResync(),
-    );
-
-    await _resync();
   }
 
-  void dispose() {
-    _lessonsSub?.cancel();
-    _reviewsSub?.cancel();
-  }
-
-  /// Coalesces bursts of snapshot events (e.g. a lesson plus several
-  /// reviews all landing within the same second) into a single resync
-  /// instead of one per document.
-  void _requestResync() {
-    if (_syncing) {
-      _resyncQueued = true;
-      return;
-    }
-    _resync();
-  }
-
-  Future<void> _resync() async {
-    _syncing = true;
+  Future<String?> register(String email, String password) async {
     try {
-      final firestore = FirebaseFirestore.instance;
-      final lessonDocs = await firestore.collection('lessons').get();
-
-      final groups = <RemoteLessonGroup>[];
-      for (final lessonDoc in lessonDocs.docs) {
-        final lessonData = lessonDoc.data();
-        final reviewDocs = await lessonDoc.reference
-            .collection('reviews')
-            .get();
-
-        final sessions = <RemoteSession>[];
-        for (final reviewDoc in reviewDocs.docs) {
-          final data = reviewDoc.data();
-          final startTime = DateTime.tryParse(
-            data['startTime'] as String? ?? '',
-          );
-          final durationMinutes = (data['durationMinutes'] as num?)?.toInt();
-          if (startTime == null ||
-              durationMinutes == null ||
-              durationMinutes <= 0) {
-            continue; // malformed remote doc - skip rather than crash sync
-          }
-          sessions.add(
-            RemoteSession(
-              startTime: startTime,
-              durationMinutes: durationMinutes,
-              sessionName: data['sessionName'] as String?,
-            ),
-          );
-        }
-
-        final rawName = (lessonData['name'] as String? ?? '').trim();
-        groups.add(
-          RemoteLessonGroup(
-            name: rawName.isEmpty ? 'Imported lesson' : rawName,
-            notes: lessonData['notes'] as String?,
-            sessions: sessions,
-          ),
-        );
+      final credential =
+          await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      final signedInUser = credential.user;
+      if (signedInUser != null) {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(signedInUser.uid)
+            .set({
+          'email': signedInUser.email,
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+          'updatedAt': DateTime.now().toUtc().toIso8601String(),
+        }, SetOptions(merge: true));
       }
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _authMessage(e);
+    } catch (_) {
+      return 'ساخت حساب انجام نشد. اتصال اینترنت را بررسی کنید.';
+    }
+  }
 
-      final result = await importService.importRemoteLessons(groups);
-      onSynced(result);
-    } catch (e) {
-      // Silent - a background sync failing shouldn't interrupt the user;
-      // it'll retry on the next snapshot event or app resume.
-    } finally {
-      _syncing = false;
-      if (_resyncQueued) {
-        _resyncQueued = false;
-        unawaited(_resync());
+  Future<void> signOut() => FirebaseAuth.instance.signOut();
+
+  Future<SyncPreview> prepare() async {
+    final signedInUser = user;
+    if (signedInUser == null) {
+      throw StateError('ابتدا وارد حساب Firebase شوید.');
+    }
+
+    final backupId = newSyncId();
+    final now = DateTime.now().toUtc();
+    final lessons = await database.query('lessons');
+    final reviews = await database.query('review_sessions');
+    await database.insert('sync_backups', {
+      'backup_id': backupId,
+      'created_at': now.toIso8601String(),
+      'state': 'prepared',
+      'summary':
+          jsonEncode({'lessons': lessons.length, 'reviews': reviews.length}),
+      'payload': jsonEncode({'lessons': lessons, 'reviews': reviews}),
+    });
+
+    final root =
+        FirebaseFirestore.instance.collection('users').doc(signedInUser.uid);
+    final snapshots = await Future.wait(
+        [root.collection('lessons').get(), root.collection('reviews').get()]);
+    final remoteLessons = {
+      for (final doc in snapshots[0].docs) doc.id: doc.data(),
+    };
+    final remoteReviews = {
+      for (final doc in snapshots[1].docs) doc.id: doc.data(),
+    };
+
+    final changes = <SyncChange>[];
+    _compareCollection(
+      localRows: lessons,
+      remoteRows: remoteLessons,
+      entity: SyncEntity.lesson,
+      changes: changes,
+    );
+    _compareCollection(
+      localRows: reviews,
+      remoteRows: remoteReviews,
+      entity: SyncEntity.review,
+      changes: changes,
+    );
+    return SyncPreview(backupId: backupId, changes: changes, createdAt: now);
+  }
+
+  void _compareCollection({
+    required List<Map<String, Object?>> localRows,
+    required Map<String, Map<String, dynamic>> remoteRows,
+    required SyncEntity entity,
+    required List<SyncChange> changes,
+  }) {
+    final localBySyncId = <String, Map<String, Object?>>{
+      for (final row in localRows)
+        if (row['sync_id'] is String) row['sync_id'] as String: row,
+    };
+
+    for (final entry in remoteRows.entries) {
+      final local = localBySyncId.remove(entry.key);
+      if (local == null) {
+        changes.add(_remoteChange(
+            entry.key, entity, entry.value, 'رکورد جدید دریافت می‌شود'));
+        continue;
+      }
+      final localTime = _date(local['updated_at']);
+      final remoteTime = _date(entry.value['updatedAt']);
+      if (remoteTime.isAfter(localTime)) {
+        changes.add(_remoteChange(
+            entry.key, entity, entry.value, 'نسخهٔ جدیدتر دریافت می‌شود'));
+      } else if (localTime.isAfter(remoteTime)) {
+        changes.add(_localChange(
+            entry.key, entity, local, 'نسخهٔ محلی جدیدتر ارسال می‌شود'));
       }
     }
+
+    for (final entry in localBySyncId.entries) {
+      changes.add(_localChange(
+          entry.key, entity, entry.value, 'رکورد محلی جدید ارسال می‌شود'));
+    }
+  }
+
+  SyncChange _remoteChange(
+    String id,
+    SyncEntity entity,
+    Map<String, dynamic> data,
+    String summary,
+  ) {
+    return SyncChange(
+      id: id,
+      entity: entity,
+      direction: SyncDirection.receive,
+      title: _titleFor(entity, data),
+      summary: summary,
+      remoteData: {...data, 'syncId': id},
+    );
+  }
+
+  SyncChange _localChange(
+    String id,
+    SyncEntity entity,
+    Map<String, Object?> row,
+    String summary,
+  ) {
+    return SyncChange(
+      id: id,
+      entity: entity,
+      direction: SyncDirection.upload,
+      title: _titleFor(entity, row),
+      summary: summary,
+      remoteData: null,
+    );
+  }
+
+  Future<SyncApplyResult> apply(
+      SyncPreview preview, Set<String> acceptedChangeIds) async {
+    final signedInUser = user;
+    if (signedInUser == null) {
+      throw StateError('جلسهٔ ورود منقضی شده است. دوباره وارد شوید.');
+    }
+
+    var received = 0;
+    for (final change in preview.changes) {
+      if (change.direction != SyncDirection.receive ||
+          !acceptedChangeIds.contains(change.id)) {
+        continue;
+      }
+      if (change.remoteData == null) continue;
+      if (change.entity == SyncEntity.lesson) {
+        await _applyRemoteLesson(change.remoteData!);
+      } else {
+        await _applyRemoteReview(change.remoteData!);
+      }
+      received++;
+    }
+
+    final root =
+        FirebaseFirestore.instance.collection('users').doc(signedInUser.uid);
+    final deviceId = await _deviceId();
+    final skippedRemoteIds = preview.changes
+        .where((change) =>
+            change.direction == SyncDirection.receive &&
+            !acceptedChangeIds.contains(change.id))
+        .map((change) => change.id)
+        .toSet();
+    var batch = FirebaseFirestore.instance.batch();
+    var writesInBatch = 0;
+    var uploaded = 0;
+
+    Future<void> commitIfNeeded({bool force = false}) async {
+      if (writesInBatch == 0 || (!force && writesInBatch < 400)) return;
+      await batch.commit();
+      batch = FirebaseFirestore.instance.batch();
+      writesInBatch = 0;
+    }
+
+    final lessonRows = await database.query('lessons');
+    for (final row in lessonRows) {
+      final syncId = row['sync_id'] as String?;
+      if (syncId == null || skippedRemoteIds.contains(syncId)) continue;
+      batch.set(root.collection('lessons').doc(syncId),
+          _lessonPayload(row, deviceId));
+      writesInBatch++;
+      uploaded++;
+      await commitIfNeeded();
+    }
+    final reviewRows = await database.query('review_sessions');
+    for (final row in reviewRows) {
+      final syncId = row['sync_id'] as String?;
+      if (syncId == null || skippedRemoteIds.contains(syncId)) continue;
+      final lesson = await database.query(
+        'lessons',
+        columns: ['sync_id'],
+        where: 'lesson_id = ?',
+        whereArgs: [row['lesson_id']],
+        limit: 1,
+      );
+      if (lesson.isEmpty || lesson.first['sync_id'] == null) continue;
+      batch.set(
+        root.collection('reviews').doc(syncId),
+        _reviewPayload(row, lesson.first['sync_id'] as String, deviceId),
+      );
+      writesInBatch++;
+      uploaded++;
+      await commitIfNeeded();
+    }
+
+    batch.set(root.collection('syncBatches').doc(preview.backupId), {
+      'deviceId': deviceId,
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'state': 'applied',
+      'summary': {'received': received, 'uploaded': uploaded},
+    });
+    writesInBatch++;
+    await commitIfNeeded(force: true);
+    await database.update(
+      'sync_backups',
+      {'state': 'applied'},
+      where: 'backup_id = ?',
+      whereArgs: [preview.backupId],
+    );
+    await onApplied();
+    return SyncApplyResult(received: received, uploaded: uploaded);
+  }
+
+  Future<void> _applyRemoteLesson(Map<String, dynamic> data) async {
+    final syncId = data['syncId'] as String;
+    final existing = await database.query('lessons',
+        where: 'sync_id = ?', whereArgs: [syncId], limit: 1);
+    final values = {
+      'sync_id': syncId,
+      'name': (data['name'] as String? ?? 'درس بدون نام').trim(),
+      'category': data['category'] as String?,
+      'description': data['description'] as String?,
+      'is_archived': data['isArchived'] == true ? 1 : 0,
+      'created_at': _iso(data['createdAt']),
+      'updated_at': _iso(data['updatedAt']),
+      'deleted_at': data['deletedAt'] == null ? null : _iso(data['deletedAt']),
+    };
+    if (existing.isEmpty) {
+      await database.insert('lessons', values,
+          conflictAlgorithm: ConflictAlgorithm.ignore);
+    } else {
+      await database
+          .update('lessons', values, where: 'sync_id = ?', whereArgs: [syncId]);
+    }
+  }
+
+  Future<void> _applyRemoteReview(Map<String, dynamic> data) async {
+    final syncId = data['syncId'] as String;
+    final lessonSyncId = data['lessonSyncId'] as String?;
+    if (lessonSyncId == null) return;
+    final lesson = await database.query('lessons',
+        where: 'sync_id = ?', whereArgs: [lessonSyncId], limit: 1);
+    if (lesson.isEmpty) return;
+    final existing = await database.query('review_sessions',
+        where: 'sync_id = ?', whereArgs: [syncId], limit: 1);
+    final values = {
+      'sync_id': syncId,
+      'lesson_id': lesson.first['lesson_id'],
+      'start_time': _iso(data['startTime']),
+      'end_time': _iso(data['endTime']),
+      'duration_seconds': (data['durationSeconds'] as num?)?.toInt() ?? 0,
+      'notes': data['title'] as String?,
+      'created_at': _iso(data['createdAt']),
+      'updated_at': _iso(data['updatedAt']),
+      'deleted_at': data['deletedAt'] == null ? null : _iso(data['deletedAt']),
+    };
+    if (existing.isEmpty) {
+      await database.insert('review_sessions', values,
+          conflictAlgorithm: ConflictAlgorithm.ignore);
+    } else {
+      await database.update('review_sessions', values,
+          where: 'sync_id = ?', whereArgs: [syncId]);
+    }
+  }
+
+  Map<String, Object?> _lessonPayload(
+          Map<String, Object?> row, String deviceId) =>
+      {
+        'name': row['name'],
+        'category': row['category'],
+        'description': row['description'],
+        'isArchived': (row['is_archived'] as int? ?? 0) != 0,
+        'createdAt': row['created_at'],
+        'updatedAt': row['updated_at'],
+        'deletedAt': row['deleted_at'],
+        'sourceDeviceId': deviceId,
+      };
+
+  Map<String, Object?> _reviewPayload(
+          Map<String, Object?> row, String lessonSyncId, String deviceId) =>
+      {
+        'lessonSyncId': lessonSyncId,
+        'startTime': row['start_time'],
+        'endTime': row['end_time'],
+        'durationSeconds': row['duration_seconds'],
+        'title': row['notes'],
+        'createdAt': row['created_at'],
+        'updatedAt': row['updated_at'],
+        'deletedAt': row['deleted_at'],
+        'sourceDeviceId': deviceId,
+      };
+
+  Future<String> _deviceId() async {
+    final rows = await database.query('sync_meta',
+        where: 'key = ?', whereArgs: ['device_id'], limit: 1);
+    return rows.first['value'] as String;
+  }
+
+  DateTime _date(Object? value) =>
+      DateTime.tryParse(_iso(value))?.toUtc() ??
+      DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+
+  String _iso(Object? value) {
+    if (value is Timestamp) return value.toDate().toUtc().toIso8601String();
+    if (value is DateTime) return value.toUtc().toIso8601String();
+    return value as String? ??
+        DateTime.fromMillisecondsSinceEpoch(0, isUtc: true).toIso8601String();
+  }
+
+  String _titleFor(SyncEntity entity, Map<Object?, Object?> data) {
+    if (entity == SyncEntity.lesson) return data['name'] as String? ?? 'درس';
+    return data['notes'] as String? ?? data['title'] as String? ?? 'جلسهٔ مرور';
+  }
+
+  String _authMessage(FirebaseAuthException exception) {
+    return switch (exception.code) {
+      'invalid-email' => 'نشانی ایمیل معتبر نیست.',
+      'invalid-credential' ||
+      'wrong-password' ||
+      'user-not-found' =>
+        'ایمیل یا رمز عبور نادرست است.',
+      'email-already-in-use' => 'این ایمیل قبلاً ثبت شده است.',
+      'weak-password' => 'رمز عبور باید حداقل ۶ کاراکتر باشد.',
+      _ => 'ورود انجام نشد: ${exception.message ?? exception.code}',
+    };
   }
 }

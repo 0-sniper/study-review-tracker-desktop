@@ -7,7 +7,7 @@ class AppConfig {
 
   static const String appName = 'Study Review Tracker';
   static const String dbFileName = 'study_tracker.db';
-  static const int dbVersion = 1;
+  static const int dbVersion = 2;
 
   /// Manual review entries are restricted to a single calendar day for
   /// simplicity - see ManualReviewDialog.

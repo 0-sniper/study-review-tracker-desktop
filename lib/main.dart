@@ -26,16 +26,20 @@ Future<void> main() async {
   }
 
   try {
-    await Firebase.initializeApp(
-      options: const FirebaseOptions(
-        apiKey: SyncConfig.firebaseApiKey,
-        appId: SyncConfig.firebaseAppId,
-        messagingSenderId: SyncConfig.firebaseMessagingSenderId,
-        projectId: SyncConfig.firebaseProjectId,
-        storageBucket: SyncConfig.firebaseStorageBucket,
-        authDomain: SyncConfig.firebaseAuthDomain,
-      ),
-    );
+    if (Platform.isAndroid) {
+      await Firebase.initializeApp();
+    } else {
+      await Firebase.initializeApp(
+        options: const FirebaseOptions(
+          apiKey: SyncConfig.firebaseApiKey,
+          appId: SyncConfig.firebaseAppId,
+          messagingSenderId: SyncConfig.firebaseMessagingSenderId,
+          projectId: SyncConfig.firebaseProjectId,
+          storageBucket: SyncConfig.firebaseStorageBucket,
+          authDomain: SyncConfig.firebaseAuthDomain,
+        ),
+      );
+    }
   } catch (e) {
     // Local SQLite is the real source of truth - cloud sync just won't be
     // available this session (e.g. offline on first launch, or the

@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../models/lesson.dart';
+import '../utils/sync_utils.dart';
 import 'exceptions.dart';
 
 class LessonRepository {
@@ -19,25 +20,29 @@ class LessonRepository {
     }
     if (trimmed.length > 200) {
       throw const ValidationException(
-        'Lesson name is too long (200 characters max).',
-      );
+          'Lesson name is too long (200 characters max).');
     }
 
-    final now = DateTime.now().toIso8601String();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final syncId = newSyncId();
     try {
       final id = await db.insert('lessons', {
+        'sync_id': syncId,
         'name': trimmed,
         'category': category,
         'description': description,
         'created_at': now,
+        'updated_at': now,
         'is_archived': 0,
       });
       return Lesson(
         lessonId: id,
+        syncId: syncId,
         name: trimmed,
         category: category,
         description: description,
         createdAt: now,
+        updatedAt: now,
       );
     } on DatabaseException catch (e) {
       if (e.isUniqueConstraintError()) {
@@ -60,7 +65,12 @@ class LessonRepository {
     try {
       final count = await db.update(
         'lessons',
-        {'name': trimmed, 'category': category, 'description': description},
+        {
+          'name': trimmed,
+          'category': category,
+          'description': description,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
         where: 'lesson_id = ?',
         whereArgs: [lessonId],
       );
@@ -76,12 +86,8 @@ class LessonRepository {
   }
 
   Future<Lesson?> getById(int lessonId) async {
-    final rows = await db.query(
-      'lessons',
-      where: 'lesson_id = ?',
-      whereArgs: [lessonId],
-      limit: 1,
-    );
+    final rows = await db.query('lessons',
+        where: 'lesson_id = ?', whereArgs: [lessonId], limit: 1);
     if (rows.isEmpty) return null;
     return Lesson.fromMap(rows.first);
   }
@@ -89,7 +95,7 @@ class LessonRepository {
   Future<List<Lesson>> getAll({bool includeArchived = false}) async {
     final rows = await db.query(
       'lessons',
-      where: includeArchived ? null : 'is_archived = 0',
+      where: includeArchived ? null : 'is_archived = 0 AND deleted_at IS NULL',
       orderBy: 'name COLLATE NOCASE ASC',
     );
     return rows.map(Lesson.fromMap).toList();
@@ -98,7 +104,10 @@ class LessonRepository {
   Future<void> setArchived(int lessonId, bool archived) async {
     final count = await db.update(
       'lessons',
-      {'is_archived': archived ? 1 : 0},
+      {
+        'is_archived': archived ? 1 : 0,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
       where: 'lesson_id = ?',
       whereArgs: [lessonId],
     );
@@ -107,11 +116,12 @@ class LessonRepository {
     }
   }
 
-  /// Permanently deletes a lesson. ON DELETE CASCADE removes its review
-  /// sessions along with it.
+  /// A soft delete keeps a tombstone so another device can synchronize it.
   Future<void> delete(int lessonId) async {
-    final count = await db.delete(
+    final now = DateTime.now().toUtc().toIso8601String();
+    final count = await db.update(
       'lessons',
+      {'deleted_at': now, 'updated_at': now, 'is_archived': 1},
       where: 'lesson_id = ?',
       whereArgs: [lessonId],
     );
