@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -16,10 +17,12 @@ import 'windows/review_overlay.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  final windowController = await WindowController.fromCurrentEngine();
-  if (windowController.arguments == 'review-overlay') {
-    runApp(const ReviewOverlayApp());
-    return;
+  if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    final windowController = await WindowController.fromCurrentEngine();
+    if (windowController.arguments == 'review-overlay') {
+      runApp(const ReviewOverlayApp());
+      return;
+    }
   }
 
   try {

@@ -40,7 +40,7 @@ class StatisticsTab extends StatelessWidget {
         : dailyActivity;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
       children: [
         if (dailyActivity.isNotEmpty) ...[
           isNarrow

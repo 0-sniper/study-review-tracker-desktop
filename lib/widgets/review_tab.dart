@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 
 import '../models/lesson.dart';
@@ -29,10 +31,27 @@ class ReviewTab extends StatefulWidget {
 class _ReviewTabState extends State<ReviewTab> {
   final _titleController = TextEditingController();
 
+  bool get _usesDesktopOverlay =>
+      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
   @override
   void dispose() {
     _titleController.dispose();
     super.dispose();
+  }
+
+  void _startReview(ActiveReviewViewModel viewModel) {
+    viewModel.setLesson(widget.selectedLesson);
+    viewModel.start(title: _titleController.text);
+  }
+
+  Future<void> _stopReview(ActiveReviewViewModel viewModel) async {
+    final error = await viewModel.stop();
+    widget.onStopped();
+    if (error != null && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+    }
   }
 
   @override
@@ -55,25 +74,29 @@ class _ReviewTabState extends State<ReviewTab> {
         }
 
         final accent = lessonColor(lesson.lessonId);
-        final stats = widget.overallStats;
-        final today = stats?.today;
+        final today = widget.overallStats?.today;
 
         return LayoutBuilder(
           builder: (context, constraints) {
+            final desktopLayout = constraints.maxWidth >= 760;
             final verticalPadding = constraints.maxHeight < 560 ? 20.0 : 36.0;
             return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(20, verticalPadding, 20, 112),
+              padding: EdgeInsets.fromLTRB(
+                desktopLayout ? 32 : 20,
+                verticalPadding,
+                desktopLayout ? 32 : 20,
+                desktopLayout ? 32 : 156,
+              ),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
+                  constraints:
+                      BoxConstraints(maxWidth: desktopLayout ? 1040 : 480),
                   child: Container(
-                    padding: const EdgeInsets.all(24),
+                    padding: EdgeInsets.all(desktopLayout ? 32 : 24),
                     decoration: BoxDecoration(
                       color: theme.colorScheme.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(28),
-                      border: Border.all(
-                        color: accent.withValues(alpha: 0.16),
-                      ),
+                      border: Border.all(color: accent.withValues(alpha: 0.16)),
                       boxShadow: [
                         BoxShadow(
                           color: accent.withValues(alpha: 0.08),
@@ -82,103 +105,9 @@ class _ReviewTabState extends State<ReviewTab> {
                         ),
                       ],
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _LessonIdentityHeader(lesson: lesson, accent: accent),
-                        if (viewModel.isRunning &&
-                            viewModel.sessionTitle.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            viewModel.sessionTitle,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: accent,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 24),
-                        _TimerSurface(
-                          value: formatHms(viewModel.elapsed),
-                          accent: accent,
-                          running: viewModel.isRunning,
-                        ),
-                        const SizedBox(height: 24),
-                        if (!viewModel.isRunning) ...[
-                          _TodaySummary(today: today, accent: accent),
-                          const SizedBox(height: 20),
-                          TextField(
-                            controller: _titleController,
-                            textInputAction: TextInputAction.done,
-                            maxLength: 80,
-                            decoration: const InputDecoration(
-                              labelText: 'عنوان این مرور',
-                              hintText: 'مثلاً مشتق — جلسهٔ ۲',
-                              prefixIcon:
-                                  Icon(Icons.drive_file_rename_outline_rounded),
-                              counterText: '',
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: accent,
-                              foregroundColor: Colors.white,
-                            ),
-                            onPressed: () {
-                              viewModel.setLesson(widget.selectedLesson);
-                              viewModel.start(title: _titleController.text);
-                            },
-                            icon: const Icon(Icons.play_arrow_rounded),
-                            label: const Text('شروع مرور'),
-                          ),
-                          const SizedBox(height: 12),
-                          OutlinedButton.icon(
-                            onPressed: widget.onManualEntry,
-                            icon: const Icon(Icons.edit_calendar_outlined),
-                            label: const Text('ثبت مرور دستی'),
-                          ),
-                        ] else ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 18, vertical: 13),
-                            decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  viewModel.isPaused
-                                      ? Icons.pause_circle_outline_rounded
-                                      : Icons.timer_outlined,
-                                  color: viewModel.isPaused
-                                      ? theme.colorScheme.tertiary
-                                      : accent,
-                                ),
-                                const SizedBox(width: 10),
-                                Flexible(
-                                  child: Text(
-                                    viewModel.isPaused
-                                        ? 'مرور متوقف است؛ از کنترل شناور ادامه دهید.'
-                                        : 'مرور در حال اجراست؛ کنترل‌ها پایینِ سمت راست هستند.',
-                                    style: theme.textTheme.bodyMedium,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton.icon(
-                            onPressed: viewModel.cancel,
-                            icon: const Icon(Icons.close_rounded),
-                            label: const Text('لغو بدون ذخیره'),
-                          ),
-                        ],
-                      ],
-                    ),
+                    child: desktopLayout
+                        ? _desktopBody(theme, viewModel, lesson, accent, today)
+                        : _mobileBody(theme, viewModel, lesson, accent, today),
                   ),
                 ),
               ),
@@ -186,6 +115,223 @@ class _ReviewTabState extends State<ReviewTab> {
           },
         );
       },
+    );
+  }
+
+  Widget _desktopBody(
+    ThemeData theme,
+    ActiveReviewViewModel viewModel,
+    Lesson lesson,
+    Color accent,
+    PeriodSummary? today,
+  ) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 4,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _LessonIdentityHeader(lesson: lesson, accent: accent),
+              if (viewModel.isRunning && viewModel.sessionTitle.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  viewModel.sessionTitle,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 30),
+              _TimerSurface(
+                value: formatHms(viewModel.elapsed),
+                accent: accent,
+                running: viewModel.isRunning,
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 36),
+          child: SizedBox(
+              height: 350,
+              child: VerticalDivider(color: accent.withValues(alpha: 0.22))),
+        ),
+        Expanded(
+          flex: 5,
+          child: viewModel.isRunning
+              ? _runningPanel(theme, viewModel, accent,
+                  showInlineControls: false)
+              : _startPanel(theme, viewModel, accent, today),
+        ),
+      ],
+    );
+  }
+
+  Widget _mobileBody(
+    ThemeData theme,
+    ActiveReviewViewModel viewModel,
+    Lesson lesson,
+    Color accent,
+    PeriodSummary? today,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _LessonIdentityHeader(lesson: lesson, accent: accent),
+        if (viewModel.isRunning && viewModel.sessionTitle.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            viewModel.sessionTitle,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: accent,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+        const SizedBox(height: 24),
+        _TimerSurface(
+          value: formatHms(viewModel.elapsed),
+          accent: accent,
+          running: viewModel.isRunning,
+        ),
+        const SizedBox(height: 24),
+        viewModel.isRunning
+            ? _runningPanel(
+                theme,
+                viewModel,
+                accent,
+                showInlineControls: !_usesDesktopOverlay,
+              )
+            : _startPanel(theme, viewModel, accent, today),
+      ],
+    );
+  }
+
+  Widget _startPanel(
+    ThemeData theme,
+    ActiveReviewViewModel viewModel,
+    Color accent,
+    PeriodSummary? today,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _TodaySummary(today: today, accent: accent),
+        const SizedBox(height: 20),
+        TextField(
+          controller: _titleController,
+          textInputAction: TextInputAction.done,
+          maxLength: 80,
+          decoration: const InputDecoration(
+            labelText: 'عنوان این مرور',
+            hintText: 'مثلاً مشتق — جلسهٔ ۲',
+            prefixIcon: Icon(Icons.drive_file_rename_outline_rounded),
+            counterText: '',
+          ),
+        ),
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: accent,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: () => _startReview(viewModel),
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('شروع مرور'),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: widget.onManualEntry,
+          icon: const Icon(Icons.edit_calendar_outlined),
+          label: const Text('ثبت مرور دستی'),
+        ),
+      ],
+    );
+  }
+
+  Widget _runningPanel(
+    ThemeData theme,
+    ActiveReviewViewModel viewModel,
+    Color accent, {
+    required bool showInlineControls,
+  }) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                viewModel.isPaused
+                    ? Icons.pause_circle_outline_rounded
+                    : Icons.timer_outlined,
+                color: viewModel.isPaused ? theme.colorScheme.tertiary : accent,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  showInlineControls
+                      ? 'کنترل‌های مرور در همین صفحه در دسترس هستند.'
+                      : viewModel.isPaused
+                          ? 'مرور متوقف است؛ از کنترل شناور ادامه دهید.'
+                          : 'مرور در حال اجراست؛ کنترل‌ها پایینِ سمت راست هستند.',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (showInlineControls) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed:
+                      viewModel.isPaused ? viewModel.resume : viewModel.pause,
+                  icon: Icon(
+                    viewModel.isPaused
+                        ? Icons.play_arrow_rounded
+                        : Icons.pause_rounded,
+                  ),
+                  label: Text(viewModel.isPaused ? 'ادامه' : 'توقف موقت'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: theme.colorScheme.error,
+                    foregroundColor: theme.colorScheme.onError,
+                  ),
+                  onPressed: () => _stopReview(viewModel),
+                  icon: const Icon(Icons.stop_rounded),
+                  label: const Text('پایان'),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 8),
+        TextButton.icon(
+          onPressed: viewModel.cancel,
+          icon: const Icon(Icons.close_rounded),
+          label: const Text('لغو بدون ذخیره'),
+        ),
+      ],
     );
   }
 }

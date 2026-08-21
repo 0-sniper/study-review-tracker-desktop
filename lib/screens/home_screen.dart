@@ -26,7 +26,8 @@ import '../widgets/statistics_tab.dart';
 /// standard "compact" window-size-class breakpoint (phones in portrait are
 /// almost always under this; tablets and desktop windows are almost always
 /// over it).
-const double _narrowBreakpoint = 600;
+const double _narrowBreakpoint = 760;
+const double _compactDesktopBreakpoint = 1100;
 
 enum _MenuAction {
   edit,
@@ -72,6 +73,9 @@ class _HomeScreenState extends State<HomeScreen>
   WindowController? _reviewOverlayWindow;
   bool _reviewOverlayVisible = false;
 
+  bool get _supportsReviewOverlay =>
+      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
   @override
   void initState() {
     super.initState();
@@ -89,8 +93,10 @@ class _HomeScreenState extends State<HomeScreen>
       onSynced: _handleFirestoreSync,
     );
     _appViewModel.refresh();
-    _activeReviewViewModel.addListener(_syncReviewOverlay);
-    _setupReviewOverlayChannel();
+    if (_supportsReviewOverlay) {
+      _activeReviewViewModel.addListener(_syncReviewOverlay);
+      _setupReviewOverlayChannel();
+    }
 
     WidgetsBinding.instance.addObserver(this);
     // Picks up anything Syncthing already synced while the app was closed -
@@ -108,7 +114,9 @@ class _HomeScreenState extends State<HomeScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _firestoreSyncService.dispose();
-    _activeReviewViewModel.removeListener(_syncReviewOverlay);
+    if (_supportsReviewOverlay) {
+      _activeReviewViewModel.removeListener(_syncReviewOverlay);
+    }
     if (_reviewOverlayVisible) {
       _reviewOverlayWindow?.hide();
     }
@@ -142,10 +150,11 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _syncReviewOverlay() {
-    _updateReviewOverlay();
+    if (_supportsReviewOverlay) _updateReviewOverlay();
   }
 
   Future<void> _updateReviewOverlay() async {
+    if (!_supportsReviewOverlay) return;
     if (!_activeReviewViewModel.isRunning) {
       if (_reviewOverlayVisible) {
         await _reviewOverlayWindow?.hide();
@@ -623,6 +632,51 @@ class _HomeScreenState extends State<HomeScreen>
     ];
   }
 
+  Widget _buildDesktopRail({required bool compact}) {
+    return NavigationRail(
+      minWidth: compact ? 72 : 84,
+      minExtendedWidth: 180,
+      backgroundColor: Colors.transparent,
+      selectedIndex: _tabController.index,
+      labelType: NavigationRailLabelType.all,
+      groupAlignment: -0.72,
+      leading: Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 18),
+        child: IconButton.filledTonal(
+          onPressed: _activeReviewViewModel.isRunning ? null : _addLesson,
+          icon: const Icon(Icons.add_rounded),
+          tooltip: 'Add lesson',
+        ),
+      ),
+      destinations: const [
+        NavigationRailDestination(
+          icon: Icon(Icons.timer_outlined),
+          selectedIcon: Icon(Icons.timer_rounded),
+          label: Text('Review'),
+        ),
+        NavigationRailDestination(
+          icon: Icon(Icons.history_outlined),
+          selectedIcon: Icon(Icons.history_rounded),
+          label: Text('History'),
+        ),
+        NavigationRailDestination(
+          icon: Icon(Icons.bar_chart_outlined),
+          selectedIcon: Icon(Icons.bar_chart_rounded),
+          label: Text('Statistics'),
+        ),
+      ],
+      onDestinationSelected: (index) => _tabController.animateTo(index),
+      trailing: Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: IconButton(
+          onPressed: widget.onCycleThemeMode,
+          icon: Icon(_themeModeIcon()),
+          tooltip: 'Theme: ${_themeModeLabel()} (tap to change)',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -634,27 +688,32 @@ class _HomeScreenState extends State<HomeScreen>
         final hasSelection = _appViewModel.selectedLesson != null;
         final isInitialLoad =
             _appViewModel.isLoading && _appViewModel.lessons.isEmpty;
-        final isNarrow = MediaQuery.sizeOf(context).width < _narrowBreakpoint;
+        final windowWidth = MediaQuery.sizeOf(context).width;
+        final isNarrow = windowWidth < _narrowBreakpoint;
+        final isCompactDesktop = windowWidth < _compactDesktopBreakpoint;
         final colors = Theme.of(context).colorScheme;
 
         return Scaffold(
-          floatingActionButton: AnimatedBuilder(
-            animation: _tabController,
-            builder: (context, _) {
-              return LiquidGlassNavBar(
-                tabs: const [
-                  GlassNavTab(icon: Icons.timer, label: 'Review'),
-                  GlassNavTab(icon: Icons.history, label: 'History'),
-                  GlassNavTab(icon: Icons.bar_chart, label: 'Statistics'),
-                ],
-                selectedIndex: _tabController.index,
-                onTabSelected: (i) => _tabController.animateTo(i),
-                actionIcon: Icons.add_rounded,
-                actionTooltip: 'Add lesson',
-                onAction: _activeReviewViewModel.isRunning ? null : _addLesson,
-              );
-            },
-          ),
+          floatingActionButton: isNarrow
+              ? AnimatedBuilder(
+                  animation: _tabController,
+                  builder: (context, _) {
+                    return LiquidGlassNavBar(
+                      tabs: const [
+                        GlassNavTab(icon: Icons.timer, label: 'Review'),
+                        GlassNavTab(icon: Icons.history, label: 'History'),
+                        GlassNavTab(icon: Icons.bar_chart, label: 'Statistics'),
+                      ],
+                      selectedIndex: _tabController.index,
+                      onTabSelected: (i) => _tabController.animateTo(i),
+                      actionIcon: Icons.add_rounded,
+                      actionTooltip: 'Add lesson',
+                      onAction:
+                          _activeReviewViewModel.isRunning ? null : _addLesson,
+                    );
+                  },
+                )
+              : null,
           floatingActionButtonLocation:
               FloatingActionButtonLocation.centerFloat,
           appBar: AppBar(
@@ -704,16 +763,20 @@ class _HomeScreenState extends State<HomeScreen>
                             ? _buildTabs()
                             : Row(
                                 children: [
+                                  _buildDesktopRail(compact: isCompactDesktop),
+                                  VerticalDivider(
+                                    width: 1,
+                                    color: colors.outlineVariant,
+                                  ),
                                   SizedBox(
-                                    width: 280,
+                                    width: isCompactDesktop ? 264 : 304,
                                     child: DecoratedBox(
                                       decoration: BoxDecoration(
-                                        border: Border(
-                                          right: BorderSide(
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.outlineVariant,
-                                          ),
+                                        color: colors.surface
+                                            .withValues(alpha: 0.56),
+                                        border: BorderDirectional(
+                                          end: BorderSide(
+                                              color: colors.outlineVariant),
                                         ),
                                       ),
                                       child: _buildSidebar(context,

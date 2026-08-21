@@ -151,8 +151,8 @@ class LessonSidebar extends StatelessWidget {
                           ),
                         ),
                         subtitle: Text(
-                          '$reviewCount review${reviewCount == 1 ? '' : 's'} '
-                          '\u00b7 ${formatDuration(stats?.totalSeconds ?? 0)}',
+                          '${formatDuration(stats?.totalSeconds ?? 0)} · '
+                          '$reviewCount مرور',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

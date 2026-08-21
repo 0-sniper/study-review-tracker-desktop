@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../models/lesson.dart';
-import 'confirmation_dialog.dart';
 import '../models/review_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
+import 'confirmation_dialog.dart';
 
-class HistoryTab extends StatelessWidget {
+class HistoryTab extends StatefulWidget {
   const HistoryTab({
     super.key,
     required this.sessions,
@@ -31,108 +31,288 @@ class HistoryTab extends StatelessWidget {
   final ValueChanged<int> onDelete;
 
   @override
+  State<HistoryTab> createState() => _HistoryTabState();
+}
+
+class _HistoryTabState extends State<HistoryTab> {
+  int _sortColumnIndex = 1;
+  bool _sortAscending = false;
+
+  void _setSort(int columnIndex, bool ascending) {
+    setState(() {
+      _sortColumnIndex = columnIndex;
+      _sortAscending = ascending;
+    });
+  }
+
+  List<ReviewSession> _sortedSessions() {
+    final sessions = [...widget.sessions];
+    sessions.sort((a, b) {
+      final aStart = DateTime.parse(a.startTime);
+      final bStart = DateTime.parse(b.startTime);
+      final comparison = switch (_sortColumnIndex) {
+        0 => (a.lessonName ?? '').compareTo(b.lessonName ?? ''),
+        1 => aStart.compareTo(bStart),
+        2 => aStart.compareTo(bStart),
+        3 => a.durationSeconds.compareTo(b.durationSeconds),
+        4 => (a.notes ?? '').compareTo(b.notes ?? ''),
+        _ => 0,
+      };
+      return _sortAscending ? comparison : -comparison;
+    });
+    return sessions;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final desktopLayout = MediaQuery.sizeOf(context).width >= 760;
+    final sessions = _sortedSessions();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Text('درس:', style: theme.textTheme.bodyMedium),
-              const SizedBox(width: 12),
-              Expanded(
-                child: DropdownButtonFormField<int?>(
-                  key: ValueKey('history-filter-$filterLessonId'),
-                  isExpanded: true,
-                  initialValue: filterLessonId,
-                  decoration: const InputDecoration(
-                    labelText: 'فیلتر درس',
-                    prefixIcon: Icon(Icons.filter_list_rounded),
-                  ),
-                  hint: const Text('همهٔ درس‌ها'),
-                  items: [
-                    const DropdownMenuItem<int?>(
-                        value: null, child: Text('همهٔ درس‌ها')),
-                    ...lessons.map(
-                      (lesson) => DropdownMenuItem<int?>(
-                        value: lesson.lessonId,
-                        child:
-                            Text(lesson.name, overflow: TextOverflow.ellipsis),
-                      ),
-                    ),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+          child: desktopLayout
+              ? Row(
+                  children: [
+                    Icon(Icons.history_rounded,
+                        color: theme.colorScheme.primary),
+                    const SizedBox(width: 10),
+                    Text('تاریخچهٔ مرور', style: theme.textTheme.titleLarge),
+                    const Spacer(),
+                    SizedBox(width: 270, child: _lessonFilter()),
                   ],
-                  onChanged: onFilterChanged,
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('تاریخچهٔ مرور', style: theme.textTheme.titleLarge),
+                    const SizedBox(height: 12),
+                    _lessonFilter(),
+                  ],
+                ),
+        ),
+        Expanded(
+          child: sessions.isEmpty
+              ? Center(
+                  child: Text(
+                    'هنوز هیچ مرور ثبت نشده است.',
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                )
+              : desktopLayout
+                  ? _desktopTable(context, sessions)
+                  : _mobileList(context, sessions),
+        ),
+      ],
+    );
+  }
+
+  Widget _lessonFilter() {
+    return DropdownButtonFormField<int?>(
+      key: ValueKey('history-filter-${widget.filterLessonId}'),
+      isExpanded: true,
+      initialValue: widget.filterLessonId,
+      decoration: const InputDecoration(
+        labelText: 'فیلتر درس',
+        prefixIcon: Icon(Icons.filter_list_rounded),
+      ),
+      hint: const Text('همهٔ درس‌ها'),
+      items: [
+        const DropdownMenuItem<int?>(value: null, child: Text('همهٔ درس‌ها')),
+        ...widget.lessons.map(
+          (lesson) => DropdownMenuItem<int?>(
+            value: lesson.lessonId,
+            child: Text(lesson.name, overflow: TextOverflow.ellipsis),
+          ),
+        ),
+      ],
+      onChanged: widget.onFilterChanged,
+    );
+  }
+
+  Widget _desktopTable(BuildContext context, List<ReviewSession> sessions) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    DataColumn sortableColumn(String label, int index) {
+      return DataColumn(
+        label: Text(label),
+        onSort: (columnIndex, ascending) => _setSort(index, ascending),
+      );
+    }
+
+    return Scrollbar(
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 760),
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: DataTable(
+                showCheckboxColumn: false,
+                sortColumnIndex: _sortColumnIndex,
+                sortAscending: _sortAscending,
+                headingRowColor: WidgetStatePropertyAll(
+                  colors.surfaceContainerHighest.withValues(alpha: 0.58),
+                ),
+                dataRowMinHeight: 62,
+                dataRowMaxHeight: 70,
+                columns: [
+                  sortableColumn('درس', 0),
+                  sortableColumn('تاریخ', 1),
+                  sortableColumn('شروع', 2),
+                  sortableColumn('مدت', 3),
+                  sortableColumn('عنوان', 4),
+                  const DataColumn(label: Text('عملیات')),
+                ],
+                rows: [
+                  for (final session in sessions) _desktopRow(context, session),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  DataRow _desktopRow(BuildContext context, ReviewSession session) {
+    final theme = Theme.of(context);
+    final start = DateTime.parse(session.startTime);
+    final end = DateTime.parse(session.endTime);
+    final hasTitle = session.notes != null && session.notes!.isNotEmpty;
+
+    return DataRow(
+      cells: [
+        DataCell(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 15,
+                backgroundColor: lessonColor(session.lessonId),
+                foregroundColor: Colors.white,
+                child: Text(
+                  lessonInitial(session.lessonName ?? '?'),
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(width: 9),
+              SizedBox(
+                width: 132,
+                child: Text(
+                  session.lessonName ?? 'درس نامشخص',
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
           ),
         ),
-        Expanded(
-          child: sessions.isEmpty
-              ? Center(
-                  child: Text('هنوز هیچ مرور ثبت نشده است.',
-                      style: theme.textTheme.bodyLarge))
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                  itemCount: sessions.length,
-                  separatorBuilder: (context, index) =>
-                      const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final session = sessions[index];
-                    final start = DateTime.parse(session.startTime);
-                    final end = DateTime.parse(session.endTime);
-                    final hasTitle =
-                        session.notes != null && session.notes!.isNotEmpty;
-                    return Card(
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 7),
-                        leading: CircleAvatar(
-                          backgroundColor: lessonColor(session.lessonId),
-                          foregroundColor: Colors.white,
-                          child: Text(
-                            lessonInitial(session.lessonName ?? '?'),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        title: Text(
-                          hasTitle
-                              ? session.notes!
-                              : (session.lessonName ?? 'درس نامشخص'),
-                          style: theme.textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          '${session.lessonName ?? ''}  ·  ${formatDateShort(start)}  ·  '
-                          '${formatTimeShort(start)}–${formatTimeShort(end)}  ·  '
-                          '${formatDuration(session.durationSeconds)}',
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.edit_outlined),
-                              tooltip: 'ویرایش مرور',
-                              onPressed: session.sessionId == null
-                                  ? null
-                                  : () => _editSession(context, session),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.delete_outline),
-                              tooltip: 'حذف',
-                              onPressed: () => _confirmDelete(context, session),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
+        DataCell(Text(formatDateShort(start))),
+        DataCell(Text('${formatTimeShort(start)}–${formatTimeShort(end)}')),
+        DataCell(Text(formatDuration(session.durationSeconds))),
+        DataCell(
+          SizedBox(
+            width: 190,
+            child: Text(
+              hasTitle ? session.notes! : '—',
+              overflow: TextOverflow.ellipsis,
+              style: hasTitle
+                  ? null
+                  : TextStyle(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ),
+        ),
+        DataCell(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'ویرایش مرور',
+                onPressed: session.sessionId == null
+                    ? null
+                    : () => _editSession(context, session),
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline),
+                tooltip: 'حذف مرور',
+                color: theme.colorScheme.error,
+                onPressed: () => _confirmDelete(context, session),
+              ),
+            ],
+          ),
         ),
       ],
+    );
+  }
+
+  Widget _mobileList(BuildContext context, List<ReviewSession> sessions) {
+    final theme = Theme.of(context);
+    return Scrollbar(
+      thumbVisibility: true,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 156),
+        itemCount: sessions.length,
+        separatorBuilder: (context, index) => const SizedBox(height: 8),
+        itemBuilder: (context, index) {
+          final session = sessions[index];
+          final start = DateTime.parse(session.startTime);
+          final end = DateTime.parse(session.endTime);
+          final hasTitle = session.notes != null && session.notes!.isNotEmpty;
+          return Card(
+            child: ListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+              leading: CircleAvatar(
+                backgroundColor: lessonColor(session.lessonId),
+                foregroundColor: Colors.white,
+                child: Text(
+                  lessonInitial(session.lessonName ?? '?'),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              title: Text(
+                hasTitle
+                    ? session.notes!
+                    : (session.lessonName ?? 'درس نامشخص'),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                '${session.lessonName ?? ''}  ·  ${formatDateShort(start)}  ·  '
+                '${formatTimeShort(start)}–${formatTimeShort(end)}  ·  '
+                '${formatDuration(session.durationSeconds)}',
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    tooltip: 'ویرایش مرور',
+                    onPressed: session.sessionId == null
+                        ? null
+                        : () => _editSession(context, session),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: 'حذف',
+                    onPressed: () => _confirmDelete(context, session),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -157,10 +337,14 @@ class HistoryTab extends StatelessWidget {
                   DropdownButtonFormField<int>(
                     initialValue: lessonId,
                     decoration: const InputDecoration(labelText: 'درس'),
-                    items: lessons
+                    items: widget.lessons
                         .where((lesson) => lesson.lessonId != null)
-                        .map((lesson) => DropdownMenuItem(
-                            value: lesson.lessonId, child: Text(lesson.name)))
+                        .map(
+                          (lesson) => DropdownMenuItem(
+                            value: lesson.lessonId,
+                            child: Text(lesson.name),
+                          ),
+                        )
                         .toList(),
                     onChanged: (value) =>
                         setDialogState(() => lessonId = value ?? lessonId),
@@ -191,9 +375,11 @@ class HistoryTab extends StatelessWidget {
                   ),
                   if (error != null) ...[
                     const SizedBox(height: 8),
-                    Text(error!,
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.error)),
+                    Text(
+                      error!,
+                      style:
+                          TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
                   ],
                 ],
               ),
@@ -206,7 +392,7 @@ class HistoryTab extends StatelessWidget {
             ),
             FilledButton.icon(
               onPressed: () async {
-                final message = await onEdit(
+                final message = await widget.onEdit(
                   session.sessionId!,
                   lessonId,
                   start,
@@ -238,7 +424,9 @@ class HistoryTab extends StatelessWidget {
       confirmLabel: 'حذف',
       isDestructive: true,
     );
-    if (confirmed && session.sessionId != null) onDelete(session.sessionId!);
+    if (confirmed && session.sessionId != null) {
+      widget.onDelete(session.sessionId!);
+    }
   }
 }
 
@@ -264,7 +452,9 @@ class _DateTimePickerTile extends StatelessWidget {
     );
     if (date == null || !context.mounted) return;
     final time = await showTimePicker(
-        context: context, initialTime: TimeOfDay.fromDateTime(value));
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(value),
+    );
     if (time == null) return;
     onChanged(
         DateTime(date.year, date.month, date.day, time.hour, time.minute));
