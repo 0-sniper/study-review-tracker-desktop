@@ -2,6 +2,12 @@ name: Build Windows EXE
 
 on:
   workflow_dispatch:
+    inputs:
+      build_android:
+        description: 'Build Android APKs as well'
+        required: false
+        default: false
+        type: boolean
   push:
     tags:
       - 'v*'
@@ -86,6 +92,7 @@ jobs:
 
 
   build-android:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_android }}
     needs: build-windows
     runs-on: ubuntu-latest
     steps:

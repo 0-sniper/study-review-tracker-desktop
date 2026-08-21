@@ -20,6 +20,7 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
   Duration _elapsed = Duration.zero;
   bool _paused = false;
   bool _isHovered = false;
+  bool _commandInFlight = false;
 
   @override
   void initState() {
@@ -61,15 +62,21 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
   }
 
   Future<void> _sendCommand(String command) async {
-    // Stop should disappear immediately, even if the main window is busy
-    // writing the session to SQLite or is temporarily behind another app.
-    if (command == 'stop') {
-      await windowManager.hide();
-    }
-    final all = await WindowController.getAll();
-    final mainWindow = all.where((window) => window.arguments != 'review-overlay').firstOrNull;
-    if (mainWindow != null) {
-      await mainWindow.invokeMethod('review_command', {'command': command});
+    if (_commandInFlight) return;
+    setState(() => _commandInFlight = true);
+    try {
+      // Stop is final: hide this window immediately while the main window saves
+      // the session. Pause/resume keeps the same active session alive.
+      if (command == 'stop') await windowManager.hide();
+      final all = await WindowController.getAll();
+      final mainWindow = all
+          .where((window) => window.arguments != 'review-overlay')
+          .firstOrNull;
+      if (mainWindow != null) {
+        await mainWindow.invokeMethod('review_command', {'command': command});
+      }
+    } finally {
+      if (mounted) setState(() => _commandInFlight = false);
     }
   }
 
@@ -86,90 +93,140 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
           child: MouseRegion(
             onEnter: (_) => setState(() => _isHovered = true),
             onExit: (_) => setState(() => _isHovered = false),
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOut,
-              opacity: _isHovered ? 1.0 : 0.36,
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: ClipRRect(
-              borderRadius: BorderRadius.circular(26),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                child: Builder(
-                  builder: (context) {
-                    final theme = Theme.of(context);
-                    final colors = theme.colorScheme;
-                    final accent = _paused ? colors.tertiary : colors.primary;
-                    return Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(26),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                  child: Builder(
+                    builder: (context) {
+                      final theme = Theme.of(context);
+                      final colors = theme.colorScheme;
+                      final accent = _paused ? colors.tertiary : colors.primary;
+                      final isIdle = !_isHovered;
+                      final title =
+                          _sessionTitle.isEmpty ? _lessonName : _sessionTitle;
+                      final textColor = colors.onSurface.withValues(
+                        alpha: isIdle ? 0.90 : 1,
+                      );
+                      final secondaryTextColor = colors.onSurfaceVariant
+                          .withValues(alpha: isIdle ? 0.88 : 1);
 
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerHigh.withValues(
-                          alpha: theme.brightness == Brightness.dark ? 0.82 : 0.9,
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOut,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
                         ),
-                        borderRadius: BorderRadius.circular(26),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.34)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            blurRadius: 28,
-                            offset: const Offset(0, 12),
+                        decoration: BoxDecoration(
+                          // Only the surface becomes quieter at idle. Never
+                          // fade the entire Flutter window: doing so makes
+                          // desktop pixels show through the text and controls.
+                          color: colors.surfaceContainerHigh.withValues(
+                            alpha: theme.brightness == Brightness.dark
+                                ? (isIdle ? 0.58 : 0.82)
+                                : (isIdle ? 0.70 : 0.90),
                           ),
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: accent.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(
+                            color: Colors.white.withValues(
+                              alpha: isIdle ? 0.18 : 0.34,
                             ),
-                            child: Icon(_paused ? Icons.pause_rounded : Icons.timer_outlined, color: accent),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _sessionTitle.isEmpty ? _lessonName : _sessionTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isIdle ? 0.12 : 0.25,
+                              ),
+                              blurRadius: isIdle ? 18 : 28,
+                              offset: const Offset(0, 12),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: accent.withValues(
+                                  alpha: isIdle ? 0.12 : 0.18,
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  formatHms(_elapsed),
-                                  textDirection: TextDirection.ltr,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                    fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                              child: Icon(
+                                _paused
+                                    ? Icons.pause_rounded
+                                    : Icons.timer_outlined,
+                                color: accent.withValues(
+                                  alpha: isIdle ? 0.78 : 1,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textDirection: TextDirection.rtl,
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: textColor,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    formatHms(_elapsed),
+                                    textDirection: TextDirection.ltr,
+                                    style:
+                                        theme.textTheme.titleMedium?.copyWith(
+                                      color: secondaryTextColor,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          IconButton.filledTonal(
-                            tooltip: _paused ? 'ادامهٔ مرور' : 'توقف موقت',
-                            onPressed: () => _sendCommand(_paused ? 'resume' : 'pause'),
-                            icon: Icon(_paused ? Icons.play_arrow_rounded : Icons.pause_rounded),
-                          ),
-                          const SizedBox(width: 2),
-                          IconButton(
-                            tooltip: 'پایان و ذخیره',
-                            onPressed: () => _sendCommand('stop'),
-                            icon: Icon(Icons.stop_rounded, color: colors.error),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
+                            IconButton.filledTonal(
+                              tooltip: _paused ? 'ادامهٔ مرور' : 'توقف موقت',
+                              onPressed: _commandInFlight
+                                  ? null
+                                  : () => _sendCommand(
+                                        _paused ? 'resume' : 'pause',
+                                      ),
+                              icon: Icon(
+                                _paused
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.pause_rounded,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            IconButton(
+                              tooltip: 'پایان و ذخیره',
+                              onPressed: _commandInFlight
+                                  ? null
+                                  : () => _sendCommand('stop'),
+                              icon: Icon(
+                                Icons.stop_rounded,
+                                color: colors.error.withValues(
+                                  alpha: isIdle ? 0.82 : 1,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ),

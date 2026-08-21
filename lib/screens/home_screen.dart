@@ -75,6 +75,10 @@ class _HomeScreenState extends State<HomeScreen>
   WindowController? _reviewOverlayWindow;
   bool _reviewOverlayVisible = false;
 
+  // View-model notifications are also emitted by the one-second timer. Queue
+  // window work so two overlapping callbacks cannot create two overlay engines.
+  Future<void> _reviewOverlaySerial = Future<void>.value();
+
   bool get _supportsReviewOverlay =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
@@ -134,10 +138,7 @@ class _HomeScreenState extends State<HomeScreen>
         case 'resume':
           _activeReviewViewModel.resume();
         case 'stop':
-          if (_reviewOverlayVisible) {
-            await _reviewOverlayWindow?.hide();
-            _reviewOverlayVisible = false;
-          }
+          await _hideAllReviewOverlays();
           final error = await _activeReviewViewModel.stop();
           await _appViewModel.refresh();
           if (error != null && mounted) _showInfo(error);
@@ -147,33 +148,61 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _syncReviewOverlay() {
-    if (_supportsReviewOverlay) _updateReviewOverlay();
+    if (!_supportsReviewOverlay) return;
+    _reviewOverlaySerial = _reviewOverlaySerial
+        .catchError((_) {})
+        .then<void>((_) => _updateReviewOverlayNow());
   }
 
-  Future<void> _updateReviewOverlay() async {
-    if (!_supportsReviewOverlay) return;
+  Future<void> _updateReviewOverlayNow() async {
     if (!_activeReviewViewModel.isRunning) {
-      if (_reviewOverlayVisible) {
-        await _reviewOverlayWindow?.hide();
-        _reviewOverlayVisible = false;
-      }
+      await _hideAllReviewOverlays();
       return;
     }
 
-    _reviewOverlayWindow ??= await WindowController.create(
-      const WindowConfiguration(
-          arguments: 'review-overlay', hiddenAtLaunch: true),
-    );
+    final overlay = await _ensureSingleReviewOverlay();
     if (!_reviewOverlayVisible) {
-      await _reviewOverlayWindow!.show();
+      await overlay.show();
       _reviewOverlayVisible = true;
     }
-    await _reviewOverlayWindow!.invokeMethod('review_state', {
+    await overlay.invokeMethod('review_state', {
       'lessonName': _activeReviewViewModel.lesson?.name ?? 'مرور',
       'sessionTitle': _activeReviewViewModel.sessionTitle,
       'elapsedSeconds': _activeReviewViewModel.elapsed.inSeconds,
       'paused': _activeReviewViewModel.isPaused,
     });
+  }
+
+  Future<WindowController> _ensureSingleReviewOverlay() async {
+    final allWindows = await WindowController.getAll();
+    final overlays = allWindows
+        .where((window) => window.arguments == 'review-overlay')
+        .toList(growable: false);
+
+    WindowController? selected = _reviewOverlayWindow;
+    if (selected != null &&
+        !overlays.any((window) => window.windowId == selected!.windowId)) {
+      selected = null;
+    }
+    selected ??= overlays.isNotEmpty ? overlays.last : null;
+    selected ??= await WindowController.create(
+      const WindowConfiguration(
+          arguments: 'review-overlay', hiddenAtLaunch: true),
+    );
+
+    for (final overlay in overlays) {
+      if (overlay.windowId != selected.windowId) await overlay.hide();
+    }
+    _reviewOverlayWindow = selected;
+    return selected;
+  }
+
+  Future<void> _hideAllReviewOverlays() async {
+    final allWindows = await WindowController.getAll();
+    for (final overlay in allWindows) {
+      if (overlay.arguments == 'review-overlay') await overlay.hide();
+    }
+    _reviewOverlayVisible = false;
   }
 
   @override
