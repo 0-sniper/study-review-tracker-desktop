@@ -58,13 +58,15 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
           ..clear()
           ..addAll(
             preview.changes
-                .where((change) => change.direction == SyncDirection.receive)
+                .where((change) =>
+                    change.direction == SyncDirection.receive &&
+                    !change.requiresExplicitApproval)
                 .map((change) => change.id),
           );
       });
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'آماده‌سازی همگام‌سازی انجام نشد: $e');
+        setState(() => _error = widget.service.syncErrorMessage(e));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -89,7 +91,7 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'آماده‌سازی همگام‌سازی انجام نشد: $e');
+        setState(() => _error = widget.service.syncErrorMessage(e));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -237,11 +239,67 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '${preview.receivedCount} دریافت · ${preview.uploadCount} ارسال',
-          style: theme.textTheme.titleSmall,
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.58),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _SyncMetric(
+                  icon: Icons.download_rounded,
+                  label: 'دریافت',
+                  value: preview.receivedCount,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              Container(
+                height: 34,
+                width: 1,
+                color: theme.colorScheme.onSecondaryContainer
+                    .withValues(alpha: 0.16),
+              ),
+              Expanded(
+                child: _SyncMetric(
+                  icon: Icons.upload_rounded,
+                  label: 'ارسال',
+                  value: preview.uploadCount,
+                  color: theme.colorScheme.tertiary,
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
+        if (preview.conflictCount > 0) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.errorContainer.withValues(alpha: 0.62),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  color: theme.colorScheme.onErrorContainer,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${preview.conflictCount} تعارض هم‌زمان یافت شد؛ این موردها به‌صورت پیش‌فرض انتخاب نشده‌اند.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
         SizedBox(
           height: 300,
           child: ListView.separated(
@@ -263,13 +321,23 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
                         })
                     : null,
                 secondary: Icon(
-                  receiving ? Icons.download_rounded : Icons.upload_rounded,
-                  color: receiving
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.tertiary,
+                  change.requiresExplicitApproval
+                      ? Icons.warning_amber_rounded
+                      : receiving
+                          ? Icons.download_rounded
+                          : Icons.upload_rounded,
+                  color: change.requiresExplicitApproval
+                      ? theme.colorScheme.error
+                      : receiving
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.tertiary,
                 ),
                 title: Text(change.title),
-                subtitle: Text(change.summary),
+                subtitle: Text(
+                  change.requiresExplicitApproval
+                      ? '${change.summary}\nبرای اعمال، تیک این مورد را خودتان بزنید.'
+                      : change.summary,
+                ),
                 controlAffinity: ListTileControlAffinity.trailing,
               );
             },
@@ -277,13 +345,48 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
         ),
         const SizedBox(height: 8),
         Text(
-          'تیک هر مورد دریافتی را بردارید تا در این مرحله به دستگاه اعمال نشود. پشتیبان محلی این مرحله حفظ می‌شود.',
+          'تغییرات دریافتی را کنترل کنید. تعارض‌های هم‌زمان فقط با تأیید صریح شما اعمال می‌شوند و پشتیبان محلی این مرحله حفظ می‌شود.',
           style: theme.textTheme.bodySmall,
         ),
         if (_error != null) ...[
           const SizedBox(height: 8),
           Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
         ],
+      ],
+    );
+  }
+}
+
+class _SyncMetric extends StatelessWidget {
+  const _SyncMetric({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final int value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: color, size: 20),
+        const SizedBox(height: 3),
+        Text(
+          '$value',
+          textDirection: TextDirection.ltr,
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        Text(label, style: theme.textTheme.labelSmall),
       ],
     );
   }

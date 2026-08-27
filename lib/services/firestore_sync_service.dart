@@ -18,6 +18,7 @@ class SyncChange {
     required this.title,
     required this.summary,
     required this.remoteData,
+    this.requiresExplicitApproval = false,
   });
 
   final String id;
@@ -26,6 +27,9 @@ class SyncChange {
   final String title;
   final String summary;
   final Map<String, dynamic>? remoteData;
+
+  /// Conflicts are never applied by default; the user must opt in explicitly.
+  final bool requiresExplicitApproval;
 }
 
 class SyncPreview {
@@ -45,6 +49,8 @@ class SyncPreview {
   int get uploadCount => changes
       .where((change) => change.direction == SyncDirection.upload)
       .length;
+  int get conflictCount =>
+      changes.where((change) => change.requiresExplicitApproval).length;
 }
 
 class SyncApplyResult {
@@ -59,6 +65,8 @@ class SyncApplyResult {
 /// prepared sync batch and remote changes are not applied until confirmed.
 class FirestoreSyncService {
   FirestoreSyncService({required this.database, required this.onApplied});
+
+  static const _maxLocalBackups = 12;
 
   final Database database;
   final Future<void> Function() onApplied;
@@ -108,6 +116,24 @@ class FirestoreSyncService {
 
   Future<void> signOut() => FirebaseAuth.instance.signOut();
 
+  String syncErrorMessage(Object error) {
+    if (error is FirebaseAuthException) return _authMessage(error);
+    if (error is FirebaseException) {
+      return switch (error.code) {
+        'unavailable' ||
+        'deadline-exceeded' =>
+          'اتصال اینترنت پایدار نیست. اتصال را بررسی و دوباره تلاش کنید.',
+        'permission-denied' => 'دسترسی همگام‌سازی برای این حساب مجاز نیست.',
+        'unauthenticated' => 'جلسهٔ ورود منقضی شده است. دوباره وارد حساب شوید.',
+        'failed-precondition' =>
+          'تنظیمات همگام‌سازی کامل نیست. بعداً دوباره تلاش کنید.',
+        _ => 'همگام‌سازی انجام نشد. اتصال و حساب کاربری را بررسی کنید.',
+      };
+    }
+    if (error is StateError) return error.message.toString();
+    return 'همگام‌سازی انجام نشد. بعداً دوباره تلاش کنید.';
+  }
+
   Future<SyncPreview> prepare() async {
     final signedInUser = user;
     if (signedInUser == null) {
@@ -126,6 +152,7 @@ class FirestoreSyncService {
           jsonEncode({'lessons': lessons.length, 'reviews': reviews.length}),
       'payload': jsonEncode({'lessons': lessons, 'reviews': reviews}),
     });
+    await _trimLocalBackups();
 
     final root =
         FirebaseFirestore.instance.collection('users').doc(signedInUser.uid);
@@ -180,6 +207,15 @@ class FirestoreSyncService {
       } else if (localTime.isAfter(remoteTime)) {
         changes.add(_localChange(
             entry.key, entity, local, 'نسخهٔ محلی جدیدتر ارسال می‌شود'));
+      } else if (entity == SyncEntity.lesson &&
+          _hasLessonConflict(local, entry.value)) {
+        changes.add(_remoteChange(
+          entry.key,
+          entity,
+          entry.value,
+          'تعارض هم‌زمان؛ نسخهٔ ابری فقط با تأیید شما جایگزین می‌شود',
+          requiresExplicitApproval: true,
+        ));
       }
     }
 
@@ -193,8 +229,9 @@ class FirestoreSyncService {
     String id,
     SyncEntity entity,
     Map<String, dynamic> data,
-    String summary,
-  ) {
+    String summary, {
+    bool requiresExplicitApproval = false,
+  }) {
     return SyncChange(
       id: id,
       entity: entity,
@@ -202,7 +239,20 @@ class FirestoreSyncService {
       title: _titleFor(entity, data),
       summary: summary,
       remoteData: {...data, 'syncId': id},
+      requiresExplicitApproval: requiresExplicitApproval,
     );
+  }
+
+  bool _hasLessonConflict(
+    Map<String, Object?> local,
+    Map<String, dynamic> remote,
+  ) {
+    return local['name'] != remote['name'] ||
+        local['category'] != remote['category'] ||
+        local['description'] != remote['description'] ||
+        ((local['is_archived'] as int? ?? 0) != 0) !=
+            (remote['isArchived'] == true) ||
+        local['deleted_at'] != remote['deletedAt'];
   }
 
   SyncChange _localChange(
@@ -246,10 +296,8 @@ class FirestoreSyncService {
     final root =
         FirebaseFirestore.instance.collection('users').doc(signedInUser.uid);
     final deviceId = await _deviceId();
-    final skippedRemoteIds = preview.changes
-        .where((change) =>
-            change.direction == SyncDirection.receive &&
-            !acceptedChangeIds.contains(change.id))
+    final uploadChangeIds = preview.changes
+        .where((change) => change.direction == SyncDirection.upload)
         .map((change) => change.id)
         .toSet();
     var batch = FirebaseFirestore.instance.batch();
@@ -266,7 +314,7 @@ class FirestoreSyncService {
     final lessonRows = await database.query('lessons');
     for (final row in lessonRows) {
       final syncId = row['sync_id'] as String?;
-      if (syncId == null || skippedRemoteIds.contains(syncId)) continue;
+      if (syncId == null || !uploadChangeIds.contains(syncId)) continue;
       batch.set(root.collection('lessons').doc(syncId),
           _lessonPayload(row, deviceId));
       writesInBatch++;
@@ -276,7 +324,7 @@ class FirestoreSyncService {
     final reviewRows = await database.query('review_sessions');
     for (final row in reviewRows) {
       final syncId = row['sync_id'] as String?;
-      if (syncId == null || skippedRemoteIds.contains(syncId)) continue;
+      if (syncId == null || !uploadChangeIds.contains(syncId)) continue;
       final lesson = await database.query(
         'lessons',
         columns: ['sync_id'],
@@ -310,6 +358,21 @@ class FirestoreSyncService {
     );
     await onApplied();
     return SyncApplyResult(received: received, uploaded: uploaded);
+  }
+
+  Future<void> _trimLocalBackups() async {
+    final backups = await database.query(
+      'sync_backups',
+      columns: ['backup_id'],
+      orderBy: 'created_at DESC',
+    );
+    for (final backup in backups.skip(_maxLocalBackups)) {
+      await database.delete(
+        'sync_backups',
+        where: 'backup_id = ?',
+        whereArgs: [backup['backup_id']],
+      );
+    }
   }
 
   Future<void> _applyRemoteLesson(Map<String, dynamic> data) async {
