@@ -1,7 +1,7 @@
 name: study_review_tracker
 description: A desktop app for tracking study review sessions.
 publish_to: "none"
-version: 1.5.1+24
+version: 1.5.2+25
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -36,6 +36,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  assets:
+    - assets/images/app_icon.png
 
   fonts:
     - family: Vazirmatn       # ← فونت فارسی

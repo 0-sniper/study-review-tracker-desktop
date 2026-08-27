@@ -22,6 +22,7 @@ import '../widgets/manual_review_dialog.dart';
 import '../widgets/review_tab.dart';
 import '../widgets/statistics_tab.dart';
 import '../widgets/sync_center_dialog.dart';
+import '../widgets/version_info_dialog.dart';
 
 /// Below this width the persistent sidebar becomes a Drawer and the AppBar
 /// actions collapse into a single overflow menu. Matches Material's
@@ -494,6 +495,12 @@ class _HomeScreenState extends State<HomeScreen>
   List<Widget> _wideActions(bool hasSelection) {
     return [
       IconButton(
+        onPressed: () => showVersionInfoDialog(context),
+        icon: const Icon(Icons.info_outline_rounded),
+        tooltip: 'اطلاعات برنامه',
+      ),
+      const SizedBox(width: 4),
+      IconButton(
         onPressed: hasSelection ? _editLesson : null,
         icon: const Icon(Icons.edit_outlined),
         tooltip: 'Edit lesson',
@@ -579,6 +586,11 @@ class _HomeScreenState extends State<HomeScreen>
 
   List<Widget> _narrowActions(bool hasSelection) {
     return [
+      IconButton(
+        onPressed: () => showVersionInfoDialog(context),
+        icon: const Icon(Icons.info_outline_rounded),
+        tooltip: 'اطلاعات برنامه',
+      ),
       PopupMenuButton<_MenuAction>(
         onSelected: (action) {
           switch (action) {
@@ -682,7 +694,7 @@ class _HomeScreenState extends State<HomeScreen>
     // The action cluster stays anchored at the top edge. Reserve its lane so
     // the centered navigation pill can never render beneath it on smaller
     // desktop windows.
-    final actionLaneWidth = compact ? 72.0 : 300.0;
+    final actionLaneWidth = compact ? 120.0 : 356.0;
     return SizedBox(
       height: 72,
       child: Stack(
