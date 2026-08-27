@@ -430,6 +430,8 @@ class _HomeScreenState extends State<HomeScreen>
         ReviewTab(
           viewModel: _activeReviewViewModel,
           selectedLesson: _appViewModel.selectedLesson,
+          dueReviews: _appViewModel.dueReviews,
+          onDueReviewSelected: _appViewModel.selectLesson,
           overallStats: _appViewModel.overallStats,
           onStopped: _appViewModel.refresh,
           onManualEntry: _manualEntry,

@@ -3,11 +3,13 @@ import 'package:flutter/foundation.dart';
 import '../data/exceptions.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
+import '../models/due_review.dart';
 import '../models/lesson.dart';
 import '../models/review_session.dart';
 import '../models/statistics.dart';
 import '../services/analytics_service.dart';
 import '../services/import_service.dart';
+import '../services/review_schedule_service.dart';
 import '../services/statistics_service.dart';
 
 /// The app-wide ViewModel: owns lessons, per-lesson stats, overall
@@ -23,6 +25,8 @@ class AppViewModel extends ChangeNotifier {
   final ReviewRepository reviewRepository;
   final StatisticsService statisticsService;
   final AnalyticsService analyticsService = AnalyticsService();
+  final ReviewScheduleService reviewScheduleService =
+      const ReviewScheduleService();
   final ImportService importService;
 
   bool isLoading = true;
@@ -38,6 +42,7 @@ class AppViewModel extends ChangeNotifier {
   /// trailing 7-day slice) the trend chart.
   List<DailyActivity> dailyActivity = [];
   AnalyticsInsights? analyticsInsights;
+  List<DueReview> dueReviews = [];
 
   List<ReviewSession> historySessions = [];
   int? historyFilterLessonId;
@@ -78,6 +83,10 @@ class AppViewModel extends ChangeNotifier {
         sessions: results[5] as List<ReviewSession>,
         dailyActivity: dailyActivity,
         overallStats: loadedStats,
+      );
+      dueReviews = reviewScheduleService.buildQueue(
+        lessons: lessons,
+        statsByLessonId: statsByLessonId,
       );
 
       if (selectedLessonId == null && lessons.isNotEmpty) {

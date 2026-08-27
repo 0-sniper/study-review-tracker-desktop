@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 
+import '../models/due_review.dart';
 import '../models/lesson.dart';
 import '../models/statistics.dart';
 import '../theme/app_theme.dart';
@@ -13,6 +14,8 @@ class ReviewTab extends StatefulWidget {
     super.key,
     required this.viewModel,
     required this.selectedLesson,
+    required this.dueReviews,
+    required this.onDueReviewSelected,
     required this.overallStats,
     required this.onStopped,
     required this.onManualEntry,
@@ -20,6 +23,8 @@ class ReviewTab extends StatefulWidget {
 
   final ActiveReviewViewModel viewModel;
   final Lesson? selectedLesson;
+  final List<DueReview> dueReviews;
+  final ValueChanged<int> onDueReviewSelected;
   final OverallStats? overallStats;
   final VoidCallback onStopped;
   final VoidCallback onManualEntry;
@@ -91,23 +96,39 @@ class _ReviewTabState extends State<ReviewTab> {
                 child: ConstrainedBox(
                   constraints:
                       BoxConstraints(maxWidth: desktopLayout ? 1040 : 480),
-                  child: Container(
-                    padding: EdgeInsets.all(desktopLayout ? 32 : 24),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(color: accent.withValues(alpha: 0.16)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: accent.withValues(alpha: 0.08),
-                          blurRadius: 28,
-                          offset: const Offset(0, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!viewModel.isRunning &&
+                          widget.dueReviews.isNotEmpty) ...[
+                        _DueReviewQueue(
+                          dueReviews: widget.dueReviews,
+                          onReviewSelected: widget.onDueReviewSelected,
                         ),
+                        const SizedBox(height: 16),
                       ],
-                    ),
-                    child: desktopLayout
-                        ? _desktopBody(theme, viewModel, lesson, accent, today)
-                        : _mobileBody(theme, viewModel, lesson, accent, today),
+                      Container(
+                        padding: EdgeInsets.all(desktopLayout ? 32 : 24),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(28),
+                          border:
+                              Border.all(color: accent.withValues(alpha: 0.16)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: accent.withValues(alpha: 0.08),
+                              blurRadius: 28,
+                              offset: const Offset(0, 12),
+                            ),
+                          ],
+                        ),
+                        child: desktopLayout
+                            ? _desktopBody(
+                                theme, viewModel, lesson, accent, today)
+                            : _mobileBody(
+                                theme, viewModel, lesson, accent, today),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -333,6 +354,148 @@ class _ReviewTabState extends State<ReviewTab> {
         ),
       ],
     );
+  }
+}
+
+class _DueReviewQueue extends StatelessWidget {
+  const _DueReviewQueue({
+    required this.dueReviews,
+    required this.onReviewSelected,
+  });
+
+  final List<DueReview> dueReviews;
+  final ValueChanged<int> onReviewSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final visibleReviews = dueReviews.take(4).toList();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer.withValues(alpha: 0.34),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.16)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_outlined, color: colors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'مرورهای آماده',
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+              Text(
+                '${dueReviews.length} درس',
+                style: theme.textTheme.labelLarge
+                    ?.copyWith(color: colors.onPrimaryContainer),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'یادآوری فعال: پیش از دیدن جزوه، سه نکتهٔ کلیدی را از حافظه بنویسید یا بگویید.',
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: colors.onPrimaryContainer),
+          ),
+          const SizedBox(height: 12),
+          for (final review in visibleReviews) ...[
+            _DueReviewRow(
+              review: review,
+              onPressed: () => onReviewSelected(review.lesson.lessonId!),
+            ),
+            if (review != visibleReviews.last) const SizedBox(height: 8),
+          ],
+          if (dueReviews.length > visibleReviews.length) ...[
+            const SizedBox(height: 10),
+            Text(
+              '${dueReviews.length - visibleReviews.length} درس دیگر نیز آمادهٔ مرور است.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelMedium
+                  ?.copyWith(color: colors.onPrimaryContainer),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DueReviewRow extends StatelessWidget {
+  const _DueReviewRow({required this.review, required this.onPressed});
+
+  final DueReview review;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final lesson = review.lesson;
+    final accent = lessonColor(lesson.lessonId);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(alpha: 0.76),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: accent,
+            foregroundColor: Colors.white,
+            child: Text(
+              lessonInitial(lesson.name),
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  lesson.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  _dueLabel(review),
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: colors.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton.icon(
+            onPressed: onPressed,
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('مرور'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _dueLabel(DueReview review) {
+    if (review.isFirstReview) return 'اولین مرور برای تثبیت یادگیری';
+    final lateDays = DateTime.now().difference(review.dueAt).inDays;
+    if (lateDays <= 0) return 'امروز نوبت مرور است';
+    return '$lateDays روز از زمان مرور گذشته است';
   }
 }
 
