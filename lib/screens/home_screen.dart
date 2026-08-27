@@ -432,6 +432,8 @@ class _HomeScreenState extends State<HomeScreen>
           selectedLesson: _appViewModel.selectedLesson,
           dueReviews: _appViewModel.dueReviews,
           onDueReviewSelected: _appViewModel.selectLesson,
+          dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
+          onDailyGoalChanged: _appViewModel.setDailyGoalMinutes,
           overallStats: _appViewModel.overallStats,
           onStopped: _appViewModel.refresh,
           onManualEntry: _manualEntry,

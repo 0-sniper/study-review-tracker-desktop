@@ -8,6 +8,7 @@ import '../models/lesson.dart';
 import '../models/review_session.dart';
 import '../models/statistics.dart';
 import '../services/analytics_service.dart';
+import '../services/daily_goal_service.dart';
 import '../services/import_service.dart';
 import '../services/review_schedule_service.dart';
 import '../services/statistics_service.dart';
@@ -25,6 +26,7 @@ class AppViewModel extends ChangeNotifier {
   final ReviewRepository reviewRepository;
   final StatisticsService statisticsService;
   final AnalyticsService analyticsService = AnalyticsService();
+  final DailyGoalService dailyGoalService = const DailyGoalService();
   final ReviewScheduleService reviewScheduleService =
       const ReviewScheduleService();
   final ImportService importService;
@@ -43,6 +45,7 @@ class AppViewModel extends ChangeNotifier {
   List<DailyActivity> dailyActivity = [];
   AnalyticsInsights? analyticsInsights;
   List<DueReview> dueReviews = [];
+  int dailyGoalMinutes = DailyGoalService.defaultMinutes;
 
   List<ReviewSession> historySessions = [];
   int? historyFilterLessonId;
@@ -69,6 +72,7 @@ class AppViewModel extends ChangeNotifier {
         reviewRepository.getAll(lessonId: historyFilterLessonId),
         reviewRepository.getDailyActivity(days: 28),
         reviewRepository.getAll(),
+        dailyGoalService.loadMinutes(),
       ]);
 
       lessons = results[0] as List<Lesson>;
@@ -84,6 +88,7 @@ class AppViewModel extends ChangeNotifier {
         dailyActivity: dailyActivity,
         overallStats: loadedStats,
       );
+      dailyGoalMinutes = results[6] as int;
       dueReviews = reviewScheduleService.buildQueue(
         lessons: lessons,
         statsByLessonId: statsByLessonId,
@@ -107,6 +112,15 @@ class AppViewModel extends ChangeNotifier {
 
   void selectLesson(int? lessonId) {
     selectedLessonId = lessonId;
+    notifyListeners();
+  }
+
+  Future<void> setDailyGoalMinutes(int minutes) async {
+    await dailyGoalService.saveMinutes(minutes);
+    dailyGoalMinutes = minutes.clamp(
+      DailyGoalService.minimumMinutes,
+      DailyGoalService.maximumMinutes,
+    );
     notifyListeners();
   }
 

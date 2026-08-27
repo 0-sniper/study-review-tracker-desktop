@@ -16,6 +16,8 @@ class ReviewTab extends StatefulWidget {
     required this.selectedLesson,
     required this.dueReviews,
     required this.onDueReviewSelected,
+    required this.dailyGoalMinutes,
+    required this.onDailyGoalChanged,
     required this.overallStats,
     required this.onStopped,
     required this.onManualEntry,
@@ -25,6 +27,8 @@ class ReviewTab extends StatefulWidget {
   final Lesson? selectedLesson;
   final List<DueReview> dueReviews;
   final ValueChanged<int> onDueReviewSelected;
+  final int dailyGoalMinutes;
+  final Future<void> Function(int minutes) onDailyGoalChanged;
   final OverallStats? overallStats;
   final VoidCallback onStopped;
   final VoidCallback onManualEntry;
@@ -243,7 +247,12 @@ class _ReviewTabState extends State<ReviewTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _TodaySummary(today: today, accent: accent),
+        _DailyGoalCard(
+          today: today,
+          goalMinutes: widget.dailyGoalMinutes,
+          accent: accent,
+          onGoalChanged: widget.onDailyGoalChanged,
+        ),
         const SizedBox(height: 20),
         TextField(
           controller: _titleController,
@@ -592,43 +601,136 @@ class _TimerSurface extends StatelessWidget {
   }
 }
 
-class _TodaySummary extends StatelessWidget {
-  const _TodaySummary({required this.today, required this.accent});
+class _DailyGoalCard extends StatelessWidget {
+  const _DailyGoalCard({
+    required this.today,
+    required this.goalMinutes,
+    required this.accent,
+    required this.onGoalChanged,
+  });
 
   final PeriodSummary? today;
+  final int goalMinutes;
   final Color accent;
+  final Future<void> Function(int minutes) onGoalChanged;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final reviewCount = today?.reviewCount ?? 0;
-    final total = formatDuration(today?.totalSeconds ?? 0);
+    final studiedSeconds = today?.totalSeconds ?? 0;
+    final targetSeconds = goalMinutes * 60;
+    final progress =
+        studiedSeconds >= targetSeconds ? 1.0 : studiedSeconds / targetSeconds;
+    final percentage = studiedSeconds >= targetSeconds
+        ? 100
+        : ((studiedSeconds * 100) / targetSeconds).round();
+    final remainingSeconds =
+        (targetSeconds - studiedSeconds).clamp(0, targetSeconds);
+    final isComplete = studiedSeconds >= targetSeconds;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color:
-            theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.48),
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.48),
         borderRadius: BorderRadius.circular(18),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.today_outlined, color: accent),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'امروز در همهٔ درس‌ها',
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
+          Row(
+            children: [
+              Icon(
+                isComplete
+                    ? Icons.emoji_events_outlined
+                    : Icons.track_changes_outlined,
+                color: accent,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  isComplete ? 'هدف امروز تکمیل شد' : 'هدف روزانهٔ مطالعه',
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _chooseGoal(context),
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                label: const Text('تنظیم'),
+              ),
+            ],
           ),
-          Text(
-            '$total · $reviewCount مرور',
-            textDirection: TextDirection.ltr,
-            style: theme.textTheme.labelLarge?.copyWith(color: accent),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: progress,
+            minHeight: 9,
+            borderRadius: BorderRadius.circular(99),
+            color: accent,
+            backgroundColor: accent.withValues(alpha: 0.16),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${formatDuration(studiedSeconds)} از $goalMinutes دقیقه',
+                  textDirection: TextDirection.ltr,
+                  style: theme.textTheme.labelLarge?.copyWith(color: accent),
+                ),
+              ),
+              Text(
+                isComplete
+                    ? '$reviewCount مرور'
+                    : '$percentage٪ · ${formatDuration(remainingSeconds)} مانده',
+                textDirection: TextDirection.ltr,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: colors.onSurfaceVariant),
+              ),
+            ],
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _chooseGoal(BuildContext context) async {
+    const options = [15, 30, 45, 60, 90, 120, 180];
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تنظیم هدف روزانه'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('مدت هدف مطالعهٔ روزانه را انتخاب کنید.'),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final minutes in options)
+                  ChoiceChip(
+                    label: Text('$minutes دقیقه'),
+                    selected: minutes == goalMinutes,
+                    onSelected: (_) => Navigator.of(dialogContext).pop(minutes),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('انصراف'),
+          ),
+        ],
+      ),
+    );
+    if (selected != null) await onGoalChanged(selected);
   }
 }
