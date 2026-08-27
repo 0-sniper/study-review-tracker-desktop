@@ -109,7 +109,6 @@ class LessonSidebar extends StatelessWidget {
                   itemBuilder: (context, index) {
                     final lesson = lessons[index];
                     final stats = statsByLessonId[lesson.lessonId];
-                    final reviewCount = stats?.reviewCount ?? 0;
                     final isSelected = lesson.lessonId == selectedLessonId;
                     final color = lessonColor(lesson.lessonId);
 
@@ -151,8 +150,10 @@ class LessonSidebar extends StatelessWidget {
                           ),
                         ),
                         subtitle: Text(
-                          '${formatDuration(stats?.totalSeconds ?? 0)} · '
-                          '$reviewCount مرور',
+                          formatStudySummary(
+                            totalSeconds: stats?.totalSeconds ?? 0,
+                            reviewCount: stats?.reviewCount ?? 0,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

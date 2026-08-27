@@ -108,20 +108,26 @@ class StatisticsTab extends StatelessWidget {
             _StatCard(
               icon: Icons.today_outlined,
               label: s.today.label,
-              value:
-                  '${s.today.reviewCount} \u00b7 ${formatDuration(s.today.totalSeconds)}',
+              value: formatStudySummary(
+                totalSeconds: s.today.totalSeconds,
+                reviewCount: s.today.reviewCount,
+              ),
             ),
             _StatCard(
               icon: Icons.calendar_view_week_outlined,
               label: s.thisWeek.label,
-              value:
-                  '${s.thisWeek.reviewCount} \u00b7 ${formatDuration(s.thisWeek.totalSeconds)}',
+              value: formatStudySummary(
+                totalSeconds: s.thisWeek.totalSeconds,
+                reviewCount: s.thisWeek.reviewCount,
+              ),
             ),
             _StatCard(
               icon: Icons.calendar_month_outlined,
               label: s.thisMonth.label,
-              value:
-                  '${s.thisMonth.reviewCount} \u00b7 ${formatDuration(s.thisMonth.totalSeconds)}',
+              value: formatStudySummary(
+                totalSeconds: s.thisMonth.totalSeconds,
+                reviewCount: s.thisMonth.reviewCount,
+              ),
             ),
           ],
         ),
@@ -457,11 +463,11 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
       onExit: (_) => setState(() => _hovered = false),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        color: _hovered
-            ? colors.primaryContainer.withValues(alpha: 0.34)
-            : Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
         decoration: BoxDecoration(
+          color: _hovered
+              ? colors.primaryContainer.withValues(alpha: 0.34)
+              : Colors.transparent,
           border: widget.showDivider
               ? Border(
                   bottom: BorderSide(

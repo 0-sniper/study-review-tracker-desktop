@@ -75,6 +75,13 @@ class StudyReviewTrackerApp extends StatefulWidget {
 
 class _StudyReviewTrackerAppState extends State<StudyReviewTrackerApp> {
   ThemeMode _themeMode = ThemeMode.system;
+  late final Future<AppDatabase> _databaseFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _databaseFuture = _openDatabaseWithTimeout();
+  }
 
   void _cycleThemeMode() {
     setState(() {
@@ -107,7 +114,7 @@ class _StudyReviewTrackerAppState extends State<StudyReviewTrackerApp> {
       ],
       locale: const Locale('fa', 'IR'),
       home: FutureBuilder<AppDatabase>(
-        future: _openDatabaseWithTimeout(),
+        future: _databaseFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Scaffold(

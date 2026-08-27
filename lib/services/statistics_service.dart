@@ -43,9 +43,9 @@ class StatisticsService {
 
     // OPTIMIZATION: Parallel period queries
     final results = await Future.wait([
-      _reviewRepo.getPeriodSummary('Today', todayStart, todayEnd),
-      _reviewRepo.getPeriodSummary('This week', weekStart, weekEnd),
-      _reviewRepo.getPeriodSummary('This month', monthStart, monthEnd),
+      _reviewRepo.getPeriodSummary('امروز', todayStart, todayEnd),
+      _reviewRepo.getPeriodSummary('این هفته', weekStart, weekEnd),
+      _reviewRepo.getPeriodSummary('این ماه', monthStart, monthEnd),
     ]);
 
     return OverallStats(

@@ -18,13 +18,19 @@ class ActiveReviewViewModel extends ChangeNotifier {
   DateTime? _activeSegmentStartedAt;
   Duration _accumulated = Duration.zero;
   Timer? _ticker;
+  final ValueNotifier<bool> _interactionLocked = ValueNotifier(false);
   bool _isPaused = false;
   String _sessionTitle = '';
 
   Lesson? get lesson => _lesson;
   String get sessionTitle => _sessionTitle;
-  bool get isRunning => _lesson != null && (_activeSegmentStartedAt != null || _isPaused);
+  bool get isRunning =>
+      _lesson != null && (_activeSegmentStartedAt != null || _isPaused);
   bool get isPaused => isRunning && _isPaused;
+
+  /// Changes only when lesson switching should be locked or unlocked, unlike
+  /// the per-second timer notifications used by the active-review display.
+  ValueListenable<bool> get interactionLocked => _interactionLocked;
 
   Duration get elapsed {
     final activeSegment = _activeSegmentStartedAt;
@@ -48,6 +54,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _activeSegmentStartedAt = now;
     _accumulated = Duration.zero;
     _isPaused = false;
+    _interactionLocked.value = true;
     _startTicker();
     notifyListeners();
   }
@@ -88,6 +95,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _accumulated = Duration.zero;
     _isPaused = false;
     _sessionTitle = '';
+    _interactionLocked.value = false;
     notifyListeners();
   }
 
@@ -98,7 +106,9 @@ class ActiveReviewViewModel extends ChangeNotifier {
 
     final activeSegment = _activeSegmentStartedAt;
     final activeDuration = _accumulated +
-        (activeSegment == null ? Duration.zero : DateTime.now().difference(activeSegment));
+        (activeSegment == null
+            ? Duration.zero
+            : DateTime.now().difference(activeSegment));
     final lessonId = _lesson!.lessonId;
     final sessionTitle = _sessionTitle;
     final startedAt = _sessionStartedAt!;
@@ -112,6 +122,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _accumulated = Duration.zero;
     _isPaused = false;
     _sessionTitle = '';
+    _interactionLocked.value = false;
     notifyListeners();
 
     try {
@@ -135,6 +146,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _ticker?.cancel();
+    _interactionLocked.dispose();
     super.dispose();
   }
 }

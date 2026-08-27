@@ -408,19 +408,22 @@ class _HomeScreenState extends State<HomeScreen>
   /// also close the enclosing Drawer - only relevant on narrow screens,
   /// where the sidebar lives inside one.
   Widget _buildSidebar(BuildContext sidebarContext, {required bool inDrawer}) {
-    return LessonSidebar(
-      lessons: _appViewModel.lessons,
-      statsByLessonId: _appViewModel.statsByLessonId,
-      selectedLessonId: _appViewModel.selectedLessonId,
-      enabled: !_activeReviewViewModel.isRunning,
-      onSelect: (id) {
-        _appViewModel.selectLesson(id);
-        if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
-      },
-      onAdd: () {
-        if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
-        _addLesson();
-      },
+    return ValueListenableBuilder<bool>(
+      valueListenable: _activeReviewViewModel.interactionLocked,
+      builder: (context, locked, _) => LessonSidebar(
+        lessons: _appViewModel.lessons,
+        statsByLessonId: _appViewModel.statsByLessonId,
+        selectedLessonId: _appViewModel.selectedLessonId,
+        enabled: !locked,
+        onSelect: (id) {
+          _appViewModel.selectLesson(id);
+          if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
+        },
+        onAdd: () {
+          if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
+          _addLesson();
+        },
+      ),
     );
   }
 
@@ -776,10 +779,10 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      // Merged because the sidebar's enabled state depends on the review
-      // timer, while everything else depends on the app data - one rebuild
-      // scope keeps this simple for an app of this size.
-      listenable: Listenable.merge([_appViewModel, _activeReviewViewModel]),
+      // Timer ticks are handled inside the focused review controls. The shell
+      // only rebuilds when application data changes, keeping desktop motion
+      // smooth while a review session is running.
+      listenable: _appViewModel,
       builder: (context, _) {
         final hasSelection = _appViewModel.selectedLesson != null;
         final isInitialLoad =
@@ -791,23 +794,25 @@ class _HomeScreenState extends State<HomeScreen>
 
         return Scaffold(
           floatingActionButton: isNarrow
-              ? AnimatedBuilder(
-                  animation: _tabController,
-                  builder: (context, _) {
-                    return LiquidGlassNavBar(
-                      tabs: const [
-                        GlassNavTab(icon: Icons.timer, label: 'مرور'),
-                        GlassNavTab(icon: Icons.history, label: 'تاریخچه'),
-                        GlassNavTab(icon: Icons.bar_chart, label: 'آمار'),
-                      ],
-                      selectedIndex: _tabController.index,
-                      onTabSelected: (i) => _tabController.animateTo(i),
-                      actionIcon: Icons.add_rounded,
-                      actionTooltip: 'افزودن درس',
-                      onAction:
-                          _activeReviewViewModel.isRunning ? null : _addLesson,
-                    );
-                  },
+              ? ValueListenableBuilder<bool>(
+                  valueListenable: _activeReviewViewModel.interactionLocked,
+                  builder: (context, locked, _) => AnimatedBuilder(
+                    animation: _tabController,
+                    builder: (context, _) {
+                      return LiquidGlassNavBar(
+                        tabs: const [
+                          GlassNavTab(icon: Icons.timer, label: 'مرور'),
+                          GlassNavTab(icon: Icons.history, label: 'تاریخچه'),
+                          GlassNavTab(icon: Icons.bar_chart, label: 'آمار'),
+                        ],
+                        selectedIndex: _tabController.index,
+                        onTabSelected: (i) => _tabController.animateTo(i),
+                        actionIcon: Icons.add_rounded,
+                        actionTooltip: 'افزودن درس',
+                        onAction: locked ? null : _addLesson,
+                      );
+                    },
+                  ),
                 )
               : null,
           floatingActionButtonLocation:

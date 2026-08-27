@@ -18,6 +18,14 @@ String formatDuration(num seconds) {
   return mins > 0 ? '${hours}h ${mins}m' : '${hours}h';
 }
 
+/// Compact but unambiguous summary used across the RTL desktop interface.
+String formatStudySummary({
+  required num totalSeconds,
+  required int reviewCount,
+}) {
+  return '${formatDuration(totalSeconds)} · $reviewCount مرور';
+}
+
 String _pad2(int value) => value.toString().padLeft(2, '0');
 
 /// HH:MM:SS, for the live review timer.
