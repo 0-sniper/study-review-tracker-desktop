@@ -41,6 +41,7 @@ enum _MenuAction {
   exportExcel,
   enableAutoSync,
   reviewCloudSync,
+  cycleTheme,
 }
 
 /// Folder Syncthing keeps in sync with the "Study OS" recorder's Downloads
@@ -496,92 +497,160 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   List<Widget> _wideActions(bool hasSelection) {
+    final colors = Theme.of(context).colorScheme;
+    final subtleButtonStyle = IconButton.styleFrom(
+      foregroundColor: colors.onSurfaceVariant,
+      backgroundColor: colors.surfaceContainerHighest.withValues(alpha: 0.52),
+      fixedSize: const Size(40, 40),
+      padding: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    );
+
     return [
-      IconButton(
+      IconButton.filled(
         onPressed: () => showVersionInfoDialog(context),
-        icon: const Icon(Icons.info_outline_rounded),
+        icon: Image.asset(
+          'assets/images/app_icon.png',
+          width: 22,
+          height: 22,
+          filterQuality: FilterQuality.high,
+        ),
         tooltip: 'اطلاعات برنامه',
+        style: IconButton.styleFrom(
+          backgroundColor: colors.primary,
+          foregroundColor: colors.onPrimary,
+          fixedSize: const Size(40, 40),
+          padding: const EdgeInsets.all(6),
+          shape: const CircleBorder(),
+        ),
       ),
-      const SizedBox(width: 4),
+      const SizedBox(width: 6),
       IconButton(
-        onPressed: hasSelection ? _editLesson : null,
-        icon: const Icon(Icons.edit_outlined),
-        tooltip: 'ویرایش درس',
+        onPressed: () => _showInfo('اعلان جدیدی برای نمایش وجود ندارد.'),
+        icon: const Icon(Icons.notifications_none_rounded, size: 20),
+        tooltip: 'اعلان‌ها',
+        style: subtleButtonStyle,
       ),
-      IconButton(
-        onPressed: hasSelection ? _archiveLesson : null,
-        icon: const Icon(Icons.archive_outlined),
-        tooltip: 'بایگانی درس',
-      ),
-      IconButton(
-        onPressed: hasSelection ? _deleteLesson : null,
-        icon: const Icon(Icons.delete_outline),
-        tooltip: 'حذف درس',
-      ),
-      const SizedBox(width: 12),
-      IconButton.filledTonal(
-        onPressed: _openSyncCenter,
-        icon: const Icon(Icons.sync_alt_rounded),
-        tooltip: 'بازبینی و تأیید همگام‌سازی',
-      ),
-      const SizedBox(width: 8),
-      PopupMenuButton<_MenuAction>(
-        tooltip: 'داده و همگام‌سازی',
-        icon: const Icon(Icons.more_horiz_rounded),
-        onSelected: (action) {
-          switch (action) {
-            case _MenuAction.importCsv:
-              _importCsv();
-              break;
-            case _MenuAction.exportCsv:
-              _exportCsv();
-              break;
-            case _MenuAction.exportExcel:
-              _exportExcel();
-              break;
-            case _MenuAction.enableAutoSync:
-              _enableAutoSync();
-              break;
-            case _MenuAction.reviewCloudSync:
-              _openSyncCenter();
-              break;
-            case _MenuAction.edit:
-            case _MenuAction.archive:
-            case _MenuAction.delete:
-              break;
-          }
-        },
-        itemBuilder: (context) => const [
-          PopupMenuItem(
-            value: _MenuAction.importCsv,
-            child: ListTile(
-              leading: Icon(Icons.upload_file_outlined),
-              title: Text('ورود CSV'),
-            ),
+      const SizedBox(width: 6),
+      Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest.withValues(alpha: 0.52),
+            borderRadius: BorderRadius.circular(14),
           ),
-          PopupMenuItem(
-            value: _MenuAction.exportCsv,
-            child: ListTile(
-              leading: Icon(Icons.description_outlined),
-              title: Text('خروجی CSV'),
+          child: PopupMenuButton<_MenuAction>(
+            tooltip: 'تنظیمات و داده‌ها',
+            padding: EdgeInsets.zero,
+            icon: Icon(
+              Icons.settings_outlined,
+              size: 20,
+              color: colors.onSurfaceVariant,
             ),
+            onSelected: (action) {
+              switch (action) {
+                case _MenuAction.edit:
+                  _editLesson();
+                  break;
+                case _MenuAction.archive:
+                  _archiveLesson();
+                  break;
+                case _MenuAction.delete:
+                  _deleteLesson();
+                  break;
+                case _MenuAction.importCsv:
+                  _importCsv();
+                  break;
+                case _MenuAction.exportCsv:
+                  _exportCsv();
+                  break;
+                case _MenuAction.exportExcel:
+                  _exportExcel();
+                  break;
+                case _MenuAction.enableAutoSync:
+                  _enableAutoSync();
+                  break;
+                case _MenuAction.reviewCloudSync:
+                  _openSyncCenter();
+                  break;
+                case _MenuAction.cycleTheme:
+                  widget.onCycleThemeMode();
+                  break;
+              }
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: _MenuAction.cycleTheme,
+                child: ListTile(
+                  leading: Icon(_themeModeIcon()),
+                  title: Text('پوسته: ${_themeModeLabel()}'),
+                ),
+              ),
+              const PopupMenuItem(
+                value: _MenuAction.reviewCloudSync,
+                child: ListTile(
+                  leading: Icon(Icons.sync_alt_rounded),
+                  title: Text('بازبینی همگام‌سازی'),
+                ),
+              ),
+              PopupMenuItem(
+                value: _MenuAction.edit,
+                enabled: hasSelection,
+                child: const ListTile(
+                  leading: Icon(Icons.edit_outlined),
+                  title: Text('ویرایش درس'),
+                ),
+              ),
+              PopupMenuItem(
+                value: _MenuAction.archive,
+                enabled: hasSelection,
+                child: const ListTile(
+                  leading: Icon(Icons.archive_outlined),
+                  title: Text('بایگانی درس'),
+                ),
+              ),
+              PopupMenuItem(
+                value: _MenuAction.delete,
+                enabled: hasSelection,
+                child: const ListTile(
+                  leading: Icon(Icons.delete_outline),
+                  title: Text('حذف درس'),
+                ),
+              ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(
+                value: _MenuAction.importCsv,
+                child: ListTile(
+                  leading: Icon(Icons.upload_file_outlined),
+                  title: Text('ورود CSV'),
+                ),
+              ),
+              const PopupMenuItem(
+                value: _MenuAction.exportCsv,
+                child: ListTile(
+                  leading: Icon(Icons.description_outlined),
+                  title: Text('خروجی CSV'),
+                ),
+              ),
+              const PopupMenuItem(
+                value: _MenuAction.exportExcel,
+                child: ListTile(
+                  leading: Icon(Icons.grid_on_outlined),
+                  title: Text('خروجی Excel'),
+                ),
+              ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(
+                value: _MenuAction.enableAutoSync,
+                child: ListTile(
+                  leading: Icon(Icons.sync),
+                  title: Text('فعال‌سازی همگام‌سازی خودکار از Downloads'),
+                ),
+              ),
+            ],
           ),
-          PopupMenuItem(
-            value: _MenuAction.exportExcel,
-            child: ListTile(
-              leading: Icon(Icons.grid_on_outlined),
-              title: Text('خروجی Excel'),
-            ),
-          ),
-          PopupMenuDivider(),
-          PopupMenuItem(
-            value: _MenuAction.enableAutoSync,
-            child: ListTile(
-              leading: Icon(Icons.sync),
-              title: Text('فعال‌سازی همگام‌سازی خودکار از Downloads'),
-            ),
-          ),
-        ],
+        ),
       ),
       const SizedBox(width: 8),
     ];
@@ -620,6 +689,9 @@ class _HomeScreenState extends State<HomeScreen>
               break;
             case _MenuAction.reviewCloudSync:
               _openSyncCenter();
+              break;
+            case _MenuAction.cycleTheme:
+              widget.onCycleThemeMode();
               break;
           }
         },
@@ -671,6 +743,13 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           const PopupMenuDivider(),
+          PopupMenuItem(
+            value: _MenuAction.cycleTheme,
+            child: ListTile(
+              leading: Icon(_themeModeIcon()),
+              title: Text('پوسته: ${_themeModeLabel()}'),
+            ),
+          ),
           const PopupMenuItem(
             value: _MenuAction.reviewCloudSync,
             child: ListTile(
@@ -697,7 +776,7 @@ class _HomeScreenState extends State<HomeScreen>
     // The action cluster stays anchored at the top edge. Reserve its lane so
     // the centered navigation pill can never render beneath it on smaller
     // desktop windows.
-    final actionLaneWidth = compact ? 120.0 : 356.0;
+    final actionLaneWidth = compact ? 120.0 : 172.0;
     return SizedBox(
       height: 72,
       child: Stack(
@@ -722,7 +801,8 @@ class _HomeScreenState extends State<HomeScreen>
                   selectedIndex: _tabController.index,
                   onTabSelected: (index) => _tabController.animateTo(index),
                   themeIcon: _themeModeIcon(),
-                  themeTooltip: 'Theme: ${_themeModeLabel()} (tap to change)',
+                  themeTooltip:
+                      'پوستهٔ ${_themeModeLabel()} — برای تغییر کلیک کنید',
                   onThemeTap: widget.onCycleThemeMode,
                 ),
               ),

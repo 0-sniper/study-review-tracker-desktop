@@ -67,6 +67,8 @@ void main() {
     expect(find.text('این ماه'), findsOneWidget);
     expect(find.text('13m 6s · 2 مرور'), findsNWidgets(2));
     expect(find.text('23h 40m · 57 مرور'), findsOneWidget);
+    expect(find.text('مسیر شخصی شما'), findsOneWidget);
+    expect(find.textContaining('کاربران'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

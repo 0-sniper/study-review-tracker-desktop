@@ -228,14 +228,21 @@ class _DailyFocusCard extends StatelessWidget {
     final percentage = complete ? 100 : (progress * 100).round();
     final remaining = (targetSeconds - studiedSeconds).clamp(0, targetSeconds);
 
+    final personalSummary = today.reviewCount == 0
+        ? 'اولین مرور امروز، روند شخصی شما را آغاز می‌کند.'
+        : complete
+            ? 'هدف شخصی امروز شما با ${today.reviewCount} مرور کامل شد.'
+            : '${formatDuration(remaining)} تا هدف شخصی امروزتان باقی مانده است.';
+
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(26),
         gradient: LinearGradient(
           colors: [
-            colors.primary,
-            Color.lerp(colors.primary, colors.tertiary, 0.56)!,
+            const Color(0xFF087F87),
+            Color.lerp(const Color(0xFF087F87), colors.primary, 0.62)!,
+            const Color(0xFF145F9D),
           ],
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
@@ -248,75 +255,268 @@ class _DailyFocusCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 720;
+          final progressRing = _FocusProgressRing(
+            progress: progress,
+            percentage: percentage,
+            targetMinutes: goalMinutes,
+          );
+          final metrics = _FocusMetrics(
+            studiedSeconds: studiedSeconds,
+            reviewCount: today.reviewCount,
+          );
+          final personalPanel = _PersonalProgressPanel(
+            complete: complete,
+            summary: personalSummary,
+          );
+
+          if (compact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  textDirection: TextDirection.rtl,
+                  children: [
+                    progressRing,
+                    const SizedBox(width: 18),
+                    Expanded(child: metrics),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Divider(color: Colors.white.withValues(alpha: 0.2), height: 1),
+                const SizedBox(height: 14),
+                personalPanel,
+              ],
+            );
+          }
+
+          return Row(
+            textDirection: TextDirection.ltr,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(width: 210, child: personalPanel),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: SizedBox(
+                  height: 88,
+                  child: VerticalDivider(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    width: 1,
+                  ),
+                ),
+              ),
+              Expanded(child: metrics),
+              const SizedBox(width: 22),
+              progressRing,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _FocusProgressRing extends StatelessWidget {
+  const _FocusProgressRing({
+    required this.progress,
+    required this.percentage,
+    required this.targetMinutes,
+  });
+
+  final double progress;
+  final int percentage;
+  final int targetMinutes;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: 102,
+      width: 102,
+      child: Stack(
+        alignment: Alignment.center,
         children: [
           SizedBox(
-            height: 86,
-            width: 86,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  height: 86,
-                  width: 86,
-                  child: CircularProgressIndicator(
-                    value: progress,
-                    strokeWidth: 8,
-                    strokeCap: StrokeCap.round,
-                    color: Colors.white,
-                    backgroundColor: Colors.white.withValues(alpha: 0.22),
-                  ),
-                ),
-                Text(
-                  '$percentage٪',
-                  textDirection: TextDirection.ltr,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+            height: 102,
+            width: 102,
+            child: CircularProgressIndicator(
+              value: progress,
+              strokeWidth: 8,
+              strokeCap: StrokeCap.round,
+              color: const Color(0xFFA0F1D7),
+              backgroundColor: Colors.white.withValues(alpha: 0.2),
             ),
           ),
-          const SizedBox(width: 20),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$percentage٪',
+                textDirection: TextDirection.ltr,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                'هدف $targetMinutes دقیقه',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: Colors.white.withValues(alpha: 0.8),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FocusMetrics extends StatelessWidget {
+  const _FocusMetrics(
+      {required this.studiedSeconds, required this.reviewCount});
+
+  final int studiedSeconds;
+  final int reviewCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'تمرکز امروز',
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 18,
+            runSpacing: 8,
+            children: [
+              _FocusMetric(
+                icon: Icons.schedule_outlined,
+                label: 'زمان مطالعه',
+                value: formatDuration(studiedSeconds),
+              ),
+              _FocusMetric(
+                icon: Icons.fact_check_outlined,
+                label: 'مرورهای امروز',
+                value: '$reviewCount',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FocusMetric extends StatelessWidget {
+  const _FocusMetric({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: const Color(0xFFA0F1D7)),
+        const SizedBox(width: 7),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: Colors.white.withValues(alpha: 0.72),
+              ),
+            ),
+            Text(
+              value,
+              textDirection: TextDirection.ltr,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _PersonalProgressPanel extends StatelessWidget {
+  const _PersonalProgressPanel({required this.complete, required this.summary});
+
+  final bool complete;
+  final String summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+            ),
+            child: Icon(
+              complete
+                  ? Icons.workspace_premium_outlined
+                  : Icons.auto_graph_rounded,
+              color: const Color(0xFFFFD477),
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  complete ? 'هدف امروز کامل شد' : 'تمرکز امروز',
-                  style: theme.textTheme.titleLarge?.copyWith(
+                  complete ? 'رشد شخصی امروز' : 'مسیر شخصی شما',
+                  style: theme.textTheme.titleSmall?.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  '${formatDuration(studiedSeconds)} از $goalMinutes دقیقه',
-                  textDirection: TextDirection.ltr,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.92),
-                  ),
-                ),
                 const SizedBox(height: 4),
                 Text(
-                  complete
-                      ? '${today.reviewCount} مرور امروز ثبت شده است.'
-                      : '${formatDuration(remaining)} تا رسیدن به هدف باقی مانده است.',
+                  summary,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: Colors.white.withValues(alpha: 0.82),
+                    height: 1.45,
                   ),
                 ),
               ],
             ),
-          ),
-          Icon(
-            complete
-                ? Icons.workspace_premium_outlined
-                : Icons.auto_graph_rounded,
-            color: Colors.white.withValues(alpha: 0.92),
-            size: 30,
           ),
         ],
       ),
@@ -370,26 +570,66 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = _accentColor(colors);
+
     return Card(
+      clipBehavior: Clip.antiAlias,
       child: Container(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        decoration: BoxDecoration(
+          border: Border.all(color: accent.withValues(alpha: 0.15)),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          textDirection: TextDirection.rtl,
           children: [
-            Icon(icon, color: theme.colorScheme.primary, size: 22),
-            const SizedBox(height: 12),
-            Text(
-              value,
-              style: theme.textTheme.headlineSmall,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Icon(icon, color: accent, size: 23),
             ),
-            const SizedBox(height: 4),
-            Text(label, style: theme.textTheme.bodySmall),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    value,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
     );
+  }
+
+  Color _accentColor(ColorScheme colors) {
+    if (label.contains('زمان')) return const Color(0xFF0E8A83);
+    if (label.contains('مرور')) return const Color(0xFFDE8A2E);
+    if (label.contains('تداوم')) return const Color(0xFF7C65C7);
+    if (label.contains('غیرفعال')) return const Color(0xFFC25767);
+    if (label.contains('درس')) return const Color(0xFF4C7D3B);
+    return colors.primary;
   }
 }
 
