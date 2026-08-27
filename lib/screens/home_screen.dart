@@ -458,6 +458,7 @@ class _HomeScreenState extends State<HomeScreen>
         StatisticsTab(
           stats: _appViewModel.overallStats,
           dailyActivity: _appViewModel.dailyActivity,
+          insights: _appViewModel.analyticsInsights,
         ),
       ],
     );

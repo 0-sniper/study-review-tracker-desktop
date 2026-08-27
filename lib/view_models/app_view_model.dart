@@ -6,6 +6,7 @@ import '../data/review_repository.dart';
 import '../models/lesson.dart';
 import '../models/review_session.dart';
 import '../models/statistics.dart';
+import '../services/analytics_service.dart';
 import '../services/import_service.dart';
 import '../services/statistics_service.dart';
 
@@ -21,6 +22,7 @@ class AppViewModel extends ChangeNotifier {
   final LessonRepository lessonRepository;
   final ReviewRepository reviewRepository;
   final StatisticsService statisticsService;
+  final AnalyticsService analyticsService = AnalyticsService();
   final ImportService importService;
 
   bool isLoading = true;
@@ -35,6 +37,7 @@ class AppViewModel extends ChangeNotifier {
   /// Oldest-first, last 28 days, for the activity heatmap and (as a
   /// trailing 7-day slice) the trend chart.
   List<DailyActivity> dailyActivity = [];
+  AnalyticsInsights? analyticsInsights;
 
   List<ReviewSession> historySessions = [];
   int? historyFilterLessonId;
@@ -60,15 +63,22 @@ class AppViewModel extends ChangeNotifier {
         statisticsService.getOverallStats(),
         reviewRepository.getAll(lessonId: historyFilterLessonId),
         reviewRepository.getDailyActivity(days: 28),
+        reviewRepository.getAll(),
       ]);
 
       lessons = results[0] as List<Lesson>;
       statsByLessonId = {
         for (final s in results[1] as List<LessonStats>) s.lessonId: s,
       };
-      overallStats = results[2] as OverallStats;
+      final loadedStats = results[2] as OverallStats;
+      overallStats = loadedStats;
       historySessions = results[3] as List<ReviewSession>;
       dailyActivity = results[4] as List<DailyActivity>;
+      analyticsInsights = analyticsService.calculateInsights(
+        sessions: results[5] as List<ReviewSession>,
+        dailyActivity: dailyActivity,
+        overallStats: loadedStats,
+      );
 
       if (selectedLessonId == null && lessons.isNotEmpty) {
         selectedLessonId = lessons.first.lessonId;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/statistics.dart';
+import '../services/analytics_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
 import 'activity_heatmap.dart';
@@ -11,10 +12,12 @@ class StatisticsTab extends StatelessWidget {
     super.key,
     required this.stats,
     required this.dailyActivity,
+    required this.insights,
   });
 
   final OverallStats? stats;
   final List<DailyActivity> dailyActivity;
+  final AnalyticsInsights? insights;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +118,40 @@ class StatisticsTab extends StatelessWidget {
             ),
           ],
         ),
+        if (insights != null) ...[
+          const SizedBox(height: 24),
+          Text('Study insights', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          _ResponsiveStatGrid(
+            children: [
+              _StatCard(
+                icon: Icons.local_fire_department_outlined,
+                label: 'Current study streak',
+                value: _formatStreak(insights!.studyStreakDays),
+              ),
+              _StatCard(
+                icon: Icons.equalizer_outlined,
+                label: '28-day consistency',
+                value: '${insights!.consistencyScore}%',
+              ),
+              _StatCard(
+                icon: Icons.schedule_outlined,
+                label: 'Peak review time',
+                value: _formatPeakHour(insights!.peakStudyHour),
+              ),
+              _StatCard(
+                icon: _trendIcon(insights!.efficiencyTrend),
+                label: 'Review momentum',
+                value: _trendLabel(insights!.efficiencyTrend),
+              ),
+              _StatCard(
+                icon: Icons.psychology_alt_outlined,
+                label: 'Lessons inactive 7+ days',
+                value: '${insights!.forgettingRiskLessons}',
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 24),
         Text('Per-lesson breakdown', style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
@@ -126,6 +163,40 @@ class StatisticsTab extends StatelessWidget {
   Widget _cardPadded(Widget child) {
     return Card(
         child: Padding(padding: const EdgeInsets.all(16), child: child));
+  }
+
+  String _formatStreak(int days) {
+    if (days == 0) return 'Start today';
+    return '$days day${days == 1 ? '' : 's'}';
+  }
+
+  String _formatPeakHour(int? hour) {
+    if (hour == null) return 'Building pattern';
+    final period = hour >= 12 ? 'PM' : 'AM';
+    final displayHour = hour % 12 == 0 ? 12 : hour % 12;
+    return '$displayHour $period';
+  }
+
+  IconData _trendIcon(EfficiencyTrend trend) {
+    switch (trend) {
+      case EfficiencyTrend.improving:
+        return Icons.trending_up_outlined;
+      case EfficiencyTrend.declining:
+        return Icons.trending_down_outlined;
+      case EfficiencyTrend.stable:
+        return Icons.trending_flat_outlined;
+    }
+  }
+
+  String _trendLabel(EfficiencyTrend trend) {
+    switch (trend) {
+      case EfficiencyTrend.improving:
+        return 'Improving';
+      case EfficiencyTrend.declining:
+        return 'Needs attention';
+      case EfficiencyTrend.stable:
+        return 'Steady';
+    }
   }
 }
 
