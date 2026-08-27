@@ -30,53 +30,55 @@ class DesktopGlassNavigationPill extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            color: theme.colorScheme.surface.withValues(
-              alpha: isDark ? 0.42 : 0.30,
-            ),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: isDark ? 0.22 : 0.70),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: theme.colorScheme.primary.withValues(
-                  alpha: isDark ? 0.16 : 0.10,
-                ),
-                blurRadius: 22,
-                offset: const Offset(0, 8),
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              color: theme.colorScheme.surface.withValues(
+                alpha: isDark ? 0.42 : 0.30,
               ),
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.26 : 0.06),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: isDark ? 0.22 : 0.70),
               ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(5),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var index = 0; index < tabs.length; index++)
-                  _DesktopPillTab(
-                    icon: tabs[index].icon,
-                    label: tabs[index].label,
-                    selected: selectedIndex == index,
-                    onTap: () => onTabSelected(index),
+              boxShadow: [
+                BoxShadow(
+                  color: theme.colorScheme.primary.withValues(
+                    alpha: isDark ? 0.16 : 0.10,
                   ),
-                _DesktopPillTab(
-                  icon: themeIcon,
-                  label: themeTooltip,
-                  selected: false,
-                  onTap: onThemeTap,
+                  blurRadius: 22,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.26 : 0.06),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
                 ),
               ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var index = 0; index < tabs.length; index++)
+                    _DesktopPillTab(
+                      icon: tabs[index].icon,
+                      label: tabs[index].label,
+                      selected: selectedIndex == index,
+                      onTap: () => onTabSelected(index),
+                    ),
+                  _DesktopPillTab(
+                    icon: themeIcon,
+                    label: themeTooltip,
+                    selected: false,
+                    onTap: onThemeTap,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -117,7 +119,7 @@ class _DesktopPillTab extends StatelessWidget {
             borderRadius: BorderRadius.circular(22),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOut,
+              curve: Curves.easeOutCubic,
               width: selected ? 132 : 48,
               height: 42,
               alignment: Alignment.center,

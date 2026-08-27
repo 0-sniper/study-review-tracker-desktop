@@ -484,11 +484,11 @@ class _HomeScreenState extends State<HomeScreen>
   String _themeModeLabel() {
     switch (widget.themeMode) {
       case ThemeMode.light:
-        return 'Light';
+        return 'روشن';
       case ThemeMode.dark:
-        return 'Dark';
+        return 'تیره';
       case ThemeMode.system:
-        return 'System';
+        return 'سیستم';
     }
   }
 
@@ -503,17 +503,17 @@ class _HomeScreenState extends State<HomeScreen>
       IconButton(
         onPressed: hasSelection ? _editLesson : null,
         icon: const Icon(Icons.edit_outlined),
-        tooltip: 'Edit lesson',
+        tooltip: 'ویرایش درس',
       ),
       IconButton(
         onPressed: hasSelection ? _archiveLesson : null,
         icon: const Icon(Icons.archive_outlined),
-        tooltip: 'Archive lesson',
+        tooltip: 'بایگانی درس',
       ),
       IconButton(
         onPressed: hasSelection ? _deleteLesson : null,
         icon: const Icon(Icons.delete_outline),
-        tooltip: 'Delete lesson',
+        tooltip: 'حذف درس',
       ),
       const SizedBox(width: 12),
       IconButton.filledTonal(
@@ -523,7 +523,7 @@ class _HomeScreenState extends State<HomeScreen>
       ),
       const SizedBox(width: 8),
       PopupMenuButton<_MenuAction>(
-        tooltip: 'Data and sync',
+        tooltip: 'داده و همگام‌سازی',
         icon: const Icon(Icons.more_horiz_rounded),
         onSelected: (action) {
           switch (action) {
@@ -553,21 +553,21 @@ class _HomeScreenState extends State<HomeScreen>
             value: _MenuAction.importCsv,
             child: ListTile(
               leading: Icon(Icons.upload_file_outlined),
-              title: Text('Import CSV'),
+              title: Text('ورود CSV'),
             ),
           ),
           PopupMenuItem(
             value: _MenuAction.exportCsv,
             child: ListTile(
               leading: Icon(Icons.description_outlined),
-              title: Text('Export CSV'),
+              title: Text('خروجی CSV'),
             ),
           ),
           PopupMenuItem(
             value: _MenuAction.exportExcel,
             child: ListTile(
               leading: Icon(Icons.grid_on_outlined),
-              title: Text('Export Excel'),
+              title: Text('خروجی Excel'),
             ),
           ),
           PopupMenuDivider(),
@@ -575,7 +575,7 @@ class _HomeScreenState extends State<HomeScreen>
             value: _MenuAction.enableAutoSync,
             child: ListTile(
               leading: Icon(Icons.sync),
-              title: Text('Enable auto-sync from Downloads'),
+              title: Text('فعال‌سازی همگام‌سازی خودکار از Downloads'),
             ),
           ),
         ],
@@ -626,7 +626,7 @@ class _HomeScreenState extends State<HomeScreen>
             enabled: hasSelection,
             child: const ListTile(
               leading: Icon(Icons.edit_outlined),
-              title: Text('Edit lesson'),
+              title: Text('ویرایش درس'),
             ),
           ),
           PopupMenuItem(
@@ -634,7 +634,7 @@ class _HomeScreenState extends State<HomeScreen>
             enabled: hasSelection,
             child: const ListTile(
               leading: Icon(Icons.archive_outlined),
-              title: Text('Archive lesson'),
+              title: Text('بایگانی درس'),
             ),
           ),
           PopupMenuItem(
@@ -642,7 +642,7 @@ class _HomeScreenState extends State<HomeScreen>
             enabled: hasSelection,
             child: const ListTile(
               leading: Icon(Icons.delete_outline),
-              title: Text('Delete lesson'),
+              title: Text('حذف درس'),
             ),
           ),
           const PopupMenuDivider(),
@@ -650,21 +650,21 @@ class _HomeScreenState extends State<HomeScreen>
             value: _MenuAction.importCsv,
             child: ListTile(
               leading: Icon(Icons.upload_file_outlined),
-              title: Text('Import CSV'),
+              title: Text('ورود CSV'),
             ),
           ),
           const PopupMenuItem(
             value: _MenuAction.exportCsv,
             child: ListTile(
               leading: Icon(Icons.description_outlined),
-              title: Text('Export CSV'),
+              title: Text('خروجی CSV'),
             ),
           ),
           const PopupMenuItem(
             value: _MenuAction.exportExcel,
             child: ListTile(
               leading: Icon(Icons.grid_on_outlined),
-              title: Text('Export Excel'),
+              title: Text('خروجی Excel'),
             ),
           ),
           const PopupMenuDivider(),
@@ -679,7 +679,7 @@ class _HomeScreenState extends State<HomeScreen>
             value: _MenuAction.enableAutoSync,
             child: ListTile(
               leading: Icon(Icons.sync),
-              title: Text('Enable auto-sync from Downloads'),
+              title: Text('فعال‌سازی همگام‌سازی خودکار از Downloads'),
             ),
           ),
         ],
@@ -706,14 +706,14 @@ class _HomeScreenState extends State<HomeScreen>
                 animation: _tabController,
                 builder: (context, _) => DesktopGlassNavigationPill(
                   tabs: const [
-                    GlassNavTab(icon: Icons.timer_outlined, label: 'Review'),
+                    GlassNavTab(icon: Icons.timer_outlined, label: 'مرور'),
                     GlassNavTab(
                       icon: Icons.history_outlined,
-                      label: 'History',
+                      label: 'تاریخچه',
                     ),
                     GlassNavTab(
                       icon: Icons.bar_chart_outlined,
-                      label: 'Statistics',
+                      label: 'آمار',
                     ),
                   ],
                   selectedIndex: _tabController.index,
@@ -796,14 +796,14 @@ class _HomeScreenState extends State<HomeScreen>
                   builder: (context, _) {
                     return LiquidGlassNavBar(
                       tabs: const [
-                        GlassNavTab(icon: Icons.timer, label: 'Review'),
-                        GlassNavTab(icon: Icons.history, label: 'History'),
-                        GlassNavTab(icon: Icons.bar_chart, label: 'Statistics'),
+                        GlassNavTab(icon: Icons.timer, label: 'مرور'),
+                        GlassNavTab(icon: Icons.history, label: 'تاریخچه'),
+                        GlassNavTab(icon: Icons.bar_chart, label: 'آمار'),
                       ],
                       selectedIndex: _tabController.index,
                       onTabSelected: (i) => _tabController.animateTo(i),
                       actionIcon: Icons.add_rounded,
-                      actionTooltip: 'Add lesson',
+                      actionTooltip: 'افزودن درس',
                       onAction:
                           _activeReviewViewModel.isRunning ? null : _addLesson,
                     );
@@ -814,7 +814,7 @@ class _HomeScreenState extends State<HomeScreen>
               FloatingActionButtonLocation.centerFloat,
           appBar: isNarrow
               ? AppBar(
-                  title: const Text('Study Review Tracker'),
+                  title: const Text('ردیاب مرور مطالعه'),
                   actions: _narrowActions(hasSelection),
                 )
               : null,
