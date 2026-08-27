@@ -463,6 +463,7 @@ class _HomeScreenState extends State<HomeScreen>
           stats: _appViewModel.overallStats,
           dailyActivity: _appViewModel.dailyActivity,
           insights: _appViewModel.analyticsInsights,
+          dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
         ),
       ],
     );

@@ -13,11 +13,13 @@ class StatisticsTab extends StatelessWidget {
     required this.stats,
     required this.dailyActivity,
     required this.insights,
+    required this.dailyGoalMinutes,
   });
 
   final OverallStats? stats;
   final List<DailyActivity> dailyActivity;
   final AnalyticsInsights? insights;
+  final int dailyGoalMinutes;
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +33,7 @@ class StatisticsTab extends StatelessWidget {
     if (s.totalLessons == 0) {
       return Center(
         child: Text(
-          'Add a lesson and log a review to see statistics.',
+          'برای دیدن آمار، یک درس اضافه کنید و حداقل یک مرور ثبت کنید.',
           style: theme.textTheme.bodyLarge,
         ),
       );
@@ -45,6 +47,11 @@ class StatisticsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
       children: [
+        _DailyFocusCard(
+          today: s.today,
+          goalMinutes: dailyGoalMinutes,
+        ),
+        const SizedBox(height: 16),
         if (dailyActivity.isNotEmpty) ...[
           isNarrow
               ? Column(
@@ -75,22 +82,22 @@ class StatisticsTab extends StatelessWidget {
           children: [
             _StatCard(
               icon: Icons.schedule_outlined,
-              label: 'Total study time',
+              label: 'کل زمان مطالعه',
               value: formatDuration(s.totalSeconds),
             ),
             _StatCard(
               icon: Icons.fact_check_outlined,
-              label: 'Total reviews',
+              label: 'کل مرورها',
               value: '${s.totalReviews}',
             ),
             _StatCard(
               icon: Icons.emoji_events_outlined,
-              label: 'Most reviewed lesson',
+              label: 'پرمراجعه‌ترین درس',
               value: s.mostReviewed?.name ?? '\u2014',
             ),
             _StatCard(
               icon: Icons.speed_outlined,
-              label: 'Average session',
+              label: 'میانگین هر جلسه',
               value: formatDuration(s.averageSessionSeconds),
             ),
           ],
@@ -120,40 +127,40 @@ class StatisticsTab extends StatelessWidget {
         ),
         if (insights != null) ...[
           const SizedBox(height: 24),
-          Text('Study insights', style: theme.textTheme.titleMedium),
+          Text('بینش‌های مطالعه', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           _ResponsiveStatGrid(
             children: [
               _StatCard(
                 icon: Icons.local_fire_department_outlined,
-                label: 'Current study streak',
+                label: 'تداوم مطالعه',
                 value: _formatStreak(insights!.studyStreakDays),
               ),
               _StatCard(
                 icon: Icons.equalizer_outlined,
-                label: '28-day consistency',
+                label: 'تداوم ۲۸روزه',
                 value: '${insights!.consistencyScore}%',
               ),
               _StatCard(
                 icon: Icons.schedule_outlined,
-                label: 'Peak review time',
+                label: 'بهترین زمان مرور',
                 value: _formatPeakHour(insights!.peakStudyHour),
               ),
               _StatCard(
                 icon: _trendIcon(insights!.efficiencyTrend),
-                label: 'Review momentum',
+                label: 'روند مرور',
                 value: _trendLabel(insights!.efficiencyTrend),
               ),
               _StatCard(
                 icon: Icons.psychology_alt_outlined,
-                label: 'Lessons inactive 7+ days',
+                label: 'درس‌های غیرفعال ۷+ روز',
                 value: '${insights!.forgettingRiskLessons}',
               ),
             ],
           ),
         ],
         const SizedBox(height: 24),
-        Text('Per-lesson breakdown', style: theme.textTheme.titleMedium),
+        Text('جزئیات هر درس', style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
         _LessonBreakdownCard(lessons: s.perLesson),
       ],
@@ -166,15 +173,13 @@ class StatisticsTab extends StatelessWidget {
   }
 
   String _formatStreak(int days) {
-    if (days == 0) return 'Start today';
-    return '$days day${days == 1 ? '' : 's'}';
+    if (days == 0) return 'از امروز شروع کنید';
+    return '$days روز';
   }
 
   String _formatPeakHour(int? hour) {
-    if (hour == null) return 'Building pattern';
-    final period = hour >= 12 ? 'PM' : 'AM';
-    final displayHour = hour % 12 == 0 ? 12 : hour % 12;
-    return '$displayHour $period';
+    if (hour == null) return 'در حال شکل‌گیری';
+    return '${hour.toString().padLeft(2, '0')}:00';
   }
 
   IconData _trendIcon(EfficiencyTrend trend) {
@@ -191,12 +196,125 @@ class StatisticsTab extends StatelessWidget {
   String _trendLabel(EfficiencyTrend trend) {
     switch (trend) {
       case EfficiencyTrend.improving:
-        return 'Improving';
+        return 'رو به رشد';
       case EfficiencyTrend.declining:
-        return 'Needs attention';
+        return 'نیازمند توجه';
       case EfficiencyTrend.stable:
-        return 'Steady';
+        return 'پایدار';
     }
+  }
+}
+
+class _DailyFocusCard extends StatelessWidget {
+  const _DailyFocusCard({required this.today, required this.goalMinutes});
+
+  final PeriodSummary today;
+  final int goalMinutes;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final targetSeconds = goalMinutes * 60;
+    final studiedSeconds = today.totalSeconds;
+    final complete = studiedSeconds >= targetSeconds;
+    final progress = complete ? 1.0 : studiedSeconds / targetSeconds;
+    final percentage = complete ? 100 : (progress * 100).round();
+    final remaining = (targetSeconds - studiedSeconds).clamp(0, targetSeconds);
+
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: LinearGradient(
+          colors: [
+            colors.primary,
+            Color.lerp(colors.primary, colors.tertiary, 0.56)!,
+          ],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: colors.primary.withValues(alpha: 0.22),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            height: 86,
+            width: 86,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox(
+                  height: 86,
+                  width: 86,
+                  child: CircularProgressIndicator(
+                    value: progress,
+                    strokeWidth: 8,
+                    strokeCap: StrokeCap.round,
+                    color: Colors.white,
+                    backgroundColor: Colors.white.withValues(alpha: 0.22),
+                  ),
+                ),
+                Text(
+                  '$percentage٪',
+                  textDirection: TextDirection.ltr,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  complete ? 'هدف امروز کامل شد' : 'تمرکز امروز',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '${formatDuration(studiedSeconds)} از $goalMinutes دقیقه',
+                  textDirection: TextDirection.ltr,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.92),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  complete
+                      ? '${today.reviewCount} مرور امروز ثبت شده است.'
+                      : '${formatDuration(remaining)} تا رسیدن به هدف باقی مانده است.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.82),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Icon(
+            complete
+                ? Icons.workspace_premium_outlined
+                : Icons.auto_graph_rounded,
+            color: Colors.white.withValues(alpha: 0.92),
+            size: 30,
+          ),
+        ],
+      ),
+    );
   }
 }
 

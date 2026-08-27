@@ -46,7 +46,8 @@ class _ReviewSessionControlsState extends State<ReviewSessionControls>
     final error = await widget.viewModel.stop();
     widget.onStopped();
     if (error != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
     }
   }
 
@@ -83,7 +84,8 @@ class _ReviewSessionControlsState extends State<ReviewSessionControls>
                     borderRadius: BorderRadius.circular(26),
                     border: Border.all(
                       color: Colors.white.withValues(
-                        alpha: theme.brightness == Brightness.dark ? 0.16 : 0.78,
+                        alpha:
+                            theme.brightness == Brightness.dark ? 0.16 : 0.78,
                       ),
                     ),
                     boxShadow: [
@@ -115,7 +117,9 @@ class _ReviewSessionControlsState extends State<ReviewSessionControls>
                                 ),
                               ),
                               child: Icon(
-                                isPaused ? Icons.pause_rounded : Icons.timer_outlined,
+                                isPaused
+                                    ? Icons.pause_rounded
+                                    : Icons.timer_outlined,
                                 size: 22,
                                 color: accent,
                               ),
@@ -130,7 +134,9 @@ class _ReviewSessionControlsState extends State<ReviewSessionControls>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              isPaused ? 'مرور متوقف است' : 'Stat Review در حال اجراست',
+                              isPaused
+                                  ? 'مرور متوقف است'
+                                  : 'مرور در حال اجراست',
                               style: theme.textTheme.labelLarge?.copyWith(
                                 fontWeight: FontWeight.w700,
                                 color: colors.onSurface,
@@ -142,7 +148,9 @@ class _ReviewSessionControlsState extends State<ReviewSessionControls>
                               textDirection: TextDirection.ltr,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 color: colors.onSurfaceVariant,
-                                fontFeatures: const [FontFeature.tabularFigures()],
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
                               ),
                             ),
                           ],
@@ -154,7 +162,9 @@ class _ReviewSessionControlsState extends State<ReviewSessionControls>
                             ? widget.viewModel.resume
                             : widget.viewModel.pause,
                         icon: Icon(
-                          isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                          isPaused
+                              ? Icons.play_arrow_rounded
+                              : Icons.pause_rounded,
                         ),
                       ),
                       const SizedBox(width: 2),
