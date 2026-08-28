@@ -17,12 +17,12 @@ import '../models/review_session.dart';
 import '../utils/time_utils.dart';
 
 const List<String> _headers = [
-  'Lesson',
-  'Date',
-  'Start time',
-  'End time',
-  'Duration (minutes)',
-  'Notes',
+  'درس',
+  'تاریخ',
+  'زمان شروع',
+  'زمان پایان',
+  'مدت (دقیقه)',
+  'یادداشت',
 ];
 
 class ExportService {
@@ -36,7 +36,7 @@ class ExportService {
       bytes: bytes,
       suggestedName: 'study_history.csv',
       mimeType: 'text/csv',
-      typeGroup: const XTypeGroup(label: 'CSV', extensions: ['csv']),
+      typeGroup: const XTypeGroup(label: 'فایل CSV', extensions: ['csv']),
     );
   }
 
@@ -49,7 +49,7 @@ class ExportService {
       suggestedName: 'study_history.xlsx',
       mimeType:
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      typeGroup: const XTypeGroup(label: 'Excel', extensions: ['xlsx']),
+      typeGroup: const XTypeGroup(label: 'فایل Excel', extensions: ['xlsx']),
     );
   }
 
@@ -102,7 +102,7 @@ class ExportService {
 
   Uint8List _buildExcelBytes(List<ReviewSession> sessions) {
     final excel = xls.Excel.createExcel(); // starts with a default 'Sheet1'
-    const sheetName = 'Review history';
+    const sheetName = 'سابقه مرور';
     final sheet = excel[sheetName]; // creates the named sheet
     excel.delete('Sheet1'); // safe now: two sheets exist
 
@@ -131,7 +131,7 @@ class ExportService {
 
     final bytes = excel.save();
     if (bytes == null) {
-      throw StateError('Failed to generate the Excel file.');
+      throw StateError('ساخت فایل Excel ناموفق بود.');
     }
     return Uint8List.fromList(bytes);
   }

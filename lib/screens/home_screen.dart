@@ -242,10 +242,10 @@ class _HomeScreenState extends State<HomeScreen>
     if (lesson == null) return;
     final confirmed = await showConfirmationDialog(
       context,
-      title: 'Archive lesson',
-      message: 'Archive "${lesson.name}"? It will be hidden from the active '
-          'list, but its history is kept.',
-      confirmLabel: 'Archive',
+      title: 'بایگانی درس',
+      message: 'درس «${lesson.name}» بایگانی شود؟ از فهرست فعال پنهان می‌شود، '
+          'اما سابقهٔ مرور آن حفظ خواهد شد.',
+      confirmLabel: 'بایگانی',
     );
     if (confirmed) {
       final error = await _appViewModel.archiveLesson(lesson.lessonId!);
@@ -260,10 +260,10 @@ class _HomeScreenState extends State<HomeScreen>
         _appViewModel.statsByLessonId[lesson.lessonId]?.reviewCount ?? 0;
     final confirmed = await showConfirmationDialog(
       context,
-      title: 'Delete lesson',
-      message: 'Permanently delete "${lesson.name}" and its $count review '
-          'session${count == 1 ? '' : 's'}? This cannot be undone.',
-      confirmLabel: 'Delete',
+      title: 'حذف درس',
+      message: 'درس «${lesson.name}» و $count مرور آن برای همیشه حذف شود؟ '
+          'این کار قابل بازگشت نیست.',
+      confirmLabel: 'حذف',
       isDestructive: true,
     );
     if (confirmed) {
@@ -274,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _manualEntry() async {
     if (_appViewModel.lessons.isEmpty) {
-      _showInfo('Add a lesson first.');
+      _showInfo('ابتدا یک درس اضافه کنید.');
       return;
     }
     await showManualReviewDialog(
@@ -288,12 +288,11 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _importCsv() async {
     final confirmed = await showConfirmationDialog(
       context,
-      title: 'Import CSV',
-      message: 'This adds lessons and review sessions from the file into your '
-          'data. Lessons are merged by name, and sessions that already '
-          'exist (same lesson and start time) are skipped automatically '
-          '- importing the same file twice is safe.',
-      confirmLabel: 'Choose file',
+      title: 'ورود CSV',
+      message: 'درس‌ها و مرورهای فایل به داده‌های شما افزوده می‌شوند. درس‌های '
+          'هم‌نام ادغام می‌شوند و مرورهای تکراری به‌طور خودکار نادیده گرفته '
+          'می‌شوند؛ بنابراین ورود یک فایل برای بار دوم امن است.',
+      confirmLabel: 'انتخاب فایل',
     );
     if (!confirmed) return;
 
@@ -302,7 +301,7 @@ class _HomeScreenState extends State<HomeScreen>
       if (result == null) return; // user cancelled the file picker
       _showInfo(_summarizeImport(result));
     } catch (e) {
-      _showInfo('Import failed: $e');
+      _showInfo('ورود فایل ناموفق بود: $e');
     }
   }
 
@@ -318,15 +317,15 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       final file = await _autoImportService.findNewBackupFile();
       if (file == null) {
-        if (announceIfIdle) _showInfo('Already up to date.');
+        if (announceIfIdle) _showInfo('اطلاعات همگام‌سازی به‌روز است.');
         return;
       }
       final content = await file.readAsString();
       final result = await _appViewModel.importCsvContent(content);
       await _autoImportService.markImported(file);
-      _showInfo('Auto-synced: ${_summarizeImport(result)}');
+      _showInfo('همگام‌سازی خودکار انجام شد: ${_summarizeImport(result)}');
     } catch (e) {
-      if (announceIfIdle) _showInfo('Auto-sync check failed: $e');
+      if (announceIfIdle) _showInfo('بررسی همگام‌سازی خودکار ناموفق بود: $e');
       // Otherwise silent - a background check failing shouldn't interrupt
       // the user; manual import via the menu still reports errors.
     }
@@ -339,8 +338,8 @@ class _HomeScreenState extends State<HomeScreen>
     final status = await Permission.manageExternalStorage.request();
     if (!status.isGranted) {
       _showInfo(
-        'Storage permission is needed for auto-sync. You can grant it '
-        'later from the app\'s system settings page.',
+        'برای همگام‌سازی خودکار به مجوز فضای ذخیره‌سازی نیاز است. می‌توانید '
+        'بعداً آن را از تنظیمات سیستم فعال کنید.',
       );
       return;
     }
@@ -349,22 +348,18 @@ class _HomeScreenState extends State<HomeScreen>
 
   String _summarizeImport(ImportResult result) {
     final parts = <String>[
-      '${result.sessionsImported} session'
-          '${result.sessionsImported == 1 ? '' : 's'} imported',
-      '${result.totalLessonsTouched} lesson'
-          '${result.totalLessonsTouched == 1 ? '' : 's'} '
-          '(${result.lessonsCreated} new, ${result.lessonsMatched} merged)',
+      '${result.sessionsImported} مرور وارد شد',
+      '${result.totalLessonsTouched} درس '
+          '(${result.lessonsCreated} جدید، ${result.lessonsMatched} ادغام‌شده)',
     ];
     if (result.sessionsSkippedDuplicate > 0) {
       parts.add(
-        '${result.sessionsSkippedDuplicate} duplicate'
-        '${result.sessionsSkippedDuplicate == 1 ? '' : 's'} skipped',
+        '${result.sessionsSkippedDuplicate} مرور تکراری نادیده گرفته شد',
       );
     }
     if (result.rowsSkippedInvalid > 0) {
       parts.add(
-        '${result.rowsSkippedInvalid} invalid row'
-        '${result.rowsSkippedInvalid == 1 ? '' : 's'} skipped',
+        '${result.rowsSkippedInvalid} ردیف نامعتبر نادیده گرفته شد',
       );
     }
     return parts.join(' \u00b7 ');
@@ -373,28 +368,28 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _exportCsv() async {
     final sessions = await widget.reviewRepository.getAll();
     if (sessions.isEmpty) {
-      _showInfo('There is no review history yet.');
+      _showInfo('هنوز سابقه‌ای از مرور ثبت نشده است.');
       return;
     }
     try {
       final saved = await _exportService.exportCsv(sessions);
-      if (saved) _showInfo('Exported to CSV.');
+      if (saved) _showInfo('خروجی CSV ذخیره شد.');
     } catch (e) {
-      _showInfo('Export failed: $e');
+      _showInfo('ساخت خروجی ناموفق بود: $e');
     }
   }
 
   Future<void> _exportExcel() async {
     final sessions = await widget.reviewRepository.getAll();
     if (sessions.isEmpty) {
-      _showInfo('There is no review history yet.');
+      _showInfo('هنوز سابقه‌ای از مرور ثبت نشده است.');
       return;
     }
     try {
       final saved = await _exportService.exportExcel(sessions);
-      if (saved) _showInfo('Exported to Excel.');
+      if (saved) _showInfo('خروجی Excel ذخیره شد.');
     } catch (e) {
-      _showInfo('Export failed: $e');
+      _showInfo('ساخت خروجی ناموفق بود: $e');
     }
   }
 
@@ -541,6 +536,13 @@ class _HomeScreenState extends State<HomeScreen>
       ),
       const SizedBox(width: 6),
       IconButton(
+        onPressed: widget.onCycleThemeMode,
+        icon: Icon(_themeModeIcon(), size: 20),
+        tooltip: 'پوستهٔ ${_themeModeLabel()} — برای تغییر کلیک کنید',
+        style: subtleButtonStyle,
+      ),
+      const SizedBox(width: 6),
+      IconButton(
         onPressed: () => _selectTab(2),
         icon: const Icon(Icons.auto_awesome_outlined, size: 20),
         tooltip: 'بینش‌های شخصی',
@@ -595,13 +597,6 @@ class _HomeScreenState extends State<HomeScreen>
               }
             },
             itemBuilder: (context) => [
-              PopupMenuItem(
-                value: _MenuAction.cycleTheme,
-                child: ListTile(
-                  leading: Icon(_themeModeIcon()),
-                  title: Text('پوسته: ${_themeModeLabel()}'),
-                ),
-              ),
               const PopupMenuItem(
                 value: _MenuAction.reviewCloudSync,
                 child: ListTile(
@@ -791,7 +786,7 @@ class _HomeScreenState extends State<HomeScreen>
     // The action cluster stays anchored at the top edge. Reserve its lane so
     // the centered navigation pill can never render beneath it on smaller
     // desktop windows.
-    final actionLaneWidth = compact ? 120.0 : 174.0;
+    final actionLaneWidth = compact ? 120.0 : 230.0;
     return SizedBox(
       height: 72,
       child: Stack(
@@ -815,10 +810,6 @@ class _HomeScreenState extends State<HomeScreen>
                   ],
                   selectedIndex: _tabController.index,
                   onTabSelected: _selectTab,
-                  themeIcon: _themeModeIcon(),
-                  themeTooltip:
-                      'پوستهٔ ${_themeModeLabel()} — برای تغییر کلیک کنید',
-                  onThemeTap: widget.onCycleThemeMode,
                 ),
               ),
             ),
@@ -902,7 +893,7 @@ class _HomeScreenState extends State<HomeScreen>
                           GlassNavTab(icon: Icons.bar_chart, label: 'آمار'),
                         ],
                         selectedIndex: _tabController.index,
-                        onTabSelected: (i) => _tabController.animateTo(i),
+                        onTabSelected: _selectTab,
                         actionIcon: Icons.add_rounded,
                         actionTooltip: 'افزودن درس',
                         onAction: locked ? null : _addLesson,

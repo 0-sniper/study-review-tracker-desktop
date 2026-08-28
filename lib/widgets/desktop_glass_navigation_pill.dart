@@ -2,26 +2,20 @@ import 'package:flutter/material.dart';
 
 import 'liquid_glass_nav_bar.dart';
 
-/// A light desktop navigation control with permanently readable Persian labels.
-/// Selection animates only color, elevation and text emphasis so tab positions
-/// remain stable and do not visually jump during switching.
+/// A light desktop navigation control with Persian labels that stay visible.
+/// Only color and text emphasis animate, keeping every destination fixed in
+/// place while the user switches tabs.
 class DesktopGlassNavigationPill extends StatelessWidget {
   const DesktopGlassNavigationPill({
     super.key,
     required this.tabs,
     required this.selectedIndex,
     required this.onTabSelected,
-    required this.themeIcon,
-    required this.themeTooltip,
-    required this.onThemeTap,
   });
 
   final List<GlassNavTab> tabs;
   final int selectedIndex;
   final ValueChanged<int> onTabSelected;
-  final IconData themeIcon;
-  final String themeTooltip;
-  final VoidCallback onThemeTap;
 
   @override
   Widget build(BuildContext context) {
@@ -32,17 +26,17 @@ class DesktopGlassNavigationPill extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(26),
-          color: isDark ? const Color(0xFF1A292C) : const Color(0xFFF3F7F6),
+          color: isDark ? const Color(0xFF1B292B) : const Color(0xFFF6F9F8),
           border: Border.all(
             color: isDark
-                ? Colors.white.withValues(alpha: 0.12)
-                : const Color(0xFFD7E7E3),
+                ? Colors.white.withValues(alpha: 0.11)
+                : const Color(0xFFDCEBE7),
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.20 : 0.06),
-              blurRadius: 14,
-              offset: const Offset(0, 5),
+              color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.045),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
@@ -57,18 +51,8 @@ class DesktopGlassNavigationPill extends StatelessWidget {
                   icon: tabs[index].icon,
                   label: tabs[index].label,
                   selected: selectedIndex == index,
-                  showLabel: true,
                   onTap: () => onTabSelected(index),
                 ),
-              // In an RTL row, the final child is rendered at the physical
-              // left, matching the requested placement for theme switching.
-              _DesktopPillTab(
-                icon: themeIcon,
-                label: themeTooltip,
-                selected: false,
-                showLabel: false,
-                onTap: onThemeTap,
-              ),
             ],
           ),
         ),
@@ -82,14 +66,12 @@ class _DesktopPillTab extends StatefulWidget {
     required this.icon,
     required this.label,
     required this.selected,
-    required this.showLabel,
     required this.onTap,
   });
 
   final IconData icon;
   final String label;
   final bool selected;
-  final bool showLabel;
   final VoidCallback onTap;
 
   @override
@@ -107,10 +89,10 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
     final foreground = widget.selected
         ? Colors.white
         : _hovered
-            ? const Color(0xFF176E6A)
+            ? const Color(0xFF167A73)
             : isDark
                 ? colors.onSurfaceVariant
-                : const Color(0xFF4F6260);
+                : const Color(0xFF516360);
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -128,72 +110,46 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
               onTap: widget.onTap,
               borderRadius: BorderRadius.circular(21),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
+                duration: const Duration(milliseconds: 120),
                 curve: Curves.easeOutCubic,
-                width: widget.showLabel ? 104 : 42,
+                width: 104,
                 height: 42,
                 alignment: Alignment.center,
-                padding: widget.showLabel
-                    ? const EdgeInsets.symmetric(horizontal: 10)
-                    : EdgeInsets.zero,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(21),
                   color: widget.selected
-                      ? null
+                      ? const Color(0xFF12877D)
                       : _hovered
                           ? const Color(0xFF2B7D7A)
-                              .withValues(alpha: isDark ? 0.20 : 0.09)
+                              .withValues(alpha: isDark ? 0.18 : 0.075)
                           : Colors.transparent,
-                  gradient: widget.selected
-                      ? const LinearGradient(
-                          begin: Alignment.centerRight,
-                          end: Alignment.centerLeft,
-                          colors: [Color(0xFF238A82), Color(0xFF397989)],
-                        )
-                      : null,
-                  border: Border.all(
-                    color: widget.selected
-                        ? Colors.white.withValues(alpha: 0.16)
-                        : Colors.transparent,
-                  ),
-                  boxShadow: widget.selected
-                      ? [
-                          BoxShadow(
-                            color:
-                                const Color(0xFF1E7D7B).withValues(alpha: 0.20),
-                            blurRadius: 9,
-                            offset: const Offset(0, 3),
-                          ),
-                        ]
-                      : null,
                 ),
-                child: widget.showLabel
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        textDirection: TextDirection.rtl,
-                        children: [
-                          Icon(widget.icon, size: 19, color: foreground),
-                          const SizedBox(width: 7),
-                          Flexible(
-                            child: AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 140),
-                              curve: Curves.easeOutCubic,
-                              style: theme.textTheme.labelMedium!.copyWith(
-                                color: foreground,
-                                fontWeight: widget.selected
-                                    ? FontWeight.w800
-                                    : FontWeight.w700,
-                              ),
-                              child: Text(
-                                widget.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    : Icon(widget.icon, size: 20, color: foreground),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  textDirection: TextDirection.rtl,
+                  children: [
+                    Icon(widget.icon, size: 19, color: foreground),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: AnimatedDefaultTextStyle(
+                        duration: const Duration(milliseconds: 120),
+                        curve: Curves.easeOutCubic,
+                        style: theme.textTheme.labelMedium!.copyWith(
+                          color: foreground,
+                          fontWeight: widget.selected
+                              ? FontWeight.w800
+                              : FontWeight.w700,
+                        ),
+                        child: Text(
+                          widget.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

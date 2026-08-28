@@ -5,7 +5,7 @@ import 'package:study_review_tracker/widgets/liquid_glass_nav_bar.dart';
 
 void main() {
   testWidgets(
-    'keeps Persian labels in place while selection changes and puts theme left',
+    'keeps Persian labels in place while selection changes without layout jumps',
     (tester) async {
       var selectedIndex = 0;
       await tester.binding.setSurfaceSize(const Size(540, 90));
@@ -39,9 +39,6 @@ void main() {
                       onTabSelected: (index) {
                         setState(() => selectedIndex = index);
                       },
-                      themeIcon: Icons.dark_mode_outlined,
-                      themeTooltip: 'پوستهٔ تیره — برای تغییر کلیک کنید',
-                      onThemeTap: () {},
                     ),
                   ),
                 ),
@@ -58,13 +55,7 @@ void main() {
 
       final reviewRectBefore = tester.getRect(find.text('مرور'));
       final historyRectBefore = tester.getRect(find.text('تاریخچه'));
-      final themeIconPosition = tester.getTopLeft(
-        find.byIcon(Icons.dark_mode_outlined),
-      );
-      final statsIconPosition = tester.getTopLeft(
-        find.byIcon(Icons.bar_chart_outlined),
-      );
-      expect(themeIconPosition.dx, lessThan(statsIconPosition.dx));
+      expect(find.byIcon(Icons.dark_mode_outlined), findsNothing);
 
       await tester.tap(find.text('تاریخچه'));
       await tester.pump(const Duration(milliseconds: 70));

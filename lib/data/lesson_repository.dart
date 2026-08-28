@@ -16,11 +16,10 @@ class LessonRepository {
   ) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
-      throw const ValidationException('Please enter a lesson name.');
+      throw const ValidationException('نام درس را وارد کنید.');
     }
     if (trimmed.length > 200) {
-      throw const ValidationException(
-          'Lesson name is too long (200 characters max).');
+      throw const ValidationException('نام درس نباید بیشتر از ۲۰۰ نویسه باشد.');
     }
 
     final now = DateTime.now().toUtc().toIso8601String();
@@ -46,9 +45,9 @@ class LessonRepository {
       );
     } on DatabaseException catch (e) {
       if (e.isUniqueConstraintError()) {
-        throw ValidationException('A lesson named "$trimmed" already exists.');
+        throw ValidationException('درسی با نام «$trimmed» از قبل وجود دارد.');
       }
-      throw RepositoryException('Could not create lesson: $e');
+      throw RepositoryException('ساخت درس ناموفق بود: $e');
     }
   }
 
@@ -60,7 +59,7 @@ class LessonRepository {
   ) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
-      throw const ValidationException('Please enter a lesson name.');
+      throw const ValidationException('نام درس را وارد کنید.');
     }
     try {
       final count = await db.update(
@@ -75,13 +74,13 @@ class LessonRepository {
         whereArgs: [lessonId],
       );
       if (count == 0) {
-        throw ValidationException('Lesson with id $lessonId was not found.');
+        throw ValidationException('درس موردنظر پیدا نشد.');
       }
     } on DatabaseException catch (e) {
       if (e.isUniqueConstraintError()) {
-        throw ValidationException('A lesson named "$trimmed" already exists.');
+        throw ValidationException('درسی با نام «$trimmed» از قبل وجود دارد.');
       }
-      throw RepositoryException('Could not update lesson: $e');
+      throw RepositoryException('به‌روزرسانی درس ناموفق بود: $e');
     }
   }
 
@@ -112,7 +111,7 @@ class LessonRepository {
       whereArgs: [lessonId],
     );
     if (count == 0) {
-      throw ValidationException('Lesson with id $lessonId was not found.');
+      throw ValidationException('درس موردنظر پیدا نشد.');
     }
   }
 
@@ -126,7 +125,7 @@ class LessonRepository {
       whereArgs: [lessonId],
     );
     if (count == 0) {
-      throw ValidationException('Lesson with id $lessonId was not found.');
+      throw ValidationException('درس موردنظر پیدا نشد.');
     }
   }
 }

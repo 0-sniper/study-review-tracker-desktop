@@ -19,13 +19,13 @@ class ReviewRepository {
     String? notes,
   }) async {
     if (!endTime.isAfter(startTime)) {
-      throw const ValidationException('End time must be after start time.');
+      throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
     }
     final duration =
         activeDuration?.inSeconds ?? endTime.difference(startTime).inSeconds;
     if (duration < AppConfig.minSessionSeconds) {
       throw ValidationException(
-          'A review session must last at least ${AppConfig.minSessionSeconds} seconds.');
+          'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.');
     }
 
     final now = DateTime.now().toUtc().toIso8601String();
@@ -53,7 +53,7 @@ class ReviewRepository {
         updatedAt: now,
       );
     } on DatabaseException catch (e) {
-      throw RepositoryException('Could not save review session: $e');
+      throw RepositoryException('ثبت مرور ناموفق بود: $e');
     }
   }
 
@@ -65,12 +65,12 @@ class ReviewRepository {
     String? notes,
   }) async {
     if (!endTime.isAfter(startTime)) {
-      throw const ValidationException('End time must be after start time.');
+      throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
     }
     final duration = endTime.difference(startTime).inSeconds;
     if (duration < AppConfig.minSessionSeconds) {
       throw ValidationException(
-          'A review session must last at least ${AppConfig.minSessionSeconds} seconds.');
+          'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.');
     }
     try {
       final count = await db.update(
@@ -87,10 +87,10 @@ class ReviewRepository {
         whereArgs: [sessionId],
       );
       if (count == 0) {
-        throw ValidationException('Review session was not found.');
+        throw ValidationException('مرور موردنظر پیدا نشد.');
       }
     } on DatabaseException catch (e) {
-      throw RepositoryException('Could not update review session: $e');
+      throw RepositoryException('به‌روزرسانی مرور ناموفق بود: $e');
     }
   }
 
@@ -104,8 +104,7 @@ class ReviewRepository {
       whereArgs: [sessionId],
     );
     if (count == 0) {
-      throw ValidationException(
-          'Review session with id $sessionId was not found.');
+      throw ValidationException('مرور موردنظر پیدا نشد.');
     }
   }
 

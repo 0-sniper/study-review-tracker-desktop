@@ -42,7 +42,7 @@ void main() {
   }
 
   test('derives actionable insights from study history', () {
-    final now = DateTime.now();
+    final now = DateTime(2026, 8, 28, 14);
     final dailyActivity = List.generate(
       7,
       (index) => DailyActivity(
@@ -85,7 +85,7 @@ void main() {
   });
 
   test('returns a calm empty state when no reviews have been logged', () {
-    final now = DateTime.now();
+    final now = DateTime(2026, 8, 28, 14);
     final insights = service.calculateInsights(
       sessions: const [],
       dailyActivity: List.generate(

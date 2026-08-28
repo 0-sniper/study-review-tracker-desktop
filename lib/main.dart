@@ -11,6 +11,7 @@ import 'data/app_database.dart';
 import 'data/lesson_repository.dart';
 import 'data/review_repository.dart';
 import 'screens/home_screen.dart';
+import 'services/theme_preference_service.dart';
 import 'theme/app_theme.dart';
 import 'windows/review_overlay.dart';
 
@@ -54,14 +55,9 @@ Future<AppDatabase> _openDatabaseWithTimeout() {
   return AppDatabase.open().timeout(
     const Duration(seconds: 20),
     onTimeout: () => throw TimeoutException(
-      'Opening the database timed out after 20 seconds.\n\n'
-      'If you are running this in a browser: open DevTools (F12) → Console '
-      'and look for the actual error - the web database backend '
-      '(sqflite_common_ffi_web) communicates through a background worker '
-      'that can fail silently. Try a hard refresh, or clear this site\'s '
-      'storage/service workers and reload.\n\n'
-      'For a fully offline, browser-free experience, run this app as a '
-      'native desktop build instead: flutter run -d windows',
+      'باز کردن پایگاه داده بیش از ۲۰ ثانیه طول کشید.\n\n'
+      'لطفاً برنامه را ببندید و دوباره اجرا کنید. اگر مشکل ادامه داشت، '
+      'فضای ذخیره‌سازی دستگاه را بررسی کنید.',
     ),
   );
 }
@@ -75,30 +71,36 @@ class StudyReviewTrackerApp extends StatefulWidget {
 
 class _StudyReviewTrackerAppState extends State<StudyReviewTrackerApp> {
   ThemeMode _themeMode = ThemeMode.system;
+  final _themePreferenceService = const ThemePreferenceService();
   late final Future<AppDatabase> _databaseFuture;
 
   @override
   void initState() {
     super.initState();
     _databaseFuture = _openDatabaseWithTimeout();
+    unawaited(_restoreThemeMode());
+  }
+
+  Future<void> _restoreThemeMode() async {
+    final savedThemeMode = await _themePreferenceService.load();
+    if (!mounted) return;
+    setState(() => _themeMode = savedThemeMode);
   }
 
   void _cycleThemeMode() {
-    setState(() {
-      if (_themeMode == ThemeMode.system) {
-        _themeMode = ThemeMode.light;
-      } else if (_themeMode == ThemeMode.light) {
-        _themeMode = ThemeMode.dark;
-      } else {
-        _themeMode = ThemeMode.system;
-      }
-    });
+    final nextThemeMode = switch (_themeMode) {
+      ThemeMode.system => ThemeMode.light,
+      ThemeMode.light => ThemeMode.dark,
+      ThemeMode.dark => ThemeMode.system,
+    };
+    setState(() => _themeMode = nextThemeMode);
+    unawaited(_themePreferenceService.save(nextThemeMode));
   }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Study Review Tracker',
+      title: 'ردیاب مرور مطالعه',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(brightness: Brightness.light),
       darkTheme: buildAppTheme(brightness: Brightness.dark),
@@ -124,7 +126,7 @@ class _StudyReviewTrackerAppState extends State<StudyReviewTrackerApp> {
                   children: [
                     CircularProgressIndicator(),
                     SizedBox(height: 16),
-                    Text('Opening database...'),
+                    Text('در حال آماده‌سازی فضای مطالعه…'),
                   ],
                 ),
               ),
@@ -165,7 +167,7 @@ class _StartupErrorApp extends StatelessWidget {
                 const Icon(Icons.error_outline, size: 48, color: Colors.red),
                 const SizedBox(height: 16),
                 const Text(
-                  'Study Review Tracker could not start',
+                  'راه‌اندازی ردیاب مرور مطالعه انجام نشد',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
