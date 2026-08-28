@@ -507,21 +507,22 @@ class _HomeScreenState extends State<HomeScreen>
     );
 
     return [
-      IconButton.filled(
+      IconButton(
         onPressed: () => showVersionInfoDialog(context),
         icon: Image.asset(
           'assets/images/app_icon.png',
-          width: 22,
-          height: 22,
+          width: 30,
+          height: 30,
           filterQuality: FilterQuality.high,
         ),
         tooltip: 'اطلاعات برنامه',
         style: IconButton.styleFrom(
-          backgroundColor: colors.primary,
-          foregroundColor: colors.onPrimary,
+          backgroundColor:
+              colors.surfaceContainerHighest.withValues(alpha: 0.72),
           fixedSize: const Size(40, 40),
-          padding: const EdgeInsets.all(6),
-          shape: const CircleBorder(),
+          padding: const EdgeInsets.all(4),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
       const SizedBox(width: 6),
@@ -529,6 +530,13 @@ class _HomeScreenState extends State<HomeScreen>
         onPressed: () => _showInfo('اعلان جدیدی برای نمایش وجود ندارد.'),
         icon: const Icon(Icons.notifications_none_rounded, size: 20),
         tooltip: 'اعلان‌ها',
+        style: subtleButtonStyle,
+      ),
+      const SizedBox(width: 6),
+      IconButton(
+        onPressed: () => _tabController.animateTo(2),
+        icon: const Icon(Icons.auto_awesome_outlined, size: 20),
+        tooltip: 'بینش‌های شخصی',
         style: subtleButtonStyle,
       ),
       const SizedBox(width: 6),
@@ -776,7 +784,7 @@ class _HomeScreenState extends State<HomeScreen>
     // The action cluster stays anchored at the top edge. Reserve its lane so
     // the centered navigation pill can never render beneath it on smaller
     // desktop windows.
-    final actionLaneWidth = compact ? 120.0 : 172.0;
+    final actionLaneWidth = compact ? 120.0 : 222.0;
     return SizedBox(
       height: 72,
       child: Stack(
@@ -813,6 +821,7 @@ class _HomeScreenState extends State<HomeScreen>
             top: 12,
             child: Row(
               mainAxisSize: MainAxisSize.min,
+              textDirection: TextDirection.ltr,
               children: compact
                   ? _narrowActions(hasSelection)
                   : _wideActions(hasSelection),
