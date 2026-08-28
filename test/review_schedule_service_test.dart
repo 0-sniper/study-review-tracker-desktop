@@ -95,6 +95,48 @@ void main() {
     expect(queue[2].dueAt, now.subtract(const Duration(days: 1)));
   });
 
+  test('uses custom intervals and includes future reviews in the plan', () {
+    final now = DateTime.utc(2026, 8, 28, 12);
+    final reviewLesson = lesson(
+      id: 1,
+      name: 'Custom topic',
+      createdAt: now.subtract(const Duration(days: 20)),
+    );
+    final lastReviewed = now.subtract(const Duration(days: 2));
+
+    final plan = service.buildSchedule(
+      lessons: [reviewLesson],
+      statsByLessonId: {
+        1: stats(
+          lessonId: 1,
+          name: 'Custom topic',
+          reviewCount: 1,
+          lastReviewed: lastReviewed.toIso8601String(),
+        ),
+      },
+      intervalsDays: [7, 14, 45],
+    );
+
+    expect(plan, hasLength(1));
+    expect(plan.single.dueAt, lastReviewed.add(const Duration(days: 7)));
+    expect(
+      service.buildQueue(
+        lessons: [reviewLesson],
+        statsByLessonId: {
+          1: stats(
+            lessonId: 1,
+            name: 'Custom topic',
+            reviewCount: 1,
+            lastReviewed: lastReviewed.toIso8601String(),
+          ),
+        },
+        intervalsDays: [7, 14, 45],
+        now: now,
+      ),
+      isEmpty,
+    );
+  });
+
   test('uses the 30-day interval for experienced lessons', () {
     final now = DateTime.utc(2026, 8, 28, 12);
     final experiencedLesson = lesson(

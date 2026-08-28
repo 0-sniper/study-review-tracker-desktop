@@ -10,6 +10,7 @@ import '../models/statistics.dart';
 import '../services/analytics_service.dart';
 import '../services/daily_goal_service.dart';
 import '../services/import_service.dart';
+import '../services/review_schedule_preferences_service.dart';
 import '../services/review_schedule_service.dart';
 import '../services/statistics_service.dart';
 
@@ -19,8 +20,9 @@ import '../services/statistics_service.dart';
 /// coordinating several small ViewModels for an app this size.
 class AppViewModel extends ChangeNotifier {
   AppViewModel({required this.lessonRepository, required this.reviewRepository})
-    : statisticsService = StatisticsService(lessonRepository, reviewRepository),
-      importService = ImportService(lessonRepository, reviewRepository);
+      : statisticsService =
+            StatisticsService(lessonRepository, reviewRepository),
+        importService = ImportService(lessonRepository, reviewRepository);
 
   final LessonRepository lessonRepository;
   final ReviewRepository reviewRepository;
@@ -29,6 +31,8 @@ class AppViewModel extends ChangeNotifier {
   final DailyGoalService dailyGoalService = const DailyGoalService();
   final ReviewScheduleService reviewScheduleService =
       const ReviewScheduleService();
+  final ReviewSchedulePreferencesService reviewSchedulePreferencesService =
+      const ReviewSchedulePreferencesService();
   final ImportService importService;
 
   bool isLoading = true;
@@ -45,6 +49,10 @@ class AppViewModel extends ChangeNotifier {
   List<DailyActivity> dailyActivity = [];
   AnalyticsInsights? analyticsInsights;
   List<DueReview> dueReviews = [];
+  List<DueReview> scheduledReviews = [];
+  List<int> reviewIntervalsDays = List<int>.from(
+    ReviewSchedulePreferencesService.defaultIntervalsDays,
+  );
   int dailyGoalMinutes = DailyGoalService.defaultMinutes;
 
   List<ReviewSession> historySessions = [];
@@ -73,6 +81,7 @@ class AppViewModel extends ChangeNotifier {
         reviewRepository.getDailyActivity(days: 28),
         reviewRepository.getAll(),
         dailyGoalService.loadMinutes(),
+        reviewSchedulePreferencesService.loadIntervals(),
       ]);
 
       lessons = results[0] as List<Lesson>;
@@ -89,10 +98,17 @@ class AppViewModel extends ChangeNotifier {
         overallStats: loadedStats,
       );
       dailyGoalMinutes = results[6] as int;
-      dueReviews = reviewScheduleService.buildQueue(
+      reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(
+        results[7] as List<int>,
+      );
+      scheduledReviews = reviewScheduleService.buildSchedule(
         lessons: lessons,
         statsByLessonId: statsByLessonId,
+        intervalsDays: reviewIntervalsDays,
       );
+      dueReviews = scheduledReviews
+          .where((review) => !review.dueAt.isAfter(DateTime.now()))
+          .toList();
 
       if (selectedLessonId == null && lessons.isNotEmpty) {
         selectedLessonId = lessons.first.lessonId;
@@ -112,6 +128,23 @@ class AppViewModel extends ChangeNotifier {
 
   void selectLesson(int? lessonId) {
     selectedLessonId = lessonId;
+    notifyListeners();
+  }
+
+  Future<void> setReviewIntervals(List<int> intervalsDays) async {
+    final safeIntervals = reviewSchedulePreferencesService.sanitize(
+      intervalsDays,
+    );
+    await reviewSchedulePreferencesService.saveIntervals(safeIntervals);
+    reviewIntervalsDays = safeIntervals;
+    scheduledReviews = reviewScheduleService.buildSchedule(
+      lessons: lessons,
+      statsByLessonId: statsByLessonId,
+      intervalsDays: reviewIntervalsDays,
+    );
+    dueReviews = scheduledReviews
+        .where((review) => !review.dueAt.isAfter(DateTime.now()))
+        .toList();
     notifyListeners();
   }
 
@@ -159,63 +192,66 @@ class AppViewModel extends ChangeNotifier {
     String name,
     String? category,
     String? description,
-  ) => _guard(() async {
-    await lessonRepository.create(name, category, description);
-    await refresh();
-  });
+  ) =>
+      _guard(() async {
+        await lessonRepository.create(name, category, description);
+        await refresh();
+      });
 
   Future<String?> updateLesson(
     int lessonId,
     String name,
     String? category,
     String? description,
-  ) => _guard(() async {
-    await lessonRepository.update(lessonId, name, category, description);
-    await refresh();
-  });
+  ) =>
+      _guard(() async {
+        await lessonRepository.update(lessonId, name, category, description);
+        await refresh();
+      });
 
   Future<String?> archiveLesson(int lessonId) => _guard(() async {
-    await lessonRepository.setArchived(lessonId, true);
-    await refresh();
-  });
+        await lessonRepository.setArchived(lessonId, true);
+        await refresh();
+      });
 
   Future<String?> deleteLesson(int lessonId) => _guard(() async {
-    await lessonRepository.delete(lessonId);
-    await refresh();
-  });
+        await lessonRepository.delete(lessonId);
+        await refresh();
+      });
 
-    Future<String?> updateReviewSession(
+  Future<String?> updateReviewSession(
     int sessionId,
     int lessonId,
     DateTime start,
     DateTime end, {
     String? title,
-  }) => _guard(() async {
-    await reviewRepository.update(
-      sessionId,
-      lessonId,
-      start,
-      end,
-      notes: title?.trim().isEmpty ?? true ? null : title!.trim(),
-    );
-    await refresh();
-  });
+  }) =>
+      _guard(() async {
+        await reviewRepository.update(
+          sessionId,
+          lessonId,
+          start,
+          end,
+          notes: title?.trim().isEmpty ?? true ? null : title!.trim(),
+        );
+        await refresh();
+      });
 
   Future<String?> deleteReviewSession(int sessionId) => _guard(() async {
-
-    await reviewRepository.delete(sessionId);
-    await refresh();
-  });
+        await reviewRepository.delete(sessionId);
+        await refresh();
+      });
 
   Future<String?> addManualReview(
     int lessonId,
     DateTime start,
     DateTime end, {
     String? notes,
-  }) => _guard(() async {
-    await reviewRepository.create(lessonId, start, end, notes: notes);
-    await refresh();
-  });
+  }) =>
+      _guard(() async {
+        await reviewRepository.create(lessonId, start, end, notes: notes);
+        await refresh();
+      });
 
   Future<String?> _guard(Future<void> Function() action) async {
     try {
@@ -230,4 +266,3 @@ class AppViewModel extends ChangeNotifier {
     }
   }
 }
-

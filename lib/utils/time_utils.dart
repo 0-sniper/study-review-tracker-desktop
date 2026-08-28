@@ -26,6 +26,21 @@ String formatStudySummary({
   return '${formatDuration(totalSeconds)} · $reviewCount مرور';
 }
 
+/// Keeps persisted active time consistent with the wall-clock session range.
+/// A stale or duplicated timer state must never create a duration longer than
+/// the recorded start-to-end interval.
+Duration reconcileActiveDuration({
+  required Duration activeDuration,
+  required Duration wallClockDuration,
+}) {
+  final safeWallClock =
+      wallClockDuration.isNegative ? Duration.zero : wallClockDuration;
+  if (activeDuration.isNegative || activeDuration > safeWallClock) {
+    return safeWallClock;
+  }
+  return activeDuration;
+}
+
 String _pad2(int value) => value.toString().padLeft(2, '0');
 
 /// HH:MM:SS, for the live review timer.
@@ -36,8 +51,16 @@ String formatHms(Duration duration) {
   return '${_pad2(h)}:${_pad2(m)}:${_pad2(s)}';
 }
 
-String formatDateShort(DateTime dt) {
-  return '${dt.year.toString().padLeft(4, '0')}-${_pad2(dt.month)}-${_pad2(dt.day)}';
+DateTime parseStoredLocalTime(String iso8601) {
+  return DateTime.parse(iso8601).toLocal();
 }
 
-String formatTimeShort(DateTime dt) => '${_pad2(dt.hour)}:${_pad2(dt.minute)}';
+String formatDateShort(DateTime dt) {
+  final local = dt.toLocal();
+  return '${local.year.toString().padLeft(4, '0')}-${_pad2(local.month)}-${_pad2(local.day)}';
+}
+
+String formatTimeShort(DateTime dt) {
+  final local = dt.toLocal();
+  return '${_pad2(local.hour)}:${_pad2(local.minute)}';
+}

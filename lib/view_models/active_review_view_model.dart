@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../data/exceptions.dart';
 import '../data/review_repository.dart';
 import '../models/lesson.dart';
+import '../utils/time_utils.dart';
 
 /// Owns the single in-progress review session, including pauses. Only active
 /// study time is persisted, so a break never inflates the recorded statistics.
@@ -105,14 +106,19 @@ class ActiveReviewViewModel extends ChangeNotifier {
     if (!isRunning || _lesson == null || _sessionStartedAt == null) return null;
 
     final activeSegment = _activeSegmentStartedAt;
-    final activeDuration = _accumulated +
+    final endedAt = DateTime.now();
+    final wallClockDuration = endedAt.difference(_sessionStartedAt!);
+    final measuredActiveDuration = _accumulated +
         (activeSegment == null
             ? Duration.zero
-            : DateTime.now().difference(activeSegment));
+            : endedAt.difference(activeSegment));
+    final activeDuration = reconcileActiveDuration(
+      activeDuration: measuredActiveDuration,
+      wallClockDuration: wallClockDuration,
+    );
     final lessonId = _lesson!.lessonId;
     final sessionTitle = _sessionTitle;
     final startedAt = _sessionStartedAt!;
-    final endedAt = DateTime.now();
 
     _ticker?.cancel();
     _ticker = null;
@@ -139,7 +145,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     } on RepositoryException catch (e) {
       return e.message;
     } catch (e) {
-      return 'Something went wrong: $e';
+      return 'ثبت مرور با خطای غیرمنتظره روبه‌رو شد: $e';
     }
   }
 

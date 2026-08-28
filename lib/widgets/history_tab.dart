@@ -318,8 +318,11 @@ class _HistoryTabState extends State<HistoryTab> {
 
   Future<void> _editSession(BuildContext context, ReviewSession session) async {
     var lessonId = session.lessonId;
-    var start = DateTime.parse(session.startTime);
-    var end = DateTime.parse(session.endTime);
+    // Stored timestamps are UTC. Keep editor state in local time so a user
+    // editing one field does not accidentally re-save the untouched field as
+    // UTC a second time.
+    var start = DateTime.parse(session.startTime).toLocal();
+    var end = DateTime.parse(session.endTime).toLocal();
     final titleController = TextEditingController(text: session.notes ?? '');
     String? error;
 
