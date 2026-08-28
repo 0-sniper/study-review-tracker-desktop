@@ -1,12 +1,10 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import 'liquid_glass_nav_bar.dart';
 
-/// Desktop navigation with readable Persian labels on every destination.
-/// The selected destination expands subtly while the compact appearance and
-/// reduced backdrop blur keep desktop rendering smooth.
+/// A light desktop navigation control with permanently readable Persian labels.
+/// Selection animates only color, elevation and text emphasis so tab positions
+/// remain stable and do not visually jump during switching.
 class DesktopGlassNavigationPill extends StatelessWidget {
   const DesktopGlassNavigationPill({
     super.key,
@@ -28,57 +26,50 @@ class DesktopGlassNavigationPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
     return RepaintBoundary(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              color: isDark
-                  ? colors.surfaceContainerHigh.withValues(alpha: 0.82)
-                  : colors.surfaceContainerLow.withValues(alpha: 0.90),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.15)
-                    : colors.primary.withValues(alpha: 0.12),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.07),
-                  blurRadius: 18,
-                  offset: const Offset(0, 7),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(26),
+          color: isDark ? const Color(0xFF1A292C) : const Color(0xFFF3F7F6),
+          border: Border.all(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.12)
+                : const Color(0xFFD7E7E3),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.20 : 0.06),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            textDirection: Directionality.of(context),
+            children: [
+              for (var index = 0; index < tabs.length; index++)
+                _DesktopPillTab(
+                  icon: tabs[index].icon,
+                  label: tabs[index].label,
+                  selected: selectedIndex == index,
+                  showLabel: true,
+                  onTap: () => onTabSelected(index),
                 ),
-              ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                textDirection: Directionality.of(context),
-                children: [
-                  for (var index = 0; index < tabs.length; index++)
-                    _DesktopPillTab(
-                      icon: tabs[index].icon,
-                      label: tabs[index].label,
-                      selected: selectedIndex == index,
-                      showLabel: true,
-                      onTap: () => onTabSelected(index),
-                    ),
-                  _DesktopPillTab(
-                    icon: themeIcon,
-                    label: themeTooltip,
-                    selected: false,
-                    showLabel: false,
-                    onTap: onThemeTap,
-                  ),
-                ],
+              // In an RTL row, the final child is rendered at the physical
+              // left, matching the requested placement for theme switching.
+              _DesktopPillTab(
+                icon: themeIcon,
+                label: themeTooltip,
+                selected: false,
+                showLabel: false,
+                onTap: onThemeTap,
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -116,8 +107,10 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
     final foreground = widget.selected
         ? Colors.white
         : _hovered
-            ? colors.primary
-            : colors.onSurfaceVariant;
+            ? const Color(0xFF176E6A)
+            : isDark
+                ? colors.onSurfaceVariant
+                : const Color(0xFF4F6260);
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -133,47 +126,43 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
             color: Colors.transparent,
             child: InkWell(
               onTap: widget.onTap,
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(21),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
+                duration: const Duration(milliseconds: 140),
                 curve: Curves.easeOutCubic,
-                width: widget.selected
-                    ? 132
-                    : widget.showLabel
-                        ? 110
-                        : 42,
+                width: widget.showLabel ? 104 : 42,
                 height: 42,
                 alignment: Alignment.center,
                 padding: widget.showLabel
-                    ? const EdgeInsets.symmetric(horizontal: 11)
+                    ? const EdgeInsets.symmetric(horizontal: 10)
                     : EdgeInsets.zero,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: BorderRadius.circular(21),
                   color: widget.selected
                       ? null
                       : _hovered
-                          ? colors.primary
-                              .withValues(alpha: isDark ? 0.18 : 0.09)
+                          ? const Color(0xFF2B7D7A)
+                              .withValues(alpha: isDark ? 0.20 : 0.09)
                           : Colors.transparent,
                   gradient: widget.selected
                       ? const LinearGradient(
-                          begin: Alignment.topRight,
-                          end: Alignment.bottomLeft,
-                          colors: [Color(0xFF087F87), Color(0xFF176C9C)],
+                          begin: Alignment.centerRight,
+                          end: Alignment.centerLeft,
+                          colors: [Color(0xFF238A82), Color(0xFF397989)],
                         )
                       : null,
                   border: Border.all(
                     color: widget.selected
-                        ? Colors.white.withValues(alpha: 0.20)
+                        ? Colors.white.withValues(alpha: 0.16)
                         : Colors.transparent,
                   ),
                   boxShadow: widget.selected
                       ? [
                           BoxShadow(
                             color:
-                                const Color(0xFF087F87).withValues(alpha: 0.24),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
+                                const Color(0xFF1E7D7B).withValues(alpha: 0.20),
+                            blurRadius: 9,
+                            offset: const Offset(0, 3),
                           ),
                         ]
                       : null,
@@ -187,7 +176,7 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
                           const SizedBox(width: 7),
                           Flexible(
                             child: AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 180),
+                              duration: const Duration(milliseconds: 140),
                               curve: Curves.easeOutCubic,
                               style: theme.textTheme.labelMedium!.copyWith(
                                 color: foreground,

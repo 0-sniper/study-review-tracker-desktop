@@ -428,9 +428,19 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  void _selectTab(int index) {
+    if (_tabController.index == index) return;
+    _tabController.animateTo(
+      index,
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   Widget _buildTabs() {
     return TabBarView(
       controller: _tabController,
+      physics: const NeverScrollableScrollPhysics(),
       children: [
         ReviewTab(
           viewModel: _activeReviewViewModel,
@@ -509,11 +519,15 @@ class _HomeScreenState extends State<HomeScreen>
     return [
       IconButton(
         onPressed: () => showVersionInfoDialog(context),
-        icon: Image.asset(
-          'assets/images/app_icon.png',
-          width: 30,
-          height: 30,
-          filterQuality: FilterQuality.high,
+        icon: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.asset(
+            'assets/images/app_icon.png',
+            width: 30,
+            height: 30,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.high,
+          ),
         ),
         tooltip: 'اطلاعات برنامه',
         style: IconButton.styleFrom(
@@ -527,14 +541,7 @@ class _HomeScreenState extends State<HomeScreen>
       ),
       const SizedBox(width: 6),
       IconButton(
-        onPressed: () => _showInfo('اعلان جدیدی برای نمایش وجود ندارد.'),
-        icon: const Icon(Icons.notifications_none_rounded, size: 20),
-        tooltip: 'اعلان‌ها',
-        style: subtleButtonStyle,
-      ),
-      const SizedBox(width: 6),
-      IconButton(
-        onPressed: () => _tabController.animateTo(2),
+        onPressed: () => _selectTab(2),
         icon: const Icon(Icons.auto_awesome_outlined, size: 20),
         tooltip: 'بینش‌های شخصی',
         style: subtleButtonStyle,
@@ -784,7 +791,7 @@ class _HomeScreenState extends State<HomeScreen>
     // The action cluster stays anchored at the top edge. Reserve its lane so
     // the centered navigation pill can never render beneath it on smaller
     // desktop windows.
-    final actionLaneWidth = compact ? 120.0 : 222.0;
+    final actionLaneWidth = compact ? 120.0 : 174.0;
     return SizedBox(
       height: 72,
       child: Stack(
@@ -807,7 +814,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ],
                   selectedIndex: _tabController.index,
-                  onTabSelected: (index) => _tabController.animateTo(index),
+                  onTabSelected: _selectTab,
                   themeIcon: _themeModeIcon(),
                   themeTooltip:
                       'پوستهٔ ${_themeModeLabel()} — برای تغییر کلیک کنید',
