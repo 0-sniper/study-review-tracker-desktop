@@ -6,7 +6,8 @@ import '../models/statistics.dart';
 class ReviewScheduleService {
   const ReviewScheduleService();
 
-  /// Builds the complete plan, including reviews that are scheduled for later.
+  /// Builds the complete plan from lessons that have at least one recorded
+  /// review session, including reviews scheduled for later.
   /// The final interval is reused after the last configured stage.
   List<DueReview> buildSchedule({
     required List<Lesson> lessons,
@@ -22,6 +23,10 @@ class ReviewScheduleService {
 
       final stats = statsByLessonId[lessonId];
       final reviewCount = stats?.reviewCount ?? 0;
+      // A lesson is not due for spaced review until the user records its
+      // first completed session. Creating a lesson alone must not create a
+      // false "first review" item in the queue.
+      if (reviewCount == 0) continue;
       final lastReviewed = stats?.lastReviewed == null
           ? null
           : DateTime.tryParse(stats!.lastReviewed!);

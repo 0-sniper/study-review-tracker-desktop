@@ -34,6 +34,32 @@ void main() {
     );
   }
 
+  test('does not queue lessons without a recorded review session', () {
+    final now = DateTime.utc(2026, 8, 28, 12);
+    final newLesson = lesson(
+      id: 1,
+      name: 'Not yet reviewed',
+      createdAt: now.subtract(const Duration(days: 30)),
+    );
+
+    expect(
+      service.buildSchedule(
+        lessons: [newLesson],
+        statsByLessonId: const {},
+        intervalsDays: [7, 14, 45],
+      ),
+      isEmpty,
+    );
+    expect(
+      service.buildQueue(
+        lessons: [newLesson],
+        statsByLessonId: const {},
+        now: now,
+      ),
+      isEmpty,
+    );
+  });
+
   test('queues first reviews and overdue lessons in urgency order', () {
     final now = DateTime.utc(2026, 8, 28, 12);
     final lessons = [
@@ -86,13 +112,12 @@ void main() {
     );
 
     expect(queue.map((review) => review.lesson.name), [
-      'New topic',
       'One review',
       'Third review',
     ]);
-    expect(queue.first.isFirstReview, isTrue);
-    expect(queue[1].dueAt, now.subtract(const Duration(days: 3)));
-    expect(queue[2].dueAt, now.subtract(const Duration(days: 1)));
+    expect(queue.first.isFirstReview, isFalse);
+    expect(queue[0].dueAt, now.subtract(const Duration(days: 3)));
+    expect(queue[1].dueAt, now.subtract(const Duration(days: 1)));
   });
 
   test('uses custom intervals and includes future reviews in the plan', () {

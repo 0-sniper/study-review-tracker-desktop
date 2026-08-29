@@ -184,6 +184,7 @@ class _ReviewTabState extends State<ReviewTab> {
               if (!viewModel.isRunning) ...[
                 const SizedBox(height: 14),
                 _ReviewPlanPanel(
+                  selectedLessonId: lesson.lessonId,
                   scheduledReviews: widget.scheduledReviews,
                   reviewIntervalsDays: widget.reviewIntervalsDays,
                   onReviewSelected: widget.onDueReviewSelected,
@@ -542,13 +543,15 @@ class _DueReviewRow extends StatelessWidget {
 }
 
 class _ReviewPlanPanel extends StatefulWidget {
-  const _ReviewPlanPanel({
+  class _ReviewPlanPanel({
+    required this.selectedLessonId,
     required this.scheduledReviews,
     required this.reviewIntervalsDays,
     required this.onReviewSelected,
     required this.onReviewIntervalsChanged,
   });
 
+  final int? selectedLessonId;
   final List<DueReview> scheduledReviews;
   final List<int> reviewIntervalsDays;
   final ValueChanged<int> onReviewSelected;
@@ -589,7 +592,8 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
     if (oldWidget.reviewIntervalsDays != widget.reviewIntervalsDays) {
       _replaceControllers(widget.reviewIntervalsDays);
     }
-    if (!identical(oldWidget.scheduledReviews, widget.scheduledReviews)) {
+    if (!identical(oldWidget.scheduledReviews, widget.scheduledReviews) ||
+        oldWidget.selectedLessonId != widget.selectedLessonId) {
       _rebucket();
     }
   }
@@ -600,7 +604,11 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
     final overdue = <DueReview>[];
     final dueToday = <DueReview>[];
     final upcoming = <DueReview>[];
-    for (final review in widget.scheduledReviews) {
+    final selectedReviews = widget.scheduledReviews.where(
+      (review) => widget.selectedLessonId == null ||
+          review.lesson.lessonId == widget.selectedLessonId,
+    );
+    for (final review in selectedReviews) {
       if (review.dueAt.isBefore(startOfToday)) {
         overdue.add(review);
       } else if (review.dueAt.isBefore(startOfTomorrow)) {
@@ -690,6 +698,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
     final overdue = _overdue;
     final today = _dueToday;
     final upcoming = _upcoming;
+    final visibleCount = overdue.length + today.length + upcoming.length;
 
     return Align(
       alignment: AlignmentDirectional.topCenter,
@@ -730,7 +739,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                             borderRadius: BorderRadius.circular(9),
                           ),
                           child: Text(
-                            '${_formatFaNumber(widget.scheduledReviews.length)} کارت',
+                            '${_formatFaNumber(visibleCount)} کارت',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: primaryText,
                               fontWeight: FontWeight.w700,
