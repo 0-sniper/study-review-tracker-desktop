@@ -37,7 +37,13 @@ class TrendChart extends StatelessWidget {
         const SizedBox(height: 16),
         SizedBox(
           height: 180,
-          child: LineChart(
+          // fl_chart positions numeric x-coordinates from left to right. Keep
+          // that coordinate system LTR even though the surrounding Persian UI
+          // is RTL, otherwise labels and spots can be visually paired with the
+          // adjacent calendar day.
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: LineChart(
             LineChartData(
               minX: 0,
               maxX: (days.isEmpty ? 1 : days.length - 1).toDouble(),

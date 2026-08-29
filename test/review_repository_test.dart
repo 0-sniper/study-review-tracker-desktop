@@ -70,6 +70,41 @@ void main() {
       }
     });
 
+    test('keeps yesterday and today activity in their own local buckets', () async {
+      final lessonId = await createLesson();
+      final today = localMidnight(DateTime.now());
+      final reference = today.add(const Duration(hours: 12));
+
+      final yesterdayStart = addLocalDays(today, -1).add(const Duration(hours: 10));
+      await reviews.create(
+        lessonId,
+        yesterdayStart,
+        yesterdayStart.add(const Duration(minutes: 20)),
+      );
+
+      final todayMorning = today.add(const Duration(hours: 9));
+      await reviews.create(
+        lessonId,
+        todayMorning,
+        todayMorning.add(const Duration(minutes: 18)),
+      );
+      final todayAfternoon = today.add(const Duration(hours: 14));
+      await reviews.create(
+        lessonId,
+        todayAfternoon,
+        todayAfternoon.add(const Duration(minutes: 41)),
+      );
+
+      final activity = await reviews.getDailyActivity(days: 7, now: reference);
+
+      expect(activity[5].date, addLocalDays(today, -1));
+      expect(activity[5].totalSeconds, 20 * 60);
+      expect(activity[5].reviewCount, 1);
+      expect(activity[6].date, today);
+      expect(activity[6].totalSeconds, (18 + 41) * 60);
+      expect(activity[6].reviewCount, 2);
+    });
+
     test('returns local-midnight dates covering a contiguous range', () async {
       final activity = await reviews.getDailyActivity(days: 28);
 
