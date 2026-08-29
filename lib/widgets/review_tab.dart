@@ -543,7 +543,7 @@ class _DueReviewRow extends StatelessWidget {
 }
 
 class _ReviewPlanPanel extends StatefulWidget {
-  class _ReviewPlanPanel({
+  _ReviewPlanPanel({
     required this.selectedLessonId,
     required this.scheduledReviews,
     required this.reviewIntervalsDays,
