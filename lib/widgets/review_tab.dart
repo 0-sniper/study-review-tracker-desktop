@@ -70,6 +70,7 @@ class _ReviewTabState extends State<ReviewTab> {
     final error = await viewModel.stop();
     if (!mounted) return;
     await widget.onStopped();
+    if (!mounted) return;
     if (error != null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(error)));
