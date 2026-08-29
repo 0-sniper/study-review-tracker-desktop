@@ -1,50 +1,52 @@
 import '../models/due_review.dart';
 import '../models/lesson.dart';
-import '../models/statistics.dart';
+import '../models/review_session.dart';
 
 /// Builds an inspectable spaced-review plan from recorded sessions.
 class ReviewScheduleService {
   const ReviewScheduleService();
 
-  /// Builds the complete plan from lessons that have at least one recorded
-  /// review session, including reviews scheduled for later.
-  /// The final interval is reused after the last configured stage.
+  /// Builds one next-review item for every checked recorded session.
+  /// Each item keeps the source session title and ID, so the queue can open or
+  /// remove the exact session rather than collapsing a lesson into one row.
   List<DueReview> buildSchedule({
     required List<Lesson> lessons,
-    required Map<int, LessonStats> statsByLessonId,
+    required List<ReviewSession> sessions,
     required List<int> intervalsDays,
   }) {
     final safeIntervals = intervalsDays.isEmpty ? <int>[1] : intervalsDays;
+    final lessonsById = {
+      for (final lesson in lessons)
+        if (lesson.lessonId != null) lesson.lessonId!: lesson,
+    };
+    final sessionsByLesson = <int, List<ReviewSession>>{};
+    for (final session in sessions) {
+      if (!session.countsAsReview) continue;
+      if (!lessonsById.containsKey(session.lessonId)) continue;
+      sessionsByLesson.putIfAbsent(session.lessonId, () => []).add(session);
+    }
+
     final plan = <DueReview>[];
-
-    for (final lesson in lessons) {
-      final lessonId = lesson.lessonId;
-      if (lessonId == null) continue;
-
-      final stats = statsByLessonId[lessonId];
-      final reviewCount = stats?.reviewCount ?? 0;
-      // A lesson is not due for spaced review until the user records its
-      // first completed session. Creating a lesson alone must not create a
-      // false "first review" item in the queue.
-      if (reviewCount == 0) continue;
-      final lastReviewed = stats?.lastReviewed == null
-          ? null
-          : DateTime.tryParse(stats!.lastReviewed!);
-      final dueAt = _dueAt(
-        lesson: lesson,
-        reviewCount: reviewCount,
-        lastReviewed: lastReviewed,
-        intervalsDays: safeIntervals,
-      );
-
-      plan.add(
-        DueReview(
-          lesson: lesson,
-          dueAt: dueAt,
-          lastReviewed: lastReviewed,
-          reviewCount: reviewCount,
-        ),
-      );
+    for (final entry in sessionsByLesson.entries) {
+      final lesson = lessonsById[entry.key]!;
+      final ordered = [...entry.value]
+        ..sort((a, b) => a.endTime.compareTo(b.endTime));
+      for (var index = 0; index < ordered.length; index++) {
+        final session = ordered[index];
+        final completedAt = DateTime.tryParse(session.endTime);
+        if (completedAt == null) continue;
+        final interval = safeIntervals[index.clamp(0, safeIntervals.length - 1)];
+        plan.add(
+          DueReview(
+            lesson: lesson,
+            dueAt: completedAt.add(Duration(days: interval)),
+            sessionId: session.sessionId,
+            title: session.notes,
+            lastReviewed: completedAt,
+            reviewCount: index + 1,
+          ),
+        );
+      }
     }
 
     plan.sort((a, b) => a.dueAt.compareTo(b.dueAt));
@@ -54,29 +56,15 @@ class ReviewScheduleService {
   /// Preserves the existing due-only API for other callers.
   List<DueReview> buildQueue({
     required List<Lesson> lessons,
-    required Map<int, LessonStats> statsByLessonId,
+    required List<ReviewSession> sessions,
     List<int> intervalsDays = const [1, 3, 7, 14, 30],
     DateTime? now,
   }) {
     final referenceTime = now ?? DateTime.now();
     return buildSchedule(
       lessons: lessons,
-      statsByLessonId: statsByLessonId,
+      sessions: sessions,
       intervalsDays: intervalsDays,
     ).where((review) => !review.dueAt.isAfter(referenceTime)).toList();
-  }
-
-  DateTime _dueAt({
-    required Lesson lesson,
-    required int reviewCount,
-    required DateTime? lastReviewed,
-    required List<int> intervalsDays,
-  }) {
-    if (reviewCount == 0 || lastReviewed == null) {
-      return DateTime.parse(lesson.createdAt);
-    }
-
-    final intervalIndex = (reviewCount - 1).clamp(0, intervalsDays.length - 1);
-    return lastReviewed.add(Duration(days: intervalsDays[intervalIndex]));
   }
 }

@@ -1,6 +1,5 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/models/statistics.dart';
+import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/services/review_schedule_service.dart';
 
 void main() {
@@ -18,23 +17,30 @@ void main() {
     );
   }
 
-  LessonStats stats({
+  ReviewSession session({
+    required int id,
     required int lessonId,
-    required String name,
-    required int reviewCount,
-    String? lastReviewed,
+    required DateTime completedAt,
+    String? title,
+    bool countsAsReview = true,
   }) {
-    return LessonStats(
+    final end = completedAt.toUtc();
+    final start = end.subtract(const Duration(minutes: 30));
+    return ReviewSession(
+      sessionId: id,
       lessonId: lessonId,
-      name: name,
-      reviewCount: reviewCount,
-      totalSeconds: 0,
-      averageSeconds: 0,
-      lastReviewed: lastReviewed,
+      startTime: start.toIso8601String(),
+      endTime: end.toIso8601String(),
+      durationSeconds: 30 * 60,
+      countsAsReview: countsAsReview,
+      notes: title,
+      createdAt: start.toIso8601String(),
+      updatedAt: end.toIso8601String(),
+      deletedAt: null,
     );
   }
 
-  test('does not queue lessons without a recorded review session', () {
+  test('does not queue a lesson without a recorded checked session', () {
     final now = DateTime.utc(2026, 8, 28, 12);
     final newLesson = lesson(
       id: 1,
@@ -45,7 +51,7 @@ void main() {
     expect(
       service.buildSchedule(
         lessons: [newLesson],
-        statsByLessonId: const {},
+        sessions: const [],
         intervalsDays: [7, 14, 45],
       ),
       isEmpty,
@@ -53,138 +59,120 @@ void main() {
     expect(
       service.buildQueue(
         lessons: [newLesson],
-        statsByLessonId: const {},
+        sessions: const [],
         now: now,
       ),
       isEmpty,
     );
   });
 
-  test('queues first reviews and overdue lessons in urgency order', () {
+  test('creates one titled next-review item for each checked session', () {
     final now = DateTime.utc(2026, 8, 28, 12);
-    final lessons = [
-      lesson(
-        id: 1,
-        name: 'New topic',
-        createdAt: now.subtract(const Duration(days: 10)),
-      ),
-      lesson(
-        id: 2,
-        name: 'One review',
-        createdAt: now.subtract(const Duration(days: 20)),
-      ),
-      lesson(
-        id: 3,
-        name: 'Third review',
-        createdAt: now.subtract(const Duration(days: 20)),
-      ),
-      lesson(
-        id: 4,
-        name: 'Not due yet',
-        createdAt: now.subtract(const Duration(days: 20)),
-      ),
-    ];
-    final statsByLessonId = {
-      2: stats(
-        lessonId: 2,
-        name: 'One review',
-        reviewCount: 1,
-        lastReviewed: now.subtract(const Duration(days: 4)).toIso8601String(),
-      ),
-      3: stats(
-        lessonId: 3,
-        name: 'Third review',
-        reviewCount: 3,
-        lastReviewed: now.subtract(const Duration(days: 8)).toIso8601String(),
-      ),
-      4: stats(
-        lessonId: 4,
-        name: 'Not due yet',
-        reviewCount: 2,
-        lastReviewed: now.subtract(const Duration(days: 2)).toIso8601String(),
-      ),
-    };
-
-    final queue = service.buildQueue(
-      lessons: lessons,
-      statsByLessonId: statsByLessonId,
-      now: now,
-    );
-
-    expect(queue.map((review) => review.lesson.name), [
-      'One review',
-      'Third review',
-    ]);
-    expect(queue.first.isFirstReview, isFalse);
-    expect(queue[0].dueAt, now.subtract(const Duration(days: 3)));
-    expect(queue[1].dueAt, now.subtract(const Duration(days: 1)));
-  });
-
-  test('uses custom intervals and includes future reviews in the plan', () {
-    final now = DateTime.utc(2026, 8, 28, 12);
-    final reviewLesson = lesson(
+    final physics = lesson(
       id: 1,
-      name: 'Custom topic',
+      name: 'فیزیک',
       createdAt: now.subtract(const Duration(days: 20)),
     );
-    final lastReviewed = now.subtract(const Duration(days: 2));
-
-    final plan = service.buildSchedule(
-      lessons: [reviewLesson],
-      statsByLessonId: {
-        1: stats(
-          lessonId: 1,
-          name: 'Custom topic',
-          reviewCount: 1,
-          lastReviewed: lastReviewed.toIso8601String(),
-        ),
-      },
-      intervalsDays: [7, 14, 45],
+    final electrostatics = session(
+      id: 101,
+      lessonId: 1,
+      completedAt: now.subtract(const Duration(days: 2)),
+      title: 'الکترواستاتیک',
     );
-
-    expect(plan, hasLength(1));
-    expect(plan.single.dueAt, lastReviewed.add(const Duration(days: 7)));
-    expect(
-      service.buildQueue(
-        lessons: [reviewLesson],
-        statsByLessonId: {
-          1: stats(
-            lessonId: 1,
-            name: 'Custom topic',
-            reviewCount: 1,
-            lastReviewed: lastReviewed.toIso8601String(),
-          ),
-        },
-        intervalsDays: [7, 14, 45],
-        now: now,
-      ),
-      isEmpty,
+    final coulomb = session(
+      id: 102,
+      lessonId: 1,
+      completedAt: now.subtract(const Duration(days: 1)),
+      title: 'قانون کولن',
     );
-  });
-
-  test('uses the 30-day interval for experienced lessons', () {
-    final now = DateTime.utc(2026, 8, 28, 12);
-    final experiencedLesson = lesson(
-      id: 1,
-      name: 'Mature topic',
-      createdAt: now.subtract(const Duration(days: 100)),
-    );
-    final lastReviewed = now.subtract(const Duration(days: 31));
 
     final queue = service.buildQueue(
-      lessons: [experiencedLesson],
-      statsByLessonId: {
-        1: stats(
-          lessonId: 1,
-          name: 'Mature topic',
-          reviewCount: 12,
-          lastReviewed: lastReviewed.toIso8601String(),
-        ),
-      },
+      lessons: [physics],
+      sessions: [electrostatics, coulomb],
+      intervalsDays: [1, 3, 7],
       now: now,
     );
 
     expect(queue, hasLength(1));
-    expect(queue.single.dueAt, lastReviewed.add(const Duration(days: 30)));
+    expect(queue.single.sessionId, 101);
+    expect(queue.single.title, 'الکترواستاتیک');
+    expect(queue.single.lesson.name, 'فیزیک');
+    expect(queue.single.dueAt, now.subtract(const Duration(days: 1)));
+  });
+
+  test('keeps future next-review items in the plan and skips unchecked sessions', () {
+    final now = DateTime.utc(2026, 8, 28, 12);
+    final physics = lesson(
+      id: 1,
+      name: 'فیزیک',
+      createdAt: now.subtract(const Duration(days: 20)),
+    );
+    final sessionOne = session(
+      id: 201,
+      lessonId: 1,
+      completedAt: now.subtract(const Duration(days: 2)),
+      title: 'الکترواستاتیک',
+    );
+    final sessionTwo = session(
+      id: 202,
+      lessonId: 1,
+      completedAt: now,
+      title: 'خازن‌ها',
+    );
+    final unchecked = session(
+      id: 203,
+      lessonId: 1,
+      completedAt: now.subtract(const Duration(days: 4)),
+      title: 'جلسهٔ آزمایشی',
+      countsAsReview: false,
+    );
+
+    final plan = service.buildSchedule(
+      lessons: [physics],
+      sessions: [sessionOne, sessionTwo, unchecked],
+      intervalsDays: [1, 3, 7],
+    );
+
+    expect(plan, hasLength(2));
+    expect(plan.map((item) => item.sessionId), [201, 202]);
+    expect(plan[0].dueAt, now.subtract(const Duration(days: 1)));
+    expect(plan[1].dueAt, now.add(const Duration(days: 3)));
+    expect(plan[1].title, 'خازن‌ها');
+
+    final due = service.buildQueue(
+      lessons: [physics],
+      sessions: [sessionOne, sessionTwo, unchecked],
+      intervalsDays: [1, 3, 7],
+      now: now,
+    );
+    expect(due.map((item) => item.sessionId), [201]);
+  });
+
+  test('uses the final configured interval for later sessions', () {
+    final now = DateTime.utc(2026, 8, 28, 12);
+    final topic = lesson(
+      id: 1,
+      name: 'Mature topic',
+      createdAt: now.subtract(const Duration(days: 100)),
+    );
+    final sessions = [
+      for (var i = 0; i < 12; i++)
+        session(
+          id: 300 + i,
+          lessonId: 1,
+          completedAt: now.subtract(Duration(days: 40 - i)),
+          title: 'جلسه $i',
+        ),
+    ];
+
+    final plan = service.buildSchedule(
+      lessons: [topic],
+      sessions: sessions,
+      intervalsDays: [1, 3, 7, 14, 30],
+    );
+
+    expect(plan, hasLength(12));
+    expect(plan.last.sessionId, 311);
+    expect(plan.last.dueAt, now.add(const Duration(days: 1)));
   });
 }

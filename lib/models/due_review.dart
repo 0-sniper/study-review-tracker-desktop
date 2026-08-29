@@ -6,11 +6,15 @@ class DueReview {
     required this.lesson,
     required this.dueAt,
     required this.reviewCount,
+    this.sessionId,
+    this.title,
     this.lastReviewed,
   });
 
   final Lesson lesson;
   final DateTime dueAt;
+  final int? sessionId;
+  final String? title;
   final DateTime? lastReviewed;
   final int reviewCount;
 

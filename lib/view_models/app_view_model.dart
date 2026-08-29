@@ -141,7 +141,7 @@ class AppViewModel extends ChangeNotifier {
       );
       scheduledReviews = reviewScheduleService.buildSchedule(
         lessons: lessons,
-        statsByLessonId: statsByLessonId,
+        sessions: allSessions,
         intervalsDays: reviewIntervalsDays,
       );
       dueReviews = scheduledReviews
@@ -178,9 +178,10 @@ class AppViewModel extends ChangeNotifier {
     );
     await reviewSchedulePreferencesService.saveIntervals(safeIntervals);
     reviewIntervalsDays = safeIntervals;
+    final allSessions = await reviewRepository.getAll();
     scheduledReviews = reviewScheduleService.buildSchedule(
       lessons: lessons,
-      statsByLessonId: statsByLessonId,
+      sessions: allSessions,
       intervalsDays: reviewIntervalsDays,
     );
     dueReviews = scheduledReviews

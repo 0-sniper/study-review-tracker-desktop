@@ -25,6 +25,7 @@ class ReviewTab extends StatefulWidget {
     required this.onDailyGoalChanged,
     required this.overallStats,
     required this.onStopped,
+    required this.onReviewDeleted,
     required this.onManualEntry,
   });
 
@@ -39,6 +40,7 @@ class ReviewTab extends StatefulWidget {
   final Future<void> Function(int minutes) onDailyGoalChanged;
   final OverallStats? overallStats;
   final Future<void> Function() onStopped;
+  final Future<String?> Function(int sessionId) onReviewDeleted;
   final VoidCallback onManualEntry;
 
   @override
@@ -190,6 +192,7 @@ class _ReviewTabState extends State<ReviewTab> {
                   reviewIntervalsDays: widget.reviewIntervalsDays,
                   onReviewSelected: widget.onDueReviewSelected,
                   onReviewIntervalsChanged: widget.onReviewIntervalsChanged,
+                  onReviewDeleted: widget.onReviewDeleted,
                 ),
               ],
             ],
@@ -248,6 +251,7 @@ class _ReviewTabState extends State<ReviewTab> {
             reviewIntervalsDays: widget.reviewIntervalsDays,
             onReviewSelected: widget.onDueReviewSelected,
             onReviewIntervalsChanged: widget.onReviewIntervalsChanged,
+            onReviewDeleted: widget.onReviewDeleted,
           ),
           const SizedBox(height: 18),
         ],
@@ -551,6 +555,7 @@ class _ReviewPlanPanel extends StatefulWidget {
     required this.reviewIntervalsDays,
     required this.onReviewSelected,
     required this.onReviewIntervalsChanged,
+    required this.onReviewDeleted,
   });
 
   final int? selectedLessonId;
@@ -558,6 +563,7 @@ class _ReviewPlanPanel extends StatefulWidget {
   final List<int> reviewIntervalsDays;
   final ValueChanged<int> onReviewSelected;
   final Future<void> Function(List<int>) onReviewIntervalsChanged;
+  final Future<String?> Function(int sessionId) onReviewDeleted;
 
   @override
   State<_ReviewPlanPanel> createState() => _ReviewPlanPanelState();
@@ -1070,6 +1076,9 @@ class _ReviewPlanSectionState extends State<_ReviewPlanSection> {
                 color: widget.color,
                 onPressed: () =>
                     widget.onReviewSelected(review.lesson.lessonId!),
+                onDelete: review.sessionId == null
+                    ? null
+                    : () => widget.onReviewDeleted(review.sessionId!),
               ),
             ],
             if (widget.reviews.length > visible.length)
@@ -1094,11 +1103,40 @@ class _ReviewPlanRow extends StatelessWidget {
     required this.review,
     required this.color,
     required this.onPressed,
+    required this.onDelete,
   });
 
   final DueReview review;
   final Color color;
   final VoidCallback onPressed;
+  final Future<String?> Function()? onDelete;
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    if (onDelete == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف مرور از صف'),
+        content: Text('مرور «${review.title ?? review.lesson.name}» حذف شود؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('انصراف'),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final error = await onDelete!();
+    if (error != null && context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1148,7 +1186,9 @@ class _ReviewPlanRow extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        review.lesson.name,
+                        review.title?.trim().isNotEmpty == true
+                            ? review.title!
+                            : review.lesson.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.right,
@@ -1167,6 +1207,15 @@ class _ReviewPlanRow extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'حذف از صف مرور',
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onDelete == null
+                      ? null
+                      : () => _confirmDelete(context),
                 ),
               ],
             ),

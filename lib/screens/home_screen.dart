@@ -491,6 +491,7 @@ class _HomeScreenState extends State<HomeScreen>
           onDailyGoalChanged: _appViewModel.setDailyGoalMinutes,
           overallStats: _appViewModel.overallStats,
           onStopped: _appViewModel.refresh,
+          onReviewDeleted: _appViewModel.deleteReviewSession,
           onManualEntry: _manualEntry,
         ),
         HistoryTab(
