@@ -792,6 +792,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                   countBackground: overdueAccent,
                   reviews: overdue,
                   onReviewSelected: widget.onReviewSelected,
+                  onReviewDeleted: widget.onReviewDeleted,
                 ),
                 const SizedBox(height: 10),
                 _ReviewPlanSection(
@@ -804,6 +805,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                   countBackground: todayAccent,
                   reviews: today,
                   onReviewSelected: widget.onReviewSelected,
+                  onReviewDeleted: widget.onReviewDeleted,
                 ),
                 const SizedBox(height: 10),
                 _ReviewPlanSection(
@@ -819,6 +821,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                       : const Color(0xFFFCFCFA),
                   reviews: upcoming,
                   onReviewSelected: widget.onReviewSelected,
+                  onReviewDeleted: widget.onReviewDeleted,
                 ),
               ],
             ],
@@ -980,6 +983,7 @@ class _ReviewPlanSection extends StatefulWidget {
     required this.countBackground,
     required this.reviews,
     required this.onReviewSelected,
+    required this.onReviewDeleted,
   });
 
   final String title;
@@ -990,6 +994,7 @@ class _ReviewPlanSection extends StatefulWidget {
   final Color countBackground;
   final List<DueReview> reviews;
   final ValueChanged<int> onReviewSelected;
+  final Future<String?> Function(int sessionId) onReviewDeleted;
 
   @override
   State<_ReviewPlanSection> createState() => _ReviewPlanSectionState();
