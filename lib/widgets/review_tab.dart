@@ -242,6 +242,7 @@ class _ReviewTabState extends State<ReviewTab> {
         const SizedBox(height: 14),
         if (!viewModel.isRunning) ...[
           _ReviewPlanPanel(
+            selectedLessonId: lesson.lessonId,
             scheduledReviews: widget.scheduledReviews,
             reviewIntervalsDays: widget.reviewIntervalsDays,
             onReviewSelected: widget.onDueReviewSelected,
@@ -543,7 +544,7 @@ class _DueReviewRow extends StatelessWidget {
 }
 
 class _ReviewPlanPanel extends StatefulWidget {
-  _ReviewPlanPanel({
+  const _ReviewPlanPanel({
     required this.selectedLessonId,
     required this.scheduledReviews,
     required this.reviewIntervalsDays,
