@@ -38,7 +38,7 @@ class ReviewTab extends StatefulWidget {
   final int dailyGoalMinutes;
   final Future<void> Function(int minutes) onDailyGoalChanged;
   final OverallStats? overallStats;
-  final VoidCallback onStopped;
+  final Future<void> Function() onStopped;
   final VoidCallback onManualEntry;
 
   @override
@@ -69,7 +69,7 @@ class _ReviewTabState extends State<ReviewTab> {
   Future<void> _stopReview(ActiveReviewViewModel viewModel) async {
     final error = await viewModel.stop();
     if (!mounted) return;
-    widget.onStopped();
+    await widget.onStopped();
     if (error != null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(error)));

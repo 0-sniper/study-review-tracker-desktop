@@ -173,7 +173,7 @@ class ReviewRepository {
           COUNT(r.session_id) AS review_count,
           COALESCE(SUM(r.duration_seconds), 0) AS total_seconds,
           COALESCE(AVG(r.duration_seconds), 0.0) AS average_seconds,
-          MAX(r.start_time) AS last_reviewed
+          MAX(r.end_time) AS last_reviewed
       FROM lessons l
       LEFT JOIN review_sessions r ON r.lesson_id = l.lesson_id AND r.deleted_at IS NULL AND r.counts_as_review = 1
       WHERE l.deleted_at IS NULL
