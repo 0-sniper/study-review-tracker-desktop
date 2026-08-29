@@ -160,6 +160,7 @@ class TrendChart extends StatelessWidget {
             ),
           ),
         ),
+        ),
       ],
     );
   }
