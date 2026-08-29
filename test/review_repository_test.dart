@@ -124,7 +124,7 @@ void main() {
       expect(activity.last.date, localMidnight(DateTime.now()));
     });
 
-    test('excludes soft-deleted and non-counting sessions', () async {
+    test('excludes only soft-deleted sessions from statistics activity', () async {
       final lessonId = await createLesson();
       final start = localMidnight(DateTime.now()).add(const Duration(hours: 9));
 
@@ -147,8 +147,8 @@ void main() {
       await reviews.delete(deleted.sessionId!);
 
       final activity = await reviews.getDailyActivity(days: 2);
-      expect(activity.last.reviewCount, 1);
-      expect(activity.last.totalSeconds, 600);
+      expect(activity.last.reviewCount, 2);
+      expect(activity.last.totalSeconds, 1200);
       expect(counted.countsAsReview, isTrue);
     });
   });

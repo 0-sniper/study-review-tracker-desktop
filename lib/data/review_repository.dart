@@ -175,7 +175,7 @@ class ReviewRepository {
           COALESCE(AVG(r.duration_seconds), 0.0) AS average_seconds,
           MAX(r.end_time) AS last_reviewed
       FROM lessons l
-      LEFT JOIN review_sessions r ON r.lesson_id = l.lesson_id AND r.deleted_at IS NULL AND r.counts_as_review = 1
+      LEFT JOIN review_sessions r ON r.lesson_id = l.lesson_id AND r.deleted_at IS NULL
       WHERE l.deleted_at IS NULL
     ''');
     if (!includeArchived) buffer.write(' AND l.is_archived = 0');
@@ -202,7 +202,7 @@ class ReviewRepository {
       '''
       SELECT COUNT(*) AS cnt, COALESCE(SUM(duration_seconds), 0) AS total
       FROM review_sessions
-      WHERE deleted_at IS NULL AND counts_as_review = 1 AND start_time >= ? AND start_time < ?
+      WHERE deleted_at IS NULL AND start_time >= ? AND start_time < ?
       ''',
       [start.toUtc().toIso8601String(), end.toUtc().toIso8601String()],
     );
@@ -235,7 +235,7 @@ class ReviewRepository {
       '''
       SELECT start_time, duration_seconds
       FROM review_sessions
-      WHERE deleted_at IS NULL AND counts_as_review = 1
+      WHERE deleted_at IS NULL
         AND start_time >= ? AND start_time < ?
       ''',
       [
