@@ -4,6 +4,7 @@ import '../config/app_config.dart';
 import '../models/review_session.dart';
 import '../models/statistics.dart';
 import '../utils/sync_utils.dart';
+import '../utils/time_utils.dart';
 import 'exceptions.dart';
 
 class ReviewRepository {
@@ -16,6 +17,7 @@ class ReviewRepository {
     DateTime startTime,
     DateTime endTime, {
     Duration? activeDuration,
+    bool countsAsReview = true,
     String? notes,
   }) async {
     if (!endTime.isAfter(startTime)) {
@@ -37,6 +39,7 @@ class ReviewRepository {
         'start_time': startTime.toUtc().toIso8601String(),
         'end_time': endTime.toUtc().toIso8601String(),
         'duration_seconds': duration,
+        'counts_as_review': countsAsReview ? 1 : 0,
         'notes': notes,
         'created_at': now,
         'updated_at': now,
@@ -48,6 +51,7 @@ class ReviewRepository {
         startTime: startTime.toUtc().toIso8601String(),
         endTime: endTime.toUtc().toIso8601String(),
         durationSeconds: duration,
+        countsAsReview: countsAsReview,
         notes: notes,
         createdAt: now,
         updatedAt: now,
@@ -57,18 +61,49 @@ class ReviewRepository {
     }
   }
 
+  /// Edits a session's lesson, time range, and title.
+  ///
+  /// [durationSeconds] overrides the stored duration. When it is omitted the
+  /// previously recorded **active** duration is preserved (reconciled against
+  /// the new range), because that value deliberately excludes paused time -
+  /// recomputing it from the wall clock would silently inflate every edited
+  /// session and defeat the pause feature.
   Future<void> update(
     int sessionId,
     int lessonId,
     DateTime startTime,
     DateTime endTime, {
     String? notes,
+    int? durationSeconds,
   }) async {
     if (!endTime.isAfter(startTime)) {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
     }
-    final duration = endTime.difference(startTime).inSeconds;
-    if (duration < AppConfig.minSessionSeconds) {
+    final wallClock = endTime.difference(startTime);
+    final Duration duration;
+    if (durationSeconds != null) {
+      duration = reconcileActiveDuration(
+        activeDuration: Duration(seconds: durationSeconds),
+        wallClockDuration: wallClock,
+      );
+    } else {
+      final existing = await db.query(
+        'review_sessions',
+        columns: ['duration_seconds'],
+        where: 'session_id = ?',
+        whereArgs: [sessionId],
+        limit: 1,
+      );
+      if (existing.isEmpty) {
+        throw const ValidationException('مرور موردنظر پیدا نشد.');
+      }
+      duration = reconcileActiveDuration(
+        activeDuration:
+            Duration(seconds: (existing.first['duration_seconds'] as int?) ?? 0),
+        wallClockDuration: wallClock,
+      );
+    }
+    if (duration.inSeconds < AppConfig.minSessionSeconds) {
       throw ValidationException(
           'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.');
     }
@@ -79,7 +114,7 @@ class ReviewRepository {
           'lesson_id': lessonId,
           'start_time': startTime.toUtc().toIso8601String(),
           'end_time': endTime.toUtc().toIso8601String(),
-          'duration_seconds': duration,
+          'duration_seconds': duration.inSeconds,
           'notes': notes,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         },
@@ -87,7 +122,7 @@ class ReviewRepository {
         whereArgs: [sessionId],
       );
       if (count == 0) {
-        throw ValidationException('مرور موردنظر پیدا نشد.');
+        throw const ValidationException('مرور موردنظر پیدا نشد.');
       }
     } on DatabaseException catch (e) {
       throw RepositoryException('به‌روزرسانی مرور ناموفق بود: $e');
@@ -140,7 +175,7 @@ class ReviewRepository {
           COALESCE(AVG(r.duration_seconds), 0.0) AS average_seconds,
           MAX(r.start_time) AS last_reviewed
       FROM lessons l
-      LEFT JOIN review_sessions r ON r.lesson_id = l.lesson_id AND r.deleted_at IS NULL
+      LEFT JOIN review_sessions r ON r.lesson_id = l.lesson_id AND r.deleted_at IS NULL AND r.counts_as_review = 1
       WHERE l.deleted_at IS NULL
     ''');
     if (!includeArchived) buffer.write(' AND l.is_archived = 0');
@@ -167,7 +202,7 @@ class ReviewRepository {
       '''
       SELECT COUNT(*) AS cnt, COALESCE(SUM(duration_seconds), 0) AS total
       FROM review_sessions
-      WHERE deleted_at IS NULL AND start_time >= ? AND start_time < ?
+      WHERE deleted_at IS NULL AND counts_as_review = 1 AND start_time >= ? AND start_time < ?
       ''',
       [start.toUtc().toIso8601String(), end.toUtc().toIso8601String()],
     );
@@ -179,28 +214,52 @@ class ReviewRepository {
     );
   }
 
-  Future<List<DailyActivity>> getDailyActivity({required int days}) async {
-    final now = DateTime.now();
-    final todayStart = DateTime(now.year, now.month, now.day);
-    final rangeStart = todayStart.subtract(Duration(days: days - 1));
+  /// Buckets activity by **local** calendar day.
+  ///
+  /// Timestamps are stored in UTC, so grouping with SQLite's `date()` would
+  /// bucket by UTC day and misfile every session that falls on the other side
+  /// of the local/UTC boundary (for a +03:30 offset, everything before 03:30
+  /// local lands on the previous day and late-evening sessions on the most
+  /// recent day disappear from the range entirely). The range scan stays in
+  /// SQL - so `idx_review_start_time` is still used - and only the day
+  /// bucketing happens in Dart, where the local offset is known.
+  Future<List<DailyActivity>> getDailyActivity({
+    required int days,
+    DateTime? now,
+  }) async {
+    final reference = now ?? DateTime.now();
+    final todayStart = localMidnight(reference);
+    final rangeStart = addLocalDays(todayStart, -(days - 1));
+    final rangeEnd = addLocalDays(todayStart, 1);
     final rows = await db.rawQuery(
       '''
-      SELECT date(start_time) AS day, COUNT(*) AS cnt, COALESCE(SUM(duration_seconds), 0) AS total
+      SELECT start_time, duration_seconds
       FROM review_sessions
-      WHERE deleted_at IS NULL AND start_time >= ?
-      GROUP BY date(start_time)
+      WHERE deleted_at IS NULL AND counts_as_review = 1
+        AND start_time >= ? AND start_time < ?
       ''',
-      [rangeStart.toUtc().toIso8601String()],
+      [
+        rangeStart.toUtc().toIso8601String(),
+        rangeEnd.toUtc().toIso8601String(),
+      ],
     );
-    final byDay = <String, _DayAggregate>{
-      for (final row in rows)
-        row['day'] as String: _DayAggregate(
-          count: row['cnt'] as int,
-          total: row['total'] as int,
-        ),
-    };
+
+    final byDay = <String, _DayAggregate>{};
+    for (final row in rows) {
+      final startedAt =
+          DateTime.tryParse(row['start_time'] as String? ?? '')?.toLocal();
+      if (startedAt == null) continue;
+      final key = _dateKey(startedAt);
+      final existing = byDay[key];
+      final seconds = (row['duration_seconds'] as int?) ?? 0;
+      byDay[key] = _DayAggregate(
+        count: (existing?.count ?? 0) + 1,
+        total: (existing?.total ?? 0) + seconds,
+      );
+    }
+
     return List.generate(days, (i) {
-      final date = rangeStart.add(Duration(days: i));
+      final date = addLocalDays(rangeStart, i);
       final entry = byDay[_dateKey(date)];
       return DailyActivity(
         date: date,
@@ -219,6 +278,24 @@ class ReviewRepository {
       limit: 1,
     );
     return rows.isNotEmpty;
+  }
+
+  /// Every recorded start time for one lesson, as stored (UTC ISO-8601).
+  ///
+  /// Import used to call [existsWithStartTime] once per row, which is one
+  /// round trip per session in the file. One query per lesson plus in-memory
+  /// lookups gives the same duplicate-skipping guarantee.
+  Future<Set<String>> startTimesForLesson(int lessonId) async {
+    final rows = await db.query(
+      'review_sessions',
+      columns: ['start_time'],
+      where: 'lesson_id = ? AND deleted_at IS NULL',
+      whereArgs: [lessonId],
+    );
+    return {
+      for (final row in rows)
+        if (row['start_time'] is String) row['start_time'] as String,
+    };
   }
 
   String _dateKey(DateTime date) {

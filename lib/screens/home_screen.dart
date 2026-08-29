@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
@@ -77,6 +78,8 @@ class _HomeScreenState extends State<HomeScreen>
   final _exportService = const ExportService();
   WindowController? _reviewOverlayWindow;
   bool _reviewOverlayVisible = false;
+  bool _disposed = false;
+  bool _autoImportInFlight = false;
 
   // View-model notifications are also emitted by the one-second timer. Queue
   // window work so two overlapping callbacks cannot create two overlay engines.
@@ -117,12 +120,14 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     if (_supportsReviewOverlay) {
       _activeReviewViewModel.removeListener(_syncReviewOverlay);
-    }
-    if (_reviewOverlayVisible) {
-      _reviewOverlayWindow?.hide();
+      // Tear the overlay engine down rather than just hiding it: a created but
+      // never-shown overlay would otherwise leak a whole secondary engine, and
+      // the method handler would keep a reference to disposed view models.
+      unawaited(_teardownReviewOverlay());
     }
     _appViewModel.dispose();
     _activeReviewViewModel.dispose();
@@ -130,10 +135,31 @@ class _HomeScreenState extends State<HomeScreen>
     super.dispose();
   }
 
+  /// Unregisters the overlay command handler and hides every overlay window.
+  ///
+  /// The handler closes over `_activeReviewViewModel` and `_appViewModel`, so
+  /// leaving it registered means a late IPC call touches disposed
+  /// ChangeNotifiers. desktop_multi_window 0.3.x has no API to destroy a
+  /// secondary engine, so hiding is as far as this can go.
+  Future<void> _teardownReviewOverlay() async {
+    try {
+      final mainWindow = await WindowController.fromCurrentEngine();
+      await mainWindow.setWindowMethodHandler(null);
+      await _hideAllReviewOverlays();
+    } catch (e) {
+      debugPrint('Review overlay teardown failed: $e');
+    }
+    _reviewOverlayWindow = null;
+    _reviewOverlayVisible = false;
+  }
+
   Future<void> _setupReviewOverlayChannel() async {
     final mainWindow = await WindowController.fromCurrentEngine();
     await mainWindow.setWindowMethodHandler((call) async {
       if (call.method != 'review_command') return null;
+      // The handler outlives a dispose() that happens mid-call otherwise, and
+      // touching a disposed ChangeNotifier throws.
+      if (_disposed) return null;
       final command = (call.arguments as Map?)?['command'] as String?;
       switch (command) {
         case 'pause':
@@ -141,8 +167,11 @@ class _HomeScreenState extends State<HomeScreen>
         case 'resume':
           _activeReviewViewModel.resume();
         case 'stop':
-          await _hideAllReviewOverlays();
           final error = await _activeReviewViewModel.stop();
+          if (_disposed) return null;
+          if (error == null) {
+            await _hideAllReviewOverlays();
+          }
           await _appViewModel.refresh();
           if (error != null && mounted) _showInfo(error);
       }
@@ -151,10 +180,12 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _syncReviewOverlay() {
-    if (!_supportsReviewOverlay) return;
+    if (!_supportsReviewOverlay || _disposed) return;
     _reviewOverlaySerial = _reviewOverlaySerial
-        .catchError((_) {})
-        .then<void>((_) => _updateReviewOverlayNow());
+        // Logged rather than silently dropped: a swallowed failure here means
+        // the overlay quietly stops updating with no trace.
+        .catchError((Object e) => debugPrint('Review overlay update failed: $e'))
+        .then<void>((_) => _disposed ? null : _updateReviewOverlayNow());
   }
 
   Future<void> _updateReviewOverlayNow() async {
@@ -260,9 +291,12 @@ class _HomeScreenState extends State<HomeScreen>
         _appViewModel.statsByLessonId[lesson.lessonId]?.reviewCount ?? 0;
     final confirmed = await showConfirmationDialog(
       context,
+      // A lesson delete is a soft delete that keeps a synchronizable
+      // tombstone, so nothing is actually erased - claiming otherwise was
+      // simply untrue.
       title: 'حذف درس',
-      message: 'درس «${lesson.name}» و $count مرور آن برای همیشه حذف شود؟ '
-          'این کار قابل بازگشت نیست.',
+      message: 'درس «${lesson.name}» و $count مرور آن از فهرست‌ها و آمار '
+          'حذف می‌شوند. این کار از داخل برنامه قابل بازگشت نیست.',
       confirmLabel: 'حذف',
       isDestructive: true,
     );
@@ -312,8 +346,12 @@ class _HomeScreenState extends State<HomeScreen>
   /// user gets *some* confirmation even when there's nothing new yet.
   Future<void> _checkAutoImport({bool announceIfIdle = false}) async {
     if (!Platform.isAndroid) return;
+    // Startup and app-resume can both trigger this; without a guard the same
+    // file can be imported twice before markImported records it.
+    if (_autoImportInFlight) return;
     if (!await Permission.manageExternalStorage.isGranted) return;
 
+    _autoImportInFlight = true;
     try {
       final file = await _autoImportService.findNewBackupFile();
       if (file == null) {
@@ -321,6 +359,7 @@ class _HomeScreenState extends State<HomeScreen>
         return;
       }
       final content = await file.readAsString();
+      if (_disposed) return;
       final result = await _appViewModel.importCsvContent(content);
       await _autoImportService.markImported(file);
       _showInfo('همگام‌سازی خودکار انجام شد: ${_summarizeImport(result)}');
@@ -328,6 +367,9 @@ class _HomeScreenState extends State<HomeScreen>
       if (announceIfIdle) _showInfo('بررسی همگام‌سازی خودکار ناموفق بود: $e');
       // Otherwise silent - a background check failing shouldn't interrupt
       // the user; manual import via the menu still reports errors.
+      debugPrint('Auto-import check failed: $e');
+    } finally {
+      _autoImportInFlight = false;
     }
   }
 

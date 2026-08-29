@@ -6,6 +6,7 @@ class ReviewSession {
   final String startTime;
   final String endTime;
   final int durationSeconds;
+  final bool countsAsReview;
   final String? notes;
   final String createdAt;
   final String? updatedAt;
@@ -19,6 +20,7 @@ class ReviewSession {
     required this.startTime,
     required this.endTime,
     required this.durationSeconds,
+    this.countsAsReview = true,
     this.notes,
     required this.createdAt,
     this.updatedAt,
@@ -34,6 +36,7 @@ class ReviewSession {
       startTime: map['start_time'] as String,
       endTime: map['end_time'] as String,
       durationSeconds: map['duration_seconds'] as int,
+      countsAsReview: (map['counts_as_review'] as int? ?? 1) != 0,
       notes: map['notes'] as String?,
       createdAt: map['created_at'] as String,
       updatedAt: map['updated_at'] as String?,

@@ -5,19 +5,12 @@ review sessions, history, and statistics. This is a Flutter/Dart rewrite of
 the original Python/PySide6 version, built after researching the current
 (mid-2026) recommended Flutter desktop stack.
 
-## A note on how this was built
+## Status
 
-Unlike the Python version, **this code has not been compiled or run.** The
-sandbox this was written in has no Dart/Flutter SDK and no access to
-`pub.dev` (the package registry), so `flutter pub get` and `flutter run`
-were never possible here. Every package API used (sqflite_common_ffi setup,
-the `excel` package's `CellValue` API, `file_selector`'s `getSaveLocation`,
-Flutter's current theme class names) was verified against current official
-docs and source rather than written from memory, and the code was checked
-with custom static-analysis scripts (brace/import balance, null-safety
-audit, cross-file signature consistency) - but none of that substitutes for
-an actual compile. **Please run `flutter analyze` before `flutter run`** and
-treat the first build as the real first test of this code.
+`flutter analyze` is clean and `flutter test` passes. The Windows binary has
+not been produced in this environment (no Visual Studio C++ toolchain), so
+`flutter build windows` is still unverified - the CI workflow in
+`.github/workflows/build-windows.yml` covers it.
 
 ## Prerequisites
 
@@ -62,21 +55,48 @@ own architecture docs demonstrate for apps of this scope.
 ```
 lib/
 ├── main.dart                    Entry point: opens the DB, then runs the app
-├── config/app_config.dart       Constants
+├── config/                      Constants, Firebase config (--dart-define)
 ├── models/                      Lesson, ReviewSession, statistics DTOs
-├── data/                        AppDatabase (schema/connection), repositories
-├── services/                    StatisticsService, ExportService, Validators
+├── data/                        AppDatabase (schema/migrations), repositories
+├── services/                    Statistics, analytics, import/export, sync
 ├── view_models/                 AppViewModel, ActiveReviewViewModel
 ├── screens/home_screen.dart     Orchestrates sidebar + tabs + dialogs
-├── widgets/                     Sidebar, three tabs, two dialogs
+├── widgets/                     Sidebar, three tabs, dialogs, charts
+├── windows/review_overlay.dart  Always-on-top desktop timer window
 ├── theme/app_theme.dart         Material 3 theme, indigo seed color
-└── utils/time_utils.dart        Duration/date formatting
+└── utils/time_utils.dart        Duration, local-calendar, and date helpers
 ```
 
 Database: SQLite via `sqflite_common_ffi` on Windows/Linux/macOS (the
-`sqflite` plugin alone only covers iOS/Android), same two-table schema as
-the Python version (`lessons`, `review_sessions`), stored in
-`getApplicationSupportDirectory()`.
+`sqflite` plugin alone only covers iOS/Android), stored in
+`getApplicationSupportDirectory()`. Schema version 4; migrations are additive
+and idempotent, and a downgrade handler keeps an older build from failing to
+open a newer file.
+
+### Dates and time zones
+
+Every timestamp is stored as UTC ISO-8601. Anything the user sees - the
+activity heatmap, the trend chart, the "today / this week / this month" cards,
+the peak-study-hour insight - is bucketed in **local** time, and the week
+starts on Saturday to match the Iranian calendar. `lib/utils/time_utils.dart`
+holds the calendar helpers (`localMidnight`, `addLocalDays`,
+`startOfIranianWeek`); prefer them over `DateTime.add(Duration(days:))`, which
+drifts across a DST transition.
+
+### Cloud sync
+
+Sync is explicit and reviewable: `prepare()` snapshots the local database,
+downloads the remote collections, and returns a preview of every change.
+Nothing is applied until the user confirms, remote deletions and genuine
+conflicts require an explicit opt-in, and local writes run inside a single
+transaction. Snapshots are restorable from the sync dialog
+(`FirestoreSyncService.restoreBackup`).
+
+Firebase values come from `--dart-define` with the current project as the
+default - see `lib/config/sync_config.dart`. **The security model depends on
+Firestore rules restricting `users/{uid}/**` to its owner**; those rules live
+in the Firebase console, not in this repository. Never put an account password
+in source: `const` strings appear verbatim in the release binary.
 
 ## Known limitation: window-close warning
 
@@ -92,14 +112,16 @@ session's verified research - listed below as a future enhancement instead.
 
 ## Future enhancements
 
-- **Charts** - `fl_chart` (pure Dart, no native deps) for the score-over-time
-  and category-breakdown visuals in the Statistics tab.
 - **Reminders** - local notifications via `flutter_local_notifications` for
   daily review reminders.
 - **Window-close confirmation** - `window_manager` package to properly
   intercept the OS close button and warn about an in-progress review.
-- **Cloud sync** - either point `sqflite` at a synced folder (Dropbox/OneDrive,
-  with the caveat that SQLite doesn't handle concurrent multi-device writes
-  well) or move to a small backend (Supabase/Firebase) for real sync.
-- **Spaced-repetition scheduling** - use review history to suggest which
-  lesson is "due" next, based on a simple spacing algorithm.
+- **Jalali dates** - the UI is Persian, but dates are still Gregorian ISO
+  (`2026-08-29`) in the history table, heatmap tooltips, exports, and the
+  date pickers. `shamsi_date` + `persian_datetime_picker` would finish the
+  localization.
+- **Incremental sync** - `prepare()` reads both remote collections in full on
+  every preview, so cost grows with history. A `where('updatedAt', '>', last)`
+  cursor would bound it.
+- **Field-level merge** - conflicts are resolved by replacing the whole record.
+  Merging per field would avoid discarding an unrelated concurrent edit.

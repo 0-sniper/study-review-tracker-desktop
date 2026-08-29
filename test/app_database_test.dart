@@ -1,0 +1,274 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:study_review_tracker/config/app_config.dart';
+import 'package:study_review_tracker/data/app_database.dart';
+
+/// Migrations had no coverage at all, and a broken one bricks the app on
+/// launch: `AppDatabase.open` wraps every failure into a startup error screen
+/// with no recovery path.
+void main() {
+  sqfliteFfiInit();
+
+  late Directory tempDir;
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('srt_db_test');
+  });
+
+  tearDown(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  /// A real on-disk path, needed by every test that closes and reopens the
+  /// same database - an in-memory database does not survive a close.
+  String filePath(String name) => p.join(tempDir.path, '$name.db');
+
+  Future<Set<String>> tableNames(Database db) async {
+    final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    return rows.map((row) => row['name'] as String).toSet();
+  }
+
+  Future<Set<String>> indexNames(Database db) async {
+    final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%'",
+    );
+    return rows.map((row) => row['name'] as String).toSet();
+  }
+
+  Future<Set<String>> columnNames(Database db, String table) async {
+    final rows = await db.rawQuery('PRAGMA table_info($table)');
+    return rows.map((row) => row['name'] as String).toSet();
+  }
+
+  test('a fresh database has the full schema and every index', () async {
+    final appDatabase = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(appDatabase.close);
+
+    expect(
+      await tableNames(appDatabase.db),
+      containsAll(['lessons', 'review_sessions', 'sync_meta', 'sync_backups']),
+    );
+    expect(
+      await indexNames(appDatabase.db),
+      containsAll([
+        'idx_review_lesson_id',
+        'idx_review_start_time',
+        'idx_lessons_sync_id',
+        'idx_reviews_sync_id',
+        'idx_reviews_active_start',
+        'idx_reviews_lesson_start',
+        'idx_lessons_active',
+      ]),
+    );
+    expect(
+      await columnNames(appDatabase.db, 'review_sessions'),
+      containsAll(
+          ['sync_id', 'updated_at', 'deleted_at', 'counts_as_review']),
+    );
+  });
+
+  test('foreign keys are enforced', () async {
+    final appDatabase = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(appDatabase.close);
+
+    expect(
+      () => appDatabase.db.insert('review_sessions', {
+        'lesson_id': 4242,
+        'start_time': '2026-08-29T10:00:00.000Z',
+        'end_time': '2026-08-29T10:10:00.000Z',
+        'duration_seconds': 600,
+        'created_at': '2026-08-29T10:10:00.000Z',
+      }),
+      throwsA(isA<DatabaseException>()),
+    );
+  });
+
+  test('the sync-metadata backfill runs once and records a marker', () async {
+    final appDatabase = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(appDatabase.close);
+
+    final marker = await appDatabase.db.query(
+      'sync_meta',
+      where: 'key = ?',
+      whereArgs: ['sync_backfill_completed_at'],
+    );
+    expect(marker, hasLength(1),
+        reason: 'without the marker every launch rescans both tables');
+
+    final device = await appDatabase.db.query(
+      'sync_meta',
+      where: 'key = ?',
+      whereArgs: ['device_id'],
+    );
+    expect(device, hasLength(1));
+  });
+
+  test('reopening does not duplicate the device id or the marker', () async {
+    final path = filePath('reopen');
+    final first = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: path,
+    );
+    await first.close();
+
+    final second = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: path,
+    );
+    addTearDown(second.close);
+
+    final meta = await second.db.query('sync_meta');
+    final keys = meta.map((row) => row['key']).toList();
+    expect(keys.where((key) => key == 'device_id'), hasLength(1));
+    expect(
+      keys.where((key) => key == 'sync_backfill_completed_at'),
+      hasLength(1),
+    );
+  });
+
+  test('opening an older build against a newer file still succeeds', () async {
+    final path = filePath('downgrade');
+    final current = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: path,
+    );
+    await current.close();
+
+    // Simulates installing a previous release: sqflite throws by default on a
+    // version decrease, which used to make the app permanently unstartable.
+    final older = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: path,
+      version: AppConfig.dbVersion - 1,
+    );
+    addTearDown(older.close);
+
+    expect(
+      await tableNames(older.db),
+      containsAll(['lessons', 'review_sessions', 'sync_meta', 'sync_backups']),
+    );
+  });
+
+  group('upgrading a legacy file', () {
+    /// Builds the v1 schema by hand - the shape shipped before sync existed.
+    Future<void> createLegacyDatabase(String path) async {
+      final db = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(version: 1),
+      );
+      await db.execute('''
+        CREATE TABLE lessons (
+            lesson_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+            name          TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            category      TEXT,
+            description   TEXT,
+            created_at    TEXT NOT NULL,
+            is_archived   INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+      await db.execute('''
+        CREATE TABLE review_sessions (
+            session_id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            lesson_id         INTEGER NOT NULL REFERENCES lessons(lesson_id) ON DELETE CASCADE,
+            start_time        TEXT NOT NULL,
+            end_time          TEXT NOT NULL,
+            duration_seconds  INTEGER NOT NULL,
+            notes             TEXT,
+            created_at        TEXT NOT NULL
+        )
+      ''');
+      await db.insert('lessons', {
+        'name': 'ریاضی',
+        'created_at': '2026-01-01T08:00:00.000Z',
+      });
+      await db.insert('review_sessions', {
+        'lesson_id': 1,
+        'start_time': '2026-01-01T09:00:00.000Z',
+        'end_time': '2026-01-01T09:30:00.000Z',
+        'duration_seconds': 1800,
+        'created_at': '2026-01-01T09:30:00.000Z',
+      });
+      await db.close();
+    }
+
+    test('adds the sync columns, backfills them, and keeps the data', () async {
+      final path = filePath('legacy');
+      await createLegacyDatabase(path);
+
+      final upgraded = await AppDatabase.openWith(
+        factory: databaseFactoryFfi,
+        path: path,
+      );
+      addTearDown(upgraded.close);
+
+      expect(
+        await columnNames(upgraded.db, 'lessons'),
+        containsAll(['sync_id', 'updated_at', 'deleted_at']),
+      );
+      expect(
+        await columnNames(upgraded.db, 'review_sessions'),
+        containsAll(
+            ['sync_id', 'updated_at', 'deleted_at', 'counts_as_review']),
+      );
+      expect(
+        await indexNames(upgraded.db),
+        containsAll(['idx_reviews_active_start', 'idx_lessons_active']),
+      );
+
+      final lesson = (await upgraded.db.query('lessons')).single;
+      expect(lesson['name'], 'ریاضی');
+      expect(lesson['sync_id'], isNotNull);
+      // Backfilled from created_at, not left null - a null updated_at made the
+      // remote copy win unconditionally during sync.
+      expect(lesson['updated_at'], '2026-01-01T08:00:00.000Z');
+
+      final review = (await upgraded.db.query('review_sessions')).single;
+      expect(review['duration_seconds'], 1800);
+      expect(review['sync_id'], isNotNull);
+      expect(review['updated_at'], '2026-01-01T09:30:00.000Z');
+      expect(review['counts_as_review'], 1,
+          reason: 'pre-existing reviews must keep counting toward statistics');
+    });
+
+    test('is idempotent when the indexes already exist', () async {
+      final path = filePath('legacy_indexed');
+      await createLegacyDatabase(path);
+
+      // A partially-migrated file: the unique sync indexes are present but the
+      // recorded version is still 1. Non-idempotent CREATE INDEX failed here.
+      final legacy = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(version: 1),
+      );
+      await legacy.execute('ALTER TABLE lessons ADD COLUMN sync_id TEXT');
+      await legacy
+          .execute('CREATE UNIQUE INDEX idx_lessons_sync_id ON lessons(sync_id)');
+      await legacy.close();
+
+      final upgraded = await AppDatabase.openWith(
+        factory: databaseFactoryFfi,
+        path: path,
+      );
+      addTearDown(upgraded.close);
+
+      expect(await indexNames(upgraded.db), contains('idx_lessons_sync_id'));
+      expect((await upgraded.db.query('lessons')).single['name'], 'ریاضی');
+    });
+  });
+}

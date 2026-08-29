@@ -65,8 +65,8 @@ void main() {
     expect(find.text('امروز'), findsOneWidget);
     expect(find.text('این هفته'), findsOneWidget);
     expect(find.text('این ماه'), findsOneWidget);
-    expect(find.text('13m 6s · 2 مرور'), findsNWidgets(2));
-    expect(find.text('23h 40m · 57 مرور'), findsOneWidget);
+    expect(find.text('۱۳د ۶ث · ۲ مرور'), findsNWidgets(2));
+    expect(find.text('۲۳س ۴۰د · ۵۷ مرور'), findsOneWidget);
     expect(find.text('مسیر شخصی شما'), findsOneWidget);
     expect(find.textContaining('کاربران'), findsNothing);
     expect(tester.takeException(), isNull);

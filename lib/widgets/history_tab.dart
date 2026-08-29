@@ -37,23 +37,39 @@ class HistoryTab extends StatefulWidget {
 class _HistoryTabState extends State<HistoryTab> {
   int _sortColumnIndex = 1;
   bool _sortAscending = false;
+  late List<ReviewSession> _sessions;
+
+  @override
+  void initState() {
+    super.initState();
+    _sessions = _sortedSessions();
+  }
+
+  @override
+  void didUpdateWidget(HistoryTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.sessions, widget.sessions)) {
+      _sessions = _sortedSessions();
+    }
+  }
 
   void _setSort(int columnIndex, bool ascending) {
     setState(() {
       _sortColumnIndex = columnIndex;
       _sortAscending = ascending;
+      _sessions = _sortedSessions();
     });
   }
 
+  /// Sorted once when the data or the sort order changes, not on every build.
+  /// Start times are zero-padded UTC ISO-8601 strings, so lexicographic order
+  /// is chronological order and no DateTime parsing is needed.
   List<ReviewSession> _sortedSessions() {
     final sessions = [...widget.sessions];
     sessions.sort((a, b) {
-      final aStart = DateTime.parse(a.startTime);
-      final bStart = DateTime.parse(b.startTime);
       final comparison = switch (_sortColumnIndex) {
         0 => (a.lessonName ?? '').compareTo(b.lessonName ?? ''),
-        1 => aStart.compareTo(bStart),
-        2 => aStart.compareTo(bStart),
+        1 || 2 => a.startTime.compareTo(b.startTime),
         3 => a.durationSeconds.compareTo(b.durationSeconds),
         4 => (a.notes ?? '').compareTo(b.notes ?? ''),
         _ => 0,
@@ -67,7 +83,7 @@ class _HistoryTabState extends State<HistoryTab> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final desktopLayout = MediaQuery.sizeOf(context).width >= 760;
-    final sessions = _sortedSessions();
+    final sessions = _sessions;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -458,7 +474,7 @@ class _DateTimePickerTile extends StatelessWidget {
       context: context,
       initialTime: TimeOfDay.fromDateTime(value),
     );
-    if (time == null) return;
+    if (time == null || !context.mounted) return;
     onChanged(
         DateTime(date.year, date.month, date.day, time.hour, time.minute));
   }

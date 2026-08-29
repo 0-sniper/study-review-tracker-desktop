@@ -47,6 +47,7 @@ class ReviewTab extends StatefulWidget {
 
 class _ReviewTabState extends State<ReviewTab> {
   final _titleController = TextEditingController();
+  bool _countsAsReview = true;
 
   bool get _usesDesktopOverlay =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;
@@ -59,13 +60,17 @@ class _ReviewTabState extends State<ReviewTab> {
 
   void _startReview(ActiveReviewViewModel viewModel) {
     viewModel.setLesson(widget.selectedLesson);
-    viewModel.start(title: _titleController.text);
+    viewModel.start(
+      title: _titleController.text,
+      countsAsReview: _countsAsReview,
+    );
   }
 
   Future<void> _stopReview(ActiveReviewViewModel viewModel) async {
     final error = await viewModel.stop();
+    if (!mounted) return;
     widget.onStopped();
-    if (error != null && mounted) {
+    if (error != null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(error)));
     }
@@ -283,7 +288,16 @@ class _ReviewTabState extends State<ReviewTab> {
             counterText: '',
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('این جلسه به‌عنوان مرور در نظر گرفته شود'),
+          subtitle: const Text('در آمار و صف مرور محاسبه شود'),
+          value: _countsAsReview,
+          onChanged: (value) => setState(() => _countsAsReview = value),
+        ),
+        const SizedBox(height: 8),
         FilledButton.icon(
           style: FilledButton.styleFrom(
             backgroundColor: accent,
@@ -554,10 +568,19 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   String? _validationMessage;
   bool _isSaving = false;
 
+  // This panel sits inside a ListenableBuilder driven by the one-second review
+  // ticker, so bucketing the plan in build() re-walked the whole list every
+  // second. Recomputed only when the data or the local calendar day changes.
+  List<DueReview> _overdue = const [];
+  List<DueReview> _dueToday = const [];
+  List<DueReview> _upcoming = const [];
+  DateTime? _bucketedForDay;
+
   @override
   void initState() {
     super.initState();
     _replaceControllers(widget.reviewIntervalsDays);
+    _rebucket();
   }
 
   @override
@@ -566,6 +589,36 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
     if (oldWidget.reviewIntervalsDays != widget.reviewIntervalsDays) {
       _replaceControllers(widget.reviewIntervalsDays);
     }
+    if (!identical(oldWidget.scheduledReviews, widget.scheduledReviews)) {
+      _rebucket();
+    }
+  }
+
+  void _rebucket() {
+    final startOfToday = localMidnight(DateTime.now());
+    final startOfTomorrow = addLocalDays(startOfToday, 1);
+    final overdue = <DueReview>[];
+    final dueToday = <DueReview>[];
+    final upcoming = <DueReview>[];
+    for (final review in widget.scheduledReviews) {
+      if (review.dueAt.isBefore(startOfToday)) {
+        overdue.add(review);
+      } else if (review.dueAt.isBefore(startOfTomorrow)) {
+        dueToday.add(review);
+      } else {
+        upcoming.add(review);
+      }
+    }
+    _overdue = overdue;
+    _dueToday = dueToday;
+    _upcoming = upcoming;
+    _bucketedForDay = startOfToday;
+  }
+
+  /// Keeps the buckets correct across a midnight rollover while the app stays
+  /// open, without recomputing them on every ticker rebuild.
+  void _rebucketIfDayChanged() {
+    if (_bucketedForDay != localMidnight(DateTime.now())) _rebucket();
   }
 
   void _replaceControllers(List<int> intervals) {
@@ -633,26 +686,10 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
     final overdueAccent = Color(isDark ? 0xFFFFB020 : 0xFFE07C00);
     final todayAccent = Color(isDark ? 0xFF3ECF8E : 0xFF1F8A5A);
     final upcomingAccent = Color(isDark ? 0xFFECECEA : 0xFF4A4A4A);
-    final todayStart = DateTime.now();
-    final startOfToday = DateTime(
-      todayStart.year,
-      todayStart.month,
-      todayStart.day,
-    );
-    final startOfTomorrow = startOfToday.add(const Duration(days: 1));
-    final overdue = widget.scheduledReviews
-        .where((review) => review.dueAt.isBefore(startOfToday))
-        .toList();
-    final today = widget.scheduledReviews
-        .where(
-          (review) =>
-              !review.dueAt.isBefore(startOfToday) &&
-              review.dueAt.isBefore(startOfTomorrow),
-        )
-        .toList();
-    final upcoming = widget.scheduledReviews
-        .where((review) => !review.dueAt.isBefore(startOfTomorrow))
-        .toList();
+    _rebucketIfDayChanged();
+    final overdue = _overdue;
+    final today = _dueToday;
+    final upcoming = _upcoming;
 
     return Align(
       alignment: AlignmentDirectional.topCenter,

@@ -21,10 +21,14 @@ class ActiveReviewViewModel extends ChangeNotifier {
   Timer? _ticker;
   final ValueNotifier<bool> _interactionLocked = ValueNotifier(false);
   bool _isPaused = false;
+  bool _countsAsReview = true;
+  bool _saving = false;
   String _sessionTitle = '';
 
   Lesson? get lesson => _lesson;
   String get sessionTitle => _sessionTitle;
+  bool get countsAsReview => _countsAsReview;
+  bool get isSaving => _saving;
   bool get isRunning =>
       _lesson != null && (_activeSegmentStartedAt != null || _isPaused);
   bool get isPaused => isRunning && _isPaused;
@@ -47,10 +51,11 @@ class ActiveReviewViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void start({String? title}) {
+  void start({String? title, bool countsAsReview = true}) {
     if (_lesson == null || isRunning) return;
     final now = DateTime.now();
     _sessionTitle = title?.trim() ?? '';
+    _countsAsReview = countsAsReview;
     _sessionStartedAt = now;
     _activeSegmentStartedAt = now;
     _accumulated = Duration.zero;
@@ -62,7 +67,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
 
   void pause() {
     final activeSegment = _activeSegmentStartedAt;
-    if (!isRunning || activeSegment == null) return;
+    if (_saving || !isRunning || activeSegment == null) return;
     _accumulated += DateTime.now().difference(activeSegment);
     _activeSegmentStartedAt = null;
     _isPaused = true;
@@ -72,7 +77,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
   }
 
   void resume() {
-    if (!isPaused) return;
+    if (_saving || !isPaused) return;
     _activeSegmentStartedAt = DateTime.now();
     _isPaused = false;
     _startTicker();
@@ -88,21 +93,19 @@ class ActiveReviewViewModel extends ChangeNotifier {
   }
 
   void cancel() {
-    _ticker?.cancel();
-    _ticker = null;
-    _lesson = null;
-    _sessionStartedAt = null;
-    _activeSegmentStartedAt = null;
-    _accumulated = Duration.zero;
-    _isPaused = false;
-    _sessionTitle = '';
-    _interactionLocked.value = false;
-    notifyListeners();
+    if (_saving) return;
+    _clearSession();
   }
 
   /// Saves the session. Paused time is excluded from [elapsed], while the
   /// original session start remains useful as the history timestamp.
+  ///
+  /// The session is persisted **before** the in-memory state is cleared, so a
+  /// failed insert leaves the timer intact and the user can retry instead of
+  /// losing the study time. [_saving] makes concurrent stops (the overlay
+  /// window and the in-page button can both fire) a no-op.
   Future<String?> stop() async {
+    if (_saving) return null;
     if (!isRunning || _lesson == null || _sessionStartedAt == null) return null;
 
     final activeSegment = _activeSegmentStartedAt;
@@ -117,9 +120,50 @@ class ActiveReviewViewModel extends ChangeNotifier {
       wallClockDuration: wallClockDuration,
     );
     final lessonId = _lesson!.lessonId;
+    if (lessonId == null) {
+      return 'این درس هنوز ذخیره نشده است؛ مرور ثبت نشد.';
+    }
     final sessionTitle = _sessionTitle;
+    final countsAsReview = _countsAsReview;
     final startedAt = _sessionStartedAt!;
 
+    // Freeze the timer while saving so the displayed elapsed time matches
+    // what is being persisted, but keep the session alive (and therefore
+    // recoverable) until the insert succeeds.
+    _saving = true;
+    _ticker?.cancel();
+    _ticker = null;
+    _accumulated = activeDuration;
+    _activeSegmentStartedAt = null;
+    _isPaused = true;
+    notifyListeners();
+
+    try {
+      await reviewRepository.create(
+        lessonId,
+        startedAt,
+        endedAt,
+        activeDuration: activeDuration,
+        countsAsReview: countsAsReview,
+        notes: sessionTitle.isEmpty ? null : sessionTitle,
+      );
+      _clearSession();
+      return null;
+    } on ValidationException catch (e) {
+      _restoreAfterFailedSave();
+      return e.message;
+    } on RepositoryException catch (e) {
+      _restoreAfterFailedSave();
+      return e.message;
+    } catch (e) {
+      _restoreAfterFailedSave();
+      return 'ثبت مرور با خطای غیرمنتظره روبه‌رو شد: $e';
+    } finally {
+      _saving = false;
+    }
+  }
+
+  void _clearSession() {
     _ticker?.cancel();
     _ticker = null;
     _lesson = null;
@@ -128,25 +172,17 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _accumulated = Duration.zero;
     _isPaused = false;
     _sessionTitle = '';
+    _countsAsReview = true;
     _interactionLocked.value = false;
     notifyListeners();
+  }
 
-    try {
-      await reviewRepository.create(
-        lessonId!,
-        startedAt,
-        endedAt,
-        activeDuration: activeDuration,
-        notes: sessionTitle.isEmpty ? null : sessionTitle,
-      );
-      return null;
-    } on ValidationException catch (e) {
-      return e.message;
-    } on RepositoryException catch (e) {
-      return e.message;
-    } catch (e) {
-      return 'ثبت مرور با خطای غیرمنتظره روبه‌رو شد: $e';
-    }
+  /// Leaves the session on screen in a paused state so the user can retry the
+  /// save instead of silently losing the recorded time.
+  void _restoreAfterFailedSave() {
+    _isPaused = true;
+    _activeSegmentStartedAt = null;
+    notifyListeners();
   }
 
   @override

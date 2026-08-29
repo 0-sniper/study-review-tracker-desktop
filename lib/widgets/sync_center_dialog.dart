@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/firestore_sync_service.dart';
+import '../utils/time_utils.dart';
 
 class SyncCenterDialog extends StatefulWidget {
   const SyncCenterDialog({super.key, required this.service});
@@ -83,10 +84,68 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
     try {
       final result = await widget.service.apply(preview, _acceptedRemoteIds);
       if (!mounted) return;
+      final message = StringBuffer(
+        '${result.received} تغییر دریافت و ${result.uploaded} تغییر ارسال شد.',
+      );
+      if (result.skipped > 0) {
+        message.write(
+          ' ${result.skipped} مورد اعمال نشد؛ در همگام‌سازی بعدی دوباره بررسی می‌شود.',
+        );
+      }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(
-                '${result.received} تغییر دریافت و ${result.uploaded} تغییر ارسال شد.')),
+        SnackBar(content: Text(message.toString())),
+      );
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = widget.service.syncErrorMessage(e));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openRestore() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final backups = await widget.service.localBackups();
+      if (!mounted) return;
+      final selected = await showDialog<SyncBackup>(
+        context: context,
+        builder: (context) => _BackupPickerDialog(backups: backups),
+      );
+      if (selected == null || !mounted) return;
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('بازگردانی پشتیبان'),
+          content: Text(
+            'درس‌ها و مرورهای فعلی با نسخهٔ ${formatDateShort(selected.createdAt)} '
+            '(${selected.lessonCount} درس، ${selected.reviewCount} مرور) جایگزین می‌شوند. '
+            'این کار قابل بازگشت نیست.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('انصراف'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('بازگردانی'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+
+      await widget.service.restoreBackup(selected.backupId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('پشتیبان بازگردانی شد.')),
       );
       Navigator.of(context).pop(true);
     } catch (e) {
@@ -135,6 +194,12 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
           child: const Text('بستن'),
         ),
+        if (signedIn)
+          TextButton.icon(
+            onPressed: _busy ? null : _openRestore,
+            icon: const Icon(Icons.restore_rounded),
+            label: const Text('بازگردانی پشتیبان'),
+          ),
         if (signedIn && preview == null)
           FilledButton.icon(
             onPressed: _busy ? null : _prepare,
@@ -222,7 +287,7 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
             style: theme.textTheme.bodyLarge),
         const SizedBox(height: 12),
         const Text(
-          'قبل از دریافت هر تغییری، یک پشتیبان کامل محلی در همین دستگاه ثبت می‌شود. سپس تغییرات دریافت‌شده و ارسال‌شده را می‌بینید و خودتان آن‌ها را تأیید می‌کنید.',
+          'قبل از دریافت هر تغییری، یک پشتیبان کامل محلی در همین دستگاه ثبت می‌شود و از همین پنجره قابل بازگردانی است. سپس تغییرات دریافت‌شده و ارسال‌شده را می‌بینید و خودتان آن‌ها را تأیید می‌کنید.',
         ),
       ],
     );
@@ -352,6 +417,58 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
           const SizedBox(height: 8),
           Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
         ],
+      ],
+    );
+  }
+}
+
+class _BackupPickerDialog extends StatelessWidget {
+  const _BackupPickerDialog({required this.backups});
+
+  final List<SyncBackup> backups;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('انتخاب پشتیبان محلی'),
+      content: SizedBox(
+        width: 520,
+        child: backups.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Text('هنوز پشتیبانی ثبت نشده است.'),
+              )
+            : SizedBox(
+                height: 320,
+                child: ListView.separated(
+                  itemCount: backups.length,
+                  separatorBuilder: (context, index) =>
+                      const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final backup = backups[index];
+                    return ListTile(
+                      leading: Icon(
+                        Icons.inventory_2_outlined,
+                        color: theme.colorScheme.primary,
+                      ),
+                      title: Text(
+                        '${formatDateShort(backup.createdAt)} · ${formatTimeShort(backup.createdAt)}',
+                      ),
+                      subtitle: Text(
+                        '${backup.lessonCount} درس · ${backup.reviewCount} مرور',
+                      ),
+                      onTap: () => Navigator.of(context).pop(backup),
+                    );
+                  },
+                ),
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('انصراف'),
+        ),
       ],
     );
   }

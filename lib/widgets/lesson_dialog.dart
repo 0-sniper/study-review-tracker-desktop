@@ -105,7 +105,7 @@ class _LessonDialogState extends State<_LessonDialog> {
   Widget build(BuildContext context) {
     final isEditing = widget.lesson != null;
     return AlertDialog(
-      title: Text(isEditing ? 'Edit lesson' : 'Add lesson'),
+      title: Text(isEditing ? 'ویرایش درس' : 'افزودن درس'),
       content: SizedBox(
         width: min(380, MediaQuery.sizeOf(context).width * 0.9),
         child: Column(
@@ -115,21 +115,21 @@ class _LessonDialogState extends State<_LessonDialog> {
             TextField(
               controller: _nameController,
               autofocus: true,
-              decoration: const InputDecoration(labelText: 'Name'),
+              decoration: const InputDecoration(labelText: 'نام درس'),
               onSubmitted: (_) => _save(),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _categoryController,
               decoration: const InputDecoration(
-                labelText: 'Category (optional)',
+                labelText: 'دسته‌بندی (اختیاری)',
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _descriptionController,
               decoration: const InputDecoration(
-                labelText: 'Description (optional)',
+                labelText: 'توضیح (اختیاری)',
               ),
               maxLines: 3,
             ),
@@ -146,7 +146,7 @@ class _LessonDialogState extends State<_LessonDialog> {
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+          child: const Text('انصراف'),
         ),
         FilledButton(
           onPressed: _saving ? null : _save,
@@ -156,7 +156,7 @@ class _LessonDialogState extends State<_LessonDialog> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Save'),
+              : const Text('ذخیره'),
         ),
       ],
     );

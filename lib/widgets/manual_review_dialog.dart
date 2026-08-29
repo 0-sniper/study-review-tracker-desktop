@@ -85,7 +85,8 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
       firstDate: DateTime.now().subtract(const Duration(days: 365 * 5)),
       lastDate: DateTime.now(),
     );
-    if (picked != null) setState(() => _date = picked);
+    if (picked == null || !mounted) return;
+    setState(() => _date = picked);
   }
 
   Future<void> _pickTime({required bool isStart}) async {
@@ -93,7 +94,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
       context: context,
       initialTime: isStart ? _startTime : _endTime,
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       if (isStart) {
         _startTime = picked;
@@ -107,7 +108,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
     setState(() => _errorText = null);
 
     if (_lessonId == null) {
-      setState(() => _errorText = 'Please select a lesson.');
+      setState(() => _errorText = 'یک درس را انتخاب کنید.');
       return;
     }
 
@@ -150,7 +151,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
         '${_date.day.toString().padLeft(2, '0')}';
 
     return AlertDialog(
-      title: const Text('Add manual review entry'),
+      title: const Text('افزودن مرور دستی'),
       content: SizedBox(
         width: min(380, MediaQuery.sizeOf(context).width * 0.9),
         child: Column(
@@ -159,7 +160,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
           children: [
             DropdownButtonFormField<int>(
               initialValue: _lessonId,
-              decoration: const InputDecoration(labelText: 'Lesson'),
+              decoration: const InputDecoration(labelText: 'درس'),
               items: widget.lessons
                   .map(
                     (l) => DropdownMenuItem<int>(
@@ -174,7 +175,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
             OutlinedButton.icon(
               onPressed: _pickDate,
               icon: const Icon(Icons.calendar_today, size: 16),
-              label: Text('Date: $dateLabel'),
+              label: Text('تاریخ: $dateLabel'),
             ),
             const SizedBox(height: 12),
             Row(
@@ -184,7 +185,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
                     onPressed: () => _pickTime(isStart: true),
                     icon: const Icon(Icons.schedule, size: 16),
                     label: Text(
-                      'Start: ${_startTime.format(context)}',
+                      'شروع: ${_startTime.format(context)}',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -195,7 +196,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
                     onPressed: () => _pickTime(isStart: false),
                     icon: const Icon(Icons.schedule, size: 16),
                     label: Text(
-                      'End: ${_endTime.format(context)}',
+                      'پایان: ${_endTime.format(context)}',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -204,14 +205,14 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Sessions must start and end on the same day.',
+              'شروع و پایان هر مرور باید در یک روز باشد.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _notesController,
               decoration: const InputDecoration(
-                labelText: 'Notes (optional)',
+                labelText: 'یادداشت (اختیاری)',
               ),
               maxLines: 2,
             ),
@@ -228,7 +229,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+          child: const Text('انصراف'),
         ),
         FilledButton(
           onPressed: _saving ? null : _save,
@@ -238,7 +239,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Save'),
+              : const Text('ذخیره'),
         ),
       ],
     );

@@ -2,9 +2,13 @@ import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../utils/sync_utils.dart';
+
+/// The name applied to a received lesson whose title is missing.
+const String kUnnamedRemoteLesson = 'درس بدون نام';
 
 enum SyncDirection { receive, upload }
 
@@ -54,11 +58,42 @@ class SyncPreview {
 }
 
 class SyncApplyResult {
-  const SyncApplyResult({required this.received, required this.uploaded});
+  const SyncApplyResult({
+    required this.received,
+    required this.uploaded,
+    this.skipped = 0,
+  });
 
   final int received;
   final int uploaded;
+
+  /// Accepted remote records that could not be applied locally (for example a
+  /// lesson whose name collides with a different local lesson). Counting these
+  /// separately keeps the success message honest.
+  final int skipped;
 }
+
+/// A restorable local snapshot taken before a sync was applied.
+class SyncBackup {
+  const SyncBackup({
+    required this.backupId,
+    required this.createdAt,
+    required this.state,
+    required this.lessonCount,
+    required this.reviewCount,
+  });
+
+  final String backupId;
+  final DateTime createdAt;
+  final String state;
+  final int lessonCount;
+  final int reviewCount;
+}
+
+/// Runs off the UI isolate: serializing a full database snapshot is otherwise
+/// long enough to drop frames on a large history.
+String _encodeBackupPayload(Map<String, Object?> snapshot) =>
+    jsonEncode(snapshot);
 
 /// Explicit, user-reviewed sync for Firestore. Local SQLite remains the
 /// immediate source of truth; a complete local snapshot is saved before every
@@ -83,7 +118,10 @@ class FirestoreSyncService {
       return null;
     } on FirebaseAuthException catch (e) {
       return _authMessage(e);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      // Not a credentials problem - a platform-channel/config/TLS failure.
+      // Reported generically to the user but never silently discarded.
+      debugPrint('Sign-in failed with a non-auth error: $e\n$stackTrace');
       return 'ورود انجام نشد. اتصال اینترنت و اطلاعات ورود را بررسی کنید.';
     }
   }
@@ -97,19 +135,21 @@ class FirestoreSyncService {
       );
       final signedInUser = credential.user;
       if (signedInUser != null) {
+        final nowIso = DateTime.now().toUtc().toIso8601String();
         await FirebaseFirestore.instance
             .collection('users')
             .doc(signedInUser.uid)
             .set({
           'email': signedInUser.email,
-          'createdAt': DateTime.now().toUtc().toIso8601String(),
-          'updatedAt': DateTime.now().toUtc().toIso8601String(),
+          'createdAt': nowIso,
+          'updatedAt': nowIso,
         }, SetOptions(merge: true));
       }
       return null;
     } on FirebaseAuthException catch (e) {
       return _authMessage(e);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      debugPrint('Registration failed with a non-auth error: $e\n$stackTrace');
       return 'ساخت حساب انجام نشد. اتصال اینترنت را بررسی کنید.';
     }
   }
@@ -144,20 +184,27 @@ class FirestoreSyncService {
     final now = DateTime.now().toUtc();
     final lessons = await database.query('lessons');
     final reviews = await database.query('review_sessions');
+    final payload = await compute(_encodeBackupPayload, <String, Object?>{
+      'lessons': lessons,
+      'reviews': reviews,
+    });
     await database.insert('sync_backups', {
       'backup_id': backupId,
       'created_at': now.toIso8601String(),
       'state': 'prepared',
       'summary':
           jsonEncode({'lessons': lessons.length, 'reviews': reviews.length}),
-      'payload': jsonEncode({'lessons': lessons, 'reviews': reviews}),
+      'payload': payload,
     });
     await _trimLocalBackups();
 
     final root =
         FirebaseFirestore.instance.collection('users').doc(signedInUser.uid);
     final snapshots = await Future.wait(
-        [root.collection('lessons').get(), root.collection('reviews').get()]);
+      [root.collection('lessons').get(), root.collection('reviews').get()],
+      // Without this, a failure in the second read is an unhandled async error.
+      eagerError: true,
+    );
     final remoteLessons = {
       for (final doc in snapshots[0].docs) doc.id: doc.data(),
     };
@@ -181,6 +228,26 @@ class FirestoreSyncService {
     return SyncPreview(backupId: backupId, changes: changes, createdAt: now);
   }
 
+  /// The pure comparison step of [prepare], without Firebase or SQLite.
+  ///
+  /// Exposed so the conflict rules - which decide whether local data gets
+  /// overwritten - can be tested directly.
+  @visibleForTesting
+  List<SyncChange> compareForTest({
+    required List<Map<String, Object?>> localRows,
+    required Map<String, Map<String, dynamic>> remoteRows,
+    required SyncEntity entity,
+  }) {
+    final changes = <SyncChange>[];
+    _compareCollection(
+      localRows: localRows,
+      remoteRows: remoteRows,
+      entity: entity,
+      changes: changes,
+    );
+    return changes;
+  }
+
   void _compareCollection({
     required List<Map<String, Object?>> localRows,
     required Map<String, Map<String, dynamic>> remoteRows,
@@ -199,16 +266,46 @@ class FirestoreSyncService {
             entry.key, entity, entry.value, 'رکورد جدید دریافت می‌شود'));
         continue;
       }
-      final localTime = _date(local['updated_at']);
-      final remoteTime = _date(entry.value['updatedAt']);
-      if (remoteTime.isAfter(localTime)) {
+      final localTime = _dateOrNull(local['updated_at']);
+      final remoteTime = _dateOrNull(entry.value['updatedAt']);
+      final differs = entity == SyncEntity.lesson
+          ? _hasLessonConflict(local, entry.value)
+          : _hasReviewConflict(local, entry.value);
+      if (!differs) continue;
+
+      // A remote tombstone applied over a live local row is a deletion, so it
+      // is described as one and always needs explicit approval - it used to be
+      // presented as a routine "newer version received" and auto-accepted.
+      final remoteDeletes =
+          entry.value['deletedAt'] != null && local['deleted_at'] == null;
+
+      if (localTime == null || remoteTime == null) {
+        // An unknown timestamp on either side is not evidence that the other
+        // side is newer. Both used to collapse to epoch 0, which let the remote
+        // copy silently overwrite local rows with a null updated_at.
         changes.add(_remoteChange(
-            entry.key, entity, entry.value, 'نسخهٔ جدیدتر دریافت می‌شود'));
+          entry.key,
+          entity,
+          entry.value,
+          'زمان آخرین تغییر مشخص نیست؛ جایگزینی فقط با تأیید شما انجام می‌شود',
+          requiresExplicitApproval: true,
+        ));
+      } else if (remoteTime.isAfter(localTime)) {
+        changes.add(_remoteChange(
+          entry.key,
+          entity,
+          entry.value,
+          remoteDeletes
+              ? 'این مورد در دستگاه دیگری حذف شده است؛ حذف محلی فقط با تأیید شما انجام می‌شود'
+              : 'نسخهٔ جدیدتر دریافت می‌شود',
+          requiresExplicitApproval: remoteDeletes,
+        ));
       } else if (localTime.isAfter(remoteTime)) {
         changes.add(_localChange(
             entry.key, entity, local, 'نسخهٔ محلی جدیدتر ارسال می‌شود'));
-      } else if (entity == SyncEntity.lesson &&
-          _hasLessonConflict(local, entry.value)) {
+      } else {
+        // Equal timestamps with differing content: a genuine concurrent edit.
+        // Reviews used to fall through here silently and diverge forever.
         changes.add(_remoteChange(
           entry.key,
           entity,
@@ -255,6 +352,20 @@ class FirestoreSyncService {
         local['deleted_at'] != remote['deletedAt'];
   }
 
+  bool _hasReviewConflict(
+    Map<String, Object?> local,
+    Map<String, dynamic> remote,
+  ) {
+    return local['start_time'] != remote['startTime'] ||
+        local['end_time'] != remote['endTime'] ||
+        (local['duration_seconds'] as int? ?? 0) !=
+            ((remote['durationSeconds'] as num?)?.toInt() ?? 0) ||
+        ((local['counts_as_review'] as int? ?? 1) != 0) !=
+            (remote['countsAsReview'] as bool? ?? true) ||
+        local['notes'] != remote['title'] ||
+        local['deleted_at'] != remote['deletedAt'];
+  }
+
   SyncChange _localChange(
     String id,
     SyncEntity entity,
@@ -279,19 +390,26 @@ class FirestoreSyncService {
     }
 
     var received = 0;
-    for (final change in preview.changes) {
-      if (change.direction != SyncDirection.receive ||
-          !acceptedChangeIds.contains(change.id)) {
-        continue;
+    var skipped = 0;
+    // One transaction for all local writes: a failure part-way through used to
+    // leave the database half-updated with no rollback and no way back.
+    await database.transaction((txn) async {
+      for (final change in preview.changes) {
+        if (change.direction != SyncDirection.receive ||
+            !acceptedChangeIds.contains(change.id)) {
+          continue;
+        }
+        if (change.remoteData == null) continue;
+        final applied = change.entity == SyncEntity.lesson
+            ? await _applyRemoteLesson(txn, change.remoteData!)
+            : await _applyRemoteReview(txn, change.remoteData!);
+        if (applied) {
+          received++;
+        } else {
+          skipped++;
+        }
       }
-      if (change.remoteData == null) continue;
-      if (change.entity == SyncEntity.lesson) {
-        await _applyRemoteLesson(change.remoteData!);
-      } else {
-        await _applyRemoteReview(change.remoteData!);
-      }
-      received++;
-    }
+    });
 
     final root =
         FirebaseFirestore.instance.collection('users').doc(signedInUser.uid);
@@ -311,42 +429,56 @@ class FirestoreSyncService {
       writesInBatch = 0;
     }
 
-    final lessonRows = await database.query('lessons');
-    for (final row in lessonRows) {
-      final syncId = row['sync_id'] as String?;
-      if (syncId == null || !uploadChangeIds.contains(syncId)) continue;
-      batch.set(root.collection('lessons').doc(syncId),
-          _lessonPayload(row, deviceId));
-      writesInBatch++;
-      uploaded++;
-      await commitIfNeeded();
-    }
-    final reviewRows = await database.query('review_sessions');
-    for (final row in reviewRows) {
-      final syncId = row['sync_id'] as String?;
-      if (syncId == null || !uploadChangeIds.contains(syncId)) continue;
-      final lesson = await database.query(
+    if (uploadChangeIds.isNotEmpty) {
+      final lessonRows = await database.query(
         'lessons',
-        columns: ['sync_id'],
-        where: 'lesson_id = ?',
-        whereArgs: [row['lesson_id']],
-        limit: 1,
+        where: 'sync_id IS NOT NULL',
       );
-      if (lesson.isEmpty || lesson.first['sync_id'] == null) continue;
-      batch.set(
-        root.collection('reviews').doc(syncId),
-        _reviewPayload(row, lesson.first['sync_id'] as String, deviceId),
+      final lessonSyncIdByLessonId = <int, String>{
+        for (final row in lessonRows)
+          if (row['lesson_id'] is int && row['sync_id'] is String)
+            row['lesson_id'] as int: row['sync_id'] as String,
+      };
+      for (final row in lessonRows) {
+        final syncId = row['sync_id'] as String?;
+        if (syncId == null || !uploadChangeIds.contains(syncId)) continue;
+        batch.set(root.collection('lessons').doc(syncId),
+            _lessonPayload(row, deviceId));
+        writesInBatch++;
+        uploaded++;
+        await commitIfNeeded();
+      }
+
+      final reviewRows = await database.query(
+        'review_sessions',
+        where: 'sync_id IS NOT NULL',
       );
-      writesInBatch++;
-      uploaded++;
-      await commitIfNeeded();
+      for (final row in reviewRows) {
+        final syncId = row['sync_id'] as String?;
+        if (syncId == null || !uploadChangeIds.contains(syncId)) continue;
+        // Resolved from the map built above - this used to be one extra query
+        // per review row.
+        final lessonSyncId = lessonSyncIdByLessonId[row['lesson_id']];
+        if (lessonSyncId == null) continue;
+        batch.set(
+          root.collection('reviews').doc(syncId),
+          _reviewPayload(row, lessonSyncId, deviceId),
+        );
+        writesInBatch++;
+        uploaded++;
+        await commitIfNeeded();
+      }
     }
 
     batch.set(root.collection('syncBatches').doc(preview.backupId), {
       'deviceId': deviceId,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
       'state': 'applied',
-      'summary': {'received': received, 'uploaded': uploaded},
+      'summary': {
+        'received': received,
+        'uploaded': uploaded,
+        'skipped': skipped,
+      },
     });
     writesInBatch++;
     await commitIfNeeded(force: true);
@@ -357,7 +489,78 @@ class FirestoreSyncService {
       whereArgs: [preview.backupId],
     );
     await onApplied();
-    return SyncApplyResult(received: received, uploaded: uploaded);
+    return SyncApplyResult(
+      received: received,
+      uploaded: uploaded,
+      skipped: skipped,
+    );
+  }
+
+  /// Lists the local snapshots available to [restoreBackup], newest first.
+  Future<List<SyncBackup>> localBackups() async {
+    final rows = await database.query(
+      'sync_backups',
+      columns: ['backup_id', 'created_at', 'state', 'summary'],
+      orderBy: 'created_at DESC',
+    );
+    return rows.map((row) {
+      var lessonCount = 0;
+      var reviewCount = 0;
+      try {
+        final summary =
+            jsonDecode(row['summary'] as String? ?? '{}') as Map<String, Object?>;
+        lessonCount = (summary['lessons'] as num?)?.toInt() ?? 0;
+        reviewCount = (summary['reviews'] as num?)?.toInt() ?? 0;
+      } on FormatException catch (e) {
+        debugPrint('Skipping unreadable backup summary: $e');
+      }
+      return SyncBackup(
+        backupId: row['backup_id'] as String,
+        createdAt: _date(row['created_at']).toLocal(),
+        state: row['state'] as String? ?? 'unknown',
+        lessonCount: lessonCount,
+        reviewCount: reviewCount,
+      );
+    }).toList();
+  }
+
+  /// Restores a snapshot taken by [prepare], replacing the current lessons and
+  /// review sessions. The UI promised this was possible; until now nothing
+  /// could actually read a backup payload back.
+  Future<void> restoreBackup(String backupId) async {
+    final rows = await database.query(
+      'sync_backups',
+      columns: ['payload'],
+      where: 'backup_id = ?',
+      whereArgs: [backupId],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      throw StateError('این پشتیبان پیدا نشد.');
+    }
+
+    final Map<String, Object?> snapshot;
+    try {
+      snapshot =
+          jsonDecode(rows.first['payload'] as String) as Map<String, Object?>;
+    } on FormatException catch (e) {
+      throw StateError('پروندهٔ پشتیبان خوانا نیست: $e');
+    }
+    final lessons = (snapshot['lessons'] as List?) ?? const [];
+    final reviews = (snapshot['reviews'] as List?) ?? const [];
+
+    await database.transaction((txn) async {
+      await txn.delete('review_sessions');
+      await txn.delete('lessons');
+      for (final lesson in lessons) {
+        await txn.insert('lessons', Map<String, Object?>.from(lesson as Map));
+      }
+      for (final review in reviews) {
+        await txn.insert(
+            'review_sessions', Map<String, Object?>.from(review as Map));
+      }
+    });
+    await onApplied();
   }
 
   Future<void> _trimLocalBackups() async {
@@ -366,22 +569,32 @@ class FirestoreSyncService {
       columns: ['backup_id'],
       orderBy: 'created_at DESC',
     );
-    for (final backup in backups.skip(_maxLocalBackups)) {
-      await database.delete(
-        'sync_backups',
-        where: 'backup_id = ?',
-        whereArgs: [backup['backup_id']],
-      );
-    }
+    final stale =
+        backups.skip(_maxLocalBackups).map((row) => row['backup_id']).toList();
+    if (stale.isEmpty) return;
+    // A single statement instead of one DELETE per excess backup.
+    final placeholders = List.filled(stale.length, '?').join(', ');
+    await database.delete(
+      'sync_backups',
+      where: 'backup_id IN ($placeholders)',
+      whereArgs: stale,
+    );
   }
 
-  Future<void> _applyRemoteLesson(Map<String, dynamic> data) async {
+  /// Returns false when the record was recognised but could not be stored, so
+  /// the caller does not report it as received.
+  Future<bool> _applyRemoteLesson(
+      DatabaseExecutor txn, Map<String, dynamic> data) async {
     final syncId = data['syncId'] as String;
-    final existing = await database.query('lessons',
-        where: 'sync_id = ?', whereArgs: [syncId], limit: 1);
+    final existing = await txn.query('lessons',
+        columns: ['lesson_id'],
+        where: 'sync_id = ?',
+        whereArgs: [syncId],
+        limit: 1);
+    final name = (data['name'] as String? ?? kUnnamedRemoteLesson).trim();
     final values = {
       'sync_id': syncId,
-      'name': (data['name'] as String? ?? 'درس بدون نام').trim(),
+      'name': name,
       'category': data['category'] as String?,
       'description': data['description'] as String?,
       'is_archived': data['isArchived'] == true ? 1 : 0,
@@ -389,41 +602,97 @@ class FirestoreSyncService {
       'updated_at': _iso(data['updatedAt']),
       'deleted_at': data['deletedAt'] == null ? null : _iso(data['deletedAt']),
     };
-    if (existing.isEmpty) {
-      await database.insert('lessons', values,
-          conflictAlgorithm: ConflictAlgorithm.ignore);
-    } else {
-      await database
-          .update('lessons', values, where: 'sync_id = ?', whereArgs: [syncId]);
+
+    // lessons.name is COLLATE NOCASE UNIQUE. A remote lesson whose name
+    // collides with a *different* local lesson cannot be stored under that
+    // name; suffixing keeps the record instead of silently discarding it.
+    final collision = await txn.query(
+      'lessons',
+      columns: ['lesson_id'],
+      where: 'name = ? COLLATE NOCASE AND sync_id IS NOT ?',
+      whereArgs: [name, syncId],
+      limit: 1,
+    );
+    if (collision.isNotEmpty) {
+      values['name'] = await _uniqueLessonName(txn, name, syncId);
+    }
+
+    try {
+      if (existing.isEmpty) {
+        await txn.insert('lessons', values);
+      } else {
+        await txn
+            .update('lessons', values, where: 'sync_id = ?', whereArgs: [syncId]);
+      }
+      return true;
+    } on DatabaseException catch (e) {
+      debugPrint('Could not apply remote lesson $syncId: $e');
+      return false;
     }
   }
 
-  Future<void> _applyRemoteReview(Map<String, dynamic> data) async {
+  Future<String> _uniqueLessonName(
+      DatabaseExecutor txn, String name, String syncId) async {
+    for (var suffix = 2; suffix < 100; suffix++) {
+      final candidate = '$name ($suffix)';
+      final taken = await txn.query(
+        'lessons',
+        columns: ['lesson_id'],
+        where: 'name = ? COLLATE NOCASE AND sync_id IS NOT ?',
+        whereArgs: [candidate, syncId],
+        limit: 1,
+      );
+      if (taken.isEmpty) return candidate;
+    }
+    return '$name ($syncId)';
+  }
+
+  Future<bool> _applyRemoteReview(
+      DatabaseExecutor txn, Map<String, dynamic> data) async {
     final syncId = data['syncId'] as String;
     final lessonSyncId = data['lessonSyncId'] as String?;
-    if (lessonSyncId == null) return;
-    final lesson = await database.query('lessons',
-        where: 'sync_id = ?', whereArgs: [lessonSyncId], limit: 1);
-    if (lesson.isEmpty) return;
-    final existing = await database.query('review_sessions',
-        where: 'sync_id = ?', whereArgs: [syncId], limit: 1);
+    if (lessonSyncId == null) {
+      debugPrint('Skipping remote review $syncId: no lessonSyncId');
+      return false;
+    }
+    final lesson = await txn.query('lessons',
+        columns: ['lesson_id'],
+        where: 'sync_id = ?',
+        whereArgs: [lessonSyncId],
+        limit: 1);
+    if (lesson.isEmpty) {
+      // Its lesson has not been received yet; the next sync will pick it up.
+      debugPrint('Skipping remote review $syncId: lesson $lessonSyncId absent');
+      return false;
+    }
+    final existing = await txn.query('review_sessions',
+        columns: ['session_id'],
+        where: 'sync_id = ?',
+        whereArgs: [syncId],
+        limit: 1);
     final values = {
       'sync_id': syncId,
       'lesson_id': lesson.first['lesson_id'],
       'start_time': _iso(data['startTime']),
       'end_time': _iso(data['endTime']),
       'duration_seconds': (data['durationSeconds'] as num?)?.toInt() ?? 0,
+      'counts_as_review': (data['countsAsReview'] as bool? ?? true) ? 1 : 0,
       'notes': data['title'] as String?,
       'created_at': _iso(data['createdAt']),
       'updated_at': _iso(data['updatedAt']),
       'deleted_at': data['deletedAt'] == null ? null : _iso(data['deletedAt']),
     };
-    if (existing.isEmpty) {
-      await database.insert('review_sessions', values,
-          conflictAlgorithm: ConflictAlgorithm.ignore);
-    } else {
-      await database.update('review_sessions', values,
-          where: 'sync_id = ?', whereArgs: [syncId]);
+    try {
+      if (existing.isEmpty) {
+        await txn.insert('review_sessions', values);
+      } else {
+        await txn.update('review_sessions', values,
+            where: 'sync_id = ?', whereArgs: [syncId]);
+      }
+      return true;
+    } on DatabaseException catch (e) {
+      debugPrint('Could not apply remote review $syncId: $e');
+      return false;
     }
   }
 
@@ -447,6 +716,7 @@ class FirestoreSyncService {
         'startTime': row['start_time'],
         'endTime': row['end_time'],
         'durationSeconds': row['duration_seconds'],
+        'countsAsReview': (row['counts_as_review'] as int? ?? 1) != 0,
         'title': row['notes'],
         'createdAt': row['created_at'],
         'updatedAt': row['updated_at'],
@@ -456,13 +726,33 @@ class FirestoreSyncService {
 
   Future<String> _deviceId() async {
     final rows = await database.query('sync_meta',
-        where: 'key = ?', whereArgs: ['device_id'], limit: 1);
+        columns: ['value'], where: 'key = ?', whereArgs: ['device_id'], limit: 1);
+    if (rows.isEmpty) {
+      // rows.first would throw a raw English "Bad state: No element" here.
+      final deviceId = newSyncId();
+      await database.insert(
+        'sync_meta',
+        {'key': 'device_id', 'value': deviceId},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      return deviceId;
+    }
     return rows.first['value'] as String;
   }
 
   DateTime _date(Object? value) =>
-      DateTime.tryParse(_iso(value))?.toUtc() ??
-      DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+      _dateOrNull(value) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+
+  /// Null for a missing or unparseable timestamp, so callers can tell "older"
+  /// apart from "unknown". Collapsing both to epoch 0 made the remote copy win
+  /// unconditionally over any local row with a null updated_at.
+  DateTime? _dateOrNull(Object? value) {
+    if (value == null) return null;
+    if (value is Timestamp) return value.toDate().toUtc();
+    if (value is DateTime) return value.toUtc();
+    if (value is! String) return null;
+    return DateTime.tryParse(value)?.toUtc();
+  }
 
   String _iso(Object? value) {
     if (value is Timestamp) return value.toDate().toUtc().toIso8601String();

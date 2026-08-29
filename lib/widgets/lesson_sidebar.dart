@@ -39,7 +39,7 @@ class LessonSidebar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                'Lessons',
+                'درس‌ها',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -57,7 +57,7 @@ class LessonSidebar extends StatelessWidget {
               IconButton.filledTonal(
                 onPressed: enabled ? onAdd : null,
                 icon: const Icon(Icons.add_rounded, size: 18),
-                tooltip: 'Add lesson',
+                tooltip: 'افزودن درس',
                 visualDensity: VisualDensity.compact,
               ),
             ],
@@ -79,13 +79,13 @@ class LessonSidebar extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'No lessons yet',
+                        'هنوز درسی اضافه نشده',
                         style: theme.textTheme.titleSmall,
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Add one to start tracking your review sessions.',
+                        'برای شروع ثبت مرورها یک درس اضافه کنید.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -95,7 +95,7 @@ class LessonSidebar extends StatelessWidget {
                       FilledButton.tonalIcon(
                         onPressed: enabled ? onAdd : null,
                         icon: const Icon(Icons.add),
-                        label: const Text('Add lesson'),
+                        label: const Text('افزودن درس'),
                       ),
                     ],
                   ),

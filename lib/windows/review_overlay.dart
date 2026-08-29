@@ -65,9 +65,9 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
     if (_commandInFlight) return;
     setState(() => _commandInFlight = true);
     try {
-      // Stop is final: hide this window immediately while the main window saves
-      // the session. Pause/resume keeps the same active session alive.
-      if (command == 'stop') await windowManager.hide();
+      // Visibility is owned by the main window, which hides this overlay once
+      // the session is actually saved. Hiding here first meant a failed save
+      // left the session running with no visible controls.
       final all = await WindowController.getAll();
       final mainWindow = all
           .where((window) => window.arguments != 'review-overlay')

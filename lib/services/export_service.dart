@@ -12,6 +12,7 @@ import 'dart:typed_data';
 
 import 'package:excel/excel.dart' as xls;
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 
 import '../models/review_session.dart';
 import '../utils/time_utils.dart';
@@ -25,13 +26,58 @@ const List<String> _headers = [
   'یادداشت',
 ];
 
+/// One export row, already formatted. Only primitives cross the isolate
+/// boundary, so the heavy CSV/XLSX assembly can run off the UI thread.
+class _ExportRow {
+  const _ExportRow({
+    required this.lessonName,
+    required this.date,
+    required this.startTime,
+    required this.endTime,
+    required this.minutes,
+    required this.notes,
+  });
+
+  final String lessonName;
+  final String date;
+  final String startTime;
+  final String endTime;
+  final double minutes;
+  final String notes;
+
+  List<String> get cells => [
+        lessonName,
+        date,
+        startTime,
+        endTime,
+        minutes.toStringAsFixed(1),
+        notes,
+      ];
+}
+
+List<_ExportRow> _toExportRows(List<ReviewSession> sessions) {
+  return [
+    for (final s in sessions)
+      if (DateTime.tryParse(s.startTime) case final start?)
+        if (DateTime.tryParse(s.endTime) case final end?)
+          _ExportRow(
+            lessonName: s.lessonName ?? '',
+            date: formatDateShort(start),
+            startTime: formatTimeShort(start),
+            endTime: formatTimeShort(end),
+            minutes: double.parse((s.durationSeconds / 60).toStringAsFixed(1)),
+            notes: s.notes ?? '',
+          ),
+  ];
+}
+
 class ExportService {
   const ExportService();
 
   /// Shows a save dialog and writes review history as CSV.
   /// Returns true if saved, false if the user cancelled the dialog.
   Future<bool> exportCsv(List<ReviewSession> sessions) async {
-    final bytes = _buildCsvBytes(sessions);
+    final bytes = await compute(_buildCsvBytes, _toExportRows(sessions));
     return _saveBytes(
       bytes: bytes,
       suggestedName: 'study_history.csv',
@@ -43,7 +89,7 @@ class ExportService {
   /// Shows a save dialog and writes review history as an .xlsx workbook.
   /// Returns true if saved, false if the user cancelled the dialog.
   Future<bool> exportExcel(List<ReviewSession> sessions) async {
-    final bytes = _buildExcelBytes(sessions);
+    final bytes = await compute(_buildExcelBytes, _toExportRows(sessions));
     return _saveBytes(
       bytes: bytes,
       suggestedName: 'study_history.xlsx',
@@ -70,69 +116,65 @@ class ExportService {
     return true;
   }
 
-  Uint8List _buildCsvBytes(List<ReviewSession> sessions) {
-    final buffer = StringBuffer();
-    buffer.writeln(_headers.map(_csvEscape).join(','));
+  /// The byte-building half of [exportCsv], without the save dialog.
+  @visibleForTesting
+  Future<Uint8List> buildCsvBytesForTest(List<ReviewSession> sessions) =>
+      compute(_buildCsvBytes, _toExportRows(sessions));
 
-    for (final s in sessions) {
-      final start = DateTime.parse(s.startTime);
-      final end = DateTime.parse(s.endTime);
-      final row = [
-        s.lessonName ?? '',
-        formatDateShort(start),
-        formatTimeShort(start),
-        formatTimeShort(end),
-        (s.durationSeconds / 60).toStringAsFixed(1),
-        s.notes ?? '',
-      ];
-      buffer.writeln(row.map(_csvEscape).join(','));
-    }
+  /// The byte-building half of [exportExcel], without the save dialog.
+  @visibleForTesting
+  Future<Uint8List> buildExcelBytesForTest(List<ReviewSession> sessions) =>
+      compute(_buildExcelBytes, _toExportRows(sessions));
+}
 
-    // UTF-8 BOM so Excel on Windows renders non-ASCII notes correctly.
-    const bom = [0xEF, 0xBB, 0xBF];
-    return Uint8List.fromList([...bom, ...utf8.encode(buffer.toString())]);
+Uint8List _buildCsvBytes(List<_ExportRow> rows) {
+  final buffer = StringBuffer();
+  buffer.writeln(_headers.map(_csvEscape).join(','));
+
+  for (final row in rows) {
+    buffer.writeln(row.cells.map(_csvEscape).join(','));
   }
 
-  String _csvEscape(String value) {
-    if (value.contains(',') || value.contains('"') || value.contains('\n')) {
-      return '"${value.replaceAll('"', '""')}"';
-    }
-    return value;
+  // UTF-8 BOM so Excel on Windows renders non-ASCII notes correctly.
+  const bom = [0xEF, 0xBB, 0xBF];
+  return Uint8List.fromList([...bom, ...utf8.encode(buffer.toString())]);
+}
+
+String _csvEscape(String value) {
+  if (value.contains(',') || value.contains('"') || value.contains('\n')) {
+    return '"${value.replaceAll('"', '""')}"';
+  }
+  return value;
+}
+
+Uint8List _buildExcelBytes(List<_ExportRow> rows) {
+  final excel = xls.Excel.createExcel(); // starts with a default 'Sheet1'
+  const sheetName = 'سابقه مرور';
+  final sheet = excel[sheetName]; // creates the named sheet
+  excel.delete('Sheet1'); // safe now: two sheets exist
+
+  sheet.appendRow(_headers.map((h) => xls.TextCellValue(h)).toList());
+  final headerStyle = xls.CellStyle(bold: true);
+  for (var col = 0; col < _headers.length; col++) {
+    sheet
+        .cell(xls.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: 0))
+        .cellStyle = headerStyle;
   }
 
-  Uint8List _buildExcelBytes(List<ReviewSession> sessions) {
-    final excel = xls.Excel.createExcel(); // starts with a default 'Sheet1'
-    const sheetName = 'سابقه مرور';
-    final sheet = excel[sheetName]; // creates the named sheet
-    excel.delete('Sheet1'); // safe now: two sheets exist
-
-    sheet.appendRow(_headers.map((h) => xls.TextCellValue(h)).toList());
-    final headerStyle = xls.CellStyle(bold: true);
-    for (var col = 0; col < _headers.length; col++) {
-      sheet
-          .cell(xls.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: 0))
-          .cellStyle = headerStyle;
-    }
-
-    for (final s in sessions) {
-      final start = DateTime.parse(s.startTime);
-      final end = DateTime.parse(s.endTime);
-      sheet.appendRow([
-        xls.TextCellValue(s.lessonName ?? ''),
-        xls.TextCellValue(formatDateShort(start)),
-        xls.TextCellValue(formatTimeShort(start)),
-        xls.TextCellValue(formatTimeShort(end)),
-        xls.DoubleCellValue(
-          double.parse((s.durationSeconds / 60).toStringAsFixed(1)),
-        ),
-        xls.TextCellValue(s.notes ?? ''),
-      ]);
-    }
-
-    final bytes = excel.save();
-    if (bytes == null) {
-      throw StateError('ساخت فایل Excel ناموفق بود.');
-    }
-    return Uint8List.fromList(bytes);
+  for (final row in rows) {
+    sheet.appendRow([
+      xls.TextCellValue(row.lessonName),
+      xls.TextCellValue(row.date),
+      xls.TextCellValue(row.startTime),
+      xls.TextCellValue(row.endTime),
+      xls.DoubleCellValue(row.minutes),
+      xls.TextCellValue(row.notes),
+    ]);
   }
+
+  final bytes = excel.save();
+  if (bytes == null) {
+    throw StateError('ساخت فایل Excel ناموفق بود.');
+  }
+  return Uint8List.fromList(bytes);
 }

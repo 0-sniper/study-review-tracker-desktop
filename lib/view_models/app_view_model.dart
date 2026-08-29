@@ -58,6 +58,23 @@ class AppViewModel extends ChangeNotifier {
   List<ReviewSession> historySessions = [];
   int? historyFilterLessonId;
 
+  bool _disposed = false;
+  int _refreshToken = 0;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  /// [refresh] is started fire-and-forget from several places (initState, the
+  /// overlay command channel, mutation handlers), so it can still be in flight
+  /// when the screen is torn down. Notifying a disposed ChangeNotifier throws.
+  void _safeNotifyListeners() {
+    if (_disposed) return;
+    notifyListeners();
+  }
+
   Lesson? get selectedLesson {
     final id = selectedLessonId;
     if (id == null) return null;
@@ -68,38 +85,59 @@ class AppViewModel extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
+    // Concurrent refreshes would race on the field assignments below and a
+    // slower one could overwrite fresher data, so only the newest wins.
+    final token = ++_refreshToken;
     isLoading = true;
-    notifyListeners();
+    _safeNotifyListeners();
 
     try {
-      // OPTIMIZATION: Load all data sources in parallel
+      // Load every independent data source in parallel. lessons and
+      // per-lesson stats are loaded once here and handed to
+      // StatisticsService, which would otherwise re-run both - and
+      // getPerLessonStats is a full scan of review_sessions.
+      final filterLessonId = historyFilterLessonId;
       final results = await Future.wait([
         lessonRepository.getAll(),
         reviewRepository.getPerLessonStats(),
-        statisticsService.getOverallStats(),
-        reviewRepository.getAll(lessonId: historyFilterLessonId),
-        reviewRepository.getDailyActivity(days: 28),
         reviewRepository.getAll(),
+        reviewRepository.getDailyActivity(days: 28),
         dailyGoalService.loadMinutes(),
         reviewSchedulePreferencesService.loadIntervals(),
       ]);
+      if (_disposed || token != _refreshToken) return;
 
-      lessons = results[0] as List<Lesson>;
+      final loadedLessons = results[0] as List<Lesson>;
+      final loadedPerLesson = results[1] as List<LessonStats>;
+      final allSessions = results[2] as List<ReviewSession>;
+
+      final loadedStats = await statisticsService.getOverallStats(
+        perLesson: loadedPerLesson,
+        lessons: loadedLessons,
+      );
+      if (_disposed || token != _refreshToken) return;
+
+      lessons = loadedLessons;
       statsByLessonId = {
-        for (final s in results[1] as List<LessonStats>) s.lessonId: s,
+        for (final s in loadedPerLesson) s.lessonId: s,
       };
-      final loadedStats = results[2] as OverallStats;
       overallStats = loadedStats;
-      historySessions = results[3] as List<ReviewSession>;
-      dailyActivity = results[4] as List<DailyActivity>;
+      // The unfiltered history is already loaded, so filtering in memory
+      // avoids a second full read of review_sessions.
+      historySessions = filterLessonId == null
+          ? allSessions
+          : allSessions
+              .where((session) => session.lessonId == filterLessonId)
+              .toList();
+      dailyActivity = results[3] as List<DailyActivity>;
       analyticsInsights = analyticsService.calculateInsights(
-        sessions: results[5] as List<ReviewSession>,
+        sessions: allSessions,
         dailyActivity: dailyActivity,
         overallStats: loadedStats,
       );
-      dailyGoalMinutes = results[6] as int;
+      dailyGoalMinutes = results[4] as int;
       reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(
-        results[7] as List<int>,
+        results[5] as List<int>,
       );
       scheduledReviews = reviewScheduleService.buildSchedule(
         lessons: lessons,
@@ -119,16 +157,19 @@ class AppViewModel extends ChangeNotifier {
 
       loadError = null;
     } catch (e) {
-      loadError = 'Could not load data: $e';
+      if (_disposed || token != _refreshToken) return;
+      loadError = 'بارگیری داده‌ها انجام نشد: $e';
     } finally {
-      isLoading = false;
-      notifyListeners();
+      if (!_disposed && token == _refreshToken) {
+        isLoading = false;
+        _safeNotifyListeners();
+      }
     }
   }
 
   void selectLesson(int? lessonId) {
     selectedLessonId = lessonId;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   Future<void> setReviewIntervals(List<int> intervalsDays) async {
@@ -145,7 +186,7 @@ class AppViewModel extends ChangeNotifier {
     dueReviews = scheduledReviews
         .where((review) => !review.dueAt.isAfter(DateTime.now()))
         .toList();
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   Future<void> setDailyGoalMinutes(int minutes) async {
@@ -154,13 +195,13 @@ class AppViewModel extends ChangeNotifier {
       DailyGoalService.minimumMinutes,
       DailyGoalService.maximumMinutes,
     );
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   Future<void> setHistoryFilter(int? lessonId) async {
     historyFilterLessonId = lessonId;
     historySessions = await reviewRepository.getAll(lessonId: lessonId);
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   /// Opens a file picker and imports the selected CSV, refreshing on
@@ -262,7 +303,7 @@ class AppViewModel extends ChangeNotifier {
     } on RepositoryException catch (e) {
       return e.message;
     } catch (e) {
-      return 'Something went wrong: $e';
+      return 'انجام این کار با خطای غیرمنتظره روبه‌رو شد: $e';
     }
   }
 }

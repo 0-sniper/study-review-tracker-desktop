@@ -115,7 +115,7 @@ class ImportService {
         .toList();
 
     if (lines.length < 2) {
-      throw const ValidationException('The CSV file has no data rows.');
+      throw const ValidationException('فایل CSV هیچ ردیف داده‌ای ندارد.');
     }
 
     final headers = _parseCsvLine(lines.first).map((h) => h.trim()).toList();
@@ -123,8 +123,8 @@ class ImportService {
     final lessonNameIdx = headers.indexOf('lesson_name');
     if (lessonIdIdx == -1 || lessonNameIdx == -1) {
       throw const ValidationException(
-        "This doesn't look like a Study OS backup CSV - it's missing the "
-        'lesson_id/lesson_name columns.',
+        'این فایل شبیه پشتیبان CSV برنامهٔ Study OS نیست؛ ستون‌های '
+        'lesson_id/lesson_name در آن پیدا نشد.',
       );
     }
     final lessonNotesIdx = headers.indexOf('lesson_notes');
@@ -157,7 +157,7 @@ class ImportService {
 
       lessonNamesById.putIfAbsent(
         lessonId,
-        () => cell(cols, lessonNameIdx) ?? 'Imported lesson',
+        () => cell(cols, lessonNameIdx) ?? 'درس واردشده',
       );
       lessonNotesById.putIfAbsent(lessonId, () => cell(cols, lessonNotesIdx));
 
@@ -184,14 +184,14 @@ class ImportService {
     }
 
     if (lessonNamesById.isEmpty) {
-      throw const ValidationException('No valid rows found in this file.');
+      throw const ValidationException('هیچ ردیف معتبری در این فایل پیدا نشد.');
     }
 
     final groups = lessonNamesById.entries.map((entry) {
       final csvLessonId = entry.key;
       final rawName = entry.value.trim();
       return RemoteLessonGroup(
-        name: rawName.isEmpty ? 'Imported lesson' : rawName,
+        name: rawName.isEmpty ? 'درس واردشده' : rawName,
         notes: lessonNotesById[csvLessonId],
         sessions: (sessionsByLessonId[csvLessonId] ?? const [])
             .map(
@@ -243,7 +243,7 @@ class ImportService {
 
     for (final group in groups) {
       final rawName = group.name.trim();
-      final name = rawName.isEmpty ? 'Imported lesson' : rawName;
+      final name = rawName.isEmpty ? 'درس واردشده' : rawName;
       final nameKey = name.toLowerCase();
 
       var lesson = lessonsByName[nameKey];
@@ -263,20 +263,26 @@ class ImportService {
           lesson = refreshed.firstWhere(
             (l) => l.name.toLowerCase() == nameKey,
             orElse: () => throw RepositoryException(
-              'Could not resolve lesson "$name" after a naming conflict.',
+              'یافتن درس «$name» پس از تعارض نام ممکن نشد.',
             ),
           );
           lessonsMatched++;
+          // Keep the cache complete so a third group with the same name does
+          // not trigger another full reload.
+          for (final existing in refreshed) {
+            lessonsByName.putIfAbsent(existing.name.toLowerCase(), () => existing);
+          }
         }
         lessonsByName[nameKey] = lesson;
       }
 
+      // One query per lesson instead of one per session in the file.
+      final existingStartTimes =
+          await reviewRepository.startTimesForLesson(lesson.lessonId!);
+
       for (final session in group.sessions) {
-        final alreadyExists = await reviewRepository.existsWithStartTime(
-          lesson.lessonId!,
-          session.startTime,
-        );
-        if (alreadyExists) {
+        final startKey = session.startTime.toUtc().toIso8601String();
+        if (existingStartTimes.contains(startKey)) {
           sessionsSkippedDuplicate++;
           continue;
         }
@@ -292,6 +298,8 @@ class ImportService {
             notes: session.sessionName,
           );
           sessionsImported++;
+          // Guards against the same start time appearing twice in one file.
+          existingStartTimes.add(startKey);
         } on ValidationException {
           rowsSkippedInvalid++;
         }

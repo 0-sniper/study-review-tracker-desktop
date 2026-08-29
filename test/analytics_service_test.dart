@@ -77,11 +77,33 @@ void main() {
 
     expect(insights.learningVelocity, 2.0);
     expect(insights.consistencyScore, 100);
-    expect(insights.peakStudyHour, peakHour.toUtc().hour);
+    // The peak hour is rendered as a local clock time, so it must be bucketed
+    // in local time even though start_time is stored as UTC.
+    expect(insights.peakStudyHour, peakHour.toLocal().hour);
     expect(insights.forgettingRiskLessons, 1);
     expect(insights.efficiencyTrend, EfficiencyTrend.stable);
     expect(insights.averageSessionMinutes, 30.0);
     expect(insights.studyStreakDays, 7);
+  });
+
+  test('buckets the peak study hour in local time, not UTC', () {
+    // 22:00 local on a machine at a non-zero UTC offset falls on a different
+    // UTC hour (and often a different UTC day).
+    final lateEvening = DateTime(2026, 8, 28, 22);
+    final insights = service.calculateInsights(
+      sessions: [
+        session(lessonId: 1, start: lateEvening, durationSeconds: 600),
+        session(
+          lessonId: 1,
+          start: lateEvening.add(const Duration(minutes: 5)),
+          durationSeconds: 600,
+        ),
+      ],
+      dailyActivity: const [],
+      overallStats: stats(reviews: 2, totalSeconds: 1200),
+    );
+
+    expect(insights.peakStudyHour, 22);
   });
 
   test('returns a calm empty state when no reviews have been logged', () {

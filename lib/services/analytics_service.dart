@@ -84,14 +84,20 @@ class AnalyticsService {
   }
 
   /// Finds the hour of day (0-23) with the most review sessions.
+  ///
+  /// Timestamps are stored in UTC, and the result is rendered as a local
+  /// clock time in the UI, so the bucket has to be the **local** hour.
   int? _findPeakHour(List<ReviewSession> sessions) {
     if (sessions.isEmpty) return null;
 
     final hourCounts = <int, int>{};
     for (final session in sessions) {
-      final hour = DateTime.parse(session.startTime).hour;
+      final startedAt = DateTime.tryParse(session.startTime);
+      if (startedAt == null) continue;
+      final hour = startedAt.toLocal().hour;
       hourCounts.update(hour, (count) => count + 1, ifAbsent: () => 1);
     }
+    if (hourCounts.isEmpty) return null;
 
     return hourCounts.entries
         .reduce((a, b) => a.value > b.value ? a : b)
@@ -116,7 +122,8 @@ class AnalyticsService {
   Map<int, DateTime> _buildLastReviewMap(List<ReviewSession> sessions) {
     final lastReviewByLesson = <int, DateTime>{};
     for (final session in sessions) {
-      final date = DateTime.parse(session.startTime);
+      final date = DateTime.tryParse(session.startTime);
+      if (date == null) continue;
       final existing = lastReviewByLesson[session.lessonId];
       if (existing == null || date.isAfter(existing)) {
         lastReviewByLesson[session.lessonId] = date;

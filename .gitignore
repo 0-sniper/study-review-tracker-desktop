@@ -46,3 +46,13 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Credentials - these hold real project keys and must not be committed.
+# lib/config/sync_config.dart is tracked as a template; if you fill in real
+# values, keep them out of git (uncomment the line below or use --dart-define).
+#lib/config/sync_config.dart
+**/google-services.json
+**/GoogleService-Info.plist
+firebase_options.dart
+*.env
+.env

@@ -10,11 +10,11 @@ class Validators {
   static String validateLessonName(String? name) {
     final trimmed = (name ?? '').trim();
     if (trimmed.isEmpty) {
-      throw const ValidationException('Please enter a lesson name.');
+      throw const ValidationException('نام درس را وارد کنید.');
     }
     if (trimmed.length > 200) {
       throw const ValidationException(
-        'Lesson name is too long (200 characters max).',
+        'نام درس نباید بیشتر از ۲۰۰ نویسه باشد.',
       );
     }
     return trimmed;
@@ -22,15 +22,15 @@ class Validators {
 
   static void validateTimeRange(DateTime start, DateTime end) {
     if (!end.isAfter(start)) {
-      throw const ValidationException('End time must be after start time.');
+      throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
     }
     if (end.difference(start).inSeconds < AppConfig.minSessionSeconds) {
       throw ValidationException(
-        'A review session must last at least ${AppConfig.minSessionSeconds} seconds.',
+        'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.',
       );
     }
     if (end.isAfter(DateTime.now())) {
-      throw const ValidationException('End time cannot be in the future.');
+      throw const ValidationException('زمان پایان نمی‌تواند در آینده باشد.');
     }
   }
 }

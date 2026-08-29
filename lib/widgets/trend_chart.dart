@@ -31,9 +31,9 @@ class TrendChart extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('7-day study trend', style: theme.textTheme.titleMedium),
+        Text('روند مطالعهٔ ۷ روز گذشته', style: theme.textTheme.titleMedium),
         const SizedBox(height: 2),
-        Text('Minutes studied per day', style: theme.textTheme.bodySmall),
+        Text('دقیقه‌های مطالعه در هر روز', style: theme.textTheme.bodySmall),
         const SizedBox(height: 16),
         SizedBox(
           height: 180,
@@ -102,7 +102,7 @@ class TrendChart extends StatelessWidget {
                       return SideTitleWidget(
                         axisSide: meta.axisSide,
                         child: Text(
-                          '${value.round()}m',
+                          '${value.round()} د',
                           style: theme.textTheme.bodySmall,
                         ),
                       );
@@ -158,8 +158,9 @@ class TrendChart extends StatelessWidget {
     );
   }
 
+  /// Persian weekday abbreviations. `DateTime.weekday` is 1 (Mon) - 7 (Sun).
   String _weekdayAbbrev(int weekday) {
-    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const names = ['د', 'س', 'چ', 'پ', 'ج', 'ش', 'ی'];
     return names[(weekday - 1) % 7];
   }
 }
