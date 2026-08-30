@@ -37,6 +37,7 @@ void main() {
       lessonId,
       start,
       start.add(const Duration(minutes: 30)),
+      countsAsReview: true,
     );
 
     await viewModel.refresh();

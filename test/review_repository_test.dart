@@ -132,6 +132,7 @@ void main() {
         lessonId,
         start,
         start.add(const Duration(minutes: 10)),
+        countsAsReview: true,
       );
       await reviews.create(
         lessonId,
