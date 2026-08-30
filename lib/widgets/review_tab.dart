@@ -49,7 +49,7 @@ class ReviewTab extends StatefulWidget {
 
 class _ReviewTabState extends State<ReviewTab> {
   final _titleController = TextEditingController();
-  bool _countsAsReview = true;
+  bool _countsAsReview = false;
 
   bool get _usesDesktopOverlay =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;

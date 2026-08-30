@@ -295,6 +295,7 @@ class ImportService {
             lesson.lessonId!,
             session.startTime,
             endTime,
+            countsAsReview: false,
             notes: session.sessionName,
           );
           sessionsImported++;

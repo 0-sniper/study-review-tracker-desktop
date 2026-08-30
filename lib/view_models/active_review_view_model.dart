@@ -21,7 +21,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
   Timer? _ticker;
   final ValueNotifier<bool> _interactionLocked = ValueNotifier(false);
   bool _isPaused = false;
-  bool _countsAsReview = true;
+  bool _countsAsReview = false;
   bool _saving = false;
   String _sessionTitle = '';
 
@@ -51,7 +51,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void start({String? title, bool countsAsReview = true}) {
+  void start({String? title, bool countsAsReview = false}) {
     if (_lesson == null || isRunning) return;
     final now = DateTime.now();
     _sessionTitle = title?.trim() ?? '';
@@ -172,7 +172,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _accumulated = Duration.zero;
     _isPaused = false;
     _sessionTitle = '';
-    _countsAsReview = true;
+    _countsAsReview = false;
     _interactionLocked.value = false;
     notifyListeners();
   }

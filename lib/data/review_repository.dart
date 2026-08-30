@@ -17,7 +17,7 @@ class ReviewRepository {
     DateTime startTime,
     DateTime endTime, {
     Duration? activeDuration,
-    bool countsAsReview = true,
+    bool countsAsReview = false,
     String? notes,
   }) async {
     if (!endTime.isAfter(startTime)) {
@@ -134,7 +134,11 @@ class ReviewRepository {
     final now = DateTime.now().toUtc().toIso8601String();
     final count = await db.update(
       'review_sessions',
-      {'deleted_at': now, 'updated_at': now},
+      {
+        'counts_as_review': 0,
+        'deleted_at': now,
+        'updated_at': now,
+      },
       where: 'session_id = ?',
       whereArgs: [sessionId],
     );

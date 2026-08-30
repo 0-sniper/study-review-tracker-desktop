@@ -360,8 +360,8 @@ class FirestoreSyncService {
         local['end_time'] != remote['endTime'] ||
         (local['duration_seconds'] as int? ?? 0) !=
             ((remote['durationSeconds'] as num?)?.toInt() ?? 0) ||
-        ((local['counts_as_review'] as int? ?? 1) != 0) !=
-            (remote['countsAsReview'] as bool? ?? true) ||
+        ((local['counts_as_review'] as int? ?? 0) != 0) !=
+            (remote['countsAsReview'] as bool? ?? false) ||
         local['notes'] != remote['title'] ||
         local['deleted_at'] != remote['deletedAt'];
   }
@@ -676,7 +676,7 @@ class FirestoreSyncService {
       'start_time': _iso(data['startTime']),
       'end_time': _iso(data['endTime']),
       'duration_seconds': (data['durationSeconds'] as num?)?.toInt() ?? 0,
-      'counts_as_review': (data['countsAsReview'] as bool? ?? true) ? 1 : 0,
+      'counts_as_review': (data['countsAsReview'] as bool? ?? false) ? 1 : 0,
       'notes': data['title'] as String?,
       'created_at': _iso(data['createdAt']),
       'updated_at': _iso(data['updatedAt']),
@@ -716,7 +716,7 @@ class FirestoreSyncService {
         'startTime': row['start_time'],
         'endTime': row['end_time'],
         'durationSeconds': row['duration_seconds'],
-        'countsAsReview': (row['counts_as_review'] as int? ?? 1) != 0,
+        'countsAsReview': (row['counts_as_review'] as int? ?? 0) != 0,
         'title': row['notes'],
         'createdAt': row['created_at'],
         'updatedAt': row['updated_at'],

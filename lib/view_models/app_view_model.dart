@@ -291,7 +291,13 @@ class AppViewModel extends ChangeNotifier {
     String? notes,
   }) =>
       _guard(() async {
-        await reviewRepository.create(lessonId, start, end, notes: notes);
+        await reviewRepository.create(
+          lessonId,
+          start,
+          end,
+          countsAsReview: false,
+          notes: notes,
+        );
         await refresh();
       });
 

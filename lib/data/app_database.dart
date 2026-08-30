@@ -90,7 +90,7 @@ class AppDatabase {
           start_time        TEXT NOT NULL,
           end_time          TEXT NOT NULL,
           duration_seconds  INTEGER NOT NULL,
-          counts_as_review  INTEGER NOT NULL DEFAULT 1,
+          counts_as_review  INTEGER NOT NULL DEFAULT 0,
           notes             TEXT,
           created_at        TEXT NOT NULL,
           updated_at        TEXT,
@@ -136,7 +136,17 @@ class AppDatabase {
     }
     if (oldVersion < 3) {
       await _addColumnIfMissing(db, 'review_sessions', 'counts_as_review',
-          'INTEGER NOT NULL DEFAULT 1');
+          'INTEGER NOT NULL DEFAULT 0');
+    }
+    if (oldVersion < 5) {
+      // Before the explicit review checkbox existed, the old schema defaulted
+      // every historical session to 1. Those rows were ordinary study history,
+      // not deliberate review-plan entries, so make them ineligible once.
+      await db.update(
+        'review_sessions',
+        {'counts_as_review': 0},
+        where: 'deleted_at IS NULL',
+      );
     }
     // Version 4 adds no columns, only the composite indexes below.
     await _createIndexes(db);
