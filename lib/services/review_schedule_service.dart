@@ -7,6 +7,13 @@ class ReviewScheduleService {
   const ReviewScheduleService();
 
   /// Builds one next-review item for every checked recorded session.
+  ///
+  /// This is intentionally session-level, not lesson-level: the product
+  /// requirement is to show every explicitly selected review session for the
+  /// selected lesson, preserving its original title and allowing that exact
+  /// session to be removed from the plan. An unchecked session and a lesson
+  /// with no checked sessions must not create a queue item.
+  ///
   /// Each item keeps the source session title and ID, so the queue can open or
   /// remove the exact session rather than collapsing a lesson into one row.
   List<DueReview> buildSchedule({
