@@ -57,7 +57,9 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
       await windowManager.setAsFrameless();
       await windowManager.setResizable(false);
       await windowManager.setAlwaysOnTop(true);
-      await windowManager.setPosition(const Offset(980, 620));
+      // Position relative to the active display so the always-on-top overlay
+      // remains visible across different resolutions and monitor layouts.
+      await windowManager.setAlignment(Alignment.bottomRight);
     });
   }
 
