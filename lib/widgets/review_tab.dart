@@ -279,6 +279,8 @@ class _ReviewTabState extends State<ReviewTab> {
         const SizedBox(height: 20),
         TextField(
           controller: _titleController,
+          textDirection: TextDirection.rtl,
+          textAlign: TextAlign.right,
           textInputAction: TextInputAction.done,
           maxLength: 80,
           decoration: const InputDecoration(

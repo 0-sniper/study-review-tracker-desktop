@@ -211,6 +211,8 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _notesController,
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.right,
               decoration: const InputDecoration(
                 labelText: 'یادداشت (اختیاری)',
               ),

@@ -114,6 +114,8 @@ class _LessonDialogState extends State<_LessonDialog> {
           children: [
             TextField(
               controller: _nameController,
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.right,
               autofocus: true,
               decoration: const InputDecoration(labelText: 'نام درس'),
               onSubmitted: (_) => _save(),
@@ -121,6 +123,8 @@ class _LessonDialogState extends State<_LessonDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _categoryController,
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.right,
               decoration: const InputDecoration(
                 labelText: 'دسته‌بندی (اختیاری)',
               ),
@@ -128,6 +132,8 @@ class _LessonDialogState extends State<_LessonDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _descriptionController,
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.right,
               decoration: const InputDecoration(
                 labelText: 'توضیح (اختیاری)',
               ),
