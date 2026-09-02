@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' as intl;
 
@@ -286,6 +287,8 @@ class _ReviewTabState extends State<ReviewTab> {
         const SizedBox(height: 20),
         TextField(
           controller: _titleController,
+          textDirection: TextDirection.rtl,
+          textAlign: TextAlign.right,
           textInputAction: TextInputAction.done,
           maxLength: 80,
           decoration: const InputDecoration(
@@ -597,7 +600,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   @override
   void didUpdateWidget(covariant _ReviewPlanPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.reviewIntervalsDays != widget.reviewIntervalsDays) {
+    if (!listEquals(oldWidget.reviewIntervalsDays, widget.reviewIntervalsDays)) {
       _replaceControllers(widget.reviewIntervalsDays);
     }
     if (!identical(oldWidget.scheduledReviews, widget.scheduledReviews) ||
@@ -1443,39 +1446,95 @@ class _DailyGoalCard extends StatelessWidget {
 
   Future<void> _chooseGoal(BuildContext context) async {
     const options = [15, 30, 45, 60, 90, 120, 180];
-    final selected = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('تنظیم هدف روزانه'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('مدت هدف مطالعهٔ روزانه را انتخاب کنید.'),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                for (final minutes in options)
-                  ChoiceChip(
-                    label: Text('$minutes دقیقه'),
-                    selected: minutes == goalMinutes,
-                    onSelected: (_) => Navigator.of(dialogContext).pop(minutes),
+    final controller = TextEditingController(text: '$goalMinutes');
+    try {
+      final selected = await showDialog<int>(
+        context: context,
+        builder: (dialogContext) {
+          var customValue = goalMinutes.toString();
+          return StatefulBuilder(
+            builder: (context, setState) {
+              final normalized = customValue
+                  .trim()
+                  .replaceAll('۰', '0')
+                  .replaceAll('۱', '1')
+                  .replaceAll('۲', '2')
+                  .replaceAll('۳', '3')
+                  .replaceAll('۴', '4')
+                  .replaceAll('۵', '5')
+                  .replaceAll('۶', '6')
+                  .replaceAll('۷', '7')
+                  .replaceAll('۸', '8')
+                  .replaceAll('۹', '9');
+              final value = int.tryParse(normalized);
+              final isValid = value != null && value >= 15 && value <= 480;
+              return AlertDialog(
+                title: const Text('تنظیم هدف روزانه'),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text('مدت هدف مطالعهٔ روزانه را انتخاب کنید یا مقدار دلخواه وارد کنید.'),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          for (final minutes in options)
+                            ChoiceChip(
+                              label: Text('$minutes دقیقه'),
+                              selected: minutes == value,
+                              onSelected: (_) => Navigator.of(dialogContext).pop(minutes),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      TextField(
+                        controller: controller,
+                        autofocus: true,
+                        keyboardType: TextInputType.number,
+                        textDirection: TextDirection.ltr,
+                        decoration: const InputDecoration(
+                          labelText: 'مقدار دلخواه (دقیقه)',
+                          hintText: 'مثلاً 75',
+                          helperText: 'بین ۱۵ تا ۴۸۰ دقیقه',
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (text) => setState(() => customValue = text),
+                      ),
+                      if (normalized.isNotEmpty && !isValid)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'مقدار باید عددی بین ۱۵ تا ۴۸۰ دقیقه باشد.',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('انصراف'),
-          ),
-        ],
-      ),
-    );
-    if (selected != null) await onGoalChanged(selected);
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: const Text('انصراف'),
+                  ),
+                  FilledButton(
+                    onPressed: isValid
+                        ? () => Navigator.of(dialogContext).pop(value)
+                        : null,
+                    child: const Text('ثبت هدف'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+      if (selected != null) await onGoalChanged(selected);
+    } finally {
+      controller.dispose();
+    }
   }
 }

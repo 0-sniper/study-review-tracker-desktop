@@ -371,6 +371,8 @@ class _HistoryTabState extends State<HistoryTab> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: titleController,
+                    textDirection: TextDirection.rtl,
+                    textAlign: TextAlign.right,
                     maxLength: 80,
                     decoration: const InputDecoration(
                       labelText: 'عنوان مرور',
