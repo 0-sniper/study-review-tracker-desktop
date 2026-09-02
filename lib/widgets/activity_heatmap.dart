@@ -1,0 +1,206 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../models/statistics.dart';
+import '../utils/time_utils.dart';
+
+/// A four-week activity overview rendered as a stable 7×4 desktop grid.
+class ActivityHeatmap extends StatelessWidget {
+  const ActivityHeatmap({super.key, required this.days});
+
+  final List<DailyActivity> days;
+
+  static const _columns = 7;
+  static const _rows = 4;
+  static const _cellCount = _columns * _rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final recentDays = days.length <= _cellCount
+        ? days
+        : days.sublist(days.length - _cellCount);
+    final totalSeconds = recentDays.fold<int>(0, (sum, day) => sum + day.totalSeconds);
+    final totalReviews = recentDays.fold<int>(0, (sum, day) => sum + day.reviewCount);
+    final cells = List<DailyActivity?>.filled(_cellCount, null);
+    final offset = _cellCount - recentDays.length;
+    for (var index = 0; index < recentDays.length; index++) {
+      cells[offset + index] = recentDays[index];
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The neighbouring trend card has a fixed chart height. Cap the squares
+        // so all four rows remain visible within the shared desktop card height.
+        const gap = 8.0;
+        final widthBasedSize = (constraints.maxWidth - (gap * (_columns - 1))) / _columns;
+        final cellSize = widthBasedSize.clamp(20.0, 40.0);
+        final gridWidth = (cellSize * _columns) + (gap * (_columns - 1));
+        final gridHeight = (cellSize * _rows) + (gap * (_rows - 1));
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _HeatmapHeader(
+              days: recentDays.length,
+              reviews: totalReviews,
+              total: formatDuration(totalSeconds),
+            ),
+            const SizedBox(height: 12),
+            Center(
+              child: SizedBox(
+                width: math.min(constraints.maxWidth, gridWidth),
+                height: gridHeight,
+                child: GridView.builder(
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: EdgeInsets.zero,
+                  itemCount: _cellCount,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: _columns,
+                    crossAxisSpacing: gap,
+                    mainAxisSpacing: gap,
+                    childAspectRatio: 1,
+                  ),
+                  itemBuilder: (context, index) => _ActivityCell(
+                    day: cells[index],
+                    color: _cellColor(theme, cells[index]?.reviewCount ?? 0),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Color _cellColor(ThemeData theme, int count) {
+    final primary = theme.colorScheme.primary;
+    if (count == 0) return theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.58);
+    if (count == 1) return primary.withValues(alpha: 0.30);
+    if (count <= 3) return primary.withValues(alpha: 0.60);
+    return primary.withValues(alpha: 0.92);
+  }
+}
+
+class _HeatmapHeader extends StatelessWidget {
+  const _HeatmapHeader({
+    required this.days,
+    required this.reviews,
+    required this.total,
+  });
+
+  final int days;
+  final int reviews;
+  final String total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: colors.primaryContainer,
+            boxShadow: [
+              BoxShadow(
+                color: colors.primary.withValues(alpha: 0.14),
+                blurRadius: 14,
+              ),
+            ],
+          ),
+          child: Icon(Icons.calendar_month_rounded, color: colors.onPrimaryContainer),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'فعالیت روزانه',
+                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '$days روز اخیر · $reviews مرور',
+                style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          total,
+          textDirection: TextDirection.ltr,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: colors.primary,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ActivityCell extends StatefulWidget {
+  const _ActivityCell({required this.day, required this.color});
+
+  final DailyActivity? day;
+  final Color color;
+
+  @override
+  State<_ActivityCell> createState() => _ActivityCellState();
+}
+
+class _ActivityCellState extends State<_ActivityCell> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final day = widget.day;
+    final details = day == null
+        ? 'روز بدون داده'
+        : '${formatDateShort(day.date)}\n${day.reviewCount} مرور · ${formatDuration(day.totalSeconds)}';
+
+    return Tooltip(
+      message: details,
+      waitDuration: const Duration(milliseconds: 250),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: AnimatedScale(
+          scale: _hovered ? 1.07 : 1,
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            decoration: BoxDecoration(
+              color: widget.color,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: day != null && day.reviewCount > 0
+                    ? theme.colorScheme.primary.withValues(alpha: 0.26)
+                    : theme.colorScheme.outlineVariant.withValues(alpha: 0.30),
+              ),
+              boxShadow: day != null && day.reviewCount >= 4
+                  ? [
+                      BoxShadow(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.22),
+                        blurRadius: _hovered ? 14 : 9,
+                        spreadRadius: _hovered ? 1 : 0,
+                      ),
+                    ]
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

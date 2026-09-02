@@ -1,0 +1,134 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_android:
+        description: 'Build Android APKs as well'
+        required: false
+        default: false
+        type: boolean
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze project
+        run: flutter analyze
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      # Enable this only after configuring Microsoft Artifact Signing and
+      # GitHub OIDC. When disabled, the build remains functional but unsigned.
+      - name: Authenticate for Artifact Signing
+        if: ${{ vars.ARTIFACT_SIGNING_ENABLED == 'true' }}
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign Windows application files
+        if: ${{ vars.ARTIFACT_SIGNING_ENABLED == 'true' }}
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_CERTIFICATE_PROFILE }}
+          files-folder: ${{ github.workspace }}\build\windows\x64\runner\Release
+          files-folder-filter: exe,dll
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Study Review Tracker
+
+      - name: Verify signed Windows files
+        if: ${{ vars.ARTIFACT_SIGNING_ENABLED == 'true' }}
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem build\windows\x64\runner\Release -Recurse -Include *.exe,*.dll
+          $invalid = $files | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }
+          if ($invalid) {
+            $invalid | ForEach-Object { Write-Error "Invalid signature: $($_.FullName)" }
+            exit 1
+          }
+
+      - name: Package executable bundle
+        shell: pwsh
+        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath StudyReviewTracker-Windows-x64.zip -Force
+
+      - name: Create draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Study Review Tracker ${{ github.ref_name }}
+          draft: true
+          files: StudyReviewTracker-Windows-x64.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+
+  build-android:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_android }}
+    needs: build-windows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze project
+        run: flutter analyze
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build lightweight Android APKs
+        run: flutter build apk --release --split-per-abi
+
+      - name: Prepare Android assets
+        run: |
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk StudyReviewTracker-Android-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk StudyReviewTracker-Android-armeabi-v7a.apk
+
+      - name: Add Android assets to draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Study Review Tracker ${{ github.ref_name }}
+          draft: true
+          files: |
+            StudyReviewTracker-Android-arm64-v8a.apk
+            StudyReviewTracker-Android-armeabi-v7a.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,346 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:study_review_tracker/data/app_database.dart';
+import 'package:study_review_tracker/services/firestore_sync_service.dart';
+
+/// The conflict rules decide when cloud data replaces local data, so they are
+/// the highest-consequence logic in the app. `compareForTest` exercises them
+/// without needing Firebase.
+void main() {
+  sqfliteFfiInit();
+
+  late AppDatabase appDatabase;
+  late FirestoreSyncService service;
+
+  setUp(() async {
+    appDatabase = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    service = FirestoreSyncService(
+      database: appDatabase.db,
+      onApplied: () async {},
+    );
+  });
+
+  tearDown(() async {
+    await appDatabase.close();
+  });
+
+  Map<String, Object?> localLesson({
+    String syncId = 'lesson-1',
+    String name = 'ریاضی',
+    String? updatedAt = '2026-08-20T10:00:00.000Z',
+    String? deletedAt,
+    int isArchived = 0,
+  }) =>
+      {
+        'sync_id': syncId,
+        'name': name,
+        'category': null,
+        'description': null,
+        'is_archived': isArchived,
+        'created_at': '2026-08-01T10:00:00.000Z',
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+      };
+
+  Map<String, dynamic> remoteLesson({
+    String name = 'ریاضی',
+    String? updatedAt = '2026-08-20T10:00:00.000Z',
+    String? deletedAt,
+    bool isArchived = false,
+  }) =>
+      {
+        'name': name,
+        'category': null,
+        'description': null,
+        'isArchived': isArchived,
+        'createdAt': '2026-08-01T10:00:00.000Z',
+        'updatedAt': updatedAt,
+        'deletedAt': deletedAt,
+      };
+
+  Map<String, Object?> localReview({
+    String syncId = 'review-1',
+    String? updatedAt = '2026-08-20T10:00:00.000Z',
+    int durationSeconds = 600,
+    String? notes,
+    String? deletedAt,
+  }) =>
+      {
+        'sync_id': syncId,
+        'start_time': '2026-08-20T09:00:00.000Z',
+        'end_time': '2026-08-20T09:10:00.000Z',
+        'duration_seconds': durationSeconds,
+        'counts_as_review': 1,
+        'notes': notes,
+        'created_at': '2026-08-20T09:10:00.000Z',
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+      };
+
+  Map<String, dynamic> remoteReview({
+    String? updatedAt = '2026-08-20T10:00:00.000Z',
+    int durationSeconds = 600,
+    String? title,
+    String? deletedAt,
+  }) =>
+      {
+        'lessonSyncId': 'lesson-1',
+        'startTime': '2026-08-20T09:00:00.000Z',
+        'endTime': '2026-08-20T09:10:00.000Z',
+        'durationSeconds': durationSeconds,
+        'countsAsReview': true,
+        'title': title,
+        'createdAt': '2026-08-20T09:10:00.000Z',
+        'updatedAt': updatedAt,
+        'deletedAt': deletedAt,
+      };
+
+  test('identical records produce no change', () {
+    final changes = service.compareForTest(
+      localRows: [localLesson()],
+      remoteRows: {'lesson-1': remoteLesson()},
+      entity: SyncEntity.lesson,
+    );
+
+    expect(changes, isEmpty);
+  });
+
+  test('a newer remote version is received', () {
+    final changes = service.compareForTest(
+      localRows: [localLesson()],
+      remoteRows: {
+        'lesson-1': remoteLesson(
+          name: 'ریاضی پیشرفته',
+          updatedAt: '2026-08-25T10:00:00.000Z',
+        ),
+      },
+      entity: SyncEntity.lesson,
+    );
+
+    expect(changes, hasLength(1));
+    expect(changes.single.direction, SyncDirection.receive);
+    expect(changes.single.requiresExplicitApproval, isFalse);
+  });
+
+  test('a newer local version is uploaded', () {
+    final changes = service.compareForTest(
+      localRows: [
+        localLesson(name: 'ریاضی ۲', updatedAt: '2026-08-25T10:00:00.000Z'),
+      ],
+      remoteRows: {'lesson-1': remoteLesson()},
+      entity: SyncEntity.lesson,
+    );
+
+    expect(changes, hasLength(1));
+    expect(changes.single.direction, SyncDirection.upload);
+  });
+
+  test('a remote deletion needs explicit approval and says so', () {
+    final changes = service.compareForTest(
+      localRows: [localLesson()],
+      remoteRows: {
+        'lesson-1': remoteLesson(
+          updatedAt: '2026-08-25T10:00:00.000Z',
+          deletedAt: '2026-08-25T10:00:00.000Z',
+        ),
+      },
+      entity: SyncEntity.lesson,
+    );
+
+    expect(changes, hasLength(1));
+    final change = changes.single;
+    expect(change.direction, SyncDirection.receive);
+    // Presenting a deletion as a routine update let it be auto-accepted.
+    expect(change.requiresExplicitApproval, isTrue);
+    expect(change.summary, contains('حذف'));
+  });
+
+  test('conflicting reviews are flagged rather than silently diverging', () {
+    final changes = service.compareForTest(
+      localRows: [localReview(durationSeconds: 600)],
+      remoteRows: {
+        // Same updated_at, different content.
+        'review-1': remoteReview(durationSeconds: 1200),
+      },
+      entity: SyncEntity.review,
+    );
+
+    expect(changes, hasLength(1));
+    expect(changes.single.requiresExplicitApproval, isTrue);
+  });
+
+  test('an identical review with an equal timestamp is not flagged', () {
+    final changes = service.compareForTest(
+      localRows: [localReview()],
+      remoteRows: {'review-1': remoteReview()},
+      entity: SyncEntity.review,
+    );
+
+    expect(changes, isEmpty);
+  });
+
+  test('a null local updated_at does not hand the win to the remote copy', () {
+    final changes = service.compareForTest(
+      localRows: [localLesson(updatedAt: null)],
+      remoteRows: {'lesson-1': remoteLesson(name: 'نام ابری')},
+      entity: SyncEntity.lesson,
+    );
+
+    expect(changes, hasLength(1));
+    // A null timestamp used to be read as 1970, so the remote row always won
+    // and overwrote local data with no prompt.
+    expect(changes.single.requiresExplicitApproval, isTrue);
+  });
+
+  test('an unparseable remote timestamp also requires approval', () {
+    final changes = service.compareForTest(
+      localRows: [localLesson()],
+      remoteRows: {
+        'lesson-1': remoteLesson(name: 'نام ابری', updatedAt: 'not-a-date'),
+      },
+      entity: SyncEntity.lesson,
+    );
+
+    expect(changes, hasLength(1));
+    expect(changes.single.requiresExplicitApproval, isTrue);
+  });
+
+  test('matching content is left alone even when timestamps differ', () {
+    final changes = service.compareForTest(
+      localRows: [localLesson(updatedAt: '2026-08-20T10:00:00.000Z')],
+      remoteRows: {'lesson-1': remoteLesson(updatedAt: 'not-a-date')},
+      entity: SyncEntity.lesson,
+    );
+
+    // Nothing to reconcile: the records already agree on every synced field.
+    expect(changes, isEmpty);
+  });
+
+  test('records present on only one side move in the right direction', () {
+    final changes = service.compareForTest(
+      localRows: [localLesson(syncId: 'local-only')],
+      remoteRows: {'remote-only': remoteLesson()},
+      entity: SyncEntity.lesson,
+    );
+
+    expect(changes, hasLength(2));
+    final byId = {for (final change in changes) change.id: change};
+    expect(byId['remote-only']!.direction, SyncDirection.receive);
+    expect(byId['local-only']!.direction, SyncDirection.upload);
+  });
+
+  test('local rows without a sync id are ignored by the comparison', () {
+    final changes = service.compareForTest(
+      localRows: [
+        {...localLesson(), 'sync_id': null},
+      ],
+      remoteRows: const {},
+      entity: SyncEntity.lesson,
+    );
+
+    expect(changes, isEmpty);
+  });
+
+  group('local backups', () {
+    test('are listed newest first with their record counts', () async {
+      await appDatabase.db.insert('sync_backups', {
+        'backup_id': 'older',
+        'created_at': '2026-08-20T10:00:00.000Z',
+        'state': 'applied',
+        'summary': '{"lessons":2,"reviews":5}',
+        'payload': '{"lessons":[],"reviews":[]}',
+      });
+      await appDatabase.db.insert('sync_backups', {
+        'backup_id': 'newer',
+        'created_at': '2026-08-25T10:00:00.000Z',
+        'state': 'prepared',
+        'summary': '{"lessons":3,"reviews":9}',
+        'payload': '{"lessons":[],"reviews":[]}',
+      });
+
+      final backups = await service.localBackups();
+
+      expect(backups.map((b) => b.backupId), ['newer', 'older']);
+      expect(backups.first.lessonCount, 3);
+      expect(backups.first.reviewCount, 9);
+      expect(backups.last.state, 'applied');
+    });
+
+    test('restore replaces current data with the snapshot', () async {
+      await appDatabase.db.insert('lessons', {
+        'sync_id': 'live-lesson',
+        'name': 'درس فعلی',
+        'created_at': '2026-08-28T10:00:00.000Z',
+        'updated_at': '2026-08-28T10:00:00.000Z',
+      });
+
+      await appDatabase.db.insert('sync_backups', {
+        'backup_id': 'backup-1',
+        'created_at': '2026-08-25T10:00:00.000Z',
+        'state': 'prepared',
+        'summary': '{"lessons":1,"reviews":1}',
+        'payload': '''
+{
+  "lessons": [
+    {
+      "lesson_id": 7,
+      "sync_id": "restored-lesson",
+      "name": "درس بازگردانی‌شده",
+      "category": null,
+      "description": null,
+      "created_at": "2026-08-01T10:00:00.000Z",
+      "updated_at": "2026-08-01T10:00:00.000Z",
+      "deleted_at": null,
+      "is_archived": 0
+    }
+  ],
+  "reviews": [
+    {
+      "session_id": 3,
+      "sync_id": "restored-review",
+      "lesson_id": 7,
+      "start_time": "2026-08-01T09:00:00.000Z",
+      "end_time": "2026-08-01T09:20:00.000Z",
+      "duration_seconds": 1200,
+      "counts_as_review": 1,
+      "notes": null,
+      "created_at": "2026-08-01T09:20:00.000Z",
+      "updated_at": "2026-08-01T09:20:00.000Z",
+      "deleted_at": null
+    }
+  ]
+}
+''',
+      });
+
+      await service.restoreBackup('backup-1');
+
+      final lessons = await appDatabase.db.query('lessons');
+      expect(lessons, hasLength(1));
+      expect(lessons.single['name'], 'درس بازگردانی‌شده');
+
+      final reviews = await appDatabase.db.query('review_sessions');
+      expect(reviews, hasLength(1));
+      expect(reviews.single['duration_seconds'], 1200);
+    });
+
+    test('restoring a missing backup reports it instead of wiping data',
+        () async {
+      await appDatabase.db.insert('lessons', {
+        'sync_id': 'live-lesson',
+        'name': 'درس فعلی',
+        'created_at': '2026-08-28T10:00:00.000Z',
+        'updated_at': '2026-08-28T10:00:00.000Z',
+      });
+
+      await expectLater(
+        service.restoreBackup('does-not-exist'),
+        throwsA(isA<StateError>()),
+      );
+      expect(await appDatabase.db.query('lessons'), hasLength(1));
+    });
+  });
+}

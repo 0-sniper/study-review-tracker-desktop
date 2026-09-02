@@ -1,0 +1,237 @@
+/// Database bootstrap: picks the right sqflite factory for the current
+/// platform, opens (or creates) the database file in the app's data
+/// directory, and creates the schema on first run.
+library;
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:sqflite/sqflite.dart';
+
+import '../config/app_config.dart';
+import '../utils/sync_utils.dart';
+import 'app_directory.dart';
+import 'database_factory.dart';
+import 'exceptions.dart';
+
+class AppDatabase {
+  AppDatabase._(this.db);
+
+  /// Marks that the one-time sync-metadata backfill has already run.
+  static const String _backfillMarkerKey = 'sync_backfill_completed_at';
+
+  final Database db;
+
+  static Future<AppDatabase> open() async {
+    final factory = getDatabaseFactory();
+    final dbPath = await getAppDatabasePath(AppConfig.dbFileName);
+    return openWith(factory: factory, path: dbPath);
+  }
+
+  /// Opens a database at an explicit path with an explicit factory. Lets tests
+  /// exercise the schema, migrations, and backfill against an in-memory
+  /// database without touching the real application support directory.
+  @visibleForTesting
+  static Future<AppDatabase> openWith({
+    required DatabaseFactory factory,
+    required String path,
+    int version = AppConfig.dbVersion,
+  }) async {
+    try {
+      final db = await factory.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: version,
+          onConfigure: _onConfigure,
+          onCreate: _onCreate,
+          onUpgrade: _onUpgrade,
+          onDowngrade: _onDowngrade,
+        ),
+      );
+      await _backfillSyncMetadata(db);
+      return AppDatabase._(db);
+    } catch (e) {
+      throw RepositoryException('باز کردن پایگاه داده انجام نشد: $e');
+    }
+  }
+
+  Future<void> close() => db.close();
+
+  static Future<void> _onConfigure(Database db) async {
+    await db.execute('PRAGMA foreign_keys = ON');
+  }
+
+  /// Running an older build against a newer file would otherwise throw and
+  /// leave the app permanently unable to start. The schema is additive, so an
+  /// older version can read a newer file; only the recorded version is lowered.
+  static Future<void> _onDowngrade(
+      Database db, int oldVersion, int newVersion) async {
+    await _createSyncTables(db);
+    await _createIndexes(db);
+  }
+
+  static Future<void> _onCreate(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE lessons (
+          lesson_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+          sync_id       TEXT,
+          name          TEXT NOT NULL COLLATE NOCASE UNIQUE,
+          category      TEXT,
+          description   TEXT,
+          created_at    TEXT NOT NULL,
+          updated_at    TEXT,
+          deleted_at    TEXT,
+          is_archived   INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE review_sessions (
+          session_id        INTEGER PRIMARY KEY AUTOINCREMENT,
+          sync_id           TEXT,
+          lesson_id         INTEGER NOT NULL REFERENCES lessons(lesson_id) ON DELETE CASCADE,
+          start_time        TEXT NOT NULL,
+          end_time          TEXT NOT NULL,
+          duration_seconds  INTEGER NOT NULL,
+          counts_as_review  INTEGER NOT NULL DEFAULT 1,
+          notes             TEXT,
+          created_at        TEXT NOT NULL,
+          updated_at        TEXT,
+          deleted_at        TEXT
+      )
+    ''');
+    await _createSyncTables(db);
+    await _createIndexes(db);
+  }
+
+  /// `IF NOT EXISTS` throughout so the same helper is safe from onCreate,
+  /// onUpgrade, and onDowngrade - a partially-migrated file would otherwise
+  /// fail the whole migration on an already-present index.
+  static Future<void> _createIndexes(Database db) async {
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_review_lesson_id ON review_sessions(lesson_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_review_start_time ON review_sessions(start_time)');
+    await db.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_lessons_sync_id ON lessons(sync_id)');
+    await db.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_sync_id ON review_sessions(sync_id)');
+    // Every read path filters on deleted_at, and the statistics aggregates add
+    // counts_as_review + a start_time range on top of it.
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_reviews_active_start ON review_sessions(deleted_at, counts_as_review, start_time)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_reviews_lesson_start ON review_sessions(lesson_id, start_time)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_lessons_active ON lessons(deleted_at, is_archived)');
+  }
+
+  static Future<void> _onUpgrade(
+      Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await _addColumnIfMissing(db, 'lessons', 'sync_id', 'TEXT');
+      await _addColumnIfMissing(db, 'lessons', 'updated_at', 'TEXT');
+      await _addColumnIfMissing(db, 'lessons', 'deleted_at', 'TEXT');
+      await _addColumnIfMissing(db, 'review_sessions', 'sync_id', 'TEXT');
+      await _addColumnIfMissing(db, 'review_sessions', 'updated_at', 'TEXT');
+      await _addColumnIfMissing(db, 'review_sessions', 'deleted_at', 'TEXT');
+      await _createSyncTables(db);
+    }
+    if (oldVersion < 3) {
+      await _addColumnIfMissing(db, 'review_sessions', 'counts_as_review',
+          'INTEGER NOT NULL DEFAULT 1');
+    }
+    // Version 4 adds no columns, only the composite indexes below.
+    await _createIndexes(db);
+  }
+
+  /// SQLite has no `ADD COLUMN IF NOT EXISTS`. A file whose columns were added
+  /// by an interrupted migration but whose user_version was never bumped would
+  /// otherwise fail the whole upgrade on every subsequent launch.
+  static Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String type,
+  ) async {
+    final columns = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = columns.any((row) => row['name'] == column);
+    if (exists) return;
+    await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
+  }
+
+  static Future<void> _createSyncTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_backups (
+          backup_id TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          state TEXT NOT NULL,
+          summary TEXT NOT NULL,
+          payload TEXT NOT NULL
+      )
+    ''');
+  }
+
+  /// Fills in sync_id/updated_at for rows written before the sync columns
+  /// existed, and mints the per-device id.
+  ///
+  /// This used to scan both tables on every launch and issue one UPDATE per
+  /// row, so startup cost grew with history forever. Now it runs inside a
+  /// single transaction, only touches rows that actually need it, and records a
+  /// marker so subsequent launches skip the scan entirely.
+  static Future<void> _backfillSyncMetadata(Database db) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+
+    await db.transaction((txn) async {
+      final device = await txn.query(
+        'sync_meta',
+        where: 'key = ?',
+        whereArgs: ['device_id'],
+        limit: 1,
+      );
+      if (device.isEmpty) {
+        await txn.insert('sync_meta', {
+          'key': 'device_id',
+          'value': newSyncId(),
+        });
+      }
+
+      final marker = await txn.query(
+        'sync_meta',
+        where: 'key = ?',
+        whereArgs: [_backfillMarkerKey],
+        limit: 1,
+      );
+      if (marker.isNotEmpty) return;
+
+      for (final table in const ['lessons', 'review_sessions']) {
+        final idColumn = table == 'lessons' ? 'lesson_id' : 'session_id';
+        final rows = await txn.query(
+          table,
+          columns: [idColumn, 'sync_id', 'created_at', 'updated_at'],
+          where: 'sync_id IS NULL OR updated_at IS NULL',
+        );
+        for (final row in rows) {
+          await txn.update(
+            table,
+            {
+              if (row['sync_id'] == null) 'sync_id': newSyncId(),
+              if (row['updated_at'] == null)
+                'updated_at': row['created_at'] ?? now,
+            },
+            where: '$idColumn = ?',
+            whereArgs: [row[idColumn]],
+          );
+        }
+      }
+
+      await txn.insert('sync_meta', {
+        'key': _backfillMarkerKey,
+        'value': now,
+      });
+    });
+  }
+}

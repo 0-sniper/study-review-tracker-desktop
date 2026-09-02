@@ -1,0 +1,167 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:study_review_tracker/data/app_database.dart';
+import 'package:study_review_tracker/data/exceptions.dart';
+import 'package:study_review_tracker/data/lesson_repository.dart';
+import 'package:study_review_tracker/data/review_repository.dart';
+import 'package:study_review_tracker/models/lesson.dart';
+import 'package:study_review_tracker/view_models/active_review_view_model.dart';
+
+/// A repository that fails every write, to prove a failed save does not throw
+/// away the session the user just recorded.
+class _FailingReviewRepository extends ReviewRepository {
+  _FailingReviewRepository(super.db);
+
+  var createCalls = 0;
+
+  @override
+  Future<Never> create(
+    int lessonId,
+    DateTime startTime,
+    DateTime endTime, {
+    Duration? activeDuration,
+    bool countsAsReview = true,
+    String? notes,
+  }) async {
+    createCalls++;
+    throw const RepositoryException('دیسک پر است.');
+  }
+}
+
+void main() {
+  sqfliteFfiInit();
+
+  late AppDatabase appDatabase;
+  late Lesson lesson;
+
+  setUp(() async {
+    appDatabase = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    lesson = await LessonRepository(appDatabase.db).create('فیزیک', null, null);
+  });
+
+  tearDown(() async {
+    await appDatabase.close();
+  });
+
+  test('stop persists the session and then clears the timer', () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    viewModel.start(title: 'مرور فصل ۲');
+    expect(viewModel.isRunning, isTrue);
+    expect(viewModel.interactionLocked.value, isTrue);
+
+    // The minimum session length is 5 seconds, so wait past it.
+    await Future<void>.delayed(const Duration(seconds: 6));
+
+    final error = await viewModel.stop();
+
+    expect(error, isNull);
+    expect(viewModel.isRunning, isFalse);
+    expect(viewModel.lesson, isNull);
+    expect(viewModel.interactionLocked.value, isFalse);
+
+    final stored = await reviews.getAll();
+    expect(stored, hasLength(1));
+    expect(stored.single.notes, 'مرور فصل ۲');
+    expect(stored.single.durationSeconds, greaterThanOrEqualTo(5));
+  });
+
+  test('a failed save keeps the session recoverable instead of losing it',
+      () async {
+    final failing = _FailingReviewRepository(appDatabase.db);
+    final viewModel = ActiveReviewViewModel(reviewRepository: failing);
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    viewModel.start();
+    await Future<void>.delayed(const Duration(seconds: 6));
+
+    final error = await viewModel.stop();
+
+    expect(error, 'دیسک پر است.');
+    // The state used to be cleared before the insert, so the recorded time was
+    // gone for good the moment the write failed.
+    expect(viewModel.isRunning, isTrue);
+    expect(viewModel.isPaused, isTrue);
+    expect(viewModel.lesson, lesson);
+    expect(viewModel.elapsed.inSeconds, greaterThanOrEqualTo(5));
+
+    // Retrying is possible.
+    final retry = await viewModel.stop();
+    expect(retry, 'دیسک پر است.');
+    expect(failing.createCalls, 2);
+  });
+
+  test('pause excludes break time from the persisted duration', () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    viewModel.start();
+    await Future<void>.delayed(const Duration(seconds: 6));
+    viewModel.pause();
+    final atPause = viewModel.elapsed;
+
+    await Future<void>.delayed(const Duration(seconds: 3));
+    // The paused interval must not accumulate.
+    expect(viewModel.elapsed, atPause);
+
+    final error = await viewModel.stop();
+    expect(error, isNull);
+
+    final stored = await reviews.getAll();
+    expect(stored.single.durationSeconds, atPause.inSeconds);
+    expect(stored.single.durationSeconds, lessThan(9));
+  });
+
+  test('cancel discards the session without writing anything', () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    viewModel.start();
+    viewModel.cancel();
+
+    expect(viewModel.isRunning, isFalse);
+    expect(viewModel.interactionLocked.value, isFalse);
+    expect(await reviews.getAll(), isEmpty);
+  });
+
+  test('concurrent stops write the session only once', () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    viewModel.start();
+    await Future<void>.delayed(const Duration(seconds: 6));
+
+    // The overlay window and the in-page button can both fire a stop.
+    final results = await Future.wait([viewModel.stop(), viewModel.stop()]);
+
+    expect(results.every((error) => error == null), isTrue);
+    expect(await reviews.getAll(), hasLength(1));
+  });
+
+  test('lesson switching is blocked while a session exists', () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final other = await LessonRepository(appDatabase.db)
+        .create('شیمی', null, null);
+    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    viewModel.start();
+    viewModel.setLesson(other);
+
+    expect(viewModel.lesson, lesson);
+  });
+}

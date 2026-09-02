@@ -1,0 +1,162 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:study_review_tracker/data/app_database.dart';
+import 'package:study_review_tracker/data/lesson_repository.dart';
+import 'package:study_review_tracker/data/review_repository.dart';
+import 'package:study_review_tracker/services/import_service.dart';
+
+/// Import is the path most user data arrives through, and re-importing the
+/// same file must be a no-op. Previously untested.
+void main() {
+  sqfliteFfiInit();
+
+  late AppDatabase appDatabase;
+  late ImportService importService;
+  late LessonRepository lessons;
+  late ReviewRepository reviews;
+
+  setUp(() async {
+    appDatabase = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    lessons = LessonRepository(appDatabase.db);
+    reviews = ReviewRepository(appDatabase.db);
+    importService = ImportService(lessons, reviews);
+  });
+
+  tearDown(() async {
+    await appDatabase.close();
+  });
+
+  const header =
+      'lesson_id,lesson_name,lesson_notes,lesson_createdAt,review_id,'
+      'review_startTime,review_durationMinutes,review_sessionName';
+
+  String csv(List<String> rows) => '$header\n${rows.join('\n')}';
+
+  test('imports lessons and their sessions', () async {
+    final result = await importService.importCsv(csv([
+      'L1,ریاضی,یادداشت,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,فصل ۱',
+      'L1,ریاضی,یادداشت,2026-08-01T08:00:00.000Z,R2,2026-08-21T09:00:00.000Z,45,فصل ۲',
+      'L2,فیزیک,,2026-08-02T08:00:00.000Z,R3,2026-08-22T09:00:00.000Z,20,',
+    ]));
+
+    expect(result.lessonsCreated, 2);
+    expect(result.lessonsMatched, 0);
+    expect(result.sessionsImported, 3);
+    expect(result.sessionsSkippedDuplicate, 0);
+    expect(result.rowsSkippedInvalid, 0);
+
+    expect(await lessons.getAll(), hasLength(2));
+    final stored = await reviews.getAll();
+    expect(stored, hasLength(3));
+    expect(stored.map((s) => s.durationSeconds), containsAll([1800, 2700, 1200]));
+  });
+
+  test('re-importing the same file changes nothing', () async {
+    final content = csv([
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,فصل ۱',
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R2,2026-08-21T09:00:00.000Z,45,فصل ۲',
+    ]);
+
+    await importService.importCsv(content);
+    final second = await importService.importCsv(content);
+
+    expect(second.lessonsCreated, 0);
+    expect(second.lessonsMatched, 1);
+    expect(second.sessionsImported, 0);
+    expect(second.sessionsSkippedDuplicate, 2);
+    expect(await reviews.getAll(), hasLength(2));
+  });
+
+  test('merges into an existing lesson by case-insensitive name', () async {
+    await lessons.create('ریاضی', null, null);
+
+    final result = await importService.importCsv(csv([
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+    ]));
+
+    expect(result.lessonsCreated, 0);
+    expect(result.lessonsMatched, 1);
+    expect(await lessons.getAll(), hasLength(1));
+  });
+
+  test('two source ids sharing one name collapse into a single lesson',
+      () async {
+    final result = await importService.importCsv(csv([
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+      'L2,ریاضی,,2026-08-01T08:00:00.000Z,R2,2026-08-21T09:00:00.000Z,30,',
+    ]));
+
+    expect(await lessons.getAll(), hasLength(1));
+    expect(result.sessionsImported, 2);
+  });
+
+  test('a duplicated start time within one file is imported once', () async {
+    final result = await importService.importCsv(csv([
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R2,2026-08-20T09:00:00.000Z,30,',
+    ]));
+
+    expect(result.sessionsImported, 1);
+    expect(result.sessionsSkippedDuplicate, 1);
+    expect(await reviews.getAll(), hasLength(1));
+  });
+
+  test('invalid rows are counted and skipped, not fatal', () async {
+    final result = await importService.importCsv(csv([
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R2,not-a-date,30,',
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R3,2026-08-21T09:00:00.000Z,0,',
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R4,2026-08-22T09:00:00.000Z,abc,',
+    ]));
+
+    expect(result.sessionsImported, 1);
+    expect(result.rowsSkippedInvalid, 3);
+  });
+
+  test('a lesson row with no reviews still creates the lesson', () async {
+    final result = await importService.importCsv(csv([
+      'L1,ریاضی,توضیح,2026-08-01T08:00:00.000Z,,,,',
+    ]));
+
+    expect(result.lessonsCreated, 1);
+    expect(result.sessionsImported, 0);
+    expect(await lessons.getAll(), hasLength(1));
+  });
+
+  test('quoted fields containing commas are parsed correctly', () async {
+    await importService.importCsv(csv([
+      'L1,"ریاضی, پیشرفته",,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,"فصل ۱, بخش ۲"',
+    ]));
+
+    expect((await lessons.getAll()).single.name, 'ریاضی, پیشرفته');
+    expect((await reviews.getAll()).single.notes, 'فصل ۱, بخش ۲');
+  });
+
+  test('a UTF-8 BOM at the start of the file is stripped', () async {
+    final result = await importService.importCsv('\uFEFF${csv([
+          'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+        ])}');
+
+    expect(result.lessonsCreated, 1);
+    expect((await lessons.getAll()).single.name, 'ریاضی');
+  });
+
+  test('a file with no data rows is rejected with a Persian message', () async {
+    await expectLater(
+      importService.importCsv(header),
+      throwsA(
+        isA<Exception>().having((e) => e.toString(), 'message', contains('CSV')),
+      ),
+    );
+  });
+
+  test('a file missing the required columns is rejected', () async {
+    await expectLater(
+      importService.importCsv('a,b,c\n1,2,3'),
+      throwsA(isA<Exception>()),
+    );
+  });
+}

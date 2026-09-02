@@ -1,0 +1,51 @@
+name: study_review_tracker
+description: A desktop app for tracking study review sessions.
+publish_to: "none"
+version: 1.5.10+33
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:      # ← اضافه شد (برای RTL)
+    sdk: flutter
+  intl: ^0.20.2               # ← اضافه شد (برای فارسی)
+
+  sqflite: ^2.4.0
+  sqflite_common_ffi: ^2.3.7
+  path: ^1.9.0
+  path_provider: ^2.1.4
+  excel: ^4.0.6
+  file_selector: ^1.0.3
+  fl_chart: ^0.69.0
+  cupertino_icons: ^1.0.8
+  sqflite_common_ffi_web: ^1.1.2
+  firebase_core: ^3.8.0
+  firebase_auth: ^5.3.3
+  cloud_firestore: ^5.5.0
+  shared_preferences: ^2.3.2
+  permission_handler: ^11.3.1
+  desktop_multi_window: ^0.3.0
+  window_manager: ^0.5.2
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/app_icon.png
+
+  fonts:
+    - family: Vazirmatn       # ← فونت فارسی
+      fonts:
+        - asset: fonts/Vazirmatn-Regular.ttf
+        - asset: fonts/Vazirmatn-Bold.ttf
+          weight: 700
+    - family: Roboto
+      fonts:
+        - asset: fonts/Roboto.woff2

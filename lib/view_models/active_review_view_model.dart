@@ -1,0 +1,194 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../data/exceptions.dart';
+import '../data/review_repository.dart';
+import '../models/lesson.dart';
+import '../utils/time_utils.dart';
+
+/// Owns the single in-progress review session, including pauses. Only active
+/// study time is persisted, so a break never inflates the recorded statistics.
+class ActiveReviewViewModel extends ChangeNotifier {
+  ActiveReviewViewModel({required this.reviewRepository});
+
+  final ReviewRepository reviewRepository;
+
+  Lesson? _lesson;
+  DateTime? _sessionStartedAt;
+  DateTime? _activeSegmentStartedAt;
+  Duration _accumulated = Duration.zero;
+  Timer? _ticker;
+  final ValueNotifier<bool> _interactionLocked = ValueNotifier(false);
+  bool _isPaused = false;
+  bool _countsAsReview = true;
+  bool _saving = false;
+  String _sessionTitle = '';
+
+  Lesson? get lesson => _lesson;
+  String get sessionTitle => _sessionTitle;
+  bool get countsAsReview => _countsAsReview;
+  bool get isSaving => _saving;
+  bool get isRunning =>
+      _lesson != null && (_activeSegmentStartedAt != null || _isPaused);
+  bool get isPaused => isRunning && _isPaused;
+
+  /// Changes only when lesson switching should be locked or unlocked, unlike
+  /// the per-second timer notifications used by the active-review display.
+  ValueListenable<bool> get interactionLocked => _interactionLocked;
+
+  Duration get elapsed {
+    final activeSegment = _activeSegmentStartedAt;
+    if (activeSegment == null) return _accumulated;
+    return _accumulated + DateTime.now().difference(activeSegment);
+  }
+
+  /// The sidebar should disable lesson switching while a session exists, even
+  /// when that session is paused.
+  void setLesson(Lesson? lesson) {
+    if (isRunning) return;
+    _lesson = lesson;
+    notifyListeners();
+  }
+
+  void start({String? title, bool countsAsReview = true}) {
+    if (_lesson == null || isRunning) return;
+    final now = DateTime.now();
+    _sessionTitle = title?.trim() ?? '';
+    _countsAsReview = countsAsReview;
+    _sessionStartedAt = now;
+    _activeSegmentStartedAt = now;
+    _accumulated = Duration.zero;
+    _isPaused = false;
+    _interactionLocked.value = true;
+    _startTicker();
+    notifyListeners();
+  }
+
+  void pause() {
+    final activeSegment = _activeSegmentStartedAt;
+    if (_saving || !isRunning || activeSegment == null) return;
+    _accumulated += DateTime.now().difference(activeSegment);
+    _activeSegmentStartedAt = null;
+    _isPaused = true;
+    _ticker?.cancel();
+    _ticker = null;
+    notifyListeners();
+  }
+
+  void resume() {
+    if (_saving || !isPaused) return;
+    _activeSegmentStartedAt = DateTime.now();
+    _isPaused = false;
+    _startTicker();
+    notifyListeners();
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => notifyListeners(),
+    );
+  }
+
+  void cancel() {
+    if (_saving) return;
+    _clearSession();
+  }
+
+  /// Saves the session. Paused time is excluded from [elapsed], while the
+  /// original session start remains useful as the history timestamp.
+  ///
+  /// The session is persisted **before** the in-memory state is cleared, so a
+  /// failed insert leaves the timer intact and the user can retry instead of
+  /// losing the study time. [_saving] makes concurrent stops (the overlay
+  /// window and the in-page button can both fire) a no-op.
+  Future<String?> stop() async {
+    if (_saving) return null;
+    if (!isRunning || _lesson == null || _sessionStartedAt == null) return null;
+
+    final activeSegment = _activeSegmentStartedAt;
+    final endedAt = DateTime.now();
+    final wallClockDuration = endedAt.difference(_sessionStartedAt!);
+    final measuredActiveDuration = _accumulated +
+        (activeSegment == null
+            ? Duration.zero
+            : endedAt.difference(activeSegment));
+    final activeDuration = reconcileActiveDuration(
+      activeDuration: measuredActiveDuration,
+      wallClockDuration: wallClockDuration,
+    );
+    final lessonId = _lesson!.lessonId;
+    if (lessonId == null) {
+      return 'این درس هنوز ذخیره نشده است؛ مرور ثبت نشد.';
+    }
+    final sessionTitle = _sessionTitle;
+    final countsAsReview = _countsAsReview;
+    final startedAt = _sessionStartedAt!;
+
+    // Freeze the timer while saving so the displayed elapsed time matches
+    // what is being persisted, but keep the session alive (and therefore
+    // recoverable) until the insert succeeds.
+    _saving = true;
+    _ticker?.cancel();
+    _ticker = null;
+    _accumulated = activeDuration;
+    _activeSegmentStartedAt = null;
+    _isPaused = true;
+    notifyListeners();
+
+    try {
+      await reviewRepository.create(
+        lessonId,
+        startedAt,
+        endedAt,
+        activeDuration: activeDuration,
+        countsAsReview: countsAsReview,
+        notes: sessionTitle.isEmpty ? null : sessionTitle,
+      );
+      _clearSession();
+      return null;
+    } on ValidationException catch (e) {
+      _restoreAfterFailedSave();
+      return e.message;
+    } on RepositoryException catch (e) {
+      _restoreAfterFailedSave();
+      return e.message;
+    } catch (e) {
+      _restoreAfterFailedSave();
+      return 'ثبت مرور با خطای غیرمنتظره روبه‌رو شد: $e';
+    } finally {
+      _saving = false;
+    }
+  }
+
+  void _clearSession() {
+    _ticker?.cancel();
+    _ticker = null;
+    _lesson = null;
+    _sessionStartedAt = null;
+    _activeSegmentStartedAt = null;
+    _accumulated = Duration.zero;
+    _isPaused = false;
+    _sessionTitle = '';
+    _countsAsReview = true;
+    _interactionLocked.value = false;
+    notifyListeners();
+  }
+
+  /// Leaves the session on screen in a paused state so the user can retry the
+  /// save instead of silently losing the recorded time.
+  void _restoreAfterFailedSave() {
+    _isPaused = true;
+    _activeSegmentStartedAt = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    _interactionLocked.dispose();
+    super.dispose();
+  }
+}

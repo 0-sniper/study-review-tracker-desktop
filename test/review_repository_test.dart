@@ -1,0 +1,255 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:study_review_tracker/data/app_database.dart';
+import 'package:study_review_tracker/data/exceptions.dart';
+import 'package:study_review_tracker/data/lesson_repository.dart';
+import 'package:study_review_tracker/data/review_repository.dart';
+import 'package:study_review_tracker/utils/time_utils.dart';
+
+/// Covers the repository behaviour that the statistics and history screens
+/// depend on. These paths had no tests, and three of the bugs exercised below
+/// (local-day bucketing, wall-clock duration on edit, the per-launch backfill)
+/// were silent data problems rather than crashes.
+void main() {
+  sqfliteFfiInit();
+
+  late AppDatabase appDatabase;
+  late LessonRepository lessons;
+  late ReviewRepository reviews;
+
+  setUp(() async {
+    appDatabase = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    lessons = LessonRepository(appDatabase.db);
+    reviews = ReviewRepository(appDatabase.db);
+  });
+
+  tearDown(() async {
+    await appDatabase.close();
+  });
+
+  Future<int> createLesson([String name = 'زیست‌شناسی']) async {
+    final lesson = await lessons.create(name, null, null);
+    return lesson.lessonId!;
+  }
+
+  group('getDailyActivity', () {
+    test('buckets sessions by local calendar day', () async {
+      final lessonId = await createLesson();
+      final today = localMidnight(DateTime.now());
+
+      // 00:30 and 23:30 local on the same day. Under UTC bucketing these land
+      // on different days for any non-zero offset, and the late one can fall
+      // outside the range entirely.
+      final earlyMorning = today.add(const Duration(hours: 0, minutes: 30));
+      final lateEvening = today.add(const Duration(hours: 23, minutes: 30));
+
+      await reviews.create(
+        lessonId,
+        earlyMorning,
+        earlyMorning.add(const Duration(minutes: 10)),
+      );
+      await reviews.create(
+        lessonId,
+        lateEvening,
+        lateEvening.add(const Duration(minutes: 20)),
+      );
+
+      final activity = await reviews.getDailyActivity(days: 7);
+
+      expect(activity, hasLength(7));
+      expect(activity.last.date, today);
+      expect(activity.last.reviewCount, 2,
+          reason: 'both sessions started on the local day "today"');
+      expect(activity.last.totalSeconds, (10 + 20) * 60);
+      // No other day picked anything up.
+      for (final day in activity.take(6)) {
+        expect(day.reviewCount, 0, reason: 'unexpected activity on ${day.date}');
+      }
+    });
+
+    test('returns local-midnight dates covering a contiguous range', () async {
+      final activity = await reviews.getDailyActivity(days: 28);
+
+      expect(activity, hasLength(28));
+      for (final day in activity) {
+        expect(day.date.hour, 0);
+        expect(day.date.minute, 0);
+        expect(day.date.isUtc, isFalse);
+      }
+      for (var i = 1; i < activity.length; i++) {
+        expect(
+          activity[i].date,
+          addLocalDays(activity[i - 1].date, 1),
+          reason: 'days must be consecutive with no gaps or repeats',
+        );
+      }
+      expect(activity.last.date, localMidnight(DateTime.now()));
+    });
+
+    test('excludes soft-deleted and non-counting sessions', () async {
+      final lessonId = await createLesson();
+      final start = localMidnight(DateTime.now()).add(const Duration(hours: 9));
+
+      final counted = await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+      );
+      await reviews.create(
+        lessonId,
+        start.add(const Duration(hours: 1)),
+        start.add(const Duration(hours: 1, minutes: 10)),
+        countsAsReview: false,
+      );
+      final deleted = await reviews.create(
+        lessonId,
+        start.add(const Duration(hours: 2)),
+        start.add(const Duration(hours: 2, minutes: 10)),
+      );
+      await reviews.delete(deleted.sessionId!);
+
+      final activity = await reviews.getDailyActivity(days: 2);
+      expect(activity.last.reviewCount, 1);
+      expect(activity.last.totalSeconds, 600);
+      expect(counted.countsAsReview, isTrue);
+    });
+  });
+
+  group('update', () {
+    test('preserves the recorded active duration by default', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(hours: 2));
+      final end = start.add(const Duration(hours: 1));
+
+      // A one-hour window in which only 10 minutes were actually studied.
+      final created = await reviews.create(
+        lessonId,
+        start,
+        end,
+        activeDuration: const Duration(minutes: 10),
+      );
+      expect(created.durationSeconds, 600);
+
+      // Re-saving the same range from the history editor must not turn the
+      // 10 active minutes into the full wall-clock hour.
+      await reviews.update(created.sessionId!, lessonId, start, end);
+
+      final stored = await reviews.getAll();
+      expect(stored.single.durationSeconds, 600);
+    });
+
+    test('clamps an explicit duration to the new wall-clock range', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(hours: 2));
+      final created = await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(hours: 1)),
+        activeDuration: const Duration(minutes: 50),
+      );
+
+      // Shrink the range below the stored active duration.
+      final shorterEnd = start.add(const Duration(minutes: 20));
+      await reviews.update(created.sessionId!, lessonId, start, shorterEnd);
+
+      final stored = await reviews.getAll();
+      expect(stored.single.durationSeconds, 20 * 60);
+    });
+
+    test('rejects a reversed range and a missing session', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(hours: 1));
+      final created = await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 30)),
+      );
+
+      expect(
+        () => reviews.update(
+            created.sessionId!, lessonId, start, start.subtract(const Duration(minutes: 5))),
+        throwsA(isA<ValidationException>()),
+      );
+      expect(
+        () => reviews.update(
+            999999, lessonId, start, start.add(const Duration(minutes: 30))),
+        throwsA(isA<ValidationException>()),
+      );
+    });
+  });
+
+  group('soft deletes', () {
+    test('hide a lesson\'s reviews from history and stats', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(hours: 1));
+      await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 15)),
+      );
+
+      expect(await reviews.getAll(), hasLength(1));
+
+      await lessons.delete(lessonId);
+
+      expect(await reviews.getAll(), isEmpty,
+          reason: 'reviews join on a non-deleted lesson');
+      final perLesson = await reviews.getPerLessonStats();
+      expect(perLesson, isEmpty);
+    });
+  });
+
+  group('existsWithStartTime', () {
+    test('matches on the stored UTC instant regardless of input zone',
+        () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(hours: 3));
+      await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+      );
+
+      expect(await reviews.existsWithStartTime(lessonId, start), isTrue);
+      expect(await reviews.existsWithStartTime(lessonId, start.toUtc()), isTrue);
+      expect(
+        await reviews.existsWithStartTime(
+            lessonId, start.add(const Duration(seconds: 1))),
+        isFalse,
+      );
+    });
+  });
+
+  group('create', () {
+    test('rejects sessions shorter than the configured minimum', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(minutes: 5));
+
+      expect(
+        () => reviews.create(
+            lessonId, start, start.add(const Duration(seconds: 1))),
+        throwsA(isA<ValidationException>()),
+      );
+      expect(
+        () => reviews.create(lessonId, start, start),
+        throwsA(isA<ValidationException>()),
+      );
+    });
+
+    test('assigns a sync id and updated_at so the row is syncable', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(minutes: 30));
+      final created = await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+      );
+
+      expect(created.syncId, isNotNull);
+      expect(created.updatedAt, isNotNull);
+    });
+  });
+}
