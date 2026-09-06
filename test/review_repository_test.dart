@@ -177,6 +177,29 @@ void main() {
       expect(stored.single.durationSeconds, 600);
     });
 
+    test('updates duration when the editor supplies the new wall-clock duration', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(hours: 2));
+      final created = await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(hours: 1)),
+        activeDuration: const Duration(minutes: 5),
+      );
+
+      final editedEnd = start.add(const Duration(minutes: 20));
+      await reviews.update(
+        created.sessionId!,
+        lessonId,
+        start,
+        editedEnd,
+        durationSeconds: editedEnd.difference(start).inSeconds,
+      );
+
+      final stored = await reviews.getAll();
+      expect(stored.single.durationSeconds, 20 * 60);
+    });
+
     test('clamps an explicit duration to the new wall-clock range', () async {
       final lessonId = await createLesson();
       final start = DateTime.now().subtract(const Duration(hours: 2));

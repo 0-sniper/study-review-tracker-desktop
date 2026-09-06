@@ -274,6 +274,7 @@ class AppViewModel extends ChangeNotifier {
           lessonId,
           start,
           end,
+          durationSeconds: end.difference(start).inSeconds,
           notes: title?.trim().isEmpty ?? true ? null : title!.trim(),
         );
         await refresh();

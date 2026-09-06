@@ -394,6 +394,21 @@ class _HistoryTabState extends State<HistoryTab> {
                     value: end,
                     onChanged: (value) => setDialogState(() => end = value),
                   ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      end.isAfter(start)
+                          ? 'مدت جدید: ${formatDuration(end.difference(start).inSeconds)}'
+                          : 'زمان پایان باید بعد از زمان شروع باشد.',
+                      style: TextStyle(
+                        color: end.isAfter(start)
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).colorScheme.error,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                   if (error != null) ...[
                     const SizedBox(height: 8),
                     Text(
