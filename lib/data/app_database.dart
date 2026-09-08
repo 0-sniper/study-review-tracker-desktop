@@ -148,13 +148,14 @@ class AppDatabase {
         where: 'deleted_at IS NULL',
       );
     }
-    if (oldVersion < 6) {
-      // Repair the v5 migration above. Existing sessions were created before
-      // the explicit checkbox existed, so they must remain eligible reviews.
-      // New sessions created after v5 keep their explicit 0/1 choice.
+    if (oldVersion < 7) {
+      // There is no reliable way to infer whether a legacy study session was
+      // intended as a review. Keep every historical row in history, but make
+      // the review queue opt-in: only a new session explicitly marked by the
+      // user can enter it.
       await db.update(
         'review_sessions',
-        {'counts_as_review': 1},
+        {'counts_as_review': 0},
         where: 'deleted_at IS NULL',
       );
     }

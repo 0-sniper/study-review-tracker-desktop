@@ -242,8 +242,8 @@ void main() {
       expect(review['duration_seconds'], 1800);
       expect(review['sync_id'], isNotNull);
       expect(review['updated_at'], '2026-01-01T09:30:00.000Z');
-      expect(review['counts_as_review'], 1,
-          reason: 'legacy sessions must remain visible in the review queue');
+      expect(review['counts_as_review'], 0,
+          reason: 'legacy sessions must not be guessed as reviews');
     });
 
     test('is idempotent when the indexes already exist', () async {
