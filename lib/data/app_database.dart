@@ -139,12 +139,22 @@ class AppDatabase {
           'INTEGER NOT NULL DEFAULT 0');
     }
     if (oldVersion < 5) {
-      // Before the explicit review checkbox existed, the old schema defaulted
-      // every historical session to 1. Those rows were ordinary study history,
-      // not deliberate review-plan entries, so make them ineligible once.
+      // Version 5 introduced the explicit review flag. This branch originally
+      // reset every existing session to 0, which made all prior reviews vanish
+      // from the review queue even though the rows remained in history.
       await db.update(
         'review_sessions',
         {'counts_as_review': 0},
+        where: 'deleted_at IS NULL',
+      );
+    }
+    if (oldVersion < 6) {
+      // Repair the v5 migration above. Existing sessions were created before
+      // the explicit checkbox existed, so they must remain eligible reviews.
+      // New sessions created after v5 keep their explicit 0/1 choice.
+      await db.update(
+        'review_sessions',
+        {'counts_as_review': 1},
         where: 'deleted_at IS NULL',
       );
     }
