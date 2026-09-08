@@ -26,6 +26,7 @@ class HistoryTab extends StatefulWidget {
     int lessonId,
     DateTime start,
     DateTime end, {
+    required int durationSeconds,
     String? title,
   }) onEdit;
   final ValueChanged<int> onDelete;
@@ -340,6 +341,15 @@ class _HistoryTabState extends State<HistoryTab> {
     var start = DateTime.parse(session.startTime).toLocal();
     var end = DateTime.parse(session.endTime).toLocal();
     final titleController = TextEditingController(text: session.notes ?? '');
+    final durationHoursController = TextEditingController(
+      text: (session.durationSeconds ~/ 3600).toString(),
+    );
+    final durationMinutesController = TextEditingController(
+      text: ((session.durationSeconds % 3600) ~/ 60).toString(),
+    );
+    final durationSecondsController = TextEditingController(
+      text: (session.durationSeconds % 60).toString(),
+    );
     String? error;
 
     await showDialog<void>(
@@ -392,6 +402,42 @@ class _HistoryTabState extends State<HistoryTab> {
                     value: end,
                     onChanged: (value) => setDialogState(() => end = value),
                   ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: durationHoursController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'ساعت'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: durationMinutesController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'دقیقه'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: durationSecondsController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'ثانیه'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      'مدت رکورد مستقل از زمان شروع و پایان ذخیره می‌شود؛ برای جلسات متوقف‌شده آن را جداگانه اصلاح کنید.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
                   if (error != null) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -411,11 +457,30 @@ class _HistoryTabState extends State<HistoryTab> {
             ),
             FilledButton.icon(
               onPressed: () async {
+                final hours = int.tryParse(durationHoursController.text);
+                final minutes = int.tryParse(durationMinutesController.text);
+                final seconds = int.tryParse(durationSecondsController.text);
+                final durationSeconds = hours == null ||
+                        minutes == null ||
+                        seconds == null ||
+                        hours < 0 ||
+                        minutes < 0 ||
+                        minutes > 59 ||
+                        seconds < 0 ||
+                        seconds > 59
+                    ? null
+                    : hours * 3600 + minutes * 60 + seconds;
+                if (durationSeconds == null || durationSeconds < 5) {
+                  setDialogState(() => error =
+                      'مدت باید عدد معتبر و حداقل ۵ ثانیه باشد. دقیقه و ثانیه باید بین ۰ تا ۵۹ باشند.');
+                  return;
+                }
                 final message = await widget.onEdit(
                   session.sessionId!,
                   lessonId,
                   start,
                   end,
+                  durationSeconds: durationSeconds,
                   title: titleController.text,
                 );
                 if (message == null && dialogContext.mounted) {
@@ -432,6 +497,9 @@ class _HistoryTabState extends State<HistoryTab> {
       ),
     );
     titleController.dispose();
+    durationHoursController.dispose();
+    durationMinutesController.dispose();
+    durationSecondsController.dispose();
   }
 
   Future<void> _confirmDelete(

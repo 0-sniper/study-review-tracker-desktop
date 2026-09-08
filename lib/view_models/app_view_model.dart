@@ -266,6 +266,7 @@ class AppViewModel extends ChangeNotifier {
     int lessonId,
     DateTime start,
     DateTime end, {
+    required int durationSeconds,
     String? title,
   }) =>
       _guard(() async {
@@ -274,6 +275,7 @@ class AppViewModel extends ChangeNotifier {
           lessonId,
           start,
           end,
+          durationSeconds: durationSeconds,
           notes: title?.trim().isEmpty ?? true ? null : title!.trim(),
         );
         await refresh();

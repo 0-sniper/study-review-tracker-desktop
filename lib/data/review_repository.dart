@@ -79,13 +79,9 @@ class ReviewRepository {
     if (!endTime.isAfter(startTime)) {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
     }
-    final wallClock = endTime.difference(startTime);
     final Duration duration;
     if (durationSeconds != null) {
-      duration = reconcileActiveDuration(
-        activeDuration: Duration(seconds: durationSeconds),
-        wallClockDuration: wallClock,
-      );
+      duration = Duration(seconds: durationSeconds);
     } else {
       final existing = await db.query(
         'review_sessions',
@@ -97,10 +93,8 @@ class ReviewRepository {
       if (existing.isEmpty) {
         throw const ValidationException('مرور موردنظر پیدا نشد.');
       }
-      duration = reconcileActiveDuration(
-        activeDuration:
-            Duration(seconds: (existing.first['duration_seconds'] as int?) ?? 0),
-        wallClockDuration: wallClock,
+      duration = Duration(
+        seconds: (existing.first['duration_seconds'] as int?) ?? 0,
       );
     }
     if (duration.inSeconds < AppConfig.minSessionSeconds) {

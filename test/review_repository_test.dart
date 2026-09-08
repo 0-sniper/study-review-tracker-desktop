@@ -177,7 +177,7 @@ void main() {
       expect(stored.single.durationSeconds, 600);
     });
 
-    test('clamps an explicit duration to the new wall-clock range', () async {
+    test('keeps an explicit duration independent of the new wall-clock range', () async {
       final lessonId = await createLesson();
       final start = DateTime.now().subtract(const Duration(hours: 2));
       final created = await reviews.create(
@@ -187,12 +187,19 @@ void main() {
         activeDuration: const Duration(minutes: 50),
       );
 
-      // Shrink the range below the stored active duration.
+      // Shrink the range below the stored active duration. Paused time is not
+      // part of the wall-clock range semantics of the editor.
       final shorterEnd = start.add(const Duration(minutes: 20));
-      await reviews.update(created.sessionId!, lessonId, start, shorterEnd);
+      await reviews.update(
+        created.sessionId!,
+        lessonId,
+        start,
+        shorterEnd,
+        durationSeconds: 50 * 60,
+      );
 
       final stored = await reviews.getAll();
-      expect(stored.single.durationSeconds, 20 * 60);
+      expect(stored.single.durationSeconds, 50 * 60);
     });
 
     test('rejects a reversed range and a missing session', () async {
