@@ -456,12 +456,20 @@ class _HomeScreenState extends State<HomeScreen>
           lessons: _appViewModel.lessons,
           filterLessonId: _appViewModel.historyFilterLessonId,
           onFilterChanged: _appViewModel.setHistoryFilter,
-          onEdit: (sessionId, lessonId, start, end, {title}) async {
+          onEdit: (
+            sessionId,
+            lessonId,
+            start,
+            end, {
+            required durationSeconds,
+            title,
+          }) async {
             final error = await _appViewModel.updateReviewSession(
               sessionId,
               lessonId,
               start,
               end,
+              durationSeconds: durationSeconds,
               title: title,
             );
             if (error != null) _showInfo(error);

@@ -62,13 +62,13 @@ class ReviewRepository {
     int lessonId,
     DateTime startTime,
     DateTime endTime, {
+    required int durationSeconds,
     String? notes,
   }) async {
     if (!endTime.isAfter(startTime)) {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
     }
-    final duration = endTime.difference(startTime).inSeconds;
-    if (duration < AppConfig.minSessionSeconds) {
+    if (durationSeconds < AppConfig.minSessionSeconds) {
       throw ValidationException(
           'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.');
     }
@@ -79,7 +79,7 @@ class ReviewRepository {
           'lesson_id': lessonId,
           'start_time': startTime.toUtc().toIso8601String(),
           'end_time': endTime.toUtc().toIso8601String(),
-          'duration_seconds': duration,
+          'duration_seconds': durationSeconds,
           'notes': notes,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         },
