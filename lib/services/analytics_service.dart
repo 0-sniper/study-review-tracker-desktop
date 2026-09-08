@@ -46,6 +46,7 @@ class AnalyticsService {
     required List<ReviewSession> sessions,
     required List<DailyActivity> dailyActivity,
     required OverallStats overallStats,
+    DateTime? now,
   }) {
     final totalHours = overallStats.totalSeconds / _AnalyticsConstants.secondsPerHour;
     final velocity = totalHours > 0 ? overallStats.totalReviews / totalHours : 0.0;
@@ -54,7 +55,7 @@ class AnalyticsService {
       learningVelocity: _roundToTwoDecimals(velocity),
       consistencyScore: _calculateConsistency(dailyActivity),
       peakStudyHour: _findPeakHour(sessions),
-      forgettingRiskLessons: _calculateForgettingRisk(sessions),
+      forgettingRiskLessons: _calculateForgettingRisk(sessions, now: now),
       efficiencyTrend: _calculateEfficiencyTrend(dailyActivity),
       averageSessionMinutes: _calculateAverageSessionMinutes(overallStats),
       studyStreakDays: _calculateStreak(dailyActivity),
@@ -99,9 +100,12 @@ class AnalyticsService {
   }
 
   /// Counts lessons whose last review was more than [thresholdDays] ago.
-  int _calculateForgettingRisk(List<ReviewSession> sessions) {
-    final now = DateTime.now();
-    final threshold = now.subtract(
+  int _calculateForgettingRisk(
+    List<ReviewSession> sessions, {
+    DateTime? now,
+  }) {
+    final referenceTime = now ?? DateTime.now();
+    final threshold = referenceTime.subtract(
       const Duration(days: _AnalyticsConstants.forgettingRiskThresholdDays),
     );
 
