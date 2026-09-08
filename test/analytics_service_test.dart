@@ -73,6 +73,7 @@ void main() {
       ],
       dailyActivity: dailyActivity,
       overallStats: stats(reviews: 4, totalSeconds: 2 * 60 * 60),
+      now: now,
     );
 
     expect(insights.learningVelocity, 2.0);
