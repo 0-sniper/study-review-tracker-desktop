@@ -103,7 +103,6 @@ class ActiveReviewViewModel extends ChangeNotifier {
 
   void _startTicker() {
     _ticker?.cancel();
-    _elapsedNotifier.value = elapsed;
     _ticker = Timer.periodic(
       const Duration(seconds: 1),
       (_) => _elapsedNotifier.value = elapsed,
