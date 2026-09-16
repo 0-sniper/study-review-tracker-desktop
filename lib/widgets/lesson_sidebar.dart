@@ -116,7 +116,9 @@ class LessonSidebar extends StatelessWidget {
                       duration: const Duration(milliseconds: 170),
                       curve: Curves.easeOut,
                       margin: const EdgeInsets.symmetric(
-                          horizontal: 4, vertical: 2),
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: isSelected
                             ? color.withValues(alpha: 0.15)

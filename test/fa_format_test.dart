@@ -62,16 +62,22 @@ void main() {
     expect(faDuration(786), rtl(faDurationPlain(786)));
   });
 
-  test('faStudySummary combines duration and review count under one RTL run', () {
-    expect(
-      faStudySummary(totalSeconds: 786, reviewCount: 2),
-      rtl('${faDurationPlain(786)} · ${faNum(2)} مرور'),
-    );
-  });
+  test(
+    'faStudySummary combines duration and review count under one RTL run',
+    () {
+      expect(
+        faStudySummary(totalSeconds: 786, reviewCount: 2),
+        rtl('${faDurationPlain(786)} · ${faNum(2)} مرور'),
+      );
+    },
+  );
 
   group('faStopwatch', () {
     test('pads hours, minutes, and seconds to two digits', () {
-      expect(faStopwatch(const Duration(hours: 1, minutes: 2, seconds: 3)), '01:02:03');
+      expect(
+        faStopwatch(const Duration(hours: 1, minutes: 2, seconds: 3)),
+        '01:02:03',
+      );
       expect(faStopwatch(const Duration(seconds: 9)), '00:00:09');
     });
   });

@@ -36,11 +36,13 @@ void main() {
   String csv(List<String> rows) => '$header\n${rows.join('\n')}';
 
   test('imports lessons and their sessions', () async {
-    final result = await importService.importCsv(csv([
-      'L1,ریاضی,یادداشت,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,فصل ۱',
-      'L1,ریاضی,یادداشت,2026-08-01T08:00:00.000Z,R2,2026-08-21T09:00:00.000Z,45,فصل ۲',
-      'L2,فیزیک,,2026-08-02T08:00:00.000Z,R3,2026-08-22T09:00:00.000Z,20,',
-    ]));
+    final result = await importService.importCsv(
+      csv([
+        'L1,ریاضی,یادداشت,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,فصل ۱',
+        'L1,ریاضی,یادداشت,2026-08-01T08:00:00.000Z,R2,2026-08-21T09:00:00.000Z,45,فصل ۲',
+        'L2,فیزیک,,2026-08-02T08:00:00.000Z,R3,2026-08-22T09:00:00.000Z,20,',
+      ]),
+    );
 
     expect(result.lessonsCreated, 2);
     expect(result.lessonsMatched, 0);
@@ -51,7 +53,10 @@ void main() {
     expect(await lessons.getAll(), hasLength(2));
     final stored = await reviews.getAll();
     expect(stored, hasLength(3));
-    expect(stored.map((s) => s.durationSeconds), containsAll([1800, 2700, 1200]));
+    expect(
+      stored.map((s) => s.durationSeconds),
+      containsAll([1800, 2700, 1200]),
+    );
   });
 
   test('re-importing the same file changes nothing', () async {
@@ -73,31 +78,39 @@ void main() {
   test('merges into an existing lesson by case-insensitive name', () async {
     await lessons.create('ریاضی', null, null);
 
-    final result = await importService.importCsv(csv([
-      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
-    ]));
+    final result = await importService.importCsv(
+      csv([
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+      ]),
+    );
 
     expect(result.lessonsCreated, 0);
     expect(result.lessonsMatched, 1);
     expect(await lessons.getAll(), hasLength(1));
   });
 
-  test('two source ids sharing one name collapse into a single lesson',
-      () async {
-    final result = await importService.importCsv(csv([
-      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
-      'L2,ریاضی,,2026-08-01T08:00:00.000Z,R2,2026-08-21T09:00:00.000Z,30,',
-    ]));
+  test(
+    'two source ids sharing one name collapse into a single lesson',
+    () async {
+      final result = await importService.importCsv(
+        csv([
+          'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+          'L2,ریاضی,,2026-08-01T08:00:00.000Z,R2,2026-08-21T09:00:00.000Z,30,',
+        ]),
+      );
 
-    expect(await lessons.getAll(), hasLength(1));
-    expect(result.sessionsImported, 2);
-  });
+      expect(await lessons.getAll(), hasLength(1));
+      expect(result.sessionsImported, 2);
+    },
+  );
 
   test('a duplicated start time within one file is imported once', () async {
-    final result = await importService.importCsv(csv([
-      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
-      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R2,2026-08-20T09:00:00.000Z,30,',
-    ]));
+    final result = await importService.importCsv(
+      csv([
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R2,2026-08-20T09:00:00.000Z,30,',
+      ]),
+    );
 
     expect(result.sessionsImported, 1);
     expect(result.sessionsSkippedDuplicate, 1);
@@ -105,21 +118,23 @@ void main() {
   });
 
   test('invalid rows are counted and skipped, not fatal', () async {
-    final result = await importService.importCsv(csv([
-      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
-      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R2,not-a-date,30,',
-      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R3,2026-08-21T09:00:00.000Z,0,',
-      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R4,2026-08-22T09:00:00.000Z,abc,',
-    ]));
+    final result = await importService.importCsv(
+      csv([
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R2,not-a-date,30,',
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R3,2026-08-21T09:00:00.000Z,0,',
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R4,2026-08-22T09:00:00.000Z,abc,',
+      ]),
+    );
 
     expect(result.sessionsImported, 1);
     expect(result.rowsSkippedInvalid, 3);
   });
 
   test('a lesson row with no reviews still creates the lesson', () async {
-    final result = await importService.importCsv(csv([
-      'L1,ریاضی,توضیح,2026-08-01T08:00:00.000Z,,,,',
-    ]));
+    final result = await importService.importCsv(
+      csv(['L1,ریاضی,توضیح,2026-08-01T08:00:00.000Z,,,,']),
+    );
 
     expect(result.lessonsCreated, 1);
     expect(result.sessionsImported, 0);
@@ -127,18 +142,20 @@ void main() {
   });
 
   test('quoted fields containing commas are parsed correctly', () async {
-    await importService.importCsv(csv([
-      'L1,"ریاضی, پیشرفته",,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,"فصل ۱, بخش ۲"',
-    ]));
+    await importService.importCsv(
+      csv([
+        'L1,"ریاضی, پیشرفته",,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,"فصل ۱, بخش ۲"',
+      ]),
+    );
 
     expect((await lessons.getAll()).single.name, 'ریاضی, پیشرفته');
     expect((await reviews.getAll()).single.notes, 'فصل ۱, بخش ۲');
   });
 
   test('a UTF-8 BOM at the start of the file is stripped', () async {
-    final result = await importService.importCsv('\uFEFF${csv([
-          'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
-        ])}');
+    final result = await importService.importCsv(
+      '\uFEFF${csv(['L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,'])}',
+    );
 
     expect(result.lessonsCreated, 1);
     expect((await lessons.getAll()).single.name, 'ریاضی');
@@ -148,7 +165,11 @@ void main() {
     await expectLater(
       importService.importCsv(header),
       throwsA(
-        isA<Exception>().having((e) => e.toString(), 'message', contains('CSV')),
+        isA<Exception>().having(
+          (e) => e.toString(),
+          'message',
+          contains('CSV'),
+        ),
       ),
     );
   });
@@ -160,8 +181,7 @@ void main() {
     );
   });
 
-  test('a quoted field containing an embedded newline is parsed as one row',
-      () async {
+  test('a quoted field containing an embedded newline is parsed as one row', () async {
     // The old parser split the document on newlines before handling quotes,
     // so a quoted field spanning a line break - which the RFC4180 format (and
     // this parser's own doc comment) is supposed to support - was torn into
@@ -179,11 +199,12 @@ void main() {
   });
 
   group('countsAsReview', () {
-    test('imported sessions are not flagged for the review queue by default',
-        () async {
-      await importService.importCsv(csv([
-        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
-      ]));
+    test('imported sessions are not flagged for the review queue by default', () async {
+      await importService.importCsv(
+        csv([
+          'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+        ]),
+      );
 
       expect((await reviews.getAll()).single.countsAsReview, isFalse);
       expect(await reviews.getFlaggedSessions(), isEmpty);
@@ -210,9 +231,11 @@ void main() {
     await lessons.delete(lesson.lessonId!);
     expect(await lessons.getAll(), isEmpty);
 
-    final result = await importService.importCsv(csv([
-      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
-    ]));
+    final result = await importService.importCsv(
+      csv([
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+      ]),
+    );
 
     expect(result.lessonsMatched, 1);
     expect(result.lessonsCreated, 0);

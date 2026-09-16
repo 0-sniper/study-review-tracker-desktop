@@ -51,16 +51,16 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
   late Jalali _visibleMonth;
 
   DateTime get _firstDay => DateTime(
-        widget.firstDate.year,
-        widget.firstDate.month,
-        widget.firstDate.day,
-      );
+    widget.firstDate.year,
+    widget.firstDate.month,
+    widget.firstDate.day,
+  );
 
   DateTime get _lastDay => DateTime(
-        widget.lastDate.year,
-        widget.lastDate.month,
-        widget.lastDate.day,
-      );
+    widget.lastDate.year,
+    widget.lastDate.month,
+    widget.lastDate.day,
+  );
 
   @override
   void initState() {
@@ -107,8 +107,9 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
                       '${monthStart.monthName} ${monthStart.year}',
                     ),
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -126,8 +127,9 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
                     child: Text(
                       letter,
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall
-                          ?.copyWith(color: colors.onSurfaceVariant),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ),
               ],
@@ -158,8 +160,8 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
                   color: isSelected
                       ? colors.primary
                       : isToday
-                          ? colors.primaryContainer.withValues(alpha: 0.5)
-                          : Colors.transparent,
+                      ? colors.primaryContainer.withValues(alpha: 0.5)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
@@ -173,11 +175,11 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
                           color: isSelected
                               ? colors.onPrimary
                               : selectable
-                                  ? colors.onSurface
-                                  : colors.onSurfaceVariant
-                                      .withValues(alpha: 0.38),
-                          fontWeight:
-                              isSelected ? FontWeight.w800 : FontWeight.w500,
+                              ? colors.onSurface
+                              : colors.onSurfaceVariant.withValues(alpha: 0.38),
+                          fontWeight: isSelected
+                              ? FontWeight.w800
+                              : FontWeight.w500,
                         ),
                       ),
                     ),
@@ -190,8 +192,9 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
               alignment: AlignmentDirectional.centerStart,
               child: Text(
                 faDateWithWeekday(_selected.toDateTime()),
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: colors.onSurfaceVariant),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
           ],

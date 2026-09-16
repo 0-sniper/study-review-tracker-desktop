@@ -26,9 +26,8 @@ import '../services/statistics_service.dart';
 /// two reload only that one.
 class AppViewModel extends ChangeNotifier {
   AppViewModel({required this.lessonRepository, required this.reviewRepository})
-      : statisticsService =
-            StatisticsService(lessonRepository, reviewRepository),
-        importService = ImportService(lessonRepository, reviewRepository);
+    : statisticsService = StatisticsService(lessonRepository, reviewRepository),
+      importService = ImportService(lessonRepository, reviewRepository);
 
   /// Rows fetched per history page. Large enough that most users never page,
   /// small enough that the table stays cheap to build.
@@ -353,32 +352,30 @@ class AppViewModel extends ChangeNotifier {
     String name,
     String? category,
     String? description,
-  ) =>
-      _guard(() async {
-        await lessonRepository.create(name, category, description);
-        await refresh();
-      });
+  ) => _guard(() async {
+    await lessonRepository.create(name, category, description);
+    await refresh();
+  });
 
   Future<String?> updateLesson(
     int lessonId,
     String name,
     String? category,
     String? description,
-  ) =>
-      _guard(() async {
-        await lessonRepository.update(lessonId, name, category, description);
-        await refresh();
-      });
+  ) => _guard(() async {
+    await lessonRepository.update(lessonId, name, category, description);
+    await refresh();
+  });
 
   Future<String?> archiveLesson(int lessonId) => _guard(() async {
-        await lessonRepository.setArchived(lessonId, true);
-        await refresh();
-      });
+    await lessonRepository.setArchived(lessonId, true);
+    await refresh();
+  });
 
   Future<String?> deleteLesson(int lessonId) => _guard(() async {
-        await lessonRepository.delete(lessonId);
-        await refresh();
-      });
+    await lessonRepository.delete(lessonId);
+    await refresh();
+  });
 
   Future<String?> updateReviewSession(
     int sessionId,
@@ -388,24 +385,23 @@ class AppViewModel extends ChangeNotifier {
     required int durationSeconds,
     String? title,
     bool? countsAsReview,
-  }) =>
-      _guard(() async {
-        await reviewRepository.update(
-          sessionId,
-          lessonId,
-          start,
-          end,
-          durationSeconds: durationSeconds,
-          notes: title?.trim().isEmpty ?? true ? null : title!.trim(),
-          countsAsReview: countsAsReview,
-        );
-        await refresh();
-      });
+  }) => _guard(() async {
+    await reviewRepository.update(
+      sessionId,
+      lessonId,
+      start,
+      end,
+      durationSeconds: durationSeconds,
+      notes: title?.trim().isEmpty ?? true ? null : title!.trim(),
+      countsAsReview: countsAsReview,
+    );
+    await refresh();
+  });
 
   Future<String?> deleteReviewSession(int sessionId) => _guard(() async {
-        await reviewRepository.delete(sessionId);
-        await refresh();
-      });
+    await reviewRepository.delete(sessionId);
+    await refresh();
+  });
 
   Future<String?> addManualReview(
     int lessonId,
@@ -413,17 +409,16 @@ class AppViewModel extends ChangeNotifier {
     DateTime end, {
     String? notes,
     bool countsAsReview = false,
-  }) =>
-      _guard(() async {
-        await reviewRepository.create(
-          lessonId,
-          start,
-          end,
-          countsAsReview: countsAsReview,
-          notes: notes,
-        );
-        await refresh();
-      });
+  }) => _guard(() async {
+    await reviewRepository.create(
+      lessonId,
+      start,
+      end,
+      countsAsReview: countsAsReview,
+      notes: notes,
+    );
+    await refresh();
+  });
 
   /// Bulk action behind the history table's selection mode. This is how
   /// imported history and rows the v5/v7 migrations reset ever reach the
@@ -431,14 +426,13 @@ class AppViewModel extends ChangeNotifier {
   Future<String?> markSessionsAsReview(
     Iterable<int> sessionIds, {
     required bool countsAsReview,
-  }) =>
-      _guard(() async {
-        await reviewRepository.setCountsAsReview(
-          sessionIds,
-          countsAsReview: countsAsReview,
-        );
-        await refresh();
-      });
+  }) => _guard(() async {
+    await reviewRepository.setCountsAsReview(
+      sessionIds,
+      countsAsReview: countsAsReview,
+    );
+    await refresh();
+  });
 
   Future<String?> _guard(Future<void> Function() action) async {
     try {

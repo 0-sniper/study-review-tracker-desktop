@@ -68,7 +68,9 @@ class AppLogger {
     StackTrace? stackTrace,
   }) {
     final timestamp = DateTime.now().toUtc().toIso8601String();
-    final buffer = StringBuffer('$timestamp [${level.name.toUpperCase()}] $message');
+    final buffer = StringBuffer(
+      '$timestamp [${level.name.toUpperCase()}] $message',
+    );
     if (error != null) buffer.write(' | $error');
     if (stackTrace != null) buffer.write('\n$stackTrace');
     buffer.writeln();

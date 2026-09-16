@@ -107,8 +107,9 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                       final colors = theme.colorScheme;
                       final accent = _paused ? colors.tertiary : colors.primary;
                       final isIdle = !_isHovered;
-                      final title =
-                          _sessionTitle.isEmpty ? _lessonName : _sessionTitle;
+                      final title = _sessionTitle.isEmpty
+                          ? _lessonName
+                          : _sessionTitle;
                       final textColor = colors.onSurface.withValues(
                         alpha: isIdle ? 0.82 : 1,
                       );
@@ -187,13 +188,13 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                                   Text(
                                     faStopwatch(_elapsed),
                                     textDirection: TextDirection.ltr,
-                                    style:
-                                        theme.textTheme.titleMedium?.copyWith(
-                                      color: secondaryTextColor,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          color: secondaryTextColor,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
                                   ),
                                 ],
                               ),
@@ -203,8 +204,8 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                               onPressed: _commandInFlight
                                   ? null
                                   : () => _sendCommand(
-                                        _paused ? 'resume' : 'pause',
-                                      ),
+                                      _paused ? 'resume' : 'pause',
+                                    ),
                               icon: Icon(
                                 _paused
                                     ? Icons.play_arrow_rounded

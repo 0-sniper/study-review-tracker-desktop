@@ -69,7 +69,8 @@ _JalaliCalendar _calendar(int jy) {
 
 /// Julian Day Number for a Gregorian date.
 int _gregorianToJdn(int gy, int gm, int gd) {
-  var d = _div((gy + _div(gm - 8, 6) + 100100) * 1461, 4) +
+  var d =
+      _div((gy + _div(gm - 8, 6) + 100100) * 1461, 4) +
       _div(153 * _mod(gm + 9, 12) + 2, 5) +
       gd -
       34840408;
@@ -129,7 +130,15 @@ class Jalali implements Comparable<Jalali> {
   ];
 
   /// Single-letter weekday labels starting at Saturday, for chart axes.
-  static const List<String> weekDayLetters = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+  static const List<String> weekDayLetters = [
+    'ش',
+    'ی',
+    'د',
+    'س',
+    'چ',
+    'پ',
+    'ج',
+  ];
 
   /// Converts the **local** calendar day of [dateTime]. Callers holding a UTC
   /// instant must pass `dateTime.toLocal()` (or rely on this doing it), which

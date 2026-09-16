@@ -87,8 +87,9 @@ class _ReviewTabState extends State<ReviewTab> {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
-        final lesson =
-            viewModel.isRunning ? viewModel.lesson : widget.selectedLesson;
+        final lesson = viewModel.isRunning
+            ? viewModel.lesson
+            : widget.selectedLesson;
         if (lesson == null) {
           return Center(
             child: Text(
@@ -114,8 +115,9 @@ class _ReviewTabState extends State<ReviewTab> {
               ),
               child: Center(
                 child: ConstrainedBox(
-                  constraints:
-                      BoxConstraints(maxWidth: desktopLayout ? 1040 : 480),
+                  constraints: BoxConstraints(
+                    maxWidth: desktopLayout ? 1040 : 480,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -124,8 +126,9 @@ class _ReviewTabState extends State<ReviewTab> {
                         decoration: BoxDecoration(
                           color: theme.colorScheme.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(28),
-                          border:
-                              Border.all(color: accent.withValues(alpha: 0.16)),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.16),
+                          ),
                           boxShadow: [
                             BoxShadow(
                               color: accent.withValues(alpha: 0.08),
@@ -136,9 +139,19 @@ class _ReviewTabState extends State<ReviewTab> {
                         ),
                         child: desktopLayout
                             ? _desktopBody(
-                                theme, viewModel, lesson, accent, today)
+                                theme,
+                                viewModel,
+                                lesson,
+                                accent,
+                                today,
+                              )
                             : _mobileBody(
-                                theme, viewModel, lesson, accent, today),
+                                theme,
+                                viewModel,
+                                lesson,
+                                accent,
+                                today,
+                              ),
                       ),
                     ],
                   ),
@@ -201,14 +214,19 @@ class _ReviewTabState extends State<ReviewTab> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 36),
           child: SizedBox(
-              height: 350,
-              child: VerticalDivider(color: accent.withValues(alpha: 0.22))),
+            height: 350,
+            child: VerticalDivider(color: accent.withValues(alpha: 0.22)),
+          ),
         ),
         Expanded(
           flex: 5,
           child: viewModel.isRunning
-              ? _runningPanel(theme, viewModel, accent,
-                  showInlineControls: false)
+              ? _runningPanel(
+                  theme,
+                  viewModel,
+                  accent,
+                  showInlineControls: false,
+                )
               : _startPanel(theme, viewModel, accent, today),
         ),
       ],
@@ -315,8 +333,8 @@ class _ReviewTabState extends State<ReviewTab> {
             // White on the lighter lesson colours measured as low as 3.85:1.
             foregroundColor:
                 ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
-                    ? Colors.white
-                    : Colors.black87,
+                ? Colors.white
+                : Colors.black87,
           ),
           onPressed: () => _startReview(viewModel),
           icon: const Icon(Icons.play_arrow_rounded),
@@ -363,8 +381,8 @@ class _ReviewTabState extends State<ReviewTab> {
                   showInlineControls
                       ? 'کنترل‌های مرور در همین صفحه در دسترس هستند.'
                       : viewModel.isPaused
-                          ? 'مرور متوقف است؛ از کنترل شناور ادامه دهید.'
-                          : 'مرور در حال اجراست؛ کنترل‌ها پایینِ سمت راست هستند.',
+                      ? 'مرور متوقف است؛ از کنترل شناور ادامه دهید.'
+                      : 'مرور در حال اجراست؛ کنترل‌ها پایینِ سمت راست هستند.',
                   style: theme.textTheme.bodyMedium,
                 ),
               ),
@@ -377,8 +395,9 @@ class _ReviewTabState extends State<ReviewTab> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed:
-                      viewModel.isPaused ? viewModel.resume : viewModel.pause,
+                  onPressed: viewModel.isPaused
+                      ? viewModel.resume
+                      : viewModel.pause,
                   icon: Icon(
                     viewModel.isPaused
                         ? Icons.play_arrow_rounded
@@ -475,7 +494,8 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
     final dueToday = <DueReview>[];
     final upcoming = <DueReview>[];
     final selectedReviews = widget.scheduledReviews.where(
-      (review) => widget.selectedLessonId == null ||
+      (review) =>
+          widget.selectedLessonId == null ||
           review.lesson.lessonId == widget.selectedLessonId,
     );
     for (final review in selectedReviews) {
@@ -604,7 +624,9 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: colors.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(10),
@@ -624,9 +646,8 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                     tooltip: _settingsExpanded
                         ? 'بستن تنظیمات مرور'
                         : 'بازکردن تنظیمات مرور',
-                    onPressed: () => setState(
-                      () => _settingsExpanded = !_settingsExpanded,
-                    ),
+                    onPressed: () =>
+                        setState(() => _settingsExpanded = !_settingsExpanded),
                     icon: Icon(Icons.menu_rounded, color: secondaryText),
                     visualDensity: VisualDensity.compact,
                   ),
@@ -660,8 +681,9 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                 const SizedBox(height: 10),
                 _ReviewPlanSection(
                   title: 'مرور امروز',
-                  subtitle:
-                      today.isEmpty ? 'برای امروز موردی ثبت نشده است' : null,
+                  subtitle: today.isEmpty
+                      ? 'برای امروز موردی ثبت نشده است'
+                      : null,
                   icon: Icons.today_outlined,
                   color: todayAccent,
                   countColor: colors.onPrimaryContainer,
@@ -721,14 +743,16 @@ class _ReviewIntervalSettings extends StatelessWidget {
         children: [
           Text(
             'تنظیمات مرور',
-            style: theme.textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.w800),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
             'فاصلهٔ هر مرحله را برحسب روز تعیین کنید.',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: colors.onSurfaceVariant),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -820,10 +844,10 @@ class _QueueCountBadge extends StatelessWidget {
               _label,
               textDirection: TextDirection.ltr,
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: foreground,
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                  ),
+                color: foreground,
+                fontWeight: FontWeight.w800,
+                height: 1.1,
+              ),
             ),
           ),
         ),
@@ -916,8 +940,11 @@ class _ReviewPlanSectionState extends State<_ReviewPlanSection> {
                   AnimatedRotation(
                     turns: _expanded ? .5 : 0,
                     duration: const Duration(milliseconds: 160),
-                    child: Icon(Icons.expand_more_rounded,
-                        size: 19, color: colors.onSurfaceVariant),
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      size: 19,
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -929,8 +956,9 @@ class _ReviewPlanSectionState extends State<_ReviewPlanSection> {
                 padding: const EdgeInsets.only(top: 5, bottom: 2),
                 child: Text(
                   widget.reviews.isEmpty ? 'کارتی نیست' : widget.subtitle!,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: colors.onSurfaceVariant),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ),
             for (final review in visible) ...[
@@ -951,8 +979,9 @@ class _ReviewPlanSectionState extends State<_ReviewPlanSection> {
                 child: Text(
                   '${faNum(widget.reviews.length - visible.length)} مورد دیگر',
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: colors.onSurfaceVariant),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ),
           ],
@@ -1009,7 +1038,9 @@ class _ReviewPlanRow extends StatelessWidget {
     final dueText = review.isFirstReview
         ? 'اولین مرور'
         : '${faDate(review.dueAt)} · مرور ${faNum(review.reviewCount + 1)}';
-    final rowBackground = colors.surfaceContainerHighest.withValues(alpha: 0.45);
+    final rowBackground = colors.surfaceContainerHighest.withValues(
+      alpha: 0.45,
+    );
     final rowBorder = colors.outlineVariant;
     return Semantics(
       button: true,
@@ -1134,8 +1165,9 @@ class _LessonIdentityHeader extends StatelessWidget {
           child: Text(
             lesson.name,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w800),
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
       ],
@@ -1230,13 +1262,16 @@ class _DailyGoalCard extends StatelessWidget {
     final reviewCount = today?.reviewCount ?? 0;
     final studiedSeconds = today?.totalSeconds ?? 0;
     final targetSeconds = goalMinutes * 60;
-    final progress =
-        studiedSeconds >= targetSeconds ? 1.0 : studiedSeconds / targetSeconds;
+    final progress = studiedSeconds >= targetSeconds
+        ? 1.0
+        : studiedSeconds / targetSeconds;
     final percentage = studiedSeconds >= targetSeconds
         ? 100
         : ((studiedSeconds * 100) / targetSeconds).round();
-    final remainingSeconds =
-        (targetSeconds - studiedSeconds).clamp(0, targetSeconds);
+    final remainingSeconds = (targetSeconds - studiedSeconds).clamp(
+      0,
+      targetSeconds,
+    );
     final isComplete = studiedSeconds >= targetSeconds;
 
     return Container(
@@ -1261,8 +1296,9 @@ class _DailyGoalCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   isComplete ? 'هدف امروز تکمیل شد' : 'هدف روزانهٔ مطالعه',
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
               TextButton.icon(
@@ -1297,8 +1333,9 @@ class _DailyGoalCard extends StatelessWidget {
                 isComplete
                     ? '${faNum(reviewCount)} مرور'
                     : '${faPercent(percentage)} · ${faDurationPlain(remainingSeconds)} مانده',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: colors.onSurfaceVariant),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
           ),

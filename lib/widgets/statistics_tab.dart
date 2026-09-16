@@ -35,7 +35,8 @@ class StatisticsTab extends StatelessWidget {
       return const EmptyStateView(
         icon: Icons.insights_outlined,
         title: 'هنوز آماری برای نمایش نیست',
-        message: 'یک درس اضافه کنید و اولین مرور را ثبت کنید تا نمودارها '
+        message:
+            'یک درس اضافه کنید و اولین مرور را ثبت کنید تا نمودارها '
             'و بینش‌ها ساخته شوند.',
       );
     }
@@ -48,10 +49,7 @@ class StatisticsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
       children: [
-        _DailyFocusCard(
-          today: s.today,
-          goalMinutes: dailyGoalMinutes,
-        ),
+        _DailyFocusCard(today: s.today, goalMinutes: dailyGoalMinutes),
         const SizedBox(height: 16),
         if (dailyActivity.isNotEmpty) ...[
           isNarrow
@@ -67,8 +65,9 @@ class StatisticsTab extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child:
-                            _cardPadded(ActivityHeatmap(days: dailyActivity)),
+                        child: _cardPadded(
+                          ActivityHeatmap(days: dailyActivity),
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -176,7 +175,8 @@ class StatisticsTab extends StatelessWidget {
 
   Widget _cardPadded(Widget child) {
     return Card(
-        child: Padding(padding: const EdgeInsets.all(16), child: child));
+      child: Padding(padding: const EdgeInsets.all(16), child: child),
+    );
   }
 
   String _formatStreak(int days) {
@@ -232,8 +232,8 @@ class _DailyFocusCard extends StatelessWidget {
     final personalSummary = today.reviewCount == 0
         ? 'اولین مرور امروز، روند شخصی شما را آغاز می‌کند.'
         : complete
-            ? 'هدف شخصی امروز شما با ${faNum(today.reviewCount)} مرور کامل شد.'
-            : '${faDurationPlain(remaining)} تا هدف شخصی امروزتان باقی مانده است.';
+        ? 'هدف شخصی امروز شما با ${faNum(today.reviewCount)} مرور کامل شد.'
+        : '${faDurationPlain(remaining)} تا هدف شخصی امروزتان باقی مانده است.';
 
     return Container(
       padding: const EdgeInsets.all(22),
@@ -375,8 +375,10 @@ class _FocusProgressRing extends StatelessWidget {
 }
 
 class _FocusMetrics extends StatelessWidget {
-  const _FocusMetrics(
-      {required this.studiedSeconds, required this.reviewCount});
+  const _FocusMetrics({
+    required this.studiedSeconds,
+    required this.reviewCount,
+  });
 
   final int studiedSeconds;
   final int reviewCount;
@@ -535,8 +537,8 @@ class _ResponsiveStatGrid extends StatelessWidget {
         final desiredColumns = constraints.maxWidth >= 1080
             ? 4
             : constraints.maxWidth >= 620
-                ? 2
-                : 1;
+            ? 2
+            : 1;
         final columns = desiredColumns.clamp(1, children.length);
         const spacing = 12.0;
         final cardWidth =
@@ -653,17 +655,21 @@ class _LessonBreakdownCard extends StatelessWidget {
               children: [
                 Expanded(flex: 4, child: Text('درس')),
                 Expanded(
-                    flex: 2,
-                    child: Text('مرورها', textAlign: TextAlign.center)),
+                  flex: 2,
+                  child: Text('مرورها', textAlign: TextAlign.center),
+                ),
                 Expanded(
-                    flex: 3,
-                    child: Text('زمان کل', textAlign: TextAlign.center)),
+                  flex: 3,
+                  child: Text('زمان کل', textAlign: TextAlign.center),
+                ),
                 Expanded(
-                    flex: 3,
-                    child: Text('میانگین', textAlign: TextAlign.center)),
+                  flex: 3,
+                  child: Text('میانگین', textAlign: TextAlign.center),
+                ),
                 Expanded(
-                    flex: 3,
-                    child: Text('آخرین مرور', textAlign: TextAlign.end)),
+                  flex: 3,
+                  child: Text('آخرین مرور', textAlign: TextAlign.end),
+                ),
               ],
             ),
           ),
@@ -710,7 +716,9 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
           border: widget.showDivider
               ? Border(
                   bottom: BorderSide(
-                      color: colors.outlineVariant.withValues(alpha: 0.6)))
+                    color: colors.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                )
               : null,
         ),
         child: Row(
@@ -733,8 +741,9 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
                     child: Text(
                       lesson.name,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -742,8 +751,10 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
             ),
             Expanded(
               flex: 2,
-              child:
-                  _TableMetric(value: faNum(lesson.reviewCount), label: 'جلسه'),
+              child: _TableMetric(
+                value: faNum(lesson.reviewCount),
+                label: 'جلسه',
+              ),
             ),
             Expanded(
               flex: 3,
@@ -764,8 +775,9 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
                     ? '—'
                     : faDate(DateTime.parse(lesson.lastReviewed!)),
                 textAlign: TextAlign.end,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: colors.onSurfaceVariant),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
           ],
@@ -787,13 +799,19 @@ class _TableMetric extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(value,
-            style: theme.textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.w700)),
+        Text(
+          value,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         if (label != null)
-          Text(label!,
-              style: theme.textTheme.labelSmall
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          Text(
+            label!,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
       ],
     );
   }

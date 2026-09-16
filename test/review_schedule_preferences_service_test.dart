@@ -20,9 +20,11 @@ void main() {
     await service.saveIntervals([7, 14, 45, 5000]);
 
     final preferences = await SharedPreferences.getInstance();
-    expect(
-      preferences.getStringList('review_schedule_intervals_days'),
-      ['7', '14', '45', '3650'],
-    );
+    expect(preferences.getStringList('review_schedule_intervals_days'), [
+      '7',
+      '14',
+      '45',
+      '3650',
+    ]);
   });
 }

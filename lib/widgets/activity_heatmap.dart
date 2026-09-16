@@ -21,8 +21,14 @@ class ActivityHeatmap extends StatelessWidget {
     final recentDays = days.length <= _cellCount
         ? days
         : days.sublist(days.length - _cellCount);
-    final totalSeconds = recentDays.fold<int>(0, (sum, day) => sum + day.totalSeconds);
-    final totalReviews = recentDays.fold<int>(0, (sum, day) => sum + day.reviewCount);
+    final totalSeconds = recentDays.fold<int>(
+      0,
+      (sum, day) => sum + day.totalSeconds,
+    );
+    final totalReviews = recentDays.fold<int>(
+      0,
+      (sum, day) => sum + day.reviewCount,
+    );
     final cells = List<DailyActivity?>.filled(_cellCount, null);
     final offset = _cellCount - recentDays.length;
     for (var index = 0; index < recentDays.length; index++) {
@@ -34,7 +40,8 @@ class ActivityHeatmap extends StatelessWidget {
         // The neighbouring trend card has a fixed chart height. Cap the squares
         // so all four rows remain visible within the shared desktop card height.
         const gap = 8.0;
-        final widthBasedSize = (constraints.maxWidth - (gap * (_columns - 1))) / _columns;
+        final widthBasedSize =
+            (constraints.maxWidth - (gap * (_columns - 1))) / _columns;
         final cellSize = widthBasedSize.clamp(20.0, 40.0);
         final gridWidth = (cellSize * _columns) + (gap * (_columns - 1));
         final gridHeight = (cellSize * _rows) + (gap * (_rows - 1));
@@ -77,7 +84,8 @@ class ActivityHeatmap extends StatelessWidget {
 
   Color _cellColor(ThemeData theme, int count) {
     final primary = theme.colorScheme.primary;
-    if (count == 0) return theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.58);
+    if (count == 0)
+      return theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.58);
     if (count == 1) return primary.withValues(alpha: 0.30);
     if (count <= 3) return primary.withValues(alpha: 0.60);
     return primary.withValues(alpha: 0.92);
@@ -115,7 +123,10 @@ class _HeatmapHeader extends StatelessWidget {
               ),
             ],
           ),
-          child: Icon(Icons.calendar_month_rounded, color: colors.onPrimaryContainer),
+          child: Icon(
+            Icons.calendar_month_rounded,
+            color: colors.onPrimaryContainer,
+          ),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -124,12 +135,16 @@ class _HeatmapHeader extends StatelessWidget {
             children: [
               Text(
                 'فعالیت روزانه',
-                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 2),
               Text(
                 '${faNum(days)} روز اخیر · ${faNum(reviews)} مرور',
-                style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -193,7 +208,9 @@ class _ActivityCellState extends State<_ActivityCell> {
               boxShadow: day != null && day.reviewCount >= 4
                   ? [
                       BoxShadow(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.22),
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.22,
+                        ),
                         blurRadius: _hovered ? 14 : 9,
                         spreadRadius: _hovered ? 1 : 0,
                       ),

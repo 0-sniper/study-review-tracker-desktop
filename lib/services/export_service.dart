@@ -46,13 +46,13 @@ class _ExportRow {
   final String notes;
 
   List<String> get cells => [
-        lessonName,
-        date,
-        startTime,
-        endTime,
-        minutes.toStringAsFixed(1),
-        notes,
-      ];
+    lessonName,
+    date,
+    startTime,
+    endTime,
+    minutes.toStringAsFixed(1),
+    notes,
+  ];
 }
 
 List<_ExportRow> _toExportRows(List<ReviewSession> sessions) {
@@ -157,8 +157,9 @@ Uint8List _buildExcelBytes(List<_ExportRow> rows) {
   final headerStyle = xls.CellStyle(bold: true);
   for (var col = 0; col < _headers.length; col++) {
     sheet
-        .cell(xls.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: 0))
-        .cellStyle = headerStyle;
+            .cell(xls.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: 0))
+            .cellStyle =
+        headerStyle;
   }
 
   for (final row in rows) {

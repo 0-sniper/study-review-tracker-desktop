@@ -10,10 +10,7 @@ void main() {
   // only - rather than a full ReviewSession, since that's all the analytics
   // pass ever needed. durationSeconds is unused by any of the calculations
   // exercised here, so it is dropped rather than carried along for no reason.
-  SessionDigest session({
-    required int lessonId,
-    required DateTime start,
-  }) {
+  SessionDigest session({required int lessonId, required DateTime start}) {
     return SessionDigest(lessonId: lessonId, startedAt: start);
   }
 
@@ -40,8 +37,11 @@ void main() {
     final dailyActivity = List.generate(
       7,
       (index) => DailyActivity(
-        date: DateTime(now.year, now.month, now.day)
-            .subtract(Duration(days: 6 - index)),
+        date: DateTime(
+          now.year,
+          now.month,
+          now.day,
+        ).subtract(Duration(days: 6 - index)),
         reviewCount: 2,
         totalSeconds: 30 * 60,
       ),
@@ -77,7 +77,10 @@ void main() {
     final insights = service.calculateInsights(
       sessions: [
         session(lessonId: 1, start: lateEvening),
-        session(lessonId: 1, start: lateEvening.add(const Duration(minutes: 5))),
+        session(
+          lessonId: 1,
+          start: lateEvening.add(const Duration(minutes: 5)),
+        ),
       ],
       dailyActivity: const [],
       overallStats: stats(reviews: 2, totalSeconds: 1200),
@@ -93,8 +96,11 @@ void main() {
       dailyActivity: List.generate(
         7,
         (index) => DailyActivity(
-          date: DateTime(now.year, now.month, now.day)
-              .subtract(Duration(days: 6 - index)),
+          date: DateTime(
+            now.year,
+            now.month,
+            now.day,
+          ).subtract(Duration(days: 6 - index)),
           reviewCount: 0,
           totalSeconds: 0,
         ),

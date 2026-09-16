@@ -104,8 +104,12 @@ class ReviewOverlayController {
     _serial = _serial
         // Logged rather than silently dropped: a swallowed failure here means
         // the overlay quietly stops updating with no trace.
-        .catchError((Object e) =>
-            AppLogger.instance.warning('Review overlay update failed', error: e))
+        .catchError(
+          (Object e) => AppLogger.instance.warning(
+            'Review overlay update failed',
+            error: e,
+          ),
+        )
         .then<void>((_) => _detached ? null : _pushState());
   }
 

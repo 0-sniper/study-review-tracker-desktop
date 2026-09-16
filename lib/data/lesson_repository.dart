@@ -85,8 +85,12 @@ class LessonRepository {
   }
 
   Future<Lesson?> getById(int lessonId) async {
-    final rows = await db.query('lessons',
-        where: 'lesson_id = ?', whereArgs: [lessonId], limit: 1);
+    final rows = await db.query(
+      'lessons',
+      where: 'lesson_id = ?',
+      whereArgs: [lessonId],
+      limit: 1,
+    );
     if (rows.isEmpty) return null;
     return Lesson.fromMap(rows.first);
   }

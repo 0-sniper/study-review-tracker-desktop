@@ -30,8 +30,11 @@ void main() {
   });
 
   test('refresh loads lessons, stats, history, and the schedule', () async {
-    final lessonId =
-        (await viewModel.lessonRepository.create('ریاضی', null, null)).lessonId!;
+    final lessonId = (await viewModel.lessonRepository.create(
+      'ریاضی',
+      null,
+      null,
+    )).lessonId!;
     final start = DateTime.now().subtract(const Duration(hours: 2));
     await viewModel.reviewRepository.create(
       lessonId,
@@ -83,11 +86,16 @@ void main() {
   });
 
   test('the history filter selects from the already-loaded sessions', () async {
-    final mathId =
-        (await viewModel.lessonRepository.create('ریاضی', null, null)).lessonId!;
-    final physicsId = (await viewModel.lessonRepository
-            .create('فیزیک', null, null))
-        .lessonId!;
+    final mathId = (await viewModel.lessonRepository.create(
+      'ریاضی',
+      null,
+      null,
+    )).lessonId!;
+    final physicsId = (await viewModel.lessonRepository.create(
+      'فیزیک',
+      null,
+      null,
+    )).lessonId!;
     final start = DateTime.now().subtract(const Duration(hours: 3));
     await viewModel.reviewRepository.create(
       mathId,
@@ -125,8 +133,11 @@ void main() {
   });
 
   test('deleting the selected lesson moves the selection', () async {
-    final firstId =
-        (await viewModel.lessonRepository.create('الف', null, null)).lessonId!;
+    final firstId = (await viewModel.lessonRepository.create(
+      'الف',
+      null,
+      null,
+    )).lessonId!;
     await viewModel.lessonRepository.create('ب', null, null);
     await viewModel.refresh();
     expect(viewModel.selectedLessonId, firstId);
@@ -156,52 +167,77 @@ void main() {
     // session table - after every mutation. The two are now independent, so a
     // caller that only changed the visible page does not re-run the
     // statistics/heatmap/plan pass, and vice versa.
-    test('refreshHistory alone updates the page without touching stats',
-        () async {
-      final lessonId =
-          (await viewModel.lessonRepository.create('ریاضی', null, null))
-              .lessonId!;
-      await viewModel.refreshAggregates();
-      expect(viewModel.overallStats?.totalReviews, 0);
-      expect(viewModel.historySessions, isEmpty,
-          reason: 'refreshAggregates never touches history');
+    test(
+      'refreshHistory alone updates the page without touching stats',
+      () async {
+        final lessonId = (await viewModel.lessonRepository.create(
+          'ریاضی',
+          null,
+          null,
+        )).lessonId!;
+        await viewModel.refreshAggregates();
+        expect(viewModel.overallStats?.totalReviews, 0);
+        expect(
+          viewModel.historySessions,
+          isEmpty,
+          reason: 'refreshAggregates never touches history',
+        );
 
-      final start = DateTime.now().subtract(const Duration(minutes: 30));
-      await viewModel.reviewRepository.create(
-          lessonId, start, start.add(const Duration(minutes: 10)));
-      await viewModel.refreshHistory();
+        final start = DateTime.now().subtract(const Duration(minutes: 30));
+        await viewModel.reviewRepository.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+        );
+        await viewModel.refreshHistory();
 
-      expect(viewModel.historySessions, hasLength(1));
-      expect(viewModel.overallStats?.totalReviews, 0,
-          reason: 'refreshHistory never touches the stats already loaded');
+        expect(viewModel.historySessions, hasLength(1));
+        expect(
+          viewModel.overallStats?.totalReviews,
+          0,
+          reason: 'refreshHistory never touches the stats already loaded',
+        );
 
-      viewModel.dispose();
-    });
+        viewModel.dispose();
+      },
+    );
 
-    test('refreshAggregates alone updates stats without touching the page',
-        () async {
-      final lessonId =
-          (await viewModel.lessonRepository.create('ریاضی', null, null))
-              .lessonId!;
-      final start = DateTime.now().subtract(const Duration(minutes: 30));
-      await viewModel.reviewRepository.create(
-          lessonId, start, start.add(const Duration(minutes: 10)));
+    test(
+      'refreshAggregates alone updates stats without touching the page',
+      () async {
+        final lessonId = (await viewModel.lessonRepository.create(
+          'ریاضی',
+          null,
+          null,
+        )).lessonId!;
+        final start = DateTime.now().subtract(const Duration(minutes: 30));
+        await viewModel.reviewRepository.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+        );
 
-      await viewModel.refreshAggregates();
+        await viewModel.refreshAggregates();
 
-      expect(viewModel.overallStats?.totalReviews, 1);
-      expect(viewModel.historySessions, isEmpty,
-          reason: 'the page was never loaded');
+        expect(viewModel.overallStats?.totalReviews, 1);
+        expect(
+          viewModel.historySessions,
+          isEmpty,
+          reason: 'the page was never loaded',
+        );
 
-      viewModel.dispose();
-    });
+        viewModel.dispose();
+      },
+    );
   });
 
   group('history controls', () {
     test('setHistoryQuery filters and resets to the first page', () async {
-      final lessonId =
-          (await viewModel.lessonRepository.create('ریاضی', null, null))
-              .lessonId!;
+      final lessonId = (await viewModel.lessonRepository.create(
+        'ریاضی',
+        null,
+        null,
+      )).lessonId!;
       final start = DateTime.now().subtract(const Duration(hours: 1));
       await viewModel.reviewRepository.create(
         lessonId,
@@ -234,15 +270,22 @@ void main() {
 
     test('setHistoryFilter narrows to one lesson and clearHistoryFilters '
         'restores the rest', () async {
-      final mathId =
-          (await viewModel.lessonRepository.create('ریاضی', null, null))
-              .lessonId!;
-      final physicsId =
-          (await viewModel.lessonRepository.create('فیزیک', null, null))
-              .lessonId!;
+      final mathId = (await viewModel.lessonRepository.create(
+        'ریاضی',
+        null,
+        null,
+      )).lessonId!;
+      final physicsId = (await viewModel.lessonRepository.create(
+        'فیزیک',
+        null,
+        null,
+      )).lessonId!;
       final start = DateTime.now().subtract(const Duration(hours: 1));
-      await viewModel.reviewRepository
-          .create(mathId, start, start.add(const Duration(minutes: 10)));
+      await viewModel.reviewRepository.create(
+        mathId,
+        start,
+        start.add(const Duration(minutes: 10)),
+      );
       await viewModel.reviewRepository.create(
         physicsId,
         start.add(const Duration(hours: 1)),
@@ -263,23 +306,30 @@ void main() {
 
   group('markSessionsAsReview', () {
     test('flags selected history sessions and refreshes the plan', () async {
-      final lessonId =
-          (await viewModel.lessonRepository.create('ریاضی', null, null))
-              .lessonId!;
+      final lessonId = (await viewModel.lessonRepository.create(
+        'ریاضی',
+        null,
+        null,
+      )).lessonId!;
       final start = DateTime.now().subtract(const Duration(hours: 1));
-      final created = await viewModel.reviewRepository
-          .create(lessonId, start, start.add(const Duration(minutes: 10)));
+      final created = await viewModel.reviewRepository.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+      );
       await viewModel.refresh();
       expect(viewModel.scheduledReviews, isEmpty);
 
-      final error = await viewModel.markSessionsAsReview(
-        [created.sessionId!],
-        countsAsReview: true,
-      );
+      final error = await viewModel.markSessionsAsReview([
+        created.sessionId!,
+      ], countsAsReview: true);
 
       expect(error, isNull);
-      expect(viewModel.scheduledReviews, hasLength(1),
-          reason: 'the review plan is rebuilt from the flagged sessions');
+      expect(
+        viewModel.scheduledReviews,
+        hasLength(1),
+        reason: 'the review plan is rebuilt from the flagged sessions',
+      );
       expect(viewModel.historySessions.single.countsAsReview, isTrue);
 
       viewModel.dispose();

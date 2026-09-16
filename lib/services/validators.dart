@@ -13,9 +13,7 @@ class Validators {
       throw const ValidationException('نام درس را وارد کنید.');
     }
     if (trimmed.length > 200) {
-      throw const ValidationException(
-        'نام درس نباید بیشتر از ۲۰۰ نویسه باشد.',
-      );
+      throw const ValidationException('نام درس نباید بیشتر از ۲۰۰ نویسه باشد.');
     }
     return trimmed;
   }

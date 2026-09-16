@@ -14,14 +14,19 @@ void main() {
   );
 
   Widget heatmapAt(double width) => MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(width: width, child: ActivityHeatmap(days: days)),
-          ),
+    home: Scaffold(
+      body: Center(
+        child: SizedBox(
+          width: width,
+          child: ActivityHeatmap(days: days),
         ),
-      );
+      ),
+    ),
+  );
 
-  testWidgets('renders every activity cell in a wide desktop card', (tester) async {
+  testWidgets('renders every activity cell in a wide desktop card', (
+    tester,
+  ) async {
     await tester.pumpWidget(heatmapAt(460));
     await tester.pumpAndSettle();
 
@@ -41,26 +46,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('keeps every activity cell inside the heatmap card at narrow widths', (tester) async {
-    await tester.pumpWidget(heatmapAt(220));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'keeps every activity cell inside the heatmap card at narrow widths',
+    (tester) async {
+      await tester.pumpWidget(heatmapAt(220));
+      await tester.pumpAndSettle();
 
-    final heatmapRect = tester.getRect(find.byType(ActivityHeatmap));
-    final cells = find.descendant(
-      of: find.byType(Tooltip),
-      matching: find.byType(AnimatedContainer),
-    );
-    for (var index = 0; index < 28; index++) {
-      final rect = tester.getRect(cells.at(index));
-      expect(rect.left, greaterThanOrEqualTo(heatmapRect.left));
-      expect(rect.right, lessThanOrEqualTo(heatmapRect.right));
-      expect(rect.top, greaterThanOrEqualTo(heatmapRect.top));
-      expect(rect.bottom, lessThanOrEqualTo(heatmapRect.bottom));
-    }
-    expect(tester.takeException(), isNull);
-  });
+      final heatmapRect = tester.getRect(find.byType(ActivityHeatmap));
+      final cells = find.descendant(
+        of: find.byType(Tooltip),
+        matching: find.byType(AnimatedContainer),
+      );
+      for (var index = 0; index < 28; index++) {
+        final rect = tester.getRect(cells.at(index));
+        expect(rect.left, greaterThanOrEqualTo(heatmapRect.left));
+        expect(rect.right, lessThanOrEqualTo(heatmapRect.right));
+        expect(rect.top, greaterThanOrEqualTo(heatmapRect.top));
+        expect(rect.bottom, lessThanOrEqualTo(heatmapRect.bottom));
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('keeps every activity cell visible across responsive widths', (tester) async {
+  testWidgets('keeps every activity cell visible across responsive widths', (
+    tester,
+  ) async {
     for (final width in [220.0, 290.0, 360.0]) {
       await tester.pumpWidget(heatmapAt(width));
       await tester.pumpAndSettle();

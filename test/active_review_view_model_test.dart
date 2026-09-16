@@ -72,8 +72,7 @@ void main() {
     expect(stored.single.durationSeconds, greaterThanOrEqualTo(5));
   });
 
-  test('a failed save keeps the session recoverable instead of losing it',
-      () async {
+  test('a failed save keeps the session recoverable instead of losing it', () async {
     final failing = _FailingReviewRepository(appDatabase.db);
     final viewModel = ActiveReviewViewModel(reviewRepository: failing);
     addTearDown(viewModel.dispose);
@@ -176,9 +175,13 @@ void main() {
 
     final error = await viewModel.stop();
     expect(error, isNull);
-    expect(viewModel.elapsedListenable.value, Duration.zero,
-        reason: 'the reset after a successful stop zeroes the notifier '
-            'along with the accumulator');
+    expect(
+      viewModel.elapsedListenable.value,
+      Duration.zero,
+      reason:
+          'the reset after a successful stop zeroes the notifier '
+          'along with the accumulator',
+    );
   });
 
   test('lesson switching is blocked while a session exists', () async {

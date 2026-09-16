@@ -128,11 +128,11 @@ class FirestoreSyncService {
 
   Future<String?> register(String email, String password) async {
     try {
-      final credential =
-          await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: email.trim(),
-        password: password,
-      );
+      final credential = await FirebaseAuth.instance
+          .createUserWithEmailAndPassword(
+            email: email.trim(),
+            password: password,
+          );
       final signedInUser = credential.user;
       if (signedInUser != null) {
         final nowIso = DateTime.now().toUtc().toIso8601String();
@@ -140,10 +140,10 @@ class FirestoreSyncService {
             .collection('users')
             .doc(signedInUser.uid)
             .set({
-          'email': signedInUser.email,
-          'createdAt': nowIso,
-          'updatedAt': nowIso,
-        }, SetOptions(merge: true));
+              'email': signedInUser.email,
+              'createdAt': nowIso,
+              'updatedAt': nowIso,
+            }, SetOptions(merge: true));
       }
       return null;
     } on FirebaseAuthException catch (e) {
@@ -160,8 +160,7 @@ class FirestoreSyncService {
     if (error is FirebaseAuthException) return _authMessage(error);
     if (error is FirebaseException) {
       return switch (error.code) {
-        'unavailable' ||
-        'deadline-exceeded' =>
+        'unavailable' || 'deadline-exceeded' =>
           'اتصال اینترنت پایدار نیست. اتصال را بررسی و دوباره تلاش کنید.',
         'permission-denied' => 'دسترسی همگام‌سازی برای این حساب مجاز نیست.',
         'unauthenticated' => 'جلسهٔ ورود منقضی شده است. دوباره وارد حساب شوید.',
@@ -192,14 +191,17 @@ class FirestoreSyncService {
       'backup_id': backupId,
       'created_at': now.toIso8601String(),
       'state': 'prepared',
-      'summary':
-          jsonEncode({'lessons': lessons.length, 'reviews': reviews.length}),
+      'summary': jsonEncode({
+        'lessons': lessons.length,
+        'reviews': reviews.length,
+      }),
       'payload': payload,
     });
     await _trimLocalBackups();
 
-    final root =
-        FirebaseFirestore.instance.collection('users').doc(signedInUser.uid);
+    final root = FirebaseFirestore.instance
+        .collection('users')
+        .doc(signedInUser.uid);
     final snapshots = await Future.wait(
       [root.collection('lessons').get(), root.collection('reviews').get()],
       // Without this, a failure in the second read is an unhandled async error.
@@ -262,8 +264,14 @@ class FirestoreSyncService {
     for (final entry in remoteRows.entries) {
       final local = localBySyncId.remove(entry.key);
       if (local == null) {
-        changes.add(_remoteChange(
-            entry.key, entity, entry.value, 'رکورد جدید دریافت می‌شود'));
+        changes.add(
+          _remoteChange(
+            entry.key,
+            entity,
+            entry.value,
+            'رکورد جدید دریافت می‌شود',
+          ),
+        );
         continue;
       }
       final localTime = _dateOrNull(local['updated_at']);
@@ -283,42 +291,60 @@ class FirestoreSyncService {
         // An unknown timestamp on either side is not evidence that the other
         // side is newer. Both used to collapse to epoch 0, which let the remote
         // copy silently overwrite local rows with a null updated_at.
-        changes.add(_remoteChange(
-          entry.key,
-          entity,
-          entry.value,
-          'زمان آخرین تغییر مشخص نیست؛ جایگزینی فقط با تأیید شما انجام می‌شود',
-          requiresExplicitApproval: true,
-        ));
+        changes.add(
+          _remoteChange(
+            entry.key,
+            entity,
+            entry.value,
+            'زمان آخرین تغییر مشخص نیست؛ جایگزینی فقط با تأیید شما انجام می‌شود',
+            requiresExplicitApproval: true,
+          ),
+        );
       } else if (remoteTime.isAfter(localTime)) {
-        changes.add(_remoteChange(
-          entry.key,
-          entity,
-          entry.value,
-          remoteDeletes
-              ? 'این مورد در دستگاه دیگری حذف شده است؛ حذف محلی فقط با تأیید شما انجام می‌شود'
-              : 'نسخهٔ جدیدتر دریافت می‌شود',
-          requiresExplicitApproval: remoteDeletes,
-        ));
+        changes.add(
+          _remoteChange(
+            entry.key,
+            entity,
+            entry.value,
+            remoteDeletes
+                ? 'این مورد در دستگاه دیگری حذف شده است؛ حذف محلی فقط با تأیید شما انجام می‌شود'
+                : 'نسخهٔ جدیدتر دریافت می‌شود',
+            requiresExplicitApproval: remoteDeletes,
+          ),
+        );
       } else if (localTime.isAfter(remoteTime)) {
-        changes.add(_localChange(
-            entry.key, entity, local, 'نسخهٔ محلی جدیدتر ارسال می‌شود'));
+        changes.add(
+          _localChange(
+            entry.key,
+            entity,
+            local,
+            'نسخهٔ محلی جدیدتر ارسال می‌شود',
+          ),
+        );
       } else {
         // Equal timestamps with differing content: a genuine concurrent edit.
         // Reviews used to fall through here silently and diverge forever.
-        changes.add(_remoteChange(
-          entry.key,
-          entity,
-          entry.value,
-          'تعارض هم‌زمان؛ نسخهٔ ابری فقط با تأیید شما جایگزین می‌شود',
-          requiresExplicitApproval: true,
-        ));
+        changes.add(
+          _remoteChange(
+            entry.key,
+            entity,
+            entry.value,
+            'تعارض هم‌زمان؛ نسخهٔ ابری فقط با تأیید شما جایگزین می‌شود',
+            requiresExplicitApproval: true,
+          ),
+        );
       }
     }
 
     for (final entry in localBySyncId.entries) {
-      changes.add(_localChange(
-          entry.key, entity, entry.value, 'رکورد محلی جدید ارسال می‌شود'));
+      changes.add(
+        _localChange(
+          entry.key,
+          entity,
+          entry.value,
+          'رکورد محلی جدید ارسال می‌شود',
+        ),
+      );
     }
   }
 
@@ -383,7 +409,9 @@ class FirestoreSyncService {
   }
 
   Future<SyncApplyResult> apply(
-      SyncPreview preview, Set<String> acceptedChangeIds) async {
+    SyncPreview preview,
+    Set<String> acceptedChangeIds,
+  ) async {
     final signedInUser = user;
     if (signedInUser == null) {
       throw StateError('جلسهٔ ورود منقضی شده است. دوباره وارد شوید.');
@@ -411,8 +439,9 @@ class FirestoreSyncService {
       }
     });
 
-    final root =
-        FirebaseFirestore.instance.collection('users').doc(signedInUser.uid);
+    final root = FirebaseFirestore.instance
+        .collection('users')
+        .doc(signedInUser.uid);
     final deviceId = await _deviceId();
     final uploadChangeIds = preview.changes
         .where((change) => change.direction == SyncDirection.upload)
@@ -442,8 +471,10 @@ class FirestoreSyncService {
       for (final row in lessonRows) {
         final syncId = row['sync_id'] as String?;
         if (syncId == null || !uploadChangeIds.contains(syncId)) continue;
-        batch.set(root.collection('lessons').doc(syncId),
-            _lessonPayload(row, deviceId));
+        batch.set(
+          root.collection('lessons').doc(syncId),
+          _lessonPayload(row, deviceId),
+        );
         writesInBatch++;
         uploaded++;
         await commitIfNeeded();
@@ -507,8 +538,9 @@ class FirestoreSyncService {
       var lessonCount = 0;
       var reviewCount = 0;
       try {
-        final summary =
-            jsonDecode(row['summary'] as String? ?? '{}') as Map<String, Object?>;
+        final summary = jsonDecode(
+          row['summary'] as String? ?? '{}',
+        ) as Map<String, Object?>;
         lessonCount = (summary['lessons'] as num?)?.toInt() ?? 0;
         reviewCount = (summary['reviews'] as num?)?.toInt() ?? 0;
       } on FormatException catch (e) {
@@ -557,7 +589,9 @@ class FirestoreSyncService {
       }
       for (final review in reviews) {
         await txn.insert(
-            'review_sessions', Map<String, Object?>.from(review as Map));
+          'review_sessions',
+          Map<String, Object?>.from(review as Map),
+        );
       }
     });
     await onApplied();
@@ -569,8 +603,10 @@ class FirestoreSyncService {
       columns: ['backup_id'],
       orderBy: 'created_at DESC',
     );
-    final stale =
-        backups.skip(_maxLocalBackups).map((row) => row['backup_id']).toList();
+    final stale = backups
+        .skip(_maxLocalBackups)
+        .map((row) => row['backup_id'])
+        .toList();
     if (stale.isEmpty) return;
     // A single statement instead of one DELETE per excess backup.
     final placeholders = List.filled(stale.length, '?').join(', ');
@@ -584,13 +620,17 @@ class FirestoreSyncService {
   /// Returns false when the record was recognised but could not be stored, so
   /// the caller does not report it as received.
   Future<bool> _applyRemoteLesson(
-      DatabaseExecutor txn, Map<String, dynamic> data) async {
+    DatabaseExecutor txn,
+    Map<String, dynamic> data,
+  ) async {
     final syncId = data['syncId'] as String;
-    final existing = await txn.query('lessons',
-        columns: ['lesson_id'],
-        where: 'sync_id = ?',
-        whereArgs: [syncId],
-        limit: 1);
+    final existing = await txn.query(
+      'lessons',
+      columns: ['lesson_id'],
+      where: 'sync_id = ?',
+      whereArgs: [syncId],
+      limit: 1,
+    );
     final name = (data['name'] as String? ?? kUnnamedRemoteLesson).trim();
     final values = {
       'sync_id': syncId,
@@ -621,8 +661,12 @@ class FirestoreSyncService {
       if (existing.isEmpty) {
         await txn.insert('lessons', values);
       } else {
-        await txn
-            .update('lessons', values, where: 'sync_id = ?', whereArgs: [syncId]);
+        await txn.update(
+          'lessons',
+          values,
+          where: 'sync_id = ?',
+          whereArgs: [syncId],
+        );
       }
       return true;
     } on DatabaseException catch (e) {
@@ -632,7 +676,10 @@ class FirestoreSyncService {
   }
 
   Future<String> _uniqueLessonName(
-      DatabaseExecutor txn, String name, String syncId) async {
+    DatabaseExecutor txn,
+    String name,
+    String syncId,
+  ) async {
     for (var suffix = 2; suffix < 100; suffix++) {
       final candidate = '$name ($suffix)';
       final taken = await txn.query(
@@ -648,28 +695,34 @@ class FirestoreSyncService {
   }
 
   Future<bool> _applyRemoteReview(
-      DatabaseExecutor txn, Map<String, dynamic> data) async {
+    DatabaseExecutor txn,
+    Map<String, dynamic> data,
+  ) async {
     final syncId = data['syncId'] as String;
     final lessonSyncId = data['lessonSyncId'] as String?;
     if (lessonSyncId == null) {
       debugPrint('Skipping remote review $syncId: no lessonSyncId');
       return false;
     }
-    final lesson = await txn.query('lessons',
-        columns: ['lesson_id'],
-        where: 'sync_id = ?',
-        whereArgs: [lessonSyncId],
-        limit: 1);
+    final lesson = await txn.query(
+      'lessons',
+      columns: ['lesson_id'],
+      where: 'sync_id = ?',
+      whereArgs: [lessonSyncId],
+      limit: 1,
+    );
     if (lesson.isEmpty) {
       // Its lesson has not been received yet; the next sync will pick it up.
       debugPrint('Skipping remote review $syncId: lesson $lessonSyncId absent');
       return false;
     }
-    final existing = await txn.query('review_sessions',
-        columns: ['session_id'],
-        where: 'sync_id = ?',
-        whereArgs: [syncId],
-        limit: 1);
+    final existing = await txn.query(
+      'review_sessions',
+      columns: ['session_id'],
+      where: 'sync_id = ?',
+      whereArgs: [syncId],
+      limit: 1,
+    );
     final values = {
       'sync_id': syncId,
       'lesson_id': lesson.first['lesson_id'],
@@ -686,8 +739,12 @@ class FirestoreSyncService {
       if (existing.isEmpty) {
         await txn.insert('review_sessions', values);
       } else {
-        await txn.update('review_sessions', values,
-            where: 'sync_id = ?', whereArgs: [syncId]);
+        await txn.update(
+          'review_sessions',
+          values,
+          where: 'sync_id = ?',
+          whereArgs: [syncId],
+        );
       }
       return true;
     } on DatabaseException catch (e) {
@@ -697,44 +754,51 @@ class FirestoreSyncService {
   }
 
   Map<String, Object?> _lessonPayload(
-          Map<String, Object?> row, String deviceId) =>
-      {
-        'name': row['name'],
-        'category': row['category'],
-        'description': row['description'],
-        'isArchived': (row['is_archived'] as int? ?? 0) != 0,
-        'createdAt': row['created_at'],
-        'updatedAt': row['updated_at'],
-        'deletedAt': row['deleted_at'],
-        'sourceDeviceId': deviceId,
-      };
+    Map<String, Object?> row,
+    String deviceId,
+  ) => {
+    'name': row['name'],
+    'category': row['category'],
+    'description': row['description'],
+    'isArchived': (row['is_archived'] as int? ?? 0) != 0,
+    'createdAt': row['created_at'],
+    'updatedAt': row['updated_at'],
+    'deletedAt': row['deleted_at'],
+    'sourceDeviceId': deviceId,
+  };
 
   Map<String, Object?> _reviewPayload(
-          Map<String, Object?> row, String lessonSyncId, String deviceId) =>
-      {
-        'lessonSyncId': lessonSyncId,
-        'startTime': row['start_time'],
-        'endTime': row['end_time'],
-        'durationSeconds': row['duration_seconds'],
-        'countsAsReview': (row['counts_as_review'] as int? ?? 0) != 0,
-        'title': row['notes'],
-        'createdAt': row['created_at'],
-        'updatedAt': row['updated_at'],
-        'deletedAt': row['deleted_at'],
-        'sourceDeviceId': deviceId,
-      };
+    Map<String, Object?> row,
+    String lessonSyncId,
+    String deviceId,
+  ) => {
+    'lessonSyncId': lessonSyncId,
+    'startTime': row['start_time'],
+    'endTime': row['end_time'],
+    'durationSeconds': row['duration_seconds'],
+    'countsAsReview': (row['counts_as_review'] as int? ?? 0) != 0,
+    'title': row['notes'],
+    'createdAt': row['created_at'],
+    'updatedAt': row['updated_at'],
+    'deletedAt': row['deleted_at'],
+    'sourceDeviceId': deviceId,
+  };
 
   Future<String> _deviceId() async {
-    final rows = await database.query('sync_meta',
-        columns: ['value'], where: 'key = ?', whereArgs: ['device_id'], limit: 1);
+    final rows = await database.query(
+      'sync_meta',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: ['device_id'],
+      limit: 1,
+    );
     if (rows.isEmpty) {
       // rows.first would throw a raw English "Bad state: No element" here.
       final deviceId = newSyncId();
-      await database.insert(
-        'sync_meta',
-        {'key': 'device_id', 'value': deviceId},
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await database.insert('sync_meta', {
+        'key': 'device_id',
+        'value': deviceId,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
       return deviceId;
     }
     return rows.first['value'] as String;
@@ -771,8 +835,7 @@ class FirestoreSyncService {
       'invalid-email' => 'نشانی ایمیل معتبر نیست.',
       'invalid-credential' ||
       'wrong-password' ||
-      'user-not-found' =>
-        'ایمیل یا رمز عبور نادرست است.',
+      'user-not-found' => 'ایمیل یا رمز عبور نادرست است.',
       'email-already-in-use' => 'این ایمیل قبلاً ثبت شده است.',
       'weak-password' => 'رمز عبور باید حداقل ۶ کاراکتر باشد.',
       _ => 'ورود انجام نشد: ${exception.message ?? exception.code}',

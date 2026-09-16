@@ -71,10 +71,18 @@ void main() {
     const leapYear = 1403;
     const commonYear = 1404;
     for (var month = 1; month <= 6; month++) {
-      expect(Jalali(commonYear, month, 1).monthLength, 31, reason: 'month $month');
+      expect(
+        Jalali(commonYear, month, 1).monthLength,
+        31,
+        reason: 'month $month',
+      );
     }
     for (var month = 7; month <= 11; month++) {
-      expect(Jalali(commonYear, month, 1).monthLength, 30, reason: 'month $month');
+      expect(
+        Jalali(commonYear, month, 1).monthLength,
+        30,
+        reason: 'month $month',
+      );
     }
     expect(Jalali(leapYear, 12, 1).monthLength, 30);
     expect(Jalali(commonYear, 12, 1).monthLength, 29);

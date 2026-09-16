@@ -47,7 +47,8 @@ class ReviewRepository {
         activeDuration?.inSeconds ?? endTime.difference(startTime).inSeconds;
     if (duration < AppConfig.minSessionSeconds) {
       throw ValidationException(
-          'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.');
+        'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.',
+      );
     }
 
     final now = DateTime.now().toUtc().toIso8601String();
@@ -123,7 +124,8 @@ class ReviewRepository {
     }
     if (duration.inSeconds < AppConfig.minSessionSeconds) {
       throw ValidationException(
-          'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.');
+        'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.',
+      );
     }
     try {
       final count = await db.update(
@@ -169,7 +171,9 @@ class ReviewRepository {
       // limit (999 by default).
       const chunkSize = 400;
       for (var start = 0; start < ids.length; start += chunkSize) {
-        final end = start + chunkSize > ids.length ? ids.length : start + chunkSize;
+        final end = start + chunkSize > ids.length
+            ? ids.length
+            : start + chunkSize;
         final chunk = ids.sublist(start, end);
         final placeholders = List.filled(chunk.length, '?').join(', ');
         updated += await txn.rawUpdate(
@@ -190,11 +194,7 @@ class ReviewRepository {
     final now = DateTime.now().toUtc().toIso8601String();
     final count = await db.update(
       'review_sessions',
-      {
-        'counts_as_review': 0,
-        'deleted_at': now,
-        'updated_at': now,
-      },
+      {'counts_as_review': 0, 'deleted_at': now, 'updated_at': now},
       where: 'session_id = ?',
       whereArgs: [sessionId],
     );
@@ -227,10 +227,13 @@ class ReviewRepository {
   String _orderBy(SessionSort sort, bool ascending) {
     final direction = ascending ? 'ASC' : 'DESC';
     return switch (sort) {
-      SessionSort.lesson => 'l.name COLLATE NOCASE $direction, r.start_time DESC',
+      SessionSort.lesson =>
+        'l.name COLLATE NOCASE $direction, r.start_time DESC',
       SessionSort.startTime => 'r.start_time $direction',
-      SessionSort.duration => 'r.duration_seconds $direction, r.start_time DESC',
-      SessionSort.title => 'r.notes COLLATE NOCASE $direction, r.start_time DESC',
+      SessionSort.duration =>
+        'r.duration_seconds $direction, r.start_time DESC',
+      SessionSort.title =>
+        'r.notes COLLATE NOCASE $direction, r.start_time DESC',
     };
   }
 
@@ -345,8 +348,9 @@ class ReviewRepository {
     return digests;
   }
 
-  Future<List<LessonStats>> getPerLessonStats(
-      {bool includeArchived = false}) async {
+  Future<List<LessonStats>> getPerLessonStats({
+    bool includeArchived = false,
+  }) async {
     final buffer = StringBuffer('''
       SELECT
           l.lesson_id AS lesson_id,
@@ -361,7 +365,8 @@ class ReviewRepository {
     ''');
     if (!includeArchived) buffer.write(' AND l.is_archived = 0');
     buffer.write(
-        ' GROUP BY l.lesson_id ORDER BY review_count DESC, l.name COLLATE NOCASE ASC');
+      ' GROUP BY l.lesson_id ORDER BY review_count DESC, l.name COLLATE NOCASE ASC',
+    );
     final rows = await db.rawQuery(buffer.toString());
     return rows
         .map(
@@ -378,7 +383,10 @@ class ReviewRepository {
   }
 
   Future<PeriodSummary> getPeriodSummary(
-      String label, DateTime start, DateTime end) async {
+    String label,
+    DateTime start,
+    DateTime end,
+  ) async {
     final rows = await db.rawQuery(
       '''
       SELECT COUNT(*) AS cnt, COALESCE(SUM(r.duration_seconds), 0) AS total
@@ -426,8 +434,8 @@ class ReviewRepository {
 
     final byDay = <String, _DayAggregate>{};
     for (final row in rows) {
-      final startedAt =
-          DateTime.tryParse(row['start_time'] as String? ?? '')?.toLocal();
+      final startedAt = DateTime.tryParse(row['start_time'] as String? ?? '')
+          ?.toLocal();
       if (startedAt == null) continue;
       final key = _dateKey(startedAt);
       final existing = byDay[key];

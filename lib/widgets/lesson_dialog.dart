@@ -128,9 +128,7 @@ class _LessonDialogState extends State<_LessonDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _descriptionController,
-              decoration: const InputDecoration(
-                labelText: 'توضیح (اختیاری)',
-              ),
+              decoration: const InputDecoration(labelText: 'توضیح (اختیاری)'),
               maxLines: 3,
             ),
             if (_errorText != null) ...[

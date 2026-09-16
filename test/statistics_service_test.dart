@@ -92,25 +92,29 @@ void main() {
     expect(stats.thisMonth.reviewCount, 2);
   });
 
-  test('totals and the most-reviewed lesson come from the per-lesson data',
-      () async {
-    final physicsId = (await lessons.create('فیزیک', null, null)).lessonId!;
-    await addReview(DateTime(2026, 8, 26, 9), minutes: 30);
-    await addReview(DateTime(2026, 8, 26, 11), minutes: 30);
-    await reviews.create(
-      physicsId,
-      DateTime(2026, 8, 26, 14),
-      DateTime(2026, 8, 26, 14, 20),
-    );
+  test(
+    'totals and the most-reviewed lesson come from the per-lesson data',
+    () async {
+      final physicsId = (await lessons.create('فیزیک', null, null)).lessonId!;
+      await addReview(DateTime(2026, 8, 26, 9), minutes: 30);
+      await addReview(DateTime(2026, 8, 26, 11), minutes: 30);
+      await reviews.create(
+        physicsId,
+        DateTime(2026, 8, 26, 14),
+        DateTime(2026, 8, 26, 14, 20),
+      );
 
-    final stats = await service.getOverallStats(now: DateTime(2026, 8, 26, 20));
+      final stats = await service.getOverallStats(
+        now: DateTime(2026, 8, 26, 20),
+      );
 
-    expect(stats.totalLessons, 2);
-    expect(stats.totalReviews, 3);
-    expect(stats.totalSeconds, (30 + 30 + 20) * 60);
-    expect(stats.mostReviewed?.name, 'ریاضی');
-    expect(stats.averageSessionSeconds, closeTo((80 * 60) / 3, 0.01));
-  });
+      expect(stats.totalLessons, 2);
+      expect(stats.totalReviews, 3);
+      expect(stats.totalSeconds, (30 + 30 + 20) * 60);
+      expect(stats.mostReviewed?.name, 'ریاضی');
+      expect(stats.averageSessionSeconds, closeTo((80 * 60) / 3, 0.01));
+    },
+  );
 
   test('supplied per-lesson data is reused rather than re-queried', () async {
     await addReview(DateTime(2026, 8, 26, 9));

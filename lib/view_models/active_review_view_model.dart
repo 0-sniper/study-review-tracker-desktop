@@ -129,7 +129,8 @@ class ActiveReviewViewModel extends ChangeNotifier {
     final activeSegment = _activeSegmentStartedAt;
     final endedAt = DateTime.now();
     final wallClockDuration = endedAt.difference(_sessionStartedAt!);
-    final measuredActiveDuration = _accumulated +
+    final measuredActiveDuration =
+        _accumulated +
         (activeSegment == null
             ? Duration.zero
             : endedAt.difference(activeSegment));

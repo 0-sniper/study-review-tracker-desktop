@@ -13,8 +13,9 @@ Duration reconcileActiveDuration({
   required Duration activeDuration,
   required Duration wallClockDuration,
 }) {
-  final safeWallClock =
-      wallClockDuration.isNegative ? Duration.zero : wallClockDuration;
+  final safeWallClock = wallClockDuration.isNegative
+      ? Duration.zero
+      : wallClockDuration;
   if (activeDuration.isNegative || activeDuration > safeWallClock) {
     return safeWallClock;
   }

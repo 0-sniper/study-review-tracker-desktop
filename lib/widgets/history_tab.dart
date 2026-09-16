@@ -357,15 +357,16 @@ class HistoryTabState extends State<HistoryTab> {
                   SizedBox(
                     width: 44,
                     child: Checkbox(
-                      value: _selected.isNotEmpty &&
-                          sessions.every((s) => _selected.contains(s.sessionId)),
+                      value:
+                          _selected.isNotEmpty &&
+                          sessions.every(
+                            (s) => _selected.contains(s.sessionId),
+                          ),
                       tristate: true,
                       onChanged: (value) => setState(() {
                         if (value ?? false) {
                           _selected.addAll(
-                            sessions
-                                .map((s) => s.sessionId)
-                                .whereType<int>(),
+                            sessions.map((s) => s.sessionId).whereType<int>(),
                           );
                         } else {
                           _selected.clear();
@@ -377,7 +378,10 @@ class HistoryTabState extends State<HistoryTab> {
                   _headerCell('تاریخ', SessionSort.startTime, _columnFlex[1]),
                   Expanded(
                     flex: _columnFlex[2],
-                    child: Text('شروع – پایان', style: theme.textTheme.labelLarge),
+                    child: Text(
+                      'شروع – پایان',
+                      style: theme.textTheme.labelLarge,
+                    ),
                   ),
                   _headerCell('مدت', SessionSort.duration, _columnFlex[3]),
                   _headerCell('عنوان', SessionSort.title, _columnFlex[4]),
@@ -490,8 +494,9 @@ class HistoryTabState extends State<HistoryTab> {
                   child: Text(
                     session.lessonName ?? 'درس نامشخص',
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -581,8 +586,10 @@ class HistoryTabState extends State<HistoryTab> {
 
           return Card(
             child: ListTile(
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 7,
+              ),
               leading: CircleAvatar(
                 backgroundColor: lessonColor(session.lessonId),
                 foregroundColor: Colors.white,
@@ -608,8 +615,9 @@ class HistoryTabState extends State<HistoryTab> {
                           ? session.notes!
                           : (session.lessonName ?? 'درس نامشخص'),
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -697,7 +705,9 @@ class HistoryTabState extends State<HistoryTab> {
   }
 
   Future<void> _confirmDelete(
-      BuildContext context, ReviewSession session) async {
+    BuildContext context,
+    ReviewSession session,
+  ) async {
     final confirmed = await showConfirmationDialog(
       context,
       title: 'حذف مرور',
@@ -706,7 +716,9 @@ class HistoryTabState extends State<HistoryTab> {
       isDestructive: true,
     );
     if (!confirmed || session.sessionId == null) return;
-    final error = await widget.viewModel.deleteReviewSession(session.sessionId!);
+    final error = await widget.viewModel.deleteReviewSession(
+      session.sessionId!,
+    );
     if (error != null) widget.onMessage(error);
   }
 }
@@ -763,13 +775,15 @@ class _SessionEditDialogState extends State<_SessionEditDialog> {
     _end = parseStoredLocalTime(session.endTime);
     _countsAsReview = session.countsAsReview;
     _titleController = TextEditingController(text: session.notes ?? '');
-    _hoursController =
-        TextEditingController(text: (session.durationSeconds ~/ 3600).toString());
+    _hoursController = TextEditingController(
+      text: (session.durationSeconds ~/ 3600).toString(),
+    );
     _minutesController = TextEditingController(
       text: ((session.durationSeconds % 3600) ~/ 60).toString(),
     );
-    _secondsController =
-        TextEditingController(text: (session.durationSeconds % 60).toString());
+    _secondsController = TextEditingController(
+      text: (session.durationSeconds % 60).toString(),
+    );
   }
 
   @override
@@ -785,7 +799,8 @@ class _SessionEditDialogState extends State<_SessionEditDialog> {
     final hours = int.tryParse(_hoursController.text.trim());
     final minutes = int.tryParse(_minutesController.text.trim());
     final seconds = int.tryParse(_secondsController.text.trim());
-    final valid = hours != null &&
+    final valid =
+        hours != null &&
         minutes != null &&
         seconds != null &&
         hours >= 0 &&
@@ -793,10 +808,13 @@ class _SessionEditDialogState extends State<_SessionEditDialog> {
         minutes <= 59 &&
         seconds >= 0 &&
         seconds <= 59;
-    final durationSeconds = valid ? hours * 3600 + minutes * 60 + seconds : null;
+    final durationSeconds = valid
+        ? hours * 3600 + minutes * 60 + seconds
+        : null;
     if (durationSeconds == null || durationSeconds < 5) {
-      setState(() => _error =
-          'مدت باید عدد معتبر و حداقل ۵ ثانیه باشد. دقیقه و ثانیه باید بین ۰ تا ۵۹ باشند.');
+      setState(
+        () => _error = 'مدت باید عدد معتبر و حداقل ۵ ثانیه باشد. دقیقه و ثانیه باید بین ۰ تا ۵۹ باشند.',
+      );
       return;
     }
     if (!_end.isAfter(_start)) {
@@ -916,10 +934,7 @@ class _SessionEditDialogState extends State<_SessionEditDialog> {
               ),
               if (_error != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  _error!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
               ],
             ],
           ),

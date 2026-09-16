@@ -27,7 +27,8 @@ class ImportResult {
 
   int get totalLessonsTouched => lessonsCreated + lessonsMatched;
 
-  bool get hasWarnings => sessionsSkippedDuplicate > 0 || rowsSkippedInvalid > 0;
+  bool get hasWarnings =>
+      sessionsSkippedDuplicate > 0 || rowsSkippedInvalid > 0;
 }
 
 /// One lesson and its sessions, already parsed/decoded - the shape both the
@@ -167,12 +168,16 @@ class ImportService {
 
       final startTime = DateTime.tryParse(startTimeStr);
       final durationMinutes = int.tryParse(cell(cols, reviewDurationIdx) ?? '');
-      if (startTime == null || durationMinutes == null || durationMinutes <= 0) {
+      if (startTime == null ||
+          durationMinutes == null ||
+          durationMinutes <= 0) {
         rowsSkippedInvalid++;
         continue;
       }
 
-      sessionsByLessonId.putIfAbsent(lessonId, () => []).add(
+      sessionsByLessonId
+          .putIfAbsent(lessonId, () => [])
+          .add(
             RemoteSession(
               startTime: startTime,
               durationMinutes: durationMinutes,
@@ -248,8 +253,7 @@ class ImportService {
         for (final group in groups) {
           final rawName = group.name.trim();
           final name = rawName.isEmpty ? 'درس واردشده' : rawName;
-          final safeName =
-              name.length > 200 ? name.substring(0, 200) : name;
+          final safeName = name.length > 200 ? name.substring(0, 200) : name;
           final nameKey = safeName.toLowerCase();
           final now = DateTime.now().toUtc().toIso8601String();
 

@@ -37,14 +37,19 @@ class EmptyStateView extends StatelessWidget {
               color: colors.onSurfaceVariant.withValues(alpha: 0.6),
             ),
             const SizedBox(height: 12),
-            Text(title, style: theme.textTheme.titleSmall, textAlign: TextAlign.center),
+            Text(
+              title,
+              style: theme.textTheme.titleSmall,
+              textAlign: TextAlign.center,
+            ),
             if (message != null) ...[
               const SizedBox(height: 4),
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: colors.onSurfaceVariant),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
             if (actionLabel != null && onAction != null) ...[
@@ -97,8 +102,9 @@ class ErrorStateView extends StatelessWidget {
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: colors.onSurfaceVariant),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
               if (onRetry != null) ...[
                 const SizedBox(height: 16),
@@ -145,7 +151,10 @@ class _SkeletonBlockState extends State<SkeletonBlock>
     super.initState();
     // Respecting the platform's reduced-motion setting: a pulsing placeholder
     // is decoration, not information.
-    if (!WidgetsBinding.instance.platformDispatcher.accessibilityFeatures
+    if (!WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
         .disableAnimations) {
       _controller.repeat(reverse: true);
     }

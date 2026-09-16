@@ -78,7 +78,10 @@ class AppDatabase {
   /// leave the app permanently unable to start. The schema is additive, so an
   /// older version can read a newer file; only the recorded version is lowered.
   static Future<void> _onDowngrade(
-      Database db, int oldVersion, int newVersion) async {
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
     await _createSyncTables(db);
     await _createIndexes(db);
   }
@@ -121,25 +124,35 @@ class AppDatabase {
   /// fail the whole migration on an already-present index.
   static Future<void> _createIndexes(Database db) async {
     await db.execute(
-        'CREATE INDEX IF NOT EXISTS idx_review_lesson_id ON review_sessions(lesson_id)');
+      'CREATE INDEX IF NOT EXISTS idx_review_lesson_id ON review_sessions(lesson_id)',
+    );
     await db.execute(
-        'CREATE INDEX IF NOT EXISTS idx_review_start_time ON review_sessions(start_time)');
+      'CREATE INDEX IF NOT EXISTS idx_review_start_time ON review_sessions(start_time)',
+    );
     await db.execute(
-        'CREATE UNIQUE INDEX IF NOT EXISTS idx_lessons_sync_id ON lessons(sync_id)');
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_lessons_sync_id ON lessons(sync_id)',
+    );
     await db.execute(
-        'CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_sync_id ON review_sessions(sync_id)');
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_sync_id ON review_sessions(sync_id)',
+    );
     // Every read path filters on deleted_at, and the statistics aggregates add
     // counts_as_review + a start_time range on top of it.
     await db.execute(
-        'CREATE INDEX IF NOT EXISTS idx_reviews_active_start ON review_sessions(deleted_at, counts_as_review, start_time)');
+      'CREATE INDEX IF NOT EXISTS idx_reviews_active_start ON review_sessions(deleted_at, counts_as_review, start_time)',
+    );
     await db.execute(
-        'CREATE INDEX IF NOT EXISTS idx_reviews_lesson_start ON review_sessions(lesson_id, start_time)');
+      'CREATE INDEX IF NOT EXISTS idx_reviews_lesson_start ON review_sessions(lesson_id, start_time)',
+    );
     await db.execute(
-        'CREATE INDEX IF NOT EXISTS idx_lessons_active ON lessons(deleted_at, is_archived)');
+      'CREATE INDEX IF NOT EXISTS idx_lessons_active ON lessons(deleted_at, is_archived)',
+    );
   }
 
   static Future<void> _onUpgrade(
-      Database db, int oldVersion, int newVersion) async {
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
     if (oldVersion < 2) {
       await _addColumnIfMissing(db, 'lessons', 'sync_id', 'TEXT');
       await _addColumnIfMissing(db, 'lessons', 'updated_at', 'TEXT');
@@ -150,29 +163,29 @@ class AppDatabase {
       await _createSyncTables(db);
     }
     if (oldVersion < 3) {
-      await _addColumnIfMissing(db, 'review_sessions', 'counts_as_review',
-          'INTEGER NOT NULL DEFAULT 0');
+      await _addColumnIfMissing(
+        db,
+        'review_sessions',
+        'counts_as_review',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
     }
     if (oldVersion < 5) {
       // Version 5 introduced the explicit review flag. This branch originally
       // reset every existing session to 0, which made all prior reviews vanish
       // from the review queue even though the rows remained in history.
-      await db.update(
-        'review_sessions',
-        {'counts_as_review': 0},
-        where: 'deleted_at IS NULL',
-      );
+      await db.update('review_sessions', {
+        'counts_as_review': 0,
+      }, where: 'deleted_at IS NULL');
     }
     if (oldVersion < 7) {
       // There is no reliable way to infer whether a legacy study session was
       // intended as a review. Keep every historical row in history, but make
       // the review queue opt-in: only a new session explicitly marked by the
       // user can enter it.
-      await db.update(
-        'review_sessions',
-        {'counts_as_review': 0},
-        where: 'deleted_at IS NULL',
-      );
+      await db.update('review_sessions', {
+        'counts_as_review': 0,
+      }, where: 'deleted_at IS NULL');
     }
     // Version 4 adds no columns, only the composite indexes below.
     await _createIndexes(db);
@@ -264,10 +277,7 @@ class AppDatabase {
         }
       }
 
-      await txn.insert('sync_meta', {
-        'key': _backfillMarkerKey,
-        'value': now,
-      });
+      await txn.insert('sync_meta', {'key': _backfillMarkerKey, 'value': now});
     });
   }
 }

@@ -82,7 +82,9 @@ class _NavTabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final color = selected ? colors.onPrimaryContainer : colors.onSurfaceVariant;
+    final color = selected
+        ? colors.onPrimaryContainer
+        : colors.onSurfaceVariant;
 
     return InkWell(
       onTap: onTap,
@@ -185,7 +187,9 @@ class _GlassPill extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(28),
-            color: theme.colorScheme.surface.withValues(alpha: isDark ? 0.55 : 0.78),
+            color: theme.colorScheme.surface.withValues(
+              alpha: isDark ? 0.55 : 0.78,
+            ),
             border: Border.all(
               color: isDark
                   ? Colors.white.withValues(alpha: 0.12)

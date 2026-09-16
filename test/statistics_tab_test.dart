@@ -27,11 +27,7 @@ void main() {
         lastReviewed: '2026-08-28T10:00:00.000',
       ),
     ],
-    today: PeriodSummary(
-      label: 'امروز',
-      reviewCount: 2,
-      totalSeconds: 786,
-    ),
+    today: PeriodSummary(label: 'امروز', reviewCount: 2, totalSeconds: 786),
     thisWeek: PeriodSummary(
       label: 'این هفته',
       reviewCount: 2,

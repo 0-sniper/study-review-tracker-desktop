@@ -42,7 +42,8 @@ class ReviewScheduleService {
         final session = ordered[index];
         final completedAt = DateTime.tryParse(session.endTime);
         if (completedAt == null) continue;
-        final interval = safeIntervals[index.clamp(0, safeIntervals.length - 1)];
+        final interval =
+            safeIntervals[index.clamp(0, safeIntervals.length - 1)];
         plan.add(
           DueReview(
             lesson: lesson,

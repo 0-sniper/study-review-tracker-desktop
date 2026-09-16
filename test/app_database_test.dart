@@ -72,8 +72,7 @@ void main() {
     );
     expect(
       await columnNames(appDatabase.db, 'review_sessions'),
-      containsAll(
-          ['sync_id', 'updated_at', 'deleted_at', 'counts_as_review']),
+      containsAll(['sync_id', 'updated_at', 'deleted_at', 'counts_as_review']),
     );
   });
 
@@ -108,8 +107,11 @@ void main() {
       where: 'key = ?',
       whereArgs: ['sync_backfill_completed_at'],
     );
-    expect(marker, hasLength(1),
-        reason: 'without the marker every launch rescans both tables');
+    expect(
+      marker,
+      hasLength(1),
+      reason: 'without the marker every launch rescans both tables',
+    );
 
     final device = await appDatabase.db.query(
       'sync_meta',
@@ -223,8 +225,12 @@ void main() {
       );
       expect(
         await columnNames(upgraded.db, 'review_sessions'),
-        containsAll(
-            ['sync_id', 'updated_at', 'deleted_at', 'counts_as_review']),
+        containsAll([
+          'sync_id',
+          'updated_at',
+          'deleted_at',
+          'counts_as_review',
+        ]),
       );
       expect(
         await indexNames(upgraded.db),
@@ -242,8 +248,11 @@ void main() {
       expect(review['duration_seconds'], 1800);
       expect(review['sync_id'], isNotNull);
       expect(review['updated_at'], '2026-01-01T09:30:00.000Z');
-      expect(review['counts_as_review'], 0,
-          reason: 'legacy sessions must not be guessed as reviews');
+      expect(
+        review['counts_as_review'],
+        0,
+        reason: 'legacy sessions must not be guessed as reviews',
+      );
     });
 
     test('is idempotent when the indexes already exist', () async {
@@ -257,8 +266,9 @@ void main() {
         options: OpenDatabaseOptions(version: 1),
       );
       await legacy.execute('ALTER TABLE lessons ADD COLUMN sync_id TEXT');
-      await legacy
-          .execute('CREATE UNIQUE INDEX idx_lessons_sync_id ON lessons(sync_id)');
+      await legacy.execute(
+        'CREATE UNIQUE INDEX idx_lessons_sync_id ON lessons(sync_id)',
+      );
       await legacy.close();
 
       final upgraded = await AppDatabase.openWith(
@@ -273,24 +283,30 @@ void main() {
   });
 
   group('durability PRAGMAs', () {
-    test('a fresh on-disk database opens in WAL mode with a busy timeout',
-        () async {
-      final path = filePath('wal_mode');
-      final appDatabase = await AppDatabase.openWith(
-        factory: databaseFactoryFfi,
-        path: path,
-      );
-      addTearDown(appDatabase.close);
+    test(
+      'a fresh on-disk database opens in WAL mode with a busy timeout',
+      () async {
+        final path = filePath('wal_mode');
+        final appDatabase = await AppDatabase.openWith(
+          factory: databaseFactoryFfi,
+          path: path,
+        );
+        addTearDown(appDatabase.close);
 
-      final journalMode = await appDatabase.db.rawQuery('PRAGMA journal_mode');
-      expect(
-        (journalMode.single.values.first as String).toLowerCase(),
-        'wal',
-      );
+        final journalMode = await appDatabase.db.rawQuery(
+          'PRAGMA journal_mode',
+        );
+        expect(
+          (journalMode.single.values.first as String).toLowerCase(),
+          'wal',
+        );
 
-      final busyTimeout = await appDatabase.db.rawQuery('PRAGMA busy_timeout');
-      expect(busyTimeout.single.values.first, greaterThan(0));
-    });
+        final busyTimeout = await appDatabase.db.rawQuery(
+          'PRAGMA busy_timeout',
+        );
+        expect(busyTimeout.single.values.first, greaterThan(0));
+      },
+    );
 
     test('opening still succeeds when the backend cannot honor WAL '
         '(e.g. an in-memory database)', () async {

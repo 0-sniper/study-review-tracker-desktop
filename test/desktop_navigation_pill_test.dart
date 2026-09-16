@@ -22,10 +22,7 @@ void main() {
                   body: Center(
                     child: DesktopGlassNavigationPill(
                       tabs: const [
-                        GlassNavTab(
-                          icon: Icons.timer_outlined,
-                          label: 'مرور',
-                        ),
+                        GlassNavTab(icon: Icons.timer_outlined, label: 'مرور'),
                         GlassNavTab(
                           icon: Icons.history_outlined,
                           label: 'تاریخچه',

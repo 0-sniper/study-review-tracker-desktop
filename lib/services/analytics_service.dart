@@ -48,8 +48,11 @@ class AnalyticsService {
     required OverallStats overallStats,
     DateTime? now,
   }) {
-    final totalHours = overallStats.totalSeconds / _AnalyticsConstants.secondsPerHour;
-    final velocity = totalHours > 0 ? overallStats.totalReviews / totalHours : 0.0;
+    final totalHours =
+        overallStats.totalSeconds / _AnalyticsConstants.secondsPerHour;
+    final velocity = totalHours > 0
+        ? overallStats.totalReviews / totalHours
+        : 0.0;
 
     return AnalyticsInsights(
       learningVelocity: _roundToTwoDecimals(velocity),
@@ -72,7 +75,9 @@ class AnalyticsService {
   int _calculateConsistency(List<DailyActivity> dailyActivity) {
     if (dailyActivity.length < 2) return 0;
 
-    final secondsList = dailyActivity.map((d) => d.totalSeconds.toDouble()).toList();
+    final secondsList = dailyActivity
+        .map((d) => d.totalSeconds.toDouble())
+        .toList();
     final mean = _mean(secondsList);
 
     if (mean == 0) return 0;
@@ -98,16 +103,11 @@ class AnalyticsService {
     }
     if (hourCounts.isEmpty) return null;
 
-    return hourCounts.entries
-        .reduce((a, b) => a.value > b.value ? a : b)
-        .key;
+    return hourCounts.entries.reduce((a, b) => a.value > b.value ? a : b).key;
   }
 
   /// Counts lessons whose last review was more than [thresholdDays] ago.
-  int _calculateForgettingRisk(
-    List<SessionDigest> sessions, {
-    DateTime? now,
-  }) {
+  int _calculateForgettingRisk(List<SessionDigest> sessions, {DateTime? now}) {
     final referenceTime = now ?? DateTime.now();
     final threshold = referenceTime.subtract(
       const Duration(days: _AnalyticsConstants.forgettingRiskThresholdDays),
@@ -143,10 +143,15 @@ class AnalyticsService {
     final firstHalf = dailyActivity.sublist(0, mid);
     final secondHalf = dailyActivity.sublist(mid);
 
-    final firstAvg = _mean(firstHalf.map((d) => d.reviewCount.toDouble()).toList());
-    final secondAvg = _mean(secondHalf.map((d) => d.reviewCount.toDouble()).toList());
+    final firstAvg = _mean(
+      firstHalf.map((d) => d.reviewCount.toDouble()).toList(),
+    );
+    final secondAvg = _mean(
+      secondHalf.map((d) => d.reviewCount.toDouble()).toList(),
+    );
 
-    if (secondAvg > firstAvg * _AnalyticsConstants.efficiencyImprovementThreshold) {
+    if (secondAvg >
+        firstAvg * _AnalyticsConstants.efficiencyImprovementThreshold) {
       return EfficiencyTrend.improving;
     }
     if (secondAvg < firstAvg * _AnalyticsConstants.efficiencyDeclineThreshold) {
@@ -157,7 +162,8 @@ class AnalyticsService {
 
   double _calculateAverageSessionMinutes(OverallStats stats) {
     if (stats.totalReviews == 0) return 0.0;
-    return (stats.totalSeconds / stats.totalReviews) / _AnalyticsConstants.secondsPerMinute;
+    return (stats.totalSeconds / stats.totalReviews) /
+        _AnalyticsConstants.secondsPerMinute;
   }
 
   /// Counts consecutive days with reviews from the most recent day.
@@ -184,9 +190,9 @@ class AnalyticsService {
 
   double _standardDeviation(List<double> values, double mean) {
     if (values.length < 2) return 0.0;
-    final variance = values
-        .map((v) => (v - mean) * (v - mean))
-        .reduce((a, b) => a + b) / values.length;
+    final variance =
+        values.map((v) => (v - mean) * (v - mean)).reduce((a, b) => a + b) /
+        values.length;
     return math.sqrt(variance);
   }
 }

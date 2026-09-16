@@ -72,13 +72,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
   }
 
   DateTime _combine(TimeOfDay time) {
-    return DateTime(
-      _date.year,
-      _date.month,
-      _date.day,
-      time.hour,
-      time.minute,
-    );
+    return DateTime(_date.year, _date.month, _date.day, time.hour, time.minute);
   }
 
   Future<void> _pickDate() async {

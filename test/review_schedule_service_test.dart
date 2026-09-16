@@ -58,11 +58,7 @@ void main() {
       isEmpty,
     );
     expect(
-      service.buildQueue(
-        lessons: [newLesson],
-        sessions: const [],
-        now: now,
-      ),
+      service.buildQueue(lessons: [newLesson], sessions: const [], now: now),
       isEmpty,
     );
   });
@@ -101,53 +97,56 @@ void main() {
     expect(queue.single.dueAt, now.subtract(const Duration(days: 1)));
   });
 
-  test('keeps future next-review items in the plan and skips unchecked sessions', () {
-    final now = DateTime.utc(2026, 8, 28, 12);
-    final physics = lesson(
-      id: 1,
-      name: 'فیزیک',
-      createdAt: now.subtract(const Duration(days: 20)),
-    );
-    final sessionOne = session(
-      id: 201,
-      lessonId: 1,
-      completedAt: now.subtract(const Duration(days: 2)),
-      title: 'الکترواستاتیک',
-    );
-    final sessionTwo = session(
-      id: 202,
-      lessonId: 1,
-      completedAt: now,
-      title: 'خازن‌ها',
-    );
-    final unchecked = session(
-      id: 203,
-      lessonId: 1,
-      completedAt: now.subtract(const Duration(days: 4)),
-      title: 'جلسهٔ آزمایشی',
-      countsAsReview: false,
-    );
+  test(
+    'keeps future next-review items in the plan and skips unchecked sessions',
+    () {
+      final now = DateTime.utc(2026, 8, 28, 12);
+      final physics = lesson(
+        id: 1,
+        name: 'فیزیک',
+        createdAt: now.subtract(const Duration(days: 20)),
+      );
+      final sessionOne = session(
+        id: 201,
+        lessonId: 1,
+        completedAt: now.subtract(const Duration(days: 2)),
+        title: 'الکترواستاتیک',
+      );
+      final sessionTwo = session(
+        id: 202,
+        lessonId: 1,
+        completedAt: now,
+        title: 'خازن‌ها',
+      );
+      final unchecked = session(
+        id: 203,
+        lessonId: 1,
+        completedAt: now.subtract(const Duration(days: 4)),
+        title: 'جلسهٔ آزمایشی',
+        countsAsReview: false,
+      );
 
-    final plan = service.buildSchedule(
-      lessons: [physics],
-      sessions: [sessionOne, sessionTwo, unchecked],
-      intervalsDays: [1, 3, 7],
-    );
+      final plan = service.buildSchedule(
+        lessons: [physics],
+        sessions: [sessionOne, sessionTwo, unchecked],
+        intervalsDays: [1, 3, 7],
+      );
 
-    expect(plan, hasLength(2));
-    expect(plan.map((item) => item.sessionId), [201, 202]);
-    expect(plan[0].dueAt, now.subtract(const Duration(days: 1)));
-    expect(plan[1].dueAt, now.add(const Duration(days: 3)));
-    expect(plan[1].title, 'خازن‌ها');
+      expect(plan, hasLength(2));
+      expect(plan.map((item) => item.sessionId), [201, 202]);
+      expect(plan[0].dueAt, now.subtract(const Duration(days: 1)));
+      expect(plan[1].dueAt, now.add(const Duration(days: 3)));
+      expect(plan[1].title, 'خازن‌ها');
 
-    final due = service.buildQueue(
-      lessons: [physics],
-      sessions: [sessionOne, sessionTwo, unchecked],
-      intervalsDays: [1, 3, 7],
-      now: now,
-    );
-    expect(due.map((item) => item.sessionId), [201]);
-  });
+      final due = service.buildQueue(
+        lessons: [physics],
+        sessions: [sessionOne, sessionTwo, unchecked],
+        intervalsDays: [1, 3, 7],
+        now: now,
+      );
+      expect(due.map((item) => item.sessionId), [201]);
+    },
+  );
 
   test('uses the final configured interval for later sessions', () {
     final now = DateTime.utc(2026, 8, 28, 12);

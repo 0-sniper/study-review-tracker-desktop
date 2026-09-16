@@ -61,49 +61,65 @@ void main() {
 
       expect(activity, hasLength(7));
       expect(activity.last.date, today);
-      expect(activity.last.reviewCount, 2,
-          reason: 'both sessions started on the local day "today"');
+      expect(
+        activity.last.reviewCount,
+        2,
+        reason: 'both sessions started on the local day "today"',
+      );
       expect(activity.last.totalSeconds, (10 + 20) * 60);
       // No other day picked anything up.
       for (final day in activity.take(6)) {
-        expect(day.reviewCount, 0, reason: 'unexpected activity on ${day.date}');
+        expect(
+          day.reviewCount,
+          0,
+          reason: 'unexpected activity on ${day.date}',
+        );
       }
     });
 
-    test('keeps yesterday and today activity in their own local buckets', () async {
-      final lessonId = await createLesson();
-      final today = localMidnight(DateTime.now());
-      final reference = today.add(const Duration(hours: 12));
+    test(
+      'keeps yesterday and today activity in their own local buckets',
+      () async {
+        final lessonId = await createLesson();
+        final today = localMidnight(DateTime.now());
+        final reference = today.add(const Duration(hours: 12));
 
-      final yesterdayStart = addLocalDays(today, -1).add(const Duration(hours: 10));
-      await reviews.create(
-        lessonId,
-        yesterdayStart,
-        yesterdayStart.add(const Duration(minutes: 20)),
-      );
+        final yesterdayStart = addLocalDays(
+          today,
+          -1,
+        ).add(const Duration(hours: 10));
+        await reviews.create(
+          lessonId,
+          yesterdayStart,
+          yesterdayStart.add(const Duration(minutes: 20)),
+        );
 
-      final todayMorning = today.add(const Duration(hours: 9));
-      await reviews.create(
-        lessonId,
-        todayMorning,
-        todayMorning.add(const Duration(minutes: 18)),
-      );
-      final todayAfternoon = today.add(const Duration(hours: 14));
-      await reviews.create(
-        lessonId,
-        todayAfternoon,
-        todayAfternoon.add(const Duration(minutes: 41)),
-      );
+        final todayMorning = today.add(const Duration(hours: 9));
+        await reviews.create(
+          lessonId,
+          todayMorning,
+          todayMorning.add(const Duration(minutes: 18)),
+        );
+        final todayAfternoon = today.add(const Duration(hours: 14));
+        await reviews.create(
+          lessonId,
+          todayAfternoon,
+          todayAfternoon.add(const Duration(minutes: 41)),
+        );
 
-      final activity = await reviews.getDailyActivity(days: 7, now: reference);
+        final activity = await reviews.getDailyActivity(
+          days: 7,
+          now: reference,
+        );
 
-      expect(activity[5].date, addLocalDays(today, -1));
-      expect(activity[5].totalSeconds, 20 * 60);
-      expect(activity[5].reviewCount, 1);
-      expect(activity[6].date, today);
-      expect(activity[6].totalSeconds, (18 + 41) * 60);
-      expect(activity[6].reviewCount, 2);
-    });
+        expect(activity[5].date, addLocalDays(today, -1));
+        expect(activity[5].totalSeconds, 20 * 60);
+        expect(activity[5].reviewCount, 1);
+        expect(activity[6].date, today);
+        expect(activity[6].totalSeconds, (18 + 41) * 60);
+        expect(activity[6].reviewCount, 2);
+      },
+    );
 
     test('returns local-midnight dates covering a contiguous range', () async {
       final activity = await reviews.getDailyActivity(days: 28);
@@ -124,34 +140,38 @@ void main() {
       expect(activity.last.date, localMidnight(DateTime.now()));
     });
 
-    test('excludes only soft-deleted sessions from statistics activity', () async {
-      final lessonId = await createLesson();
-      final start = localMidnight(DateTime.now()).add(const Duration(hours: 9));
+    test(
+      'excludes only soft-deleted sessions from statistics activity',
+      () async {
+        final lessonId = await createLesson();
+        final start = localMidnight(DateTime.now())
+            .add(const Duration(hours: 9));
 
-      final counted = await reviews.create(
-        lessonId,
-        start,
-        start.add(const Duration(minutes: 10)),
-        countsAsReview: true,
-      );
-      await reviews.create(
-        lessonId,
-        start.add(const Duration(hours: 1)),
-        start.add(const Duration(hours: 1, minutes: 10)),
-        countsAsReview: false,
-      );
-      final deleted = await reviews.create(
-        lessonId,
-        start.add(const Duration(hours: 2)),
-        start.add(const Duration(hours: 2, minutes: 10)),
-      );
-      await reviews.delete(deleted.sessionId!);
+        final counted = await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+          countsAsReview: true,
+        );
+        await reviews.create(
+          lessonId,
+          start.add(const Duration(hours: 1)),
+          start.add(const Duration(hours: 1, minutes: 10)),
+          countsAsReview: false,
+        );
+        final deleted = await reviews.create(
+          lessonId,
+          start.add(const Duration(hours: 2)),
+          start.add(const Duration(hours: 2, minutes: 10)),
+        );
+        await reviews.delete(deleted.sessionId!);
 
-      final activity = await reviews.getDailyActivity(days: 2);
-      expect(activity.last.reviewCount, 2);
-      expect(activity.last.totalSeconds, 1200);
-      expect(counted.countsAsReview, isTrue);
-    });
+        final activity = await reviews.getDailyActivity(days: 2);
+        expect(activity.last.reviewCount, 2);
+        expect(activity.last.totalSeconds, 1200);
+        expect(counted.countsAsReview, isTrue);
+      },
+    );
   });
 
   group('update', () {
@@ -177,30 +197,33 @@ void main() {
       expect(stored.single.durationSeconds, 600);
     });
 
-    test('keeps an explicit duration independent of the new wall-clock range', () async {
-      final lessonId = await createLesson();
-      final start = DateTime.now().subtract(const Duration(hours: 2));
-      final created = await reviews.create(
-        lessonId,
-        start,
-        start.add(const Duration(hours: 1)),
-        activeDuration: const Duration(minutes: 50),
-      );
+    test(
+      'keeps an explicit duration independent of the new wall-clock range',
+      () async {
+        final lessonId = await createLesson();
+        final start = DateTime.now().subtract(const Duration(hours: 2));
+        final created = await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(hours: 1)),
+          activeDuration: const Duration(minutes: 50),
+        );
 
-      // Shrink the range below the stored active duration. Paused time is not
-      // part of the wall-clock range semantics of the editor.
-      final shorterEnd = start.add(const Duration(minutes: 20));
-      await reviews.update(
-        created.sessionId!,
-        lessonId,
-        start,
-        shorterEnd,
-        durationSeconds: 50 * 60,
-      );
+        // Shrink the range below the stored active duration. Paused time is not
+        // part of the wall-clock range semantics of the editor.
+        final shorterEnd = start.add(const Duration(minutes: 20));
+        await reviews.update(
+          created.sessionId!,
+          lessonId,
+          start,
+          shorterEnd,
+          durationSeconds: 50 * 60,
+        );
 
-      final stored = await reviews.getAll();
-      expect(stored.single.durationSeconds, 50 * 60);
-    });
+        final stored = await reviews.getAll();
+        expect(stored.single.durationSeconds, 50 * 60);
+      },
+    );
 
     test('rejects a reversed range and a missing session', () async {
       final lessonId = await createLesson();
@@ -213,12 +236,20 @@ void main() {
 
       expect(
         () => reviews.update(
-            created.sessionId!, lessonId, start, start.subtract(const Duration(minutes: 5))),
+          created.sessionId!,
+          lessonId,
+          start,
+          start.subtract(const Duration(minutes: 5)),
+        ),
         throwsA(isA<ValidationException>()),
       );
       expect(
         () => reviews.update(
-            999999, lessonId, start, start.add(const Duration(minutes: 30))),
+          999999,
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 30)),
+        ),
         throwsA(isA<ValidationException>()),
       );
     });
@@ -238,105 +269,122 @@ void main() {
 
       await lessons.delete(lessonId);
 
-      expect(await reviews.getAll(), isEmpty,
-          reason: 'reviews join on a non-deleted lesson');
+      expect(
+        await reviews.getAll(),
+        isEmpty,
+        reason: 'reviews join on a non-deleted lesson',
+      );
       final perLesson = await reviews.getPerLessonStats();
       expect(perLesson, isEmpty);
     });
 
     test(
-        'a deleted lesson\'s sessions also disappear from getDailyActivity '
-        'and getPeriodSummary, not just getAll and getPerLessonStats', () async {
-      // This is the audit's critical issue #2: getPeriodSummary and
-      // getDailyActivity previously checked only review_sessions.deleted_at,
-      // so a deleted lesson's sessions vanished from history and the all-time
-      // totals but stayed in the today/week/month cards, the daily-goal ring,
-      // and the heatmap - a daily figure could exceed the app's own lifetime
-      // figure. Every read path now shares one predicate
-      // (ReviewRepository._activeSessions) that checks both tables.
-      final keptLessonId = await createLesson('باقی‌مانده');
-      final deletedLessonId = await createLesson('حذف‌شده');
-      final start =
-          localMidnight(DateTime.now()).add(const Duration(hours: 9));
+      'a deleted lesson\'s sessions also disappear from getDailyActivity '
+      'and getPeriodSummary, not just getAll and getPerLessonStats',
+      () async {
+        // This is the audit's critical issue #2: getPeriodSummary and
+        // getDailyActivity previously checked only review_sessions.deleted_at,
+        // so a deleted lesson's sessions vanished from history and the all-time
+        // totals but stayed in the today/week/month cards, the daily-goal ring,
+        // and the heatmap - a daily figure could exceed the app's own lifetime
+        // figure. Every read path now shares one predicate
+        // (ReviewRepository._activeSessions) that checks both tables.
+        final keptLessonId = await createLesson('باقی‌مانده');
+        final deletedLessonId = await createLesson('حذف‌شده');
+        final start = localMidnight(DateTime.now())
+            .add(const Duration(hours: 9));
 
-      await reviews.create(
-        keptLessonId,
-        start,
-        start.add(const Duration(minutes: 10)),
-      );
-      await reviews.create(
-        deletedLessonId,
-        start.add(const Duration(hours: 1)),
-        start.add(const Duration(hours: 1, minutes: 20)),
-      );
+        await reviews.create(
+          keptLessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+        );
+        await reviews.create(
+          deletedLessonId,
+          start.add(const Duration(hours: 1)),
+          start.add(const Duration(hours: 1, minutes: 20)),
+        );
 
-      await lessons.delete(deletedLessonId);
+        await lessons.delete(deletedLessonId);
 
-      final activity = await reviews.getDailyActivity(days: 1);
-      expect(activity.single.reviewCount, 1,
-          reason: 'only the kept lesson\'s session should be counted');
-      expect(activity.single.totalSeconds, 10 * 60);
+        final activity = await reviews.getDailyActivity(days: 1);
+        expect(
+          activity.single.reviewCount,
+          1,
+          reason: 'only the kept lesson\'s session should be counted',
+        );
+        expect(activity.single.totalSeconds, 10 * 60);
 
-      final summary = await reviews.getPeriodSummary(
-        'today',
-        localMidnight(DateTime.now()),
-        addLocalDays(localMidnight(DateTime.now()), 1),
-      );
-      expect(summary.reviewCount, 1);
-      expect(summary.totalSeconds, 10 * 60);
-    });
+        final summary = await reviews.getPeriodSummary(
+          'today',
+          localMidnight(DateTime.now()),
+          addLocalDays(localMidnight(DateTime.now()), 1),
+        );
+        expect(summary.reviewCount, 1);
+        expect(summary.totalSeconds, 10 * 60);
+      },
+    );
   });
 
   group('setCountsAsReview', () {
-    test('flags several sessions at once and reports how many changed',
-        () async {
-      final lessonId = await createLesson();
-      final start = DateTime.now().subtract(const Duration(hours: 3));
-      final a = await reviews.create(
-          lessonId, start, start.add(const Duration(minutes: 10)));
-      final b = await reviews.create(
-        lessonId,
-        start.add(const Duration(hours: 1)),
-        start.add(const Duration(hours: 1, minutes: 10)),
-      );
-      // Not included in the batch - must stay unflagged.
-      await reviews.create(
-        lessonId,
-        start.add(const Duration(hours: 2)),
-        start.add(const Duration(hours: 2, minutes: 10)),
-      );
+    test(
+      'flags several sessions at once and reports how many changed',
+      () async {
+        final lessonId = await createLesson();
+        final start = DateTime.now().subtract(const Duration(hours: 3));
+        final a = await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+        );
+        final b = await reviews.create(
+          lessonId,
+          start.add(const Duration(hours: 1)),
+          start.add(const Duration(hours: 1, minutes: 10)),
+        );
+        // Not included in the batch - must stay unflagged.
+        await reviews.create(
+          lessonId,
+          start.add(const Duration(hours: 2)),
+          start.add(const Duration(hours: 2, minutes: 10)),
+        );
 
-      final updated = await reviews.setCountsAsReview(
-        [a.sessionId!, b.sessionId!],
-        countsAsReview: true,
-      );
-      expect(updated, 2);
+        final updated = await reviews.setCountsAsReview([
+          a.sessionId!,
+          b.sessionId!,
+        ], countsAsReview: true);
+        expect(updated, 2);
 
-      final flagged = await reviews.getFlaggedSessions();
-      expect(flagged.map((s) => s.sessionId), containsAll([a.sessionId, b.sessionId]));
-      expect(flagged, hasLength(2));
-    });
+        final flagged = await reviews.getFlaggedSessions();
+        expect(
+          flagged.map((s) => s.sessionId),
+          containsAll([a.sessionId, b.sessionId]),
+        );
+        expect(flagged, hasLength(2));
+      },
+    );
 
-    test('can unflag sessions previously flagged, and ignores an empty list',
-        () async {
-      final lessonId = await createLesson();
-      final start = DateTime.now().subtract(const Duration(hours: 1));
-      final created = await reviews.create(
-        lessonId,
-        start,
-        start.add(const Duration(minutes: 10)),
-        countsAsReview: true,
-      );
+    test(
+      'can unflag sessions previously flagged, and ignores an empty list',
+      () async {
+        final lessonId = await createLesson();
+        final start = DateTime.now().subtract(const Duration(hours: 1));
+        final created = await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+          countsAsReview: true,
+        );
 
-      expect(await reviews.setCountsAsReview([], countsAsReview: true), 0);
+        expect(await reviews.setCountsAsReview([], countsAsReview: true), 0);
 
-      final updated = await reviews.setCountsAsReview(
-        [created.sessionId!],
-        countsAsReview: false,
-      );
-      expect(updated, 1);
-      expect(await reviews.getFlaggedSessions(), isEmpty);
-    });
+        final updated = await reviews.setCountsAsReview([
+          created.sessionId!,
+        ], countsAsReview: false);
+        expect(updated, 1);
+        expect(await reviews.getFlaggedSessions(), isEmpty);
+      },
+    );
 
     test('never re-flags a soft-deleted session', () async {
       final lessonId = await createLesson();
@@ -348,10 +396,9 @@ void main() {
       );
       await reviews.delete(created.sessionId!);
 
-      final updated = await reviews.setCountsAsReview(
-        [created.sessionId!],
-        countsAsReview: true,
-      );
+      final updated = await reviews.setCountsAsReview([
+        created.sessionId!,
+      ], countsAsReview: true);
       expect(updated, 0);
       expect(await reviews.getFlaggedSessions(), isEmpty);
     });
@@ -370,8 +417,12 @@ void main() {
 
       // Omitting countsAsReview must not silently reset it to false - this
       // was the bug behind manual entry and CSV import hardcoding false.
-      await reviews.update(created.sessionId!, lessonId, start,
-          start.add(const Duration(minutes: 10)));
+      await reviews.update(
+        created.sessionId!,
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+      );
       expect(await reviews.getFlaggedSessions(), hasLength(1));
 
       await reviews.update(
@@ -386,24 +437,31 @@ void main() {
   });
 
   group('existsWithStartTime', () {
-    test('matches on the stored UTC instant regardless of input zone',
-        () async {
-      final lessonId = await createLesson();
-      final start = DateTime.now().subtract(const Duration(hours: 3));
-      await reviews.create(
-        lessonId,
-        start,
-        start.add(const Duration(minutes: 10)),
-      );
+    test(
+      'matches on the stored UTC instant regardless of input zone',
+      () async {
+        final lessonId = await createLesson();
+        final start = DateTime.now().subtract(const Duration(hours: 3));
+        await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+        );
 
-      expect(await reviews.existsWithStartTime(lessonId, start), isTrue);
-      expect(await reviews.existsWithStartTime(lessonId, start.toUtc()), isTrue);
-      expect(
-        await reviews.existsWithStartTime(
-            lessonId, start.add(const Duration(seconds: 1))),
-        isFalse,
-      );
-    });
+        expect(await reviews.existsWithStartTime(lessonId, start), isTrue);
+        expect(
+          await reviews.existsWithStartTime(lessonId, start.toUtc()),
+          isTrue,
+        );
+        expect(
+          await reviews.existsWithStartTime(
+            lessonId,
+            start.add(const Duration(seconds: 1)),
+          ),
+          isFalse,
+        );
+      },
+    );
   });
 
   group('create', () {
@@ -413,7 +471,10 @@ void main() {
 
       expect(
         () => reviews.create(
-            lessonId, start, start.add(const Duration(seconds: 1))),
+          lessonId,
+          start,
+          start.add(const Duration(seconds: 1)),
+        ),
         throwsA(isA<ValidationException>()),
       );
       expect(
@@ -446,7 +507,11 @@ void main() {
       final base = DateTime.now().subtract(const Duration(hours: 10));
       for (var i = 0; i < 5; i++) {
         final start = base.add(Duration(hours: i));
-        await reviews.create(lessonId, start, start.add(const Duration(minutes: 10)));
+        await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+        );
       }
 
       expect(await reviews.countSessions(), 5);
@@ -460,10 +525,13 @@ void main() {
       expect(thirdPage, hasLength(1));
 
       // Newest first, and no row repeated or skipped across pages.
-      final allStartTimes = [...firstPage, ...secondPage, ...thirdPage]
-          .map((s) => s.startTime)
-          .toList();
-      final sortedDescending = [...allStartTimes]..sort((a, b) => b.compareTo(a));
+      final allStartTimes = [
+        ...firstPage,
+        ...secondPage,
+        ...thirdPage,
+      ].map((s) => s.startTime).toList();
+      final sortedDescending = [...allStartTimes]
+        ..sort((a, b) => b.compareTo(a));
       expect(allStartTimes, sortedDescending);
       expect(allStartTimes.toSet(), hasLength(5));
     });
@@ -472,39 +540,52 @@ void main() {
       final lessonA = await createLesson('ریاضی');
       final lessonB = await createLesson('شیمی');
       final start = DateTime.now().subtract(const Duration(hours: 1));
-      await reviews.create(lessonA, start, start.add(const Duration(minutes: 10)));
-      await reviews.create(lessonB, start, start.add(const Duration(minutes: 10)));
+      await reviews.create(
+        lessonA,
+        start,
+        start.add(const Duration(minutes: 10)),
+      );
+      await reviews.create(
+        lessonB,
+        start,
+        start.add(const Duration(minutes: 10)),
+      );
 
       expect(await reviews.countSessions(lessonId: lessonA), 1);
       final page = await reviews.getPage(limit: 10, lessonId: lessonA);
       expect(page.single.lessonId, lessonA);
     });
 
-    test('filters by a search query against the title and the lesson name',
-        () async {
-      final lessonId = await createLesson('زیست‌شناسی گیاهی');
-      final start = DateTime.now().subtract(const Duration(hours: 2));
-      await reviews.create(
-        lessonId,
-        start,
-        start.add(const Duration(minutes: 10)),
-        notes: 'فصل فتوسنتز',
-      );
-      await reviews.create(
-        lessonId,
-        start.add(const Duration(hours: 1)),
-        start.add(const Duration(hours: 1, minutes: 10)),
-        notes: 'یادداشت بی‌ربط',
-      );
+    test(
+      'filters by a search query against the title and the lesson name',
+      () async {
+        final lessonId = await createLesson('زیست‌شناسی گیاهی');
+        final start = DateTime.now().subtract(const Duration(hours: 2));
+        await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+          notes: 'فصل فتوسنتز',
+        );
+        await reviews.create(
+          lessonId,
+          start.add(const Duration(hours: 1)),
+          start.add(const Duration(hours: 1, minutes: 10)),
+          notes: 'یادداشت بی‌ربط',
+        );
 
-      final byTitle = await reviews.getPage(limit: 10, query: 'فتوسنتز');
-      expect(byTitle, hasLength(1));
-      expect(byTitle.single.notes, contains('فتوسنتز'));
+        final byTitle = await reviews.getPage(limit: 10, query: 'فتوسنتز');
+        expect(byTitle, hasLength(1));
+        expect(byTitle.single.notes, contains('فتوسنتز'));
 
-      final byLessonName = await reviews.getPage(limit: 10, query: 'گیاهی');
-      expect(byLessonName, hasLength(2),
-          reason: 'both sessions belong to a lesson matching the query');
-    });
+        final byLessonName = await reviews.getPage(limit: 10, query: 'گیاهی');
+        expect(
+          byLessonName,
+          hasLength(2),
+          reason: 'both sessions belong to a lesson matching the query',
+        );
+      },
+    );
 
     test('filters by an inclusive-start, exclusive-end date range', () async {
       final lessonId = await createLesson();
@@ -513,9 +594,21 @@ void main() {
       final todaySession = today.add(const Duration(hours: 9));
       final tomorrow = addLocalDays(today, 1).add(const Duration(hours: 9));
 
-      await reviews.create(lessonId, yesterday, yesterday.add(const Duration(minutes: 10)));
-      await reviews.create(lessonId, todaySession, todaySession.add(const Duration(minutes: 10)));
-      await reviews.create(lessonId, tomorrow, tomorrow.add(const Duration(minutes: 10)));
+      await reviews.create(
+        lessonId,
+        yesterday,
+        yesterday.add(const Duration(minutes: 10)),
+      );
+      await reviews.create(
+        lessonId,
+        todaySession,
+        todaySession.add(const Duration(minutes: 10)),
+      );
+      await reviews.create(
+        lessonId,
+        tomorrow,
+        tomorrow.add(const Duration(minutes: 10)),
+      );
 
       final page = await reviews.getPage(
         limit: 10,
@@ -529,7 +622,11 @@ void main() {
     test('sorts by duration in both directions', () async {
       final lessonId = await createLesson();
       final start = DateTime.now().subtract(const Duration(hours: 3));
-      await reviews.create(lessonId, start, start.add(const Duration(minutes: 5)));
+      await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 5)),
+      );
       await reviews.create(
         lessonId,
         start.add(const Duration(hours: 1)),
@@ -541,36 +638,48 @@ void main() {
         sort: SessionSort.duration,
         ascending: true,
       );
-      expect(ascending.first.durationSeconds, lessThan(ascending.last.durationSeconds));
+      expect(
+        ascending.first.durationSeconds,
+        lessThan(ascending.last.durationSeconds),
+      );
 
       final descending = await reviews.getPage(
         limit: 10,
         sort: SessionSort.duration,
       );
-      expect(descending.first.durationSeconds, greaterThan(descending.last.durationSeconds));
+      expect(
+        descending.first.durationSeconds,
+        greaterThan(descending.last.durationSeconds),
+      );
     });
 
-    test('excludes soft-deleted sessions and lessons the same way getAll does',
-        () async {
-      final activeLesson = await createLesson('فعال');
-      final deletedLesson = await createLesson('حذف‌شده');
-      final start = DateTime.now().subtract(const Duration(hours: 1));
+    test(
+      'excludes soft-deleted sessions and lessons the same way getAll does',
+      () async {
+        final activeLesson = await createLesson('فعال');
+        final deletedLesson = await createLesson('حذف‌شده');
+        final start = DateTime.now().subtract(const Duration(hours: 1));
 
-      await reviews.create(activeLesson, start, start.add(const Duration(minutes: 10)));
-      final deletedSession = await reviews.create(
-        activeLesson,
-        start.add(const Duration(hours: 1)),
-        start.add(const Duration(hours: 1, minutes: 10)),
-      );
-      await reviews.delete(deletedSession.sessionId!);
-      await reviews.create(
-        deletedLesson,
-        start.add(const Duration(hours: 2)),
-        start.add(const Duration(hours: 2, minutes: 10)),
-      );
-      await lessons.delete(deletedLesson);
+        await reviews.create(
+          activeLesson,
+          start,
+          start.add(const Duration(minutes: 10)),
+        );
+        final deletedSession = await reviews.create(
+          activeLesson,
+          start.add(const Duration(hours: 1)),
+          start.add(const Duration(hours: 1, minutes: 10)),
+        );
+        await reviews.delete(deletedSession.sessionId!);
+        await reviews.create(
+          deletedLesson,
+          start.add(const Duration(hours: 2)),
+          start.add(const Duration(hours: 2, minutes: 10)),
+        );
+        await lessons.delete(deletedLesson);
 
-      expect(await reviews.countSessions(), 1);
-    });
+        expect(await reviews.countSessions(), 1);
+      },
+    );
   });
 }

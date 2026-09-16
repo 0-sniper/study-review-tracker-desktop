@@ -34,10 +34,14 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
       _error = null;
     });
     final result = _registerMode
-        ? await widget.service
-            .register(_emailController.text, _passwordController.text)
-        : await widget.service
-            .signIn(_emailController.text, _passwordController.text);
+        ? await widget.service.register(
+            _emailController.text,
+            _passwordController.text,
+          )
+        : await widget.service.signIn(
+            _emailController.text,
+            _passwordController.text,
+          );
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -59,9 +63,11 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
           ..clear()
           ..addAll(
             preview.changes
-                .where((change) =>
-                    change.direction == SyncDirection.receive &&
-                    !change.requiresExplicitApproval)
+                .where(
+                  (change) =>
+                      change.direction == SyncDirection.receive &&
+                      !change.requiresExplicitApproval,
+                )
                 .map((change) => change.id),
           );
       });
@@ -92,9 +98,8 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
           ' ${result.skipped} مورد اعمال نشد؛ در همگام‌سازی بعدی دوباره بررسی می‌شود.',
         );
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message.toString())),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message.toString())));
       Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
@@ -144,9 +149,8 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
 
       await widget.service.restoreBackup(selected.backupId);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('پشتیبان بازگردانی شد.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('پشتیبان بازگردانی شد.')));
       Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
@@ -186,8 +190,8 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
         child: !signedIn
             ? _loginView(theme)
             : preview == null
-                ? _prepareView(theme)
-                : _previewView(theme, preview),
+            ? _prepareView(theme)
+            : _previewView(theme, preview),
       ),
       actions: [
         TextButton(
@@ -206,7 +210,8 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
             icon: _busy
                 ? const SizedBox.square(
                     dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(Icons.visibility_outlined),
             label: const Text('تهیهٔ پیش‌نمایش'),
           ),
@@ -216,7 +221,8 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
             icon: _busy
                 ? const SizedBox.square(
                     dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(Icons.check_circle_outline_rounded),
             label: const Text('تأیید و اعمال'),
           ),
@@ -240,7 +246,9 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
           decoration: const InputDecoration(
-              labelText: 'ایمیل', prefixIcon: Icon(Icons.email_outlined)),
+            labelText: 'ایمیل',
+            prefixIcon: Icon(Icons.email_outlined),
+          ),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -248,8 +256,9 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
           obscureText: true,
           onSubmitted: (_) => _busy ? null : _authenticate(),
           decoration: const InputDecoration(
-              labelText: 'رمز عبور',
-              prefixIcon: Icon(Icons.lock_outline_rounded)),
+            labelText: 'رمز عبور',
+            prefixIcon: Icon(Icons.lock_outline_rounded),
+          ),
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),
@@ -260,18 +269,22 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
           onPressed: _busy
               ? null
               : () => setState(() => _registerMode = !_registerMode),
-          child:
-              Text(_registerMode ? 'حساب دارم؛ ورود' : 'حساب ندارم؛ ثبت‌نام'),
+          child: Text(
+            _registerMode ? 'حساب دارم؛ ورود' : 'حساب ندارم؛ ثبت‌نام',
+          ),
         ),
         FilledButton.icon(
           onPressed: _busy ? null : _authenticate,
           icon: _busy
               ? const SizedBox.square(
                   dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2))
-              : Icon(_registerMode
-                  ? Icons.person_add_alt_1_rounded
-                  : Icons.login_rounded),
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(
+                  _registerMode
+                      ? Icons.person_add_alt_1_rounded
+                      : Icons.login_rounded,
+                ),
           label: Text(_registerMode ? 'ساخت حساب' : 'ورود'),
         ),
       ],
@@ -283,8 +296,10 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('واردشده با ${widget.service.user?.email ?? 'حساب Firebase'}',
-            style: theme.textTheme.bodyLarge),
+        Text(
+          'واردشده با ${widget.service.user?.email ?? 'حساب Firebase'}',
+          style: theme.textTheme.bodyLarge,
+        ),
         const SizedBox(height: 12),
         const Text(
           'قبل از دریافت هر تغییری، یک پشتیبان کامل محلی در همین دستگاه ثبت می‌شود و از همین پنجره قابل بازگردانی است. سپس تغییرات دریافت‌شده و ارسال‌شده را می‌بینید و خودتان آن‌ها را تأیید می‌کنید.',
@@ -323,8 +338,9 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
               Container(
                 height: 34,
                 width: 1,
-                color: theme.colorScheme.onSecondaryContainer
-                    .withValues(alpha: 0.16),
+                color: theme.colorScheme.onSecondaryContainer.withValues(
+                  alpha: 0.16,
+                ),
               ),
               Expanded(
                 child: _SyncMetric(
@@ -378,24 +394,24 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
                 value: receiving ? accepted : true,
                 onChanged: receiving
                     ? (value) => setState(() {
-                          if (value == true) {
-                            _acceptedRemoteIds.add(change.id);
-                          } else {
-                            _acceptedRemoteIds.remove(change.id);
-                          }
-                        })
+                        if (value == true) {
+                          _acceptedRemoteIds.add(change.id);
+                        } else {
+                          _acceptedRemoteIds.remove(change.id);
+                        }
+                      })
                     : null,
                 secondary: Icon(
                   change.requiresExplicitApproval
                       ? Icons.warning_amber_rounded
                       : receiving
-                          ? Icons.download_rounded
-                          : Icons.upload_rounded,
+                      ? Icons.download_rounded
+                      : Icons.upload_rounded,
                   color: change.requiresExplicitApproval
                       ? theme.colorScheme.error
                       : receiving
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.tertiary,
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.tertiary,
                 ),
                 title: Text(change.title),
                 subtitle: Text(
