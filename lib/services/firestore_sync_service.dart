@@ -538,9 +538,9 @@ class FirestoreSyncService {
       var lessonCount = 0;
       var reviewCount = 0;
       try {
-        final summary =
-            jsonDecode(row['summary'] as String? ?? '{}')
-                as Map<String, Object?>;
+        final summary = jsonDecode(
+          row['summary'] as String? ?? '{}',
+        ) as Map<String, Object?>;
         lessonCount = (summary['lessons'] as num?)?.toInt() ?? 0;
         reviewCount = (summary['reviews'] as num?)?.toInt() ?? 0;
       } on FormatException catch (e) {

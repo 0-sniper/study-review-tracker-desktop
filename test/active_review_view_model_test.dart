@@ -72,33 +72,30 @@ void main() {
     expect(stored.single.durationSeconds, greaterThanOrEqualTo(5));
   });
 
-  test(
-    'a failed save keeps the session recoverable instead of losing it',
-    () async {
-      final failing = _FailingReviewRepository(appDatabase.db);
-      final viewModel = ActiveReviewViewModel(reviewRepository: failing);
-      addTearDown(viewModel.dispose);
+  test('a failed save keeps the session recoverable instead of losing it', () async {
+    final failing = _FailingReviewRepository(appDatabase.db);
+    final viewModel = ActiveReviewViewModel(reviewRepository: failing);
+    addTearDown(viewModel.dispose);
 
-      viewModel.setLesson(lesson);
-      viewModel.start();
-      await Future<void>.delayed(const Duration(seconds: 6));
+    viewModel.setLesson(lesson);
+    viewModel.start();
+    await Future<void>.delayed(const Duration(seconds: 6));
 
-      final error = await viewModel.stop();
+    final error = await viewModel.stop();
 
-      expect(error, 'دیسک پر است.');
-      // The state used to be cleared before the insert, so the recorded time was
-      // gone for good the moment the write failed.
-      expect(viewModel.isRunning, isTrue);
-      expect(viewModel.isPaused, isTrue);
-      expect(viewModel.lesson, lesson);
-      expect(viewModel.elapsed.inSeconds, greaterThanOrEqualTo(5));
+    expect(error, 'دیسک پر است.');
+    // The state used to be cleared before the insert, so the recorded time was
+    // gone for good the moment the write failed.
+    expect(viewModel.isRunning, isTrue);
+    expect(viewModel.isPaused, isTrue);
+    expect(viewModel.lesson, lesson);
+    expect(viewModel.elapsed.inSeconds, greaterThanOrEqualTo(5));
 
-      // Retrying is possible.
-      final retry = await viewModel.stop();
-      expect(retry, 'دیسک پر است.');
-      expect(failing.createCalls, 2);
-    },
-  );
+    // Retrying is possible.
+    final retry = await viewModel.stop();
+    expect(retry, 'دیسک پر است.');
+    expect(failing.createCalls, 2);
+  });
 
   test('pause excludes break time from the persisted duration', () async {
     final reviews = ReviewRepository(appDatabase.db);
@@ -189,9 +186,8 @@ void main() {
 
   test('lesson switching is blocked while a session exists', () async {
     final reviews = ReviewRepository(appDatabase.db);
-    final other = await LessonRepository(
-      appDatabase.db,
-    ).create('شیمی', null, null);
+    final other = await LessonRepository(appDatabase.db)
+        .create('شیمی', null, null);
     final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
     addTearDown(viewModel.dispose);
 
