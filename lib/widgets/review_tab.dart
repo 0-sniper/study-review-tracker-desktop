@@ -74,8 +74,9 @@ class _ReviewTabState extends State<ReviewTab> {
     await widget.onStopped();
     if (!mounted) return;
     if (error != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
     }
   }
 
@@ -1026,8 +1027,9 @@ class _ReviewPlanRow extends StatelessWidget {
     if (confirmed != true || !context.mounted) return;
     final error = await onDelete!();
     if (error != null && context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
     }
   }
 

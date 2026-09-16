@@ -144,8 +144,9 @@ void main() {
       'excludes only soft-deleted sessions from statistics activity',
       () async {
         final lessonId = await createLesson();
-        final start = localMidnight(DateTime.now())
-            .add(const Duration(hours: 9));
+        final start = localMidnight(
+          DateTime.now(),
+        ).add(const Duration(hours: 9));
 
         final counted = await reviews.create(
           lessonId,
@@ -291,8 +292,9 @@ void main() {
         // (ReviewRepository._activeSessions) that checks both tables.
         final keptLessonId = await createLesson('باقی‌مانده');
         final deletedLessonId = await createLesson('حذف‌شده');
-        final start = localMidnight(DateTime.now())
-            .add(const Duration(hours: 9));
+        final start = localMidnight(
+          DateTime.now(),
+        ).add(const Duration(hours: 9));
 
         await reviews.create(
           keptLessonId,

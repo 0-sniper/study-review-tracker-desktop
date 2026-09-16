@@ -434,8 +434,9 @@ class ReviewRepository {
 
     final byDay = <String, _DayAggregate>{};
     for (final row in rows) {
-      final startedAt = DateTime.tryParse(row['start_time'] as String? ?? '')
-          ?.toLocal();
+      final startedAt = DateTime.tryParse(
+        row['start_time'] as String? ?? '',
+      )?.toLocal();
       if (startedAt == null) continue;
       final key = _dateKey(startedAt);
       final existing = byDay[key];

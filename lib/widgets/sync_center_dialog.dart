@@ -98,8 +98,9 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
           ' ${result.skipped} مورد اعمال نشد؛ در همگام‌سازی بعدی دوباره بررسی می‌شود.',
         );
       }
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message.toString())));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message.toString())));
       Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
@@ -149,8 +150,9 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
 
       await widget.service.restoreBackup(selected.backupId);
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('پشتیبان بازگردانی شد.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('پشتیبان بازگردانی شد.')));
       Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {

@@ -813,7 +813,8 @@ class _SessionEditDialogState extends State<_SessionEditDialog> {
         : null;
     if (durationSeconds == null || durationSeconds < 5) {
       setState(
-        () => _error = 'مدت باید عدد معتبر و حداقل ۵ ثانیه باشد. دقیقه و ثانیه باید بین ۰ تا ۵۹ باشند.',
+        () => _error =
+            'مدت باید عدد معتبر و حداقل ۵ ثانیه باشد. دقیقه و ثانیه باید بین ۰ تا ۵۹ باشند.',
       );
       return;
     }

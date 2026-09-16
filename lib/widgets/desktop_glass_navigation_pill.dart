@@ -121,8 +121,9 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
                   color: widget.selected
                       ? const Color(0xFF12877D)
                       : _hovered
-                      ? const Color(0xFF2B7D7A)
-                            .withValues(alpha: isDark ? 0.18 : 0.075)
+                      ? const Color(
+                          0xFF2B7D7A,
+                        ).withValues(alpha: isDark ? 0.18 : 0.075)
                       : Colors.transparent,
                 ),
                 child: Row(

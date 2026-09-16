@@ -247,8 +247,9 @@ class _HomeScreenState extends State<HomeScreen>
                       Expanded(child: Text(row.$2)),
                       Text(
                         row.$1,
-                        style: Theme.of(context).textTheme.labelLarge
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ],
                   ),
@@ -390,8 +391,9 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _showInfo(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   // --- Menu -------------------------------------------------------------
