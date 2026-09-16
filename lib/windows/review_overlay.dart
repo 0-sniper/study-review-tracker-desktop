@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../theme/app_theme.dart';
-import '../utils/time_utils.dart';
+import '../core/formatting/fa_format.dart';
 
 class ReviewOverlayApp extends StatefulWidget {
   const ReviewOverlayApp({super.key});
@@ -185,7 +185,7 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    formatHms(_elapsed),
+                                    faStopwatch(_elapsed),
                                     textDirection: TextDirection.ltr,
                                     style:
                                         theme.textTheme.titleMedium?.copyWith(

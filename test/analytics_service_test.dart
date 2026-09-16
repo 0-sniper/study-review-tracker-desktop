@@ -1,26 +1,20 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/review_session.dart';
+import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 
 void main() {
   final service = AnalyticsService();
 
-  ReviewSession session({
+  // calculateInsights takes a SessionDigest - lessonId and local start time
+  // only - rather than a full ReviewSession, since that's all the analytics
+  // pass ever needed. durationSeconds is unused by any of the calculations
+  // exercised here, so it is dropped rather than carried along for no reason.
+  SessionDigest session({
     required int lessonId,
     required DateTime start,
-    required int durationSeconds,
   }) {
-    return ReviewSession(
-      lessonId: lessonId,
-      startTime: start.toUtc().toIso8601String(),
-      endTime: start
-          .add(Duration(seconds: durationSeconds))
-          .toUtc()
-          .toIso8601String(),
-      durationSeconds: durationSeconds,
-      createdAt: start.toUtc().toIso8601String(),
-    );
+    return SessionDigest(lessonId: lessonId, startedAt: start);
   }
 
   OverallStats stats({required int reviews, required int totalSeconds}) {
@@ -55,21 +49,9 @@ void main() {
     final peakHour = now.subtract(const Duration(hours: 1));
     final insights = service.calculateInsights(
       sessions: [
-        session(
-          lessonId: 1,
-          start: peakHour,
-          durationSeconds: 30 * 60,
-        ),
-        session(
-          lessonId: 1,
-          start: peakHour.add(const Duration(minutes: 10)),
-          durationSeconds: 30 * 60,
-        ),
-        session(
-          lessonId: 2,
-          start: now.subtract(const Duration(days: 8)),
-          durationSeconds: 30 * 60,
-        ),
+        session(lessonId: 1, start: peakHour),
+        session(lessonId: 1, start: peakHour.add(const Duration(minutes: 10))),
+        session(lessonId: 2, start: now.subtract(const Duration(days: 8))),
       ],
       dailyActivity: dailyActivity,
       overallStats: stats(reviews: 4, totalSeconds: 2 * 60 * 60),
@@ -78,9 +60,10 @@ void main() {
 
     expect(insights.learningVelocity, 2.0);
     expect(insights.consistencyScore, 100);
-    // The peak hour is rendered as a local clock time, so it must be bucketed
-    // in local time even though start_time is stored as UTC.
-    expect(insights.peakStudyHour, peakHour.toLocal().hour);
+    // The peak hour is rendered as a local clock time. ReviewRepository
+    // converts to local before building a SessionDigest, so peakHour (already
+    // local here) needs no further conversion for this comparison.
+    expect(insights.peakStudyHour, peakHour.hour);
     expect(insights.forgettingRiskLessons, 1);
     expect(insights.efficiencyTrend, EfficiencyTrend.stable);
     expect(insights.averageSessionMinutes, 30.0);
@@ -93,12 +76,8 @@ void main() {
     final lateEvening = DateTime(2026, 8, 28, 22);
     final insights = service.calculateInsights(
       sessions: [
-        session(lessonId: 1, start: lateEvening, durationSeconds: 600),
-        session(
-          lessonId: 1,
-          start: lateEvening.add(const Duration(minutes: 5)),
-          durationSeconds: 600,
-        ),
+        session(lessonId: 1, start: lateEvening),
+        session(lessonId: 1, start: lateEvening.add(const Duration(minutes: 5))),
       ],
       dailyActivity: const [],
       overallStats: stats(reviews: 2, totalSeconds: 1200),

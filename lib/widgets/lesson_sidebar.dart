@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/lesson.dart';
 import '../models/statistics.dart';
 import '../theme/app_theme.dart';
-import '../utils/time_utils.dart';
+import '../core/formatting/fa_format.dart';
 
 /// The lesson list. Deliberately has no opinion about its own width or
 /// border - the caller decides that, since this same widget is reused
@@ -47,7 +47,7 @@ class LessonSidebar extends StatelessWidget {
               if (lessons.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 Text(
-                  '${lessons.length}',
+                  faNum(lessons.length),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -150,7 +150,7 @@ class LessonSidebar extends StatelessWidget {
                           ),
                         ),
                         subtitle: Text(
-                          formatStudySummary(
+                          faStudySummary(
                             totalSeconds: stats?.totalSeconds ?? 0,
                             reviewCount: stats?.reviewCount ?? 0,
                           ),

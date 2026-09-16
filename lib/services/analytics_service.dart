@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import '../models/review_session.dart';
+import '../models/session_digest.dart';
 import '../models/statistics.dart';
 
 /// Thresholds and constants for analytics calculations.
@@ -43,7 +43,7 @@ class AnalyticsInsights {
 class AnalyticsService {
   /// Analyzes study patterns and returns comprehensive insights.
   AnalyticsInsights calculateInsights({
-    required List<ReviewSession> sessions,
+    required List<SessionDigest> sessions,
     required List<DailyActivity> dailyActivity,
     required OverallStats overallStats,
     DateTime? now,
@@ -88,14 +88,12 @@ class AnalyticsService {
   ///
   /// Timestamps are stored in UTC, and the result is rendered as a local
   /// clock time in the UI, so the bucket has to be the **local** hour.
-  int? _findPeakHour(List<ReviewSession> sessions) {
+  int? _findPeakHour(List<SessionDigest> sessions) {
     if (sessions.isEmpty) return null;
 
     final hourCounts = <int, int>{};
     for (final session in sessions) {
-      final startedAt = DateTime.tryParse(session.startTime);
-      if (startedAt == null) continue;
-      final hour = startedAt.toLocal().hour;
+      final hour = session.startedAt.hour;
       hourCounts.update(hour, (count) => count + 1, ifAbsent: () => 1);
     }
     if (hourCounts.isEmpty) return null;
@@ -107,7 +105,7 @@ class AnalyticsService {
 
   /// Counts lessons whose last review was more than [thresholdDays] ago.
   int _calculateForgettingRisk(
-    List<ReviewSession> sessions, {
+    List<SessionDigest> sessions, {
     DateTime? now,
   }) {
     final referenceTime = now ?? DateTime.now();
@@ -123,11 +121,10 @@ class AnalyticsService {
   }
 
   /// Builds a map of lessonId -> most recent review date.
-  Map<int, DateTime> _buildLastReviewMap(List<ReviewSession> sessions) {
+  Map<int, DateTime> _buildLastReviewMap(List<SessionDigest> sessions) {
     final lastReviewByLesson = <int, DateTime>{};
     for (final session in sessions) {
-      final date = DateTime.tryParse(session.startTime);
-      if (date == null) continue;
+      final date = session.startedAt;
       final existing = lastReviewByLesson[session.lessonId];
       if (existing == null || date.isAfter(existing)) {
         lastReviewByLesson[session.lessonId] = date;

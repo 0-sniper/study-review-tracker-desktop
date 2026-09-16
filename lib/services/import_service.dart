@@ -1,11 +1,13 @@
-import 'dart:convert'; // ← FIX: explicit UTF-8 decode
+import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:sqflite/sqflite.dart';
 
+import '../config/app_config.dart';
 import '../data/exceptions.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
-import '../models/lesson.dart';
+import '../utils/sync_utils.dart';
 
 /// Summary of what an import did, shown to the user afterward.
 class ImportResult {
@@ -26,18 +28,6 @@ class ImportResult {
   int get totalLessonsTouched => lessonsCreated + lessonsMatched;
 
   bool get hasWarnings => sessionsSkippedDuplicate > 0 || rowsSkippedInvalid > 0;
-}
-
-class _ImportedSession {
-  const _ImportedSession({
-    required this.startTime,
-    required this.durationMinutes,
-    this.sessionName,
-  });
-
-  final DateTime startTime;
-  final int durationMinutes;
-  final String? sessionName;
 }
 
 /// One lesson and its sessions, already parsed/decoded - the shape both the
@@ -73,19 +63,31 @@ class RemoteSession {
 /// review_startTime / review_durationMinutes / review_sessionName. A lesson
 /// with no reviews still gets one row with the review_* columns empty.
 ///
-/// Lessons are matched to existing ones by name (case-insensitive), same
-/// as the rest of the app enforces - importing the same file twice re-uses
-/// the same lessons and, via existsWithStartTime, skips sessions already
-/// present rather than duplicating them.
+/// Lessons are matched to existing ones by name (case-insensitive), same as
+/// the rest of the app enforces - importing the same file twice re-uses the
+/// same lessons and skips sessions already present rather than duplicating
+/// them.
+///
+/// The whole merge runs inside one transaction with batched inserts. It used
+/// to await one INSERT per session with no transaction, so a 2,000-row backup
+/// was 2,000 sequential round trips and a failure half-way left a partial
+/// import with no way back.
 class ImportService {
   ImportService(this.lessonRepository, this.reviewRepository);
 
   final LessonRepository lessonRepository;
   final ReviewRepository reviewRepository;
 
+  Database get _db => lessonRepository.db;
+
   /// Opens a file picker for CSV, then imports the selected file.
   /// Returns null if the user cancelled the picker.
-  Future<ImportResult?> pickAndImportCsv() async {
+  ///
+  /// [countsAsReview] flags every imported session for the review plan. It
+  /// defaults to false because a Study OS backup is study history, not a
+  /// declared review schedule - but the import dialog offers it, because
+  /// without it years of imported history could never enter the queue.
+  Future<ImportResult?> pickAndImportCsv({bool countsAsReview = false}) async {
     final file = await openFile(
       acceptedTypeGroups: const [
         XTypeGroup(label: 'CSV', extensions: ['csv']),
@@ -93,32 +95,28 @@ class ImportService {
     );
     if (file == null) return null;
 
-    // ==================== FIX: Explicit UTF-8 ====================
+    // Explicit UTF-8: the platform default would mangle Persian lesson names.
     final bytes = await file.readAsBytes();
     final content = utf8.decode(bytes);
-    // ===========================================================
 
-    return importCsv(content);
+    return importCsv(content, countsAsReview: countsAsReview);
   }
 
-  Future<ImportResult> importCsv(String csvText) async {
-    // ==================== FIX: Strip UTF-8 BOM ====================
+  Future<ImportResult> importCsv(
+    String csvText, {
+    bool countsAsReview = false,
+  }) async {
     var cleanCsv = csvText;
     if (cleanCsv.isNotEmpty && cleanCsv.codeUnitAt(0) == 0xFEFF) {
       cleanCsv = cleanCsv.substring(1);
     }
-    // =============================================================
 
-    final lines = cleanCsv
-        .split(RegExp(r'\r?\n'))
-        .where((line) => line.trim().isNotEmpty)
-        .toList();
-
-    if (lines.length < 2) {
+    final rows = _parseCsvDocument(cleanCsv);
+    if (rows.length < 2) {
       throw const ValidationException('فایل CSV هیچ ردیف داده‌ای ندارد.');
     }
 
-    final headers = _parseCsvLine(lines.first).map((h) => h.trim()).toList();
+    final headers = rows.first.map((header) => header.trim()).toList();
     final lessonIdIdx = headers.indexOf('lesson_id');
     final lessonNameIdx = headers.indexOf('lesson_name');
     if (lessonIdIdx == -1 || lessonNameIdx == -1) {
@@ -139,16 +137,16 @@ class ImportService {
       return value.isEmpty ? null : value;
     }
 
-    // Group rows by the CSV's own lesson_id (an opaque string from the
-    // source app - not reused as our id, only as a grouping key for this
-    // import), preserving the first-seen name/notes per group.
+    // Group rows by the CSV's own lesson_id (an opaque string from the source
+    // app - not reused as our id, only as a grouping key for this import),
+    // preserving the first-seen name/notes per group.
     final lessonNamesById = <String, String>{};
     final lessonNotesById = <String, String?>{};
-    final sessionsByLessonId = <String, List<_ImportedSession>>{};
+    final sessionsByLessonId = <String, List<RemoteSession>>{};
     var rowsSkippedInvalid = 0;
 
-    for (var i = 1; i < lines.length; i++) {
-      final cols = _parseCsvLine(lines[i]);
+    for (var i = 1; i < rows.length; i++) {
+      final cols = rows[i];
       final lessonId = cell(cols, lessonIdIdx);
       if (lessonId == null) {
         rowsSkippedInvalid++;
@@ -175,12 +173,12 @@ class ImportService {
       }
 
       sessionsByLessonId.putIfAbsent(lessonId, () => []).add(
-        _ImportedSession(
-          startTime: startTime,
-          durationMinutes: durationMinutes,
-          sessionName: cell(cols, reviewNameIdx),
-        ),
-      );
+            RemoteSession(
+              startTime: startTime,
+              durationMinutes: durationMinutes,
+              sessionName: cell(cols, reviewNameIdx),
+            ),
+          );
     }
 
     if (lessonNamesById.isEmpty) {
@@ -193,118 +191,151 @@ class ImportService {
       return RemoteLessonGroup(
         name: rawName.isEmpty ? 'درس واردشده' : rawName,
         notes: lessonNotesById[csvLessonId],
-        sessions: (sessionsByLessonId[csvLessonId] ?? const [])
-            .map(
-              (s) => RemoteSession(
-                startTime: s.startTime,
-                durationMinutes: s.durationMinutes,
-                sessionName: s.sessionName,
-              ),
-            )
-            .toList(),
+        sessions: sessionsByLessonId[csvLessonId] ?? const [],
       );
     }).toList();
 
-    return _mergeGroups(groups, initialRowsSkippedInvalid: rowsSkippedInvalid);
+    return _mergeGroups(
+      groups,
+      initialRowsSkippedInvalid: rowsSkippedInvalid,
+      countsAsReview: countsAsReview,
+    );
   }
 
-  /// Merges already-fetched Firestore data (see FirestoreSyncService) using
-  /// the exact same merge-by-name / dedupe-by-start-time rules as
-  /// [importCsv] - safe to call repeatedly with the same data, and safe to
-  /// call alongside CSV import, since both end up at the same lessons.
+  /// Merges already-fetched Firestore data (see FirestoreSyncService) using the
+  /// exact same merge-by-name / dedupe-by-start-time rules as [importCsv].
   Future<ImportResult> importRemoteLessons(List<RemoteLessonGroup> groups) {
     return _mergeGroups(groups);
   }
 
   /// Shared core: for each group, find-or-create the lesson by name, then
-  /// create any of its sessions that aren't already present (by exact
-  /// start time). This is the one place duplicate-prevention logic lives -
-  /// both `importCsv` and `importRemoteLessons` build a
-  /// `List<RemoteLessonGroup>` and hand it here rather than merging
-  /// independently. [initialRowsSkippedInvalid] carries over the count of
-  /// rows importCsv already rejected during CSV parsing itself (before a
-  /// RemoteLessonGroup could even be built for them).
+  /// create any of its sessions that are not already present (by exact start
+  /// time). This is the one place duplicate-prevention logic lives.
+  ///
+  /// [initialRowsSkippedInvalid] carries over the count of rows importCsv
+  /// already rejected during parsing, before a RemoteLessonGroup could be built
+  /// for them.
   Future<ImportResult> _mergeGroups(
     List<RemoteLessonGroup> groups, {
     int initialRowsSkippedInvalid = 0,
+    bool countsAsReview = false,
   }) async {
-    final existingLessons = await lessonRepository.getAll(
-      includeArchived: true,
-    );
-    final lessonsByName = <String, Lesson>{
-      for (final lesson in existingLessons) lesson.name.toLowerCase(): lesson,
-    };
-
     var lessonsCreated = 0;
     var lessonsMatched = 0;
     var sessionsImported = 0;
     var sessionsSkippedDuplicate = 0;
     var rowsSkippedInvalid = initialRowsSkippedInvalid;
 
-    for (final group in groups) {
-      final rawName = group.name.trim();
-      final name = rawName.isEmpty ? 'درس واردشده' : rawName;
-      final nameKey = name.toLowerCase();
+    try {
+      await _db.transaction((txn) async {
+        // `lessons.name` is COLLATE NOCASE UNIQUE across soft-deleted rows too,
+        // so the lookup has to include them - otherwise a name held by a
+        // deleted lesson would fail the insert instead of matching.
+        final existing = await txn.query(
+          'lessons',
+          columns: ['lesson_id', 'name', 'deleted_at'],
+        );
+        final lessonIdByName = <String, int>{
+          for (final row in existing)
+            (row['name'] as String).toLowerCase(): row['lesson_id'] as int,
+        };
+        final deletedLessonIds = <int>{
+          for (final row in existing)
+            if (row['deleted_at'] != null) row['lesson_id'] as int,
+        };
+        final startTimesByLesson = <int, Set<String>>{};
 
-      var lesson = lessonsByName[nameKey];
-      if (lesson != null) {
-        lessonsMatched++;
-      } else {
-        try {
-          lesson = await lessonRepository.create(name, null, group.notes);
-          lessonsCreated++;
-        } on ValidationException {
-          // Another group in this same batch already created it a moment
-          // ago (two source ids sharing one name) - reuse it instead of
-          // failing the whole import.
-          final refreshed = await lessonRepository.getAll(
-            includeArchived: true,
-          );
-          lesson = refreshed.firstWhere(
-            (l) => l.name.toLowerCase() == nameKey,
-            orElse: () => throw RepositoryException(
-              'یافتن درس «$name» پس از تعارض نام ممکن نشد.',
-            ),
-          );
-          lessonsMatched++;
-          // Keep the cache complete so a third group with the same name does
-          // not trigger another full reload.
-          for (final existing in refreshed) {
-            lessonsByName.putIfAbsent(existing.name.toLowerCase(), () => existing);
+        for (final group in groups) {
+          final rawName = group.name.trim();
+          final name = rawName.isEmpty ? 'درس واردشده' : rawName;
+          final safeName =
+              name.length > 200 ? name.substring(0, 200) : name;
+          final nameKey = safeName.toLowerCase();
+          final now = DateTime.now().toUtc().toIso8601String();
+
+          var lessonId = lessonIdByName[nameKey];
+          if (lessonId != null) {
+            lessonsMatched++;
+            // Importing sessions for a lesson the user previously deleted is a
+            // clear signal they want it back; leaving it soft-deleted would
+            // hide every imported row from history and the statistics.
+            if (deletedLessonIds.remove(lessonId)) {
+              await txn.update(
+                'lessons',
+                {'deleted_at': null, 'is_archived': 0, 'updated_at': now},
+                where: 'lesson_id = ?',
+                whereArgs: [lessonId],
+              );
+            }
+          } else {
+            lessonId = await txn.insert('lessons', {
+              'sync_id': newSyncId(),
+              'name': safeName,
+              'category': null,
+              'description': group.notes,
+              'created_at': now,
+              'updated_at': now,
+              'is_archived': 0,
+            });
+            lessonIdByName[nameKey] = lessonId;
+            lessonsCreated++;
+          }
+
+          var knownStartTimes = startTimesByLesson[lessonId];
+          if (knownStartTimes == null) {
+            final rows = await txn.query(
+              'review_sessions',
+              columns: ['start_time'],
+              where: 'lesson_id = ? AND deleted_at IS NULL',
+              whereArgs: [lessonId],
+            );
+            knownStartTimes = {
+              for (final row in rows)
+                if (row['start_time'] is String) row['start_time'] as String,
+            };
+            startTimesByLesson[lessonId] = knownStartTimes;
+          }
+
+          // One batch per lesson instead of one awaited INSERT per session.
+          final batch = txn.batch();
+          var queued = 0;
+          for (final session in group.sessions) {
+            final startKey = session.startTime.toUtc().toIso8601String();
+            if (knownStartTimes.contains(startKey)) {
+              sessionsSkippedDuplicate++;
+              continue;
+            }
+            final durationSeconds = session.durationMinutes * 60;
+            if (durationSeconds < AppConfig.minSessionSeconds) {
+              rowsSkippedInvalid++;
+              continue;
+            }
+            final endTime = session.startTime.add(
+              Duration(minutes: session.durationMinutes),
+            );
+            batch.insert('review_sessions', {
+              'sync_id': newSyncId(),
+              'lesson_id': lessonId,
+              'start_time': startKey,
+              'end_time': endTime.toUtc().toIso8601String(),
+              'duration_seconds': durationSeconds,
+              'counts_as_review': countsAsReview ? 1 : 0,
+              'notes': session.sessionName,
+              'created_at': now,
+              'updated_at': now,
+            });
+            queued++;
+            // Guards against the same start time appearing twice in one file.
+            knownStartTimes.add(startKey);
+          }
+          if (queued > 0) {
+            await batch.commit(noResult: true);
+            sessionsImported += queued;
           }
         }
-        lessonsByName[nameKey] = lesson;
-      }
-
-      // One query per lesson instead of one per session in the file.
-      final existingStartTimes =
-          await reviewRepository.startTimesForLesson(lesson.lessonId!);
-
-      for (final session in group.sessions) {
-        final startKey = session.startTime.toUtc().toIso8601String();
-        if (existingStartTimes.contains(startKey)) {
-          sessionsSkippedDuplicate++;
-          continue;
-        }
-
-        final endTime = session.startTime.add(
-          Duration(minutes: session.durationMinutes),
-        );
-        try {
-          await reviewRepository.create(
-            lesson.lessonId!,
-            session.startTime,
-            endTime,
-            countsAsReview: false,
-            notes: session.sessionName,
-          );
-          sessionsImported++;
-          // Guards against the same start time appearing twice in one file.
-          existingStartTimes.add(startKey);
-        } on ValidationException {
-          rowsSkippedInvalid++;
-        }
-      }
+      });
+    } on DatabaseException catch (e) {
+      throw RepositoryException('ورود داده‌ها ناموفق بود: $e');
     }
 
     return ImportResult(
@@ -316,39 +347,70 @@ class ImportService {
     );
   }
 
-  /// Mirrors the source app's own CSV parser exactly (RFC4180-style: fields
-  /// containing commas/quotes/newlines are wrapped in "..." with "" as an
-  /// escaped quote), so anything it can export, this can read back.
-  List<String> _parseCsvLine(String line) {
-    final cells = <String>[];
-    var cell = StringBuffer();
+  /// RFC4180-style parser over the whole document rather than line by line.
+  ///
+  /// The old parser split on newlines first and only then handled quotes, so a
+  /// quoted field containing a newline - which its own doc comment promised to
+  /// support - was torn across two "rows". Scanning the document once handles
+  /// that correctly and costs nothing extra.
+  List<List<String>> _parseCsvDocument(String text) {
+    final rows = <List<String>>[];
+    var cells = <String>[];
+    final cell = StringBuffer();
     var inQuotes = false;
+    var index = 0;
 
-    for (var i = 0; i < line.length; i++) {
-      final char = line[i];
-      final next = i + 1 < line.length ? line[i + 1] : null;
+    void endCell() {
+      cells.add(cell.toString());
+      cell.clear();
+    }
 
+    void endRow() {
+      endCell();
+      rows.add(cells);
+      cells = <String>[];
+    }
+
+    while (index < text.length) {
+      final char = text[index];
       if (inQuotes) {
-        if (char == '"' && next == '"') {
-          cell.write('"');
-          i++;
-        } else if (char == '"') {
+        if (char == '"') {
+          if (index + 1 < text.length && text[index + 1] == '"') {
+            cell.write('"');
+            index += 2;
+            continue;
+          }
           inQuotes = false;
-        } else {
-          cell.write(char);
+          index++;
+          continue;
         }
+        cell.write(char);
+        index++;
+        continue;
+      }
+
+      if (char == '"') {
+        inQuotes = true;
+        index++;
+      } else if (char == ',') {
+        endCell();
+        index++;
+      } else if (char == '\r') {
+        if (index + 1 < text.length && text[index + 1] == '\n') index++;
+        endRow();
+        index++;
+      } else if (char == '\n') {
+        endRow();
+        index++;
       } else {
-        if (char == ',') {
-          cells.add(cell.toString());
-          cell = StringBuffer();
-        } else if (char == '"') {
-          inQuotes = true;
-        } else {
-          cell.write(char);
-        }
+        cell.write(char);
+        index++;
       }
     }
-    cells.add(cell.toString());
-    return cells;
+    endRow();
+
+    return rows
+        .where((row) => row.any((value) => value.trim().isNotEmpty))
+        .toList();
   }
 }

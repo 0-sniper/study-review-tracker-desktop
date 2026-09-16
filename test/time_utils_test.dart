@@ -1,13 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/utils/time_utils.dart';
 
-void main() {
-  test('formats review elapsed time consistently', () {
-    expect(formatHms(const Duration(hours: 1, minutes: 2, seconds: 3)),
-        '01:02:03');
-    expect(formatHms(const Duration(seconds: 9)), '00:00:09');
-  });
+// Formatting (formatHms, formatDuration, formatStudySummary, toPersianDigits)
+// moved to lib/core/formatting/fa_format.dart - see fa_format_test.dart.
+// This file covers only the calendar arithmetic that remains here.
 
+void main() {
   test('reconciles a stale active duration with the wall-clock range', () {
     expect(
       reconcileActiveDuration(
@@ -25,36 +23,22 @@ void main() {
     );
   });
 
+  test('reconciles a negative active duration to zero', () {
+    expect(
+      reconcileActiveDuration(
+        activeDuration: const Duration(seconds: -5),
+        wallClockDuration: const Duration(minutes: 1),
+      ),
+      const Duration(minutes: 1),
+    );
+  });
+
   test('converts stored UTC timestamps to local editor time once', () {
     const stored = '2026-08-28T04:30:00.000Z';
     final local = parseStoredLocalTime(stored);
 
     expect(local.isUtc, isFalse);
     expect(local, DateTime.parse(stored).toLocal());
-  });
-
-  test('formats study summaries with an explicit Persian review unit', () {
-    expect(
-      formatStudySummary(totalSeconds: 786, reviewCount: 2),
-      '۱۳د ۶ث · ۲ مرور',
-    );
-    expect(
-      formatStudySummary(totalSeconds: 85200, reviewCount: 57),
-      '۲۳س ۴۰د · ۵۷ مرور',
-    );
-  });
-
-  test('formats durations with Persian digits and units', () {
-    expect(formatDuration(45), '۴۵ث');
-    expect(formatDuration(125), '۲د ۵ث');
-    expect(formatDuration(120), '۲د');
-    expect(formatDuration(4920), '۱س ۲۲د');
-    expect(formatDuration(7200), '۲س');
-  });
-
-  test('converts Western digits to Persian-Indic digits', () {
-    expect(toPersianDigits('2026-08-29'), '۲۰۲۶-۰۸-۲۹');
-    expect(toPersianDigits('no digits'), 'no digits');
   });
 
   group('local calendar helpers', () {

@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import '../models/statistics.dart';
 import '../services/analytics_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/time_utils.dart';
+import '../core/formatting/fa_format.dart';
 import 'activity_heatmap.dart';
+import 'common/async_state_view.dart';
 import 'trend_chart.dart';
 
 class StatisticsTab extends StatelessWidget {
@@ -27,15 +28,15 @@ class StatisticsTab extends StatelessWidget {
     final s = stats;
 
     if (s == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const SkeletonList(count: 5, itemHeight: 96);
     }
 
     if (s.totalLessons == 0) {
-      return Center(
-        child: Text(
-          'برای دیدن آمار، یک درس اضافه کنید و حداقل یک مرور ثبت کنید.',
-          style: theme.textTheme.bodyLarge,
-        ),
+      return const EmptyStateView(
+        icon: Icons.insights_outlined,
+        title: 'هنوز آماری برای نمایش نیست',
+        message: 'یک درس اضافه کنید و اولین مرور را ثبت کنید تا نمودارها '
+            'و بینش‌ها ساخته شوند.',
       );
     }
 
@@ -83,12 +84,12 @@ class StatisticsTab extends StatelessWidget {
             _StatCard(
               icon: Icons.schedule_outlined,
               label: 'کل زمان مطالعه',
-              value: formatDuration(s.totalSeconds),
+              value: faDuration(s.totalSeconds),
             ),
             _StatCard(
               icon: Icons.fact_check_outlined,
               label: 'کل مرورها',
-              value: '${s.totalReviews}',
+              value: faNum(s.totalReviews),
             ),
             _StatCard(
               icon: Icons.emoji_events_outlined,
@@ -98,7 +99,7 @@ class StatisticsTab extends StatelessWidget {
             _StatCard(
               icon: Icons.speed_outlined,
               label: 'میانگین هر جلسه',
-              value: formatDuration(s.averageSessionSeconds),
+              value: faDuration(s.averageSessionSeconds),
             ),
           ],
         ),
@@ -108,7 +109,7 @@ class StatisticsTab extends StatelessWidget {
             _StatCard(
               icon: Icons.today_outlined,
               label: s.today.label,
-              value: formatStudySummary(
+              value: faStudySummary(
                 totalSeconds: s.today.totalSeconds,
                 reviewCount: s.today.reviewCount,
               ),
@@ -116,7 +117,7 @@ class StatisticsTab extends StatelessWidget {
             _StatCard(
               icon: Icons.calendar_view_week_outlined,
               label: s.thisWeek.label,
-              value: formatStudySummary(
+              value: faStudySummary(
                 totalSeconds: s.thisWeek.totalSeconds,
                 reviewCount: s.thisWeek.reviewCount,
               ),
@@ -124,7 +125,7 @@ class StatisticsTab extends StatelessWidget {
             _StatCard(
               icon: Icons.calendar_month_outlined,
               label: s.thisMonth.label,
-              value: formatStudySummary(
+              value: faStudySummary(
                 totalSeconds: s.thisMonth.totalSeconds,
                 reviewCount: s.thisMonth.reviewCount,
               ),
@@ -145,7 +146,7 @@ class StatisticsTab extends StatelessWidget {
               _StatCard(
                 icon: Icons.equalizer_outlined,
                 label: 'تداوم ۲۸روزه',
-                value: '${insights!.consistencyScore}%',
+                value: faPercent(insights!.consistencyScore),
               ),
               _StatCard(
                 icon: Icons.schedule_outlined,
@@ -160,7 +161,7 @@ class StatisticsTab extends StatelessWidget {
               _StatCard(
                 icon: Icons.psychology_alt_outlined,
                 label: 'درس‌های غیرفعال ۷+ روز',
-                value: '${insights!.forgettingRiskLessons}',
+                value: faNum(insights!.forgettingRiskLessons),
               ),
             ],
           ),
@@ -180,12 +181,12 @@ class StatisticsTab extends StatelessWidget {
 
   String _formatStreak(int days) {
     if (days == 0) return 'از امروز شروع کنید';
-    return '$days روز';
+    return '${faNum(days)} روز';
   }
 
   String _formatPeakHour(int? hour) {
     if (hour == null) return 'در حال شکل‌گیری';
-    return '${hour.toString().padLeft(2, '0')}:00';
+    return ltr(toPersianDigits('${hour.toString().padLeft(2, '0')}:00'));
   }
 
   IconData _trendIcon(EfficiencyTrend trend) {
@@ -231,8 +232,8 @@ class _DailyFocusCard extends StatelessWidget {
     final personalSummary = today.reviewCount == 0
         ? 'اولین مرور امروز، روند شخصی شما را آغاز می‌کند.'
         : complete
-            ? 'هدف شخصی امروز شما با ${today.reviewCount} مرور کامل شد.'
-            : '${formatDuration(remaining)} تا هدف شخصی امروزتان باقی مانده است.';
+            ? 'هدف شخصی امروز شما با ${faNum(today.reviewCount)} مرور کامل شد.'
+            : '${faDurationPlain(remaining)} تا هدف شخصی امروزتان باقی مانده است.';
 
     return Container(
       padding: const EdgeInsets.all(22),
@@ -353,15 +354,14 @@ class _FocusProgressRing extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '$percentage٪',
-                textDirection: TextDirection.ltr,
+                faPercent(percentage),
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: Colors.white,
                   fontWeight: FontWeight.w800,
                 ),
               ),
               Text(
-                'هدف $targetMinutes دقیقه',
+                'هدف ${faNum(targetMinutes)} دقیقه',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: Colors.white.withValues(alpha: 0.8),
                 ),
@@ -405,12 +405,12 @@ class _FocusMetrics extends StatelessWidget {
               _FocusMetric(
                 icon: Icons.schedule_outlined,
                 label: 'زمان مطالعه',
-                value: formatDuration(studiedSeconds),
+                value: faDurationPlain(studiedSeconds),
               ),
               _FocusMetric(
                 icon: Icons.fact_check_outlined,
                 label: 'مرورهای امروز',
-                value: '$reviewCount',
+                value: faNum(reviewCount),
               ),
             ],
           ),
@@ -451,7 +451,6 @@ class _FocusMetric extends StatelessWidget {
             ),
             Text(
               value,
-              textDirection: TextDirection.ltr,
               style: theme.textTheme.titleSmall?.copyWith(
                 color: Colors.white,
                 fontWeight: FontWeight.w800,
@@ -744,17 +743,17 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
             Expanded(
               flex: 2,
               child:
-                  _TableMetric(value: '${lesson.reviewCount}', label: 'جلسه'),
+                  _TableMetric(value: faNum(lesson.reviewCount), label: 'جلسه'),
             ),
             Expanded(
               flex: 3,
-              child: _TableMetric(value: formatDuration(lesson.totalSeconds)),
+              child: _TableMetric(value: faDuration(lesson.totalSeconds)),
             ),
             Expanded(
               flex: 3,
               child: _TableMetric(
                 value: lesson.reviewCount > 0
-                    ? formatDuration(lesson.averageSeconds)
+                    ? faDuration(lesson.averageSeconds)
                     : '—',
               ),
             ),
@@ -763,7 +762,7 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
               child: Text(
                 lesson.lastReviewed == null
                     ? '—'
-                    : formatDateShort(DateTime.parse(lesson.lastReviewed!)),
+                    : faDate(DateTime.parse(lesson.lastReviewed!)),
                 textAlign: TextAlign.end,
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(color: colors.onSurfaceVariant),

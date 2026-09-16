@@ -159,4 +159,65 @@ void main() {
       throwsA(isA<Exception>()),
     );
   });
+
+  test('a quoted field containing an embedded newline is parsed as one row',
+      () async {
+    // The old parser split the document on newlines before handling quotes,
+    // so a quoted field spanning a line break - which the RFC4180 format (and
+    // this parser's own doc comment) is supposed to support - was torn into
+    // two malformed rows instead of staying one field.
+    const multilineNote = '"فصل ۱\nادامه در فصل ۲"';
+    final content = csv([
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,$multilineNote',
+    ]);
+
+    final result = await importService.importCsv(content);
+
+    expect(result.sessionsImported, 1);
+    expect(result.rowsSkippedInvalid, 0);
+    expect((await reviews.getAll()).single.notes, 'فصل ۱\nادامه در فصل ۲');
+  });
+
+  group('countsAsReview', () {
+    test('imported sessions are not flagged for the review queue by default',
+        () async {
+      await importService.importCsv(csv([
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+      ]));
+
+      expect((await reviews.getAll()).single.countsAsReview, isFalse);
+      expect(await reviews.getFlaggedSessions(), isEmpty);
+    });
+
+    test('countsAsReview: true flags every imported session', () async {
+      await importService.importCsv(
+        csv([
+          'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+          'L1,ریاضی,,2026-08-01T08:00:00.000Z,R2,2026-08-21T09:00:00.000Z,30,',
+        ]),
+        countsAsReview: true,
+      );
+
+      final stored = await reviews.getAll();
+      expect(stored, hasLength(2));
+      expect(stored.every((s) => s.countsAsReview), isTrue);
+      expect(await reviews.getFlaggedSessions(), hasLength(2));
+    });
+  });
+
+  test('importing for a previously soft-deleted lesson revives it', () async {
+    final lesson = await lessons.create('ریاضی', null, null);
+    await lessons.delete(lesson.lessonId!);
+    expect(await lessons.getAll(), isEmpty);
+
+    final result = await importService.importCsv(csv([
+      'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+    ]));
+
+    expect(result.lessonsMatched, 1);
+    expect(result.lessonsCreated, 0);
+    final revived = await lessons.getAll();
+    expect(revived, hasLength(1));
+    expect(revived.single.name, 'ریاضی');
+  });
 }

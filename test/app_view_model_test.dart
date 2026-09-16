@@ -150,4 +150,139 @@ void main() {
 
     viewModel.dispose();
   });
+
+  group('refreshAggregates / refreshHistory split', () {
+    // refresh() used to reload everything - including a full getAll() of the
+    // session table - after every mutation. The two are now independent, so a
+    // caller that only changed the visible page does not re-run the
+    // statistics/heatmap/plan pass, and vice versa.
+    test('refreshHistory alone updates the page without touching stats',
+        () async {
+      final lessonId =
+          (await viewModel.lessonRepository.create('ریاضی', null, null))
+              .lessonId!;
+      await viewModel.refreshAggregates();
+      expect(viewModel.overallStats?.totalReviews, 0);
+      expect(viewModel.historySessions, isEmpty,
+          reason: 'refreshAggregates never touches history');
+
+      final start = DateTime.now().subtract(const Duration(minutes: 30));
+      await viewModel.reviewRepository.create(
+          lessonId, start, start.add(const Duration(minutes: 10)));
+      await viewModel.refreshHistory();
+
+      expect(viewModel.historySessions, hasLength(1));
+      expect(viewModel.overallStats?.totalReviews, 0,
+          reason: 'refreshHistory never touches the stats already loaded');
+
+      viewModel.dispose();
+    });
+
+    test('refreshAggregates alone updates stats without touching the page',
+        () async {
+      final lessonId =
+          (await viewModel.lessonRepository.create('ریاضی', null, null))
+              .lessonId!;
+      final start = DateTime.now().subtract(const Duration(minutes: 30));
+      await viewModel.reviewRepository.create(
+          lessonId, start, start.add(const Duration(minutes: 10)));
+
+      await viewModel.refreshAggregates();
+
+      expect(viewModel.overallStats?.totalReviews, 1);
+      expect(viewModel.historySessions, isEmpty,
+          reason: 'the page was never loaded');
+
+      viewModel.dispose();
+    });
+  });
+
+  group('history controls', () {
+    test('setHistoryQuery filters and resets to the first page', () async {
+      final lessonId =
+          (await viewModel.lessonRepository.create('ریاضی', null, null))
+              .lessonId!;
+      final start = DateTime.now().subtract(const Duration(hours: 1));
+      await viewModel.reviewRepository.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+        notes: 'مشتق‌گیری',
+      );
+      await viewModel.reviewRepository.create(
+        lessonId,
+        start.add(const Duration(hours: 1)),
+        start.add(const Duration(hours: 1, minutes: 10)),
+        notes: 'انتگرال',
+      );
+      await viewModel.refresh();
+      expect(viewModel.historySessions, hasLength(2));
+
+      await viewModel.setHistoryQuery('مشتق');
+
+      expect(viewModel.historySessions, hasLength(1));
+      expect(viewModel.historyTotal, 1);
+      expect(viewModel.historyPage, 0);
+      expect(viewModel.hasHistoryFilters, isTrue);
+
+      await viewModel.clearHistoryFilters();
+      expect(viewModel.historySessions, hasLength(2));
+      expect(viewModel.hasHistoryFilters, isFalse);
+
+      viewModel.dispose();
+    });
+
+    test('setHistoryFilter narrows to one lesson and clearHistoryFilters '
+        'restores the rest', () async {
+      final mathId =
+          (await viewModel.lessonRepository.create('ریاضی', null, null))
+              .lessonId!;
+      final physicsId =
+          (await viewModel.lessonRepository.create('فیزیک', null, null))
+              .lessonId!;
+      final start = DateTime.now().subtract(const Duration(hours: 1));
+      await viewModel.reviewRepository
+          .create(mathId, start, start.add(const Duration(minutes: 10)));
+      await viewModel.reviewRepository.create(
+        physicsId,
+        start.add(const Duration(hours: 1)),
+        start.add(const Duration(hours: 1, minutes: 10)),
+      );
+      await viewModel.refresh();
+
+      await viewModel.setHistoryFilter(mathId);
+      expect(viewModel.historySessions, hasLength(1));
+      expect(viewModel.historySessions.single.lessonId, mathId);
+
+      await viewModel.clearHistoryFilters();
+      expect(viewModel.historySessions, hasLength(2));
+
+      viewModel.dispose();
+    });
+  });
+
+  group('markSessionsAsReview', () {
+    test('flags selected history sessions and refreshes the plan', () async {
+      final lessonId =
+          (await viewModel.lessonRepository.create('ریاضی', null, null))
+              .lessonId!;
+      final start = DateTime.now().subtract(const Duration(hours: 1));
+      final created = await viewModel.reviewRepository
+          .create(lessonId, start, start.add(const Duration(minutes: 10)));
+      await viewModel.refresh();
+      expect(viewModel.scheduledReviews, isEmpty);
+
+      final error = await viewModel.markSessionsAsReview(
+        [created.sessionId!],
+        countsAsReview: true,
+      );
+
+      expect(error, isNull);
+      expect(viewModel.scheduledReviews, hasLength(1),
+          reason: 'the review plan is rebuilt from the flagged sessions');
+      expect(viewModel.historySessions.single.countsAsReview, isTrue);
+
+      viewModel.dispose();
+    });
+  });
 }

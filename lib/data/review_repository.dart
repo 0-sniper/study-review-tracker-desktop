@@ -2,15 +2,35 @@ import 'package:sqflite/sqflite.dart';
 
 import '../config/app_config.dart';
 import '../models/review_session.dart';
+import '../models/session_digest.dart';
 import '../models/statistics.dart';
 import '../utils/sync_utils.dart';
 import '../utils/time_utils.dart';
 import 'exceptions.dart';
 
+/// Sort keys the history table exposes. Ordering is pushed into SQL so a page
+/// is sorted against the whole table, not just the rows currently in memory.
+enum SessionSort { lesson, startTime, duration, title }
+
 class ReviewRepository {
   ReviewRepository(this.db);
 
   final Database db;
+
+  /// The single definition of a session that counts anywhere in the app: not
+  /// soft-deleted, and belonging to a lesson that is not soft-deleted.
+  ///
+  /// Every read path must use this. `getPeriodSummary` and `getDailyActivity`
+  /// previously filtered only `review_sessions.deleted_at`, so a deleted
+  /// lesson's sessions stayed in the today/week/month cards, the daily-goal
+  /// ring, the heatmap, and the trend chart while disappearing from history and
+  /// from the all-time totals - the app showed a daily figure larger than its
+  /// own lifetime figure.
+  static const String _activeSessions = '''
+    FROM review_sessions r
+    JOIN lessons l ON l.lesson_id = r.lesson_id
+    WHERE r.deleted_at IS NULL AND l.deleted_at IS NULL
+  ''';
 
   Future<ReviewSession> create(
     int lessonId,
@@ -61,13 +81,16 @@ class ReviewRepository {
     }
   }
 
-  /// Edits a session's lesson, time range, and title.
+  /// Edits a session's lesson, time range, title, and review flag.
   ///
   /// [durationSeconds] overrides the stored duration. When it is omitted the
   /// previously recorded **active** duration is preserved (reconciled against
   /// the new range), because that value deliberately excludes paused time -
   /// recomputing it from the wall clock would silently inflate every edited
   /// session and defeat the pause feature.
+  ///
+  /// [countsAsReview] is omitted from the update entirely when null, so callers
+  /// that do not manage the flag cannot reset it by accident.
   Future<void> update(
     int sessionId,
     int lessonId,
@@ -75,6 +98,7 @@ class ReviewRepository {
     DateTime endTime, {
     String? notes,
     int? durationSeconds,
+    bool? countsAsReview,
   }) async {
     if (!endTime.isAfter(startTime)) {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
@@ -110,6 +134,8 @@ class ReviewRepository {
           'end_time': endTime.toUtc().toIso8601String(),
           'duration_seconds': duration.inSeconds,
           'notes': notes,
+          if (countsAsReview != null)
+            'counts_as_review': countsAsReview ? 1 : 0,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         },
         where: 'session_id = ?',
@@ -121,6 +147,42 @@ class ReviewRepository {
     } on DatabaseException catch (e) {
       throw RepositoryException('به‌روزرسانی مرور ناموفق بود: $e');
     }
+  }
+
+  /// Flags or unflags many sessions at once.
+  ///
+  /// Without this the review queue was only reachable through one switch on the
+  /// start panel: imported history, manually entered sessions, and every row
+  /// the v5/v7 migrations reset to 0 could never enter the plan. Returns the
+  /// number of rows actually changed.
+  Future<int> setCountsAsReview(
+    Iterable<int> sessionIds, {
+    required bool countsAsReview,
+  }) async {
+    final ids = sessionIds.toList(growable: false);
+    if (ids.isEmpty) return 0;
+
+    final now = DateTime.now().toUtc().toIso8601String();
+    var updated = 0;
+    await db.transaction((txn) async {
+      // Chunked so a large selection cannot exceed SQLite's bound-variable
+      // limit (999 by default).
+      const chunkSize = 400;
+      for (var start = 0; start < ids.length; start += chunkSize) {
+        final end = start + chunkSize > ids.length ? ids.length : start + chunkSize;
+        final chunk = ids.sublist(start, end);
+        final placeholders = List.filled(chunk.length, '?').join(', ');
+        updated += await txn.rawUpdate(
+          '''
+          UPDATE review_sessions
+             SET counts_as_review = ?, updated_at = ?
+           WHERE session_id IN ($placeholders) AND deleted_at IS NULL
+          ''',
+          [countsAsReview ? 1 : 0, now, ...chunk],
+        );
+      }
+    });
+    return updated;
   }
 
   /// A soft delete preserves a synchronizable tombstone.
@@ -137,17 +199,17 @@ class ReviewRepository {
       whereArgs: [sessionId],
     );
     if (count == 0) {
-      throw ValidationException('مرور موردنظر پیدا نشد.');
+      throw const ValidationException('مرور موردنظر پیدا نشد.');
     }
   }
 
+  /// Every active session, newest first. Used by export, which genuinely needs
+  /// the whole set; the history UI uses [getPage] instead.
   Future<List<ReviewSession>> getAll({int? lessonId, int? limit}) async {
     final args = <Object?>[];
     final buffer = StringBuffer('''
       SELECT r.*, l.name AS lesson_name
-      FROM review_sessions r
-      JOIN lessons l ON l.lesson_id = r.lesson_id
-      WHERE r.deleted_at IS NULL AND l.deleted_at IS NULL
+      $_activeSessions
     ''');
     if (lessonId != null) {
       buffer.write(' AND r.lesson_id = ?');
@@ -160,6 +222,127 @@ class ReviewRepository {
     }
     final rows = await db.rawQuery(buffer.toString(), args);
     return rows.map(ReviewSession.fromMap).toList();
+  }
+
+  String _orderBy(SessionSort sort, bool ascending) {
+    final direction = ascending ? 'ASC' : 'DESC';
+    return switch (sort) {
+      SessionSort.lesson => 'l.name COLLATE NOCASE $direction, r.start_time DESC',
+      SessionSort.startTime => 'r.start_time $direction',
+      SessionSort.duration => 'r.duration_seconds $direction, r.start_time DESC',
+      SessionSort.title => 'r.notes COLLATE NOCASE $direction, r.start_time DESC',
+    };
+  }
+
+  /// Builds the shared WHERE tail for the paged history query and its count.
+  (String, List<Object?>) _historyFilter({
+    int? lessonId,
+    String? query,
+    DateTime? from,
+    DateTime? to,
+  }) {
+    final args = <Object?>[];
+    final buffer = StringBuffer();
+    if (lessonId != null) {
+      buffer.write(' AND r.lesson_id = ?');
+      args.add(lessonId);
+    }
+    final trimmed = query?.trim() ?? '';
+    if (trimmed.isNotEmpty) {
+      buffer.write(' AND (r.notes LIKE ? OR l.name LIKE ?)');
+      final like = '%$trimmed%';
+      args
+        ..add(like)
+        ..add(like);
+    }
+    if (from != null) {
+      buffer.write(' AND r.start_time >= ?');
+      args.add(from.toUtc().toIso8601String());
+    }
+    if (to != null) {
+      buffer.write(' AND r.start_time < ?');
+      args.add(to.toUtc().toIso8601String());
+    }
+    return (buffer.toString(), args);
+  }
+
+  Future<int> countSessions({
+    int? lessonId,
+    String? query,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final (where, args) = _historyFilter(
+      lessonId: lessonId,
+      query: query,
+      from: from,
+      to: to,
+    );
+    final rows = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt $_activeSessions$where',
+      args,
+    );
+    return (rows.first['cnt'] as int?) ?? 0;
+  }
+
+  /// One page of history. [limit] and [offset] keep the working set bounded no
+  /// matter how large the table grows; sorting and filtering happen in SQL so
+  /// a page is correct against the whole table, not just the rows in memory.
+  Future<List<ReviewSession>> getPage({
+    required int limit,
+    int offset = 0,
+    int? lessonId,
+    String? query,
+    DateTime? from,
+    DateTime? to,
+    SessionSort sort = SessionSort.startTime,
+    bool ascending = false,
+  }) async {
+    final (where, args) = _historyFilter(
+      lessonId: lessonId,
+      query: query,
+      from: from,
+      to: to,
+    );
+    final rows = await db.rawQuery(
+      '''
+      SELECT r.*, l.name AS lesson_name
+      $_activeSessions$where
+      ORDER BY ${_orderBy(sort, ascending)}
+      LIMIT ? OFFSET ?
+      ''',
+      [...args, limit, offset],
+    );
+    return rows.map(ReviewSession.fromMap).toList();
+  }
+
+  /// Only the sessions the review plan needs: flagged and active, oldest first
+  /// so `ReviewScheduleService.buildSchedule` can index intervals directly.
+  Future<List<ReviewSession>> getFlaggedSessions() async {
+    final rows = await db.rawQuery('''
+      SELECT r.*, l.name AS lesson_name
+      $_activeSessions AND r.counts_as_review = 1
+      ORDER BY r.end_time ASC
+    ''');
+    return rows.map(ReviewSession.fromMap).toList();
+  }
+
+  /// Two columns per session for the analytics pass, instead of the full row.
+  Future<List<SessionDigest>> getSessionDigests() async {
+    final rows = await db.rawQuery('''
+      SELECT r.lesson_id AS lesson_id, r.start_time AS start_time
+      $_activeSessions
+    ''');
+    final digests = <SessionDigest>[];
+    for (final row in rows) {
+      final startedAt = DateTime.tryParse(row['start_time'] as String? ?? '');
+      final lessonId = row['lesson_id'] as int?;
+      if (startedAt == null || lessonId == null) continue;
+      digests.add(
+        SessionDigest(lessonId: lessonId, startedAt: startedAt.toLocal()),
+      );
+    }
+    return digests;
   }
 
   Future<List<LessonStats>> getPerLessonStats(
@@ -198,9 +381,9 @@ class ReviewRepository {
       String label, DateTime start, DateTime end) async {
     final rows = await db.rawQuery(
       '''
-      SELECT COUNT(*) AS cnt, COALESCE(SUM(duration_seconds), 0) AS total
-      FROM review_sessions
-      WHERE deleted_at IS NULL AND start_time >= ? AND start_time < ?
+      SELECT COUNT(*) AS cnt, COALESCE(SUM(r.duration_seconds), 0) AS total
+      $_activeSessions
+        AND r.start_time >= ? AND r.start_time < ?
       ''',
       [start.toUtc().toIso8601String(), end.toUtc().toIso8601String()],
     );
@@ -231,10 +414,9 @@ class ReviewRepository {
     final rangeEnd = addLocalDays(todayStart, 1);
     final rows = await db.rawQuery(
       '''
-      SELECT start_time, duration_seconds
-      FROM review_sessions
-      WHERE deleted_at IS NULL
-        AND start_time >= ? AND start_time < ?
+      SELECT r.start_time AS start_time, r.duration_seconds AS duration_seconds
+      $_activeSessions
+        AND r.start_time >= ? AND r.start_time < ?
       ''',
       [
         rangeStart.toUtc().toIso8601String(),

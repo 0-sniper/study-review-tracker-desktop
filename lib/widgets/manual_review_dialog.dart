@@ -2,10 +2,12 @@ import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 
+import '../core/formatting/fa_format.dart';
 import '../data/exceptions.dart';
 import '../models/lesson.dart';
 import '../services/validators.dart';
 import '../view_models/app_view_model.dart';
+import 'common/jalali_date_picker.dart';
 
 /// Shows the manual review-entry dialog. Returns true if a session was
 /// saved, false/null if cancelled.
@@ -48,6 +50,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
   final _notesController = TextEditingController();
   String? _errorText;
   bool _saving = false;
+  bool _countsAsReview = false;
 
   @override
   void initState() {
@@ -79,11 +82,12 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await showJalaliDatePicker(
+      context,
       initialDate: _date,
       firstDate: DateTime.now().subtract(const Duration(days: 365 * 5)),
       lastDate: DateTime.now(),
+      title: 'تاریخ مرور',
     );
     if (picked == null || !mounted) return;
     setState(() => _date = picked);
@@ -130,6 +134,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
       start,
       end,
       notes: notes.isEmpty ? null : notes,
+      countsAsReview: _countsAsReview,
     );
 
     if (!mounted) return;
@@ -146,9 +151,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final dateLabel =
-        '${_date.year}-${_date.month.toString().padLeft(2, '0')}-'
-        '${_date.day.toString().padLeft(2, '0')}';
+    final dateLabel = faDate(_date);
 
     return AlertDialog(
       title: const Text('افزودن مرور دستی'),
@@ -212,9 +215,22 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
             TextField(
               controller: _notesController,
               decoration: const InputDecoration(
-                labelText: 'یادداشت (اختیاری)',
+                labelText: 'عنوان یا یادداشت (اختیاری)',
               ),
               maxLines: 2,
+            ),
+            // Manual entries used to be hardcoded to countsAsReview: false, so
+            // a session logged after the fact could never enter the review
+            // plan - the one thing the plan is for.
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _countsAsReview,
+              onChanged: (value) => setState(() => _countsAsReview = value),
+              title: const Text('این جلسه در صف مرور محاسبه شود'),
+              subtitle: const Text(
+                'فاصله‌های مرور از زمان پایان همین جلسه شمرده می‌شوند.',
+              ),
             ),
             if (_errorText != null) ...[
               const SizedBox(height: 12),

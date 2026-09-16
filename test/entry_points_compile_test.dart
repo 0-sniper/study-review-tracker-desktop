@@ -1,7 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/controllers/data_actions_controller.dart';
+import 'package:study_review_tracker/controllers/review_overlay_controller.dart';
+import 'package:study_review_tracker/core/formatting/fa_format.dart';
+import 'package:study_review_tracker/core/formatting/jalali.dart';
+import 'package:study_review_tracker/core/logging/app_logger.dart';
+import 'package:study_review_tracker/core/platform/window_service.dart';
 import 'package:study_review_tracker/main.dart';
 import 'package:study_review_tracker/screens/home_screen.dart';
 import 'package:study_review_tracker/services/export_service.dart';
+import 'package:study_review_tracker/widgets/common/async_state_view.dart';
+import 'package:study_review_tracker/widgets/common/jalali_date_picker.dart';
+import 'package:study_review_tracker/widgets/history_tab.dart';
+import 'package:study_review_tracker/widgets/review_tab.dart';
 import 'package:study_review_tracker/widgets/sync_center_dialog.dart';
 import 'package:study_review_tracker/windows/review_overlay.dart';
 
@@ -10,6 +20,10 @@ import 'package:study_review_tracker/windows/review_overlay.dart';
 /// Importing each entry point forces the test compiler to resolve the whole
 /// widget/service graph, so a broken reference fails here rather than at the
 /// first real build.
+///
+/// The list below was extended during the desktop-audit rebuild to cover
+/// every new file, since that rebuild happened without any Flutter toolchain
+/// available to catch a broken import any other way.
 void main() {
   test('every entry point resolves and compiles', () {
     expect(StudyReviewTrackerApp, isNotNull);
@@ -17,5 +31,22 @@ void main() {
     expect(ReviewOverlayApp, isNotNull);
     expect(SyncCenterDialog, isNotNull);
     expect(ExportService, isNotNull);
+  });
+
+  test('rebuild-era files resolve and compile', () {
+    expect(DataActionsController, isNotNull);
+    expect(ReviewOverlayController, isNotNull);
+    expect(AppLogger, isNotNull);
+    expect(WindowService, isNotNull);
+    expect(Jalali, isNotNull);
+    expect(EmptyStateView, isNotNull);
+    expect(ErrorStateView, isNotNull);
+    expect(SkeletonList, isNotNull);
+    expect(JalaliDateTimeTile, isNotNull);
+    expect(HistoryTab, isNotNull);
+    expect(ReviewTab, isNotNull);
+    // fa_format.dart exports top-level functions, not a class - call one to
+    // force the file to resolve the same way the class checks above do.
+    expect(faNum(1), '۱');
   });
 }

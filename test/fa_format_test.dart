@@ -1,0 +1,134 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/core/formatting/fa_format.dart';
+
+void main() {
+  group('toPersianDigits', () {
+    test('converts Western digits to Persian-Indic digits', () {
+      expect(toPersianDigits('2026-08-29'), '۲۰۲۶-۰۸-۲۹');
+      expect(toPersianDigits('no digits'), 'no digits');
+    });
+  });
+
+  group('faNum', () {
+    test('formats an integer with Persian digits, no separator below 1000', () {
+      expect(faNum(45), '۴۵');
+      expect(faNum(0), '۰');
+    });
+
+    test('groups thousands with the Arabic thousands separator', () {
+      expect(faNum(1234), '۱٬۲۳۴');
+      expect(faNum(1234567), '۱٬۲۳۴٬۵۶۷');
+    });
+
+    test('formats a fractional value with the requested precision', () {
+      expect(faNum(23.5, fractionDigits: 1), '۲۳٫۵');
+    });
+
+    test('rounds to the nearest integer when fractionDigits is omitted', () {
+      expect(faNum(23.6), '۲۴');
+    });
+  });
+
+  test('faPercent appends the Arabic percent sign', () {
+    expect(faPercent(45), '۴۵٪');
+    expect(faPercent(0), '۰٪');
+  });
+
+  group('faDurationPlain', () {
+    // Same expected values as the pre-rebuild formatDuration tests - the
+    // rebuild moved this function, not its behavior.
+    test('seconds only, under a minute', () {
+      expect(faDurationPlain(45), '۴۵ث');
+    });
+
+    test('minutes and seconds', () {
+      expect(faDurationPlain(125), '۲د ۵ث');
+    });
+
+    test('whole minutes omit a zero-seconds suffix', () {
+      expect(faDurationPlain(120), '۲د');
+    });
+
+    test('hours and minutes', () {
+      expect(faDurationPlain(4920), '۱س ۲۲د');
+    });
+
+    test('whole hours omit a zero-minutes suffix', () {
+      expect(faDurationPlain(7200), '۲س');
+    });
+  });
+
+  test('faDuration wraps faDurationPlain in an RTL bidi run', () {
+    expect(faDuration(786), rtl(faDurationPlain(786)));
+  });
+
+  test('faStudySummary combines duration and review count under one RTL run', () {
+    expect(
+      faStudySummary(totalSeconds: 786, reviewCount: 2),
+      rtl('${faDurationPlain(786)} · ${faNum(2)} مرور'),
+    );
+  });
+
+  group('faStopwatch', () {
+    test('pads hours, minutes, and seconds to two digits', () {
+      expect(faStopwatch(const Duration(hours: 1, minutes: 2, seconds: 3)), '01:02:03');
+      expect(faStopwatch(const Duration(seconds: 9)), '00:00:09');
+    });
+  });
+
+  group('Jalali date formatting', () {
+    // 2026-09-15 -> Jalali 1405/06/24, a Tuesday - see jalali_test.dart for
+    // the calendar-conversion anchors this relies on.
+    final reference = DateTime(2026, 9, 15);
+
+    test('faDatePlain renders numeric slash-separated Jalali digits', () {
+      expect(faDatePlain(reference), '۱۴۰۵/۰۶/۲۴');
+    });
+
+    test('faDate wraps faDatePlain in an RTL bidi run', () {
+      expect(faDate(reference), rtl(faDatePlain(reference)));
+    });
+
+    test('faDateLong spells out the month name', () {
+      expect(faDateLong(reference), '۲۴ شهریور ۱۴۰۵');
+    });
+
+    test('faDateWithWeekday prefixes the Persian weekday name', () {
+      expect(faDateWithWeekday(reference), 'سه‌شنبه ۲۴ شهریور');
+    });
+
+    test('faWeekdayLetter returns a single Persian letter', () {
+      expect(faWeekdayLetter(reference), 'س');
+    });
+  });
+
+  group('faTime and faTimeRange', () {
+    final start = DateTime(2026, 9, 7, 8, 48);
+    final end = DateTime(2026, 9, 7, 9, 39);
+
+    test('faTimePlain renders a zero-padded 24h clock time', () {
+      expect(faTimePlain(start), '۰۸:۴۸');
+    });
+
+    test('faTime wraps faTimePlain in an LTR bidi run', () {
+      expect(faTime(start), ltr(faTimePlain(start)));
+    });
+
+    test('faTimeRange keeps the start time first regardless of ambient '
+        'text direction - this is the fix for the history table showing '
+        'a range as "09:39-08:48" instead of "08:48-09:39"', () {
+      expect(faTimeRange(start, end), ltr('۰۸:۴۸ – ۰۹:۳۹'));
+    });
+  });
+
+  group('ltr/rtl bidi wrapping', () {
+    test('ltr and rtl both leave the wrapped text recoverable', () {
+      expect(ltr('08:48').contains('08:48'), isTrue);
+      expect(rtl('۱۸س ۲۶د').contains('۱۸س ۲۶د'), isTrue);
+    });
+
+    test('ltr and rtl produce different wrappers for the same text', () {
+      expect(ltr('x'), isNot(rtl('x')));
+    });
+  });
+}

@@ -1,8 +1,9 @@
 import 'dart:io' show Platform;
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' as intl;
 
+import '../core/formatting/fa_format.dart';
 import '../models/due_review.dart';
 import '../models/lesson.dart';
 import '../models/statistics.dart';
@@ -16,7 +17,6 @@ class ReviewTab extends StatefulWidget {
     super.key,
     required this.viewModel,
     required this.selectedLesson,
-    required this.dueReviews,
     required this.scheduledReviews,
     required this.onDueReviewSelected,
     required this.reviewIntervalsDays,
@@ -31,7 +31,6 @@ class ReviewTab extends StatefulWidget {
 
   final ActiveReviewViewModel viewModel;
   final Lesson? selectedLesson;
-  final List<DueReview> dueReviews;
   final List<DueReview> scheduledReviews;
   final ValueChanged<int> onDueReviewSelected;
   final List<int> reviewIntervalsDays;
@@ -180,7 +179,7 @@ class _ReviewTabState extends State<ReviewTab> {
               ],
               const SizedBox(height: 30),
               _TimerSurface(
-                value: formatHms(viewModel.elapsed),
+                elapsed: viewModel.elapsedListenable,
                 accent: accent,
                 running: viewModel.isRunning,
               ),
@@ -239,7 +238,7 @@ class _ReviewTabState extends State<ReviewTab> {
         ],
         const SizedBox(height: 24),
         _TimerSurface(
-          value: formatHms(viewModel.elapsed),
+          elapsed: viewModel.elapsedListenable,
           accent: accent,
           running: viewModel.isRunning,
         ),
@@ -300,7 +299,11 @@ class _ReviewTabState extends State<ReviewTab> {
           contentPadding: EdgeInsets.zero,
           dense: true,
           title: const Text('این جلسه به‌عنوان مرور در نظر گرفته شود'),
-          subtitle: const Text('در آمار و صف مرور محاسبه شود'),
+          // Matches the wording in manual_review_dialog.dart and
+          // history_tab.dart: this flag only controls the review queue, not
+          // any statistic. Every stat, the heatmap, and the trend chart
+          // already count every active session regardless of this switch.
+          subtitle: const Text('در صف مرور محاسبه شود'),
           value: _countsAsReview,
           onChanged: (value) => setState(() => _countsAsReview = value),
         ),
@@ -308,7 +311,11 @@ class _ReviewTabState extends State<ReviewTab> {
         FilledButton.icon(
           style: FilledButton.styleFrom(
             backgroundColor: accent,
-            foregroundColor: Colors.white,
+            // White on the lighter lesson colours measured as low as 3.85:1.
+            foregroundColor:
+                ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
+                    ? Colors.white
+                    : Colors.black87,
           ),
           onPressed: () => _startReview(viewModel),
           icon: const Icon(Icons.play_arrow_rounded),
@@ -405,149 +412,6 @@ class _ReviewTabState extends State<ReviewTab> {
   }
 }
 
-// ignore: unused_element
-class _DueReviewQueue extends StatelessWidget {
-  const _DueReviewQueue({
-    required this.dueReviews,
-    required this.onReviewSelected,
-  });
-
-  final List<DueReview> dueReviews;
-  final ValueChanged<int> onReviewSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final visibleReviews = dueReviews.take(4).toList();
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.primaryContainer.withValues(alpha: 0.34),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: colors.primary.withValues(alpha: 0.16)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.auto_awesome_outlined, color: colors.primary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'مرورهای آماده',
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                ),
-              ),
-              Text(
-                '${dueReviews.length} درس',
-                style: theme.textTheme.labelLarge
-                    ?.copyWith(color: colors.onPrimaryContainer),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'یادآوری فعال: پیش از دیدن جزوه، سه نکتهٔ کلیدی را از حافظه بنویسید یا بگویید.',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: colors.onPrimaryContainer),
-          ),
-          const SizedBox(height: 12),
-          for (final review in visibleReviews) ...[
-            _DueReviewRow(
-              review: review,
-              onPressed: () => onReviewSelected(review.lesson.lessonId!),
-            ),
-            if (review != visibleReviews.last) const SizedBox(height: 8),
-          ],
-          if (dueReviews.length > visibleReviews.length) ...[
-            const SizedBox(height: 10),
-            Text(
-              '${dueReviews.length - visibleReviews.length} درس دیگر نیز آمادهٔ مرور است.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelMedium
-                  ?.copyWith(color: colors.onPrimaryContainer),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _DueReviewRow extends StatelessWidget {
-  const _DueReviewRow({required this.review, required this.onPressed});
-
-  final DueReview review;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final lesson = review.lesson;
-    final accent = lessonColor(lesson.lessonId);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: colors.surface.withValues(alpha: 0.76),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: accent,
-            foregroundColor: Colors.white,
-            child: Text(
-              lessonInitial(lesson.name),
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  lesson.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  _dueLabel(review),
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: colors.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          TextButton.icon(
-            onPressed: onPressed,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('مرور'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _dueLabel(DueReview review) {
-    if (review.isFirstReview) return 'اولین مرور برای تثبیت یادگیری';
-    final lateDays = DateTime.now().difference(review.dueAt).inDays;
-    if (lateDays <= 0) return 'امروز نوبت مرور است';
-    return '$lateDays روز از زمان مرور گذشته است';
-  }
-}
-
 class _ReviewPlanPanel extends StatefulWidget {
   const _ReviewPlanPanel({
     required this.selectedLessonId,
@@ -571,9 +435,6 @@ class _ReviewPlanPanel extends StatefulWidget {
 
 class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   List<TextEditingController> _intervalControllers = [];
-
-  String _formatFaNumber(int value) =>
-      intl.NumberFormat.decimalPattern('fa_IR').format(value);
 
   bool _settingsExpanded = false;
   String? _validationMessage;
@@ -694,14 +555,17 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final containerColor = Color(isDark ? 0xFF1F2023 : 0xFFFAF9F7);
-    final borderColor = Color(isDark ? 0xFF3A3B3E : 0xFFECECE8);
-    final primaryText = Color(isDark ? 0xFFECECEA : 0xFF2B2B2B);
-    final secondaryText = Color(isDark ? 0xFF9A9A96 : 0xFF9B9B97);
-    final overdueAccent = Color(isDark ? 0xFFFFB020 : 0xFFE07C00);
-    final todayAccent = Color(isDark ? 0xFF3ECF8E : 0xFF1F8A5A);
-    final upcomingAccent = Color(isDark ? 0xFFECECEA : 0xFF4A4A4A);
+    // These were nine hardcoded hex values that ignored the theme entirely.
+    // Measured in light mode, the secondary text came out at 2.65:1 and the
+    // overdue accent at 2.83:1 - both below WCAG AA - on the panel the user
+    // looks at most. The ColorScheme roles are contrast-checked by Material.
+    final containerColor = colors.surfaceContainerLow;
+    final borderColor = colors.outlineVariant;
+    final primaryText = colors.onSurface;
+    final secondaryText = colors.onSurfaceVariant;
+    final overdueAccent = colors.error;
+    final todayAccent = colors.primary;
+    final upcomingAccent = colors.onSurfaceVariant;
     _rebucketIfDayChanged();
     final overdue = _overdue;
     final today = _dueToday;
@@ -741,13 +605,11 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF3A3B3E)
-                                : const Color(0xFFECECE8),
-                            borderRadius: BorderRadius.circular(9),
+                            color: colors.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                            '${_formatFaNumber(visibleCount)} کارت',
+                            '${faNum(visibleCount)} کارت',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: primaryText,
                               fontWeight: FontWeight.w700,
@@ -788,8 +650,8 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                   subtitle: overdue.isEmpty ? 'موردی عقب نیفتاده است' : null,
                   icon: Icons.warning_amber_rounded,
                   color: overdueAccent,
-                  countColor: Colors.white,
-                  countBackground: overdueAccent,
+                  countColor: colors.onErrorContainer,
+                  countBackground: colors.errorContainer,
                   reviews: overdue,
                   onReviewSelected: widget.onReviewSelected,
                   onReviewDeleted: widget.onReviewDeleted,
@@ -801,8 +663,8 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                       today.isEmpty ? 'برای امروز موردی ثبت نشده است' : null,
                   icon: Icons.today_outlined,
                   color: todayAccent,
-                  countColor: Colors.white,
-                  countBackground: todayAccent,
+                  countColor: colors.onPrimaryContainer,
+                  countBackground: colors.primaryContainer,
                   reviews: today,
                   onReviewSelected: widget.onReviewSelected,
                   onReviewDeleted: widget.onReviewDeleted,
@@ -815,10 +677,8 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                       : null,
                   icon: Icons.event_available_outlined,
                   color: upcomingAccent,
-                  countColor: upcomingAccent,
-                  countBackground: isDark
-                      ? const Color(0xFF2A2B2E)
-                      : const Color(0xFFFCFCFA),
+                  countColor: colors.onSurfaceVariant,
+                  countBackground: colors.surfaceContainerHighest,
                   reviews: upcoming,
                   onReviewSelected: widget.onReviewSelected,
                   onReviewDeleted: widget.onReviewDeleted,
@@ -884,7 +744,7 @@ class _ReviewIntervalSettings extends StatelessWidget {
                       keyboardType: TextInputType.number,
                       textAlign: TextAlign.center,
                       decoration: InputDecoration(
-                        labelText: 'مرور ${index + 1}',
+                        labelText: 'مرور ${faNum(index + 1)}',
                         suffixText: 'روز',
                         isDense: true,
                         filled: true,
@@ -940,9 +800,7 @@ class _QueueCountBadge extends StatelessWidget {
   final Color background;
   final Color borderColor;
 
-  String get _label => value > 99
-      ? '۹۹+'
-      : intl.NumberFormat.decimalPattern('fa_IR').format(value);
+  String get _label => value > 99 ? '۹۹+' : faNum(value);
 
   @override
   Widget build(BuildContext context) {
@@ -1090,7 +948,7 @@ class _ReviewPlanSectionState extends State<_ReviewPlanSection> {
               Padding(
                 padding: const EdgeInsets.only(top: 7),
                 child: Text(
-                  '${widget.reviews.length - visible.length} مورد دیگر',
+                  '${faNum(widget.reviews.length - visible.length)} مورد دیگر',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelMedium
                       ?.copyWith(color: colors.onSurfaceVariant),
@@ -1149,13 +1007,9 @@ class _ReviewPlanRow extends StatelessWidget {
     final colors = theme.colorScheme;
     final dueText = review.isFirstReview
         ? 'اولین مرور'
-        : '${formatDateShort(review.dueAt)} · مرور ${review.reviewCount + 1}';
-    final rowBackground = theme.brightness == Brightness.dark
-        ? const Color(0xFF2A2B2E)
-        : const Color(0xFFFCFCFA);
-    final rowBorder = theme.brightness == Brightness.dark
-        ? const Color(0xFF3A3B3E)
-        : const Color(0xFFECECE8);
+        : '${faDate(review.dueAt)} · مرور ${faNum(review.reviewCount + 1)}';
+    final rowBackground = colors.surfaceContainerHighest.withValues(alpha: 0.45);
+    final rowBorder = colors.outlineVariant;
     return Semantics(
       button: true,
       label: '${review.lesson.name}، $dueText',
@@ -1290,12 +1144,16 @@ class _LessonIdentityHeader extends StatelessWidget {
 
 class _TimerSurface extends StatelessWidget {
   const _TimerSurface({
-    required this.value,
+    required this.elapsed,
     required this.accent,
     required this.running,
   });
 
-  final String value;
+  /// The only thing that changes per tick. Subscribing here instead of letting
+  /// the view model's `notifyListeners()` drive the whole tab keeps this 232px
+  /// gradient circle, its spread shadow, the review-plan panel, the daily-goal
+  /// card, and the title field from rebuilding once a second.
+  final ValueListenable<Duration> elapsed;
   final Color accent;
   final bool running;
 
@@ -1332,12 +1190,17 @@ class _TimerSurface extends StatelessWidget {
             size: 28,
           ),
           const SizedBox(height: 8),
-          Text(
-            value,
-            textDirection: TextDirection.ltr,
-            style: theme.textTheme.displaySmall?.copyWith(
-              color: accent,
-              fontWeight: FontWeight.w800,
+          ValueListenableBuilder<Duration>(
+            valueListenable: elapsed,
+            builder: (context, value, _) => Text(
+              faStopwatch(value),
+              textDirection: TextDirection.ltr,
+              style: theme.textTheme.displaySmall?.copyWith(
+                color: accent,
+                fontWeight: FontWeight.w800,
+                // Stops the readout jittering as digit widths change.
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
@@ -1420,17 +1283,19 @@ class _DailyGoalCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
+                // No forced LTR: this is a Persian sentence with Persian
+                // numerals in it. Pinning it left-to-right is what rendered
+                // "۰ث از ۴۸۰ دقیقه" as "ث از 480 دقیقه٠٠".
                 child: Text(
-                  '${formatDuration(studiedSeconds)} از $goalMinutes دقیقه',
-                  textDirection: TextDirection.ltr,
+                  '${faDurationPlain(studiedSeconds)} از ${faNum(goalMinutes)} دقیقه',
                   style: theme.textTheme.labelLarge?.copyWith(color: accent),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 isComplete
-                    ? '$reviewCount مرور'
-                    : '$percentage٪ · ${formatDuration(remainingSeconds)} مانده',
-                textDirection: TextDirection.ltr,
+                    ? '${faNum(reviewCount)} مرور'
+                    : '${faPercent(percentage)} · ${faDurationPlain(remainingSeconds)} مانده',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: colors.onSurfaceVariant),
               ),
@@ -1460,7 +1325,7 @@ class _DailyGoalCard extends StatelessWidget {
               children: [
                 for (final minutes in options)
                   ChoiceChip(
-                    label: Text('$minutes دقیقه'),
+                    label: Text('${faNum(minutes)} دقیقه'),
                     selected: minutes == goalMinutes,
                     onSelected: (_) => Navigator.of(dialogContext).pop(minutes),
                   ),

@@ -1,274 +1,566 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../core/formatting/fa_format.dart';
+import '../data/review_repository.dart' show SessionSort;
 import '../models/lesson.dart';
 import '../models/review_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
+import '../view_models/app_view_model.dart';
+import 'common/async_state_view.dart';
+import 'common/jalali_date_picker.dart';
 import 'confirmation_dialog.dart';
 
+/// Review history.
+///
+/// The desktop view used to be a `DataTable` inside a `SingleChildScrollView`,
+/// which builds every row on every rebuild - at a few thousand sessions that is
+/// tens of thousands of widgets per frame, and the header scrolled away with
+/// the body. It is now a pinned header over a `ListView.builder`, fed one page
+/// at a time by [AppViewModel], with filtering and sorting done in SQL.
 class HistoryTab extends StatefulWidget {
   const HistoryTab({
     super.key,
-    required this.sessions,
-    required this.lessons,
-    required this.filterLessonId,
-    required this.onFilterChanged,
-    required this.onEdit,
-    required this.onDelete,
+    required this.viewModel,
+    required this.onMessage,
   });
 
-  final List<ReviewSession> sessions;
-  final List<Lesson> lessons;
-  final int? filterLessonId;
-  final ValueChanged<int?> onFilterChanged;
-  final Future<String?> Function(
-    int sessionId,
-    int lessonId,
-    DateTime start,
-    DateTime end, {
-    required int durationSeconds,
-    String? title,
-  }) onEdit;
-  final ValueChanged<int> onDelete;
+  final AppViewModel viewModel;
+  final void Function(String message) onMessage;
 
   @override
-  State<HistoryTab> createState() => _HistoryTabState();
+  State<HistoryTab> createState() => HistoryTabState();
 }
 
-class _HistoryTabState extends State<HistoryTab> {
-  int _sortColumnIndex = 1;
-  bool _sortAscending = false;
-  late List<ReviewSession> _sessions;
+class HistoryTabState extends State<HistoryTab> {
+  final _searchController = TextEditingController();
+  final _searchFocusNode = FocusNode();
+  final Set<int> _selected = <int>{};
+  Timer? _searchDebounce;
 
   @override
   void initState() {
     super.initState();
-    _sessions = _sortedSessions();
+    _searchController.text = widget.viewModel.historyQuery;
   }
 
   @override
-  void didUpdateWidget(HistoryTab oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.sessions, widget.sessions)) {
-      _sessions = _sortedSessions();
-    }
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    _searchFocusNode.dispose();
+    super.dispose();
   }
 
-  void _setSort(int columnIndex, bool ascending) {
+  /// Called from the Ctrl+F shortcut in HomeScreen.
+  void focusSearch() => _searchFocusNode.requestFocus();
+
+  void _onSearchChanged(String value) {
+    // Every keystroke would otherwise be a COUNT plus a page query.
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(
+      const Duration(milliseconds: 300),
+      () => widget.viewModel.setHistoryQuery(value),
+    );
+  }
+
+  void _toggleSelection(int sessionId) {
     setState(() {
-      _sortColumnIndex = columnIndex;
-      _sortAscending = ascending;
-      _sessions = _sortedSessions();
+      if (!_selected.remove(sessionId)) _selected.add(sessionId);
     });
   }
 
-  /// Sorted once when the data or the sort order changes, not on every build.
-  /// Start times are zero-padded UTC ISO-8601 strings, so lexicographic order
-  /// is chronological order and no DateTime parsing is needed.
-  List<ReviewSession> _sortedSessions() {
-    final sessions = [...widget.sessions];
-    sessions.sort((a, b) {
-      final comparison = switch (_sortColumnIndex) {
-        0 => (a.lessonName ?? '').compareTo(b.lessonName ?? ''),
-        1 || 2 => a.startTime.compareTo(b.startTime),
-        3 => a.durationSeconds.compareTo(b.durationSeconds),
-        4 => (a.notes ?? '').compareTo(b.notes ?? ''),
-        _ => 0,
-      };
-      return _sortAscending ? comparison : -comparison;
-    });
-    return sessions;
+  void _clearSelection() => setState(_selected.clear);
+
+  Future<void> _markSelected({required bool countsAsReview}) async {
+    final ids = _selected.toList(growable: false);
+    final error = await widget.viewModel.markSessionsAsReview(
+      ids,
+      countsAsReview: countsAsReview,
+    );
+    if (!mounted) return;
+    _clearSelection();
+    widget.onMessage(
+      error ??
+          (countsAsReview
+              ? '${faNum(ids.length)} جلسه به صف مرور اضافه شد.'
+              : '${faNum(ids.length)} جلسه از صف مرور برداشته شد.'),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final viewModel = widget.viewModel;
     final desktopLayout = MediaQuery.sizeOf(context).width >= 760;
-    final sessions = _sessions;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-          child: desktopLayout
-              ? Row(
-                  children: [
-                    Icon(Icons.history_rounded,
-                        color: theme.colorScheme.primary),
-                    const SizedBox(width: 10),
-                    Text('تاریخچهٔ مرور', style: theme.textTheme.titleLarge),
-                    const Spacer(),
-                    SizedBox(width: 270, child: _lessonFilter()),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('تاریخچهٔ مرور', style: theme.textTheme.titleLarge),
-                    const SizedBox(height: 12),
-                    _lessonFilter(),
-                  ],
-                ),
-        ),
-        Expanded(
-          child: sessions.isEmpty
-              ? Center(
-                  child: Text(
-                    'هنوز هیچ مرور ثبت نشده است.',
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                )
-              : desktopLayout
-                  ? _desktopTable(context, sessions)
-                  : _mobileList(context, sessions),
-        ),
+        _buildToolbar(context, desktopLayout: desktopLayout),
+        if (_selected.isNotEmpty) _buildSelectionBar(context),
+        Expanded(child: _buildBody(context, desktopLayout: desktopLayout)),
+        if (viewModel.historyPageCount > 1) _buildPager(context),
       ],
     );
   }
 
+  Widget _buildToolbar(BuildContext context, {required bool desktopLayout}) {
+    final theme = Theme.of(context);
+    final viewModel = widget.viewModel;
+
+    final search = TextField(
+      controller: _searchController,
+      focusNode: _searchFocusNode,
+      onChanged: _onSearchChanged,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: 'جست‌وجو در عنوان مرور یا نام درس',
+        prefixIcon: const Icon(Icons.search_rounded),
+        isDense: true,
+        suffixIcon: _searchController.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'پاک‌کردن جست‌وجو',
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () {
+                  _searchController.clear();
+                  widget.viewModel.setHistoryQuery('');
+                  setState(() {});
+                },
+              ),
+      ),
+    );
+
+    final rangeButton = OutlinedButton.icon(
+      onPressed: () => _chooseDateRange(context),
+      icon: const Icon(Icons.date_range_outlined, size: 18),
+      label: Text(_rangeLabel()),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.history_rounded, color: theme.colorScheme.primary),
+              const SizedBox(width: 10),
+              Text('تاریخچهٔ مرور', style: theme.textTheme.titleLarge),
+              const SizedBox(width: 12),
+              Text(
+                '${faNum(viewModel.historyTotal)} جلسه',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const Spacer(),
+              if (viewModel.hasHistoryFilters)
+                TextButton.icon(
+                  onPressed: () {
+                    _searchController.clear();
+                    widget.viewModel.clearHistoryFilters();
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                  label: const Text('حذف فیلترها'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (desktopLayout)
+            Row(
+              children: [
+                Expanded(flex: 3, child: search),
+                const SizedBox(width: 10),
+                SizedBox(width: 230, child: _lessonFilter()),
+                const SizedBox(width: 10),
+                rangeButton,
+              ],
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                search,
+                const SizedBox(height: 10),
+                _lessonFilter(),
+                const SizedBox(height: 10),
+                rangeButton,
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _rangeLabel() {
+    final from = widget.viewModel.historyFrom;
+    final to = widget.viewModel.historyTo;
+    if (from == null && to == null) return 'بازهٔ زمانی';
+    if (from != null && to != null) {
+      // `historyTo` is stored as an exclusive upper bound (midnight of the day
+      // after), so the label shows the day the user actually picked.
+      return '${faDate(from)} تا ${faDate(addLocalDays(to, -1))}';
+    }
+    if (from != null) return 'از ${faDate(from)}';
+    return 'تا ${faDate(addLocalDays(to!, -1))}';
+  }
+
   Widget _lessonFilter() {
+    final viewModel = widget.viewModel;
     return DropdownButtonFormField<int?>(
-      key: ValueKey('history-filter-${widget.filterLessonId}'),
+      key: ValueKey('history-filter-${viewModel.historyFilterLessonId}'),
       isExpanded: true,
-      initialValue: widget.filterLessonId,
+      initialValue: viewModel.historyFilterLessonId,
       decoration: const InputDecoration(
         labelText: 'فیلتر درس',
         prefixIcon: Icon(Icons.filter_list_rounded),
+        isDense: true,
       ),
       hint: const Text('همهٔ درس‌ها'),
       items: [
         const DropdownMenuItem<int?>(value: null, child: Text('همهٔ درس‌ها')),
-        ...widget.lessons.map(
+        ...viewModel.lessons.map(
           (lesson) => DropdownMenuItem<int?>(
             value: lesson.lessonId,
             child: Text(lesson.name, overflow: TextOverflow.ellipsis),
           ),
         ),
       ],
-      onChanged: widget.onFilterChanged,
+      onChanged: viewModel.setHistoryFilter,
     );
   }
+
+  Future<void> _chooseDateRange(BuildContext context) async {
+    final viewModel = widget.viewModel;
+    final now = DateTime.now();
+    final from = await showJalaliDatePicker(
+      context,
+      title: 'از تاریخ',
+      initialDate: viewModel.historyFrom ?? addLocalDays(now, -30),
+      firstDate: DateTime(2015),
+      lastDate: now,
+    );
+    if (from == null || !context.mounted) return;
+    final to = await showJalaliDatePicker(
+      context,
+      title: 'تا تاریخ',
+      initialDate: viewModel.historyTo == null
+          ? now
+          : addLocalDays(viewModel.historyTo!, -1),
+      firstDate: from,
+      lastDate: now,
+    );
+    if (to == null) return;
+    // Upper bound is exclusive, so the chosen day is included in full.
+    await viewModel.setHistoryDateRange(
+      localMidnight(from),
+      addLocalDays(localMidnight(to), 1),
+    );
+  }
+
+  Widget _buildSelectionBar(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'لغو انتخاب',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: _clearSelection,
+          ),
+          const SizedBox(width: 4),
+          Text('${faNum(_selected.length)} جلسه انتخاب شده'),
+          const Spacer(),
+          Wrap(
+            spacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: () => _markSelected(countsAsReview: true),
+                icon: const Icon(Icons.playlist_add_check_rounded, size: 18),
+                label: const Text('افزودن به صف مرور'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _markSelected(countsAsReview: false),
+                icon: const Icon(Icons.playlist_remove_rounded, size: 18),
+                label: const Text('حذف از صف مرور'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, {required bool desktopLayout}) {
+    final viewModel = widget.viewModel;
+    final sessions = viewModel.historySessions;
+
+    if (viewModel.isHistoryLoading && sessions.isEmpty) {
+      return const SkeletonList(count: 6, itemHeight: 62);
+    }
+    if (sessions.isEmpty) {
+      return EmptyStateView(
+        icon: viewModel.hasHistoryFilters
+            ? Icons.search_off_rounded
+            : Icons.history_toggle_off_rounded,
+        title: viewModel.hasHistoryFilters
+            ? 'جلسه‌ای با این فیلترها پیدا نشد'
+            : 'هنوز هیچ مروری ثبت نشده است',
+        message: viewModel.hasHistoryFilters
+            ? 'بازهٔ زمانی یا عبارت جست‌وجو را تغییر دهید.'
+            : 'اولین جلسهٔ مرور را از تب «مرور» شروع کنید.',
+        actionLabel: viewModel.hasHistoryFilters ? 'حذف فیلترها' : null,
+        onAction: viewModel.hasHistoryFilters
+            ? () {
+                _searchController.clear();
+                viewModel.clearHistoryFilters();
+                setState(() {});
+              }
+            : null,
+      );
+    }
+
+    return desktopLayout
+        ? _desktopTable(context, sessions)
+        : _mobileList(context, sessions);
+  }
+
+  // --- Desktop: a pinned header over a virtualized body ---
+
+  static const List<int> _columnFlex = [3, 2, 2, 2, 4];
 
   Widget _desktopTable(BuildContext context, List<ReviewSession> sessions) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
-    DataColumn sortableColumn(String label, int index) {
-      return DataColumn(
-        label: Text(label),
-        onSort: (columnIndex, ascending) => _setSort(index, ascending),
-      );
-    }
-
-    return Scrollbar(
-      thumbVisibility: true,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 760),
-            child: Card(
-              clipBehavior: Clip.antiAlias,
-              child: DataTable(
-                showCheckboxColumn: false,
-                sortColumnIndex: _sortColumnIndex,
-                sortAscending: _sortAscending,
-                headingRowColor: WidgetStatePropertyAll(
-                  colors.surfaceContainerHighest.withValues(alpha: 0.58),
-                ),
-                dataRowMinHeight: 62,
-                dataRowMaxHeight: 70,
-                columns: [
-                  sortableColumn('درس', 0),
-                  sortableColumn('تاریخ', 1),
-                  sortableColumn('شروع', 2),
-                  sortableColumn('مدت', 3),
-                  sortableColumn('عنوان', 4),
-                  const DataColumn(label: Text('عملیات')),
-                ],
-                rows: [
-                  for (final session in sessions) _desktopRow(context, session),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              color: colors.surfaceContainerHighest.withValues(alpha: 0.58),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 44,
+                    child: Checkbox(
+                      value: _selected.isNotEmpty &&
+                          sessions.every((s) => _selected.contains(s.sessionId)),
+                      tristate: true,
+                      onChanged: (value) => setState(() {
+                        if (value ?? false) {
+                          _selected.addAll(
+                            sessions
+                                .map((s) => s.sessionId)
+                                .whereType<int>(),
+                          );
+                        } else {
+                          _selected.clear();
+                        }
+                      }),
+                    ),
+                  ),
+                  _headerCell('درس', SessionSort.lesson, _columnFlex[0]),
+                  _headerCell('تاریخ', SessionSort.startTime, _columnFlex[1]),
+                  Expanded(
+                    flex: _columnFlex[2],
+                    child: Text('شروع – پایان', style: theme.textTheme.labelLarge),
+                  ),
+                  _headerCell('مدت', SessionSort.duration, _columnFlex[3]),
+                  _headerCell('عنوان', SessionSort.title, _columnFlex[4]),
+                  const SizedBox(width: 108, child: Text('')),
                 ],
               ),
             ),
+            Expanded(
+              child: Scrollbar(
+                thumbVisibility: true,
+                child: ListView.separated(
+                  itemCount: sessions.length,
+                  separatorBuilder: (context, index) => Divider(
+                    height: 1,
+                    color: colors.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                  itemBuilder: (context, index) =>
+                      _desktopRow(context, sessions[index]),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _headerCell(String label, SessionSort sort, int flex) {
+    final viewModel = widget.viewModel;
+    final theme = Theme.of(context);
+    final isActive = viewModel.historySort == sort;
+    return Expanded(
+      flex: flex,
+      child: InkWell(
+        onTap: () => viewModel.setHistorySort(
+          sort,
+          isActive ? !viewModel.historyAscending : false,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: isActive ? theme.colorScheme.primary : null,
+                    fontWeight: isActive ? FontWeight.w800 : null,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (isActive)
+                Icon(
+                  viewModel.historyAscending
+                      ? Icons.arrow_upward_rounded
+                      : Icons.arrow_downward_rounded,
+                  size: 14,
+                  color: theme.colorScheme.primary,
+                ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  DataRow _desktopRow(BuildContext context, ReviewSession session) {
+  Widget _desktopRow(BuildContext context, ReviewSession session) {
     final theme = Theme.of(context);
-    final start = DateTime.parse(session.startTime);
-    final end = DateTime.parse(session.endTime);
+    final colors = theme.colorScheme;
+    final start = parseStoredLocalTime(session.startTime);
+    final end = parseStoredLocalTime(session.endTime);
     final hasTitle = session.notes != null && session.notes!.isNotEmpty;
+    final sessionId = session.sessionId;
+    final isSelected = sessionId != null && _selected.contains(sessionId);
 
-    return DataRow(
-      cells: [
-        DataCell(
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircleAvatar(
-                radius: 15,
-                backgroundColor: lessonColor(session.lessonId),
-                foregroundColor: Colors.white,
-                child: Text(
-                  lessonInitial(session.lessonName ?? '?'),
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-              const SizedBox(width: 9),
-              SizedBox(
-                width: 132,
-                child: Text(
-                  session.lessonName ?? 'درس نامشخص',
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
-        ),
-        DataCell(Text(formatDateShort(start))),
-        DataCell(Text('${formatTimeShort(start)}–${formatTimeShort(end)}')),
-        DataCell(Text(formatDuration(session.durationSeconds))),
-        DataCell(
+    return Container(
+      color: isSelected
+          ? colors.primaryContainer.withValues(alpha: 0.28)
+          : Colors.transparent,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Row(
+        children: [
           SizedBox(
-            width: 190,
-            child: Text(
-              hasTitle ? session.notes! : '—',
-              overflow: TextOverflow.ellipsis,
-              style: hasTitle
+            width: 44,
+            child: Checkbox(
+              value: isSelected,
+              onChanged: sessionId == null
                   ? null
-                  : TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                  : (_) => _toggleSelection(sessionId),
             ),
           ),
-        ),
-        DataCell(
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.edit_outlined),
-                tooltip: 'ویرایش مرور',
-                onPressed: session.sessionId == null
-                    ? null
-                    : () => _editSession(context, session),
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline),
-                tooltip: 'حذف مرور',
-                color: theme.colorScheme.error,
-                onPressed: () => _confirmDelete(context, session),
-              ),
-            ],
+          Expanded(
+            flex: _columnFlex[0],
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 15,
+                  backgroundColor: lessonColor(session.lessonId),
+                  foregroundColor: Colors.white,
+                  child: Text(
+                    lessonInitial(session.lessonName ?? '?'),
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    session.lessonName ?? 'درس نامشخص',
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+          Expanded(flex: _columnFlex[1], child: Text(faDate(start))),
+          Expanded(
+            flex: _columnFlex[2],
+            // One LTR run, so the start time always appears first. Left to the
+            // ambient RTL direction this rendered as "۰۹:۳۹–۰۸:۴۸".
+            child: Text(faTimeRange(start, end)),
+          ),
+          Expanded(
+            flex: _columnFlex[3],
+            child: Text(faDuration(session.durationSeconds)),
+          ),
+          Expanded(
+            flex: _columnFlex[4],
+            child: Row(
+              children: [
+                if (session.countsAsReview)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: Tooltip(
+                      message: 'در صف مرور',
+                      child: Icon(
+                        Icons.event_repeat_rounded,
+                        size: 16,
+                        color: colors.primary,
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: Text(
+                    hasTitle ? session.notes! : '—',
+                    overflow: TextOverflow.ellipsis,
+                    style: hasTitle
+                        ? null
+                        : TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 108,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  tooltip: 'ویرایش مرور',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: sessionId == null
+                      ? null
+                      : () => _editSession(context, session),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: 'حذف مرور',
+                  visualDensity: VisualDensity.compact,
+                  color: colors.error,
+                  onPressed: () => _confirmDelete(context, session),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -282,9 +574,11 @@ class _HistoryTabState extends State<HistoryTab> {
         separatorBuilder: (context, index) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           final session = sessions[index];
-          final start = DateTime.parse(session.startTime);
-          final end = DateTime.parse(session.endTime);
+          final start = parseStoredLocalTime(session.startTime);
+          final end = parseStoredLocalTime(session.endTime);
           final hasTitle = session.notes != null && session.notes!.isNotEmpty;
+          final sessionId = session.sessionId;
+
           return Card(
             child: ListTile(
               contentPadding:
@@ -297,17 +591,33 @@ class _HistoryTabState extends State<HistoryTab> {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
-              title: Text(
-                hasTitle
-                    ? session.notes!
-                    : (session.lessonName ?? 'درس نامشخص'),
-                style: theme.textTheme.titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w700),
+              title: Row(
+                children: [
+                  if (session.countsAsReview)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: Icon(
+                        Icons.event_repeat_rounded,
+                        size: 15,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  Expanded(
+                    child: Text(
+                      hasTitle
+                          ? session.notes!
+                          : (session.lessonName ?? 'درس نامشخص'),
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
               ),
               subtitle: Text(
-                '${session.lessonName ?? ''}  ·  ${formatDateShort(start)}  ·  '
-                '${formatTimeShort(start)}–${formatTimeShort(end)}  ·  '
-                '${formatDuration(session.durationSeconds)}',
+                '${session.lessonName ?? ''}  ·  ${faDate(start)}  ·  '
+                '${faTimeRange(start, end)}  ·  '
+                '${faDuration(session.durationSeconds)}',
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -315,7 +625,7 @@ class _HistoryTabState extends State<HistoryTab> {
                   IconButton(
                     icon: const Icon(Icons.edit_outlined),
                     tooltip: 'ویرایش مرور',
-                    onPressed: session.sessionId == null
+                    onPressed: sessionId == null
                         ? null
                         : () => _editSession(context, session),
                   ),
@@ -333,173 +643,57 @@ class _HistoryTabState extends State<HistoryTab> {
     );
   }
 
-  Future<void> _editSession(BuildContext context, ReviewSession session) async {
-    var lessonId = session.lessonId;
-    // Stored timestamps are UTC. Keep editor state in local time so a user
-    // editing one field does not accidentally re-save the untouched field as
-    // UTC a second time.
-    var start = DateTime.parse(session.startTime).toLocal();
-    var end = DateTime.parse(session.endTime).toLocal();
-    final titleController = TextEditingController(text: session.notes ?? '');
-    final durationHoursController = TextEditingController(
-      text: (session.durationSeconds ~/ 3600).toString(),
-    );
-    final durationMinutesController = TextEditingController(
-      text: ((session.durationSeconds % 3600) ~/ 60).toString(),
-    );
-    final durationSecondsController = TextEditingController(
-      text: (session.durationSeconds % 60).toString(),
-    );
-    String? error;
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('ویرایش مرور'),
-          content: SizedBox(
-            width: 440,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<int>(
-                    initialValue: lessonId,
-                    decoration: const InputDecoration(labelText: 'درس'),
-                    items: widget.lessons
-                        .where((lesson) => lesson.lessonId != null)
-                        .map(
-                          (lesson) => DropdownMenuItem(
-                            value: lesson.lessonId,
-                            child: Text(lesson.name),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) =>
-                        setDialogState(() => lessonId = value ?? lessonId),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: titleController,
-                    maxLength: 80,
-                    decoration: const InputDecoration(
-                      labelText: 'عنوان مرور',
-                      hintText: 'مثلاً مشتق — جلسهٔ ۲',
-                      prefixIcon: Icon(Icons.drive_file_rename_outline_rounded),
-                      counterText: '',
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  _DateTimePickerTile(
-                    icon: Icons.login_rounded,
-                    label: 'شروع',
-                    value: start,
-                    onChanged: (value) => setDialogState(() => start = value),
-                  ),
-                  _DateTimePickerTile(
-                    icon: Icons.logout_rounded,
-                    label: 'پایان',
-                    value: end,
-                    onChanged: (value) => setDialogState(() => end = value),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: durationHoursController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'ساعت'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: durationMinutesController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'دقیقه'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: durationSecondsController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'ثانیه'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      'مدت رکورد مستقل از زمان شروع و پایان ذخیره می‌شود؛ برای جلسات متوقف‌شده آن را جداگانه اصلاح کنید.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                  if (error != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      error!,
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+  Widget _buildPager(BuildContext context) {
+    final theme = Theme.of(context);
+    final viewModel = widget.viewModel;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          IconButton(
+            tooltip: 'صفحهٔ قبل',
+            onPressed: viewModel.historyPage == 0
+                ? null
+                : () => viewModel.setHistoryPage(viewModel.historyPage - 1),
+            icon: const Icon(Icons.chevron_right_rounded),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('انصراف'),
-            ),
-            FilledButton.icon(
-              onPressed: () async {
-                final hours = int.tryParse(durationHoursController.text);
-                final minutes = int.tryParse(durationMinutesController.text);
-                final seconds = int.tryParse(durationSecondsController.text);
-                final durationSeconds = hours == null ||
-                        minutes == null ||
-                        seconds == null ||
-                        hours < 0 ||
-                        minutes < 0 ||
-                        minutes > 59 ||
-                        seconds < 0 ||
-                        seconds > 59
-                    ? null
-                    : hours * 3600 + minutes * 60 + seconds;
-                if (durationSeconds == null || durationSeconds < 5) {
-                  setDialogState(() => error =
-                      'مدت باید عدد معتبر و حداقل ۵ ثانیه باشد. دقیقه و ثانیه باید بین ۰ تا ۵۹ باشند.');
-                  return;
-                }
-                final message = await widget.onEdit(
-                  session.sessionId!,
-                  lessonId,
-                  start,
-                  end,
-                  durationSeconds: durationSeconds,
-                  title: titleController.text,
-                );
-                if (message == null && dialogContext.mounted) {
-                  Navigator.of(dialogContext).pop();
-                } else if (dialogContext.mounted) {
-                  setDialogState(() => error = message);
-                }
-              },
-              icon: const Icon(Icons.save_outlined),
-              label: const Text('ذخیره'),
-            ),
-          ],
-        ),
+          Text(
+            'صفحهٔ ${faNum(viewModel.historyPage + 1)} از '
+            '${faNum(viewModel.historyPageCount)}',
+            style: theme.textTheme.bodySmall,
+          ),
+          IconButton(
+            tooltip: 'صفحهٔ بعد',
+            onPressed: viewModel.historyPage >= viewModel.historyPageCount - 1
+                ? null
+                : () => viewModel.setHistoryPage(viewModel.historyPage + 1),
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
+        ],
       ),
     );
-    titleController.dispose();
-    durationHoursController.dispose();
-    durationMinutesController.dispose();
-    durationSecondsController.dispose();
+  }
+
+  Future<void> _editSession(BuildContext context, ReviewSession session) async {
+    final result = await showDialog<_SessionEditResult>(
+      context: context,
+      builder: (dialogContext) => _SessionEditDialog(
+        session: session,
+        lessons: widget.viewModel.lessons,
+      ),
+    );
+    if (result == null) return;
+    final error = await widget.viewModel.updateReviewSession(
+      session.sessionId!,
+      result.lessonId,
+      result.start,
+      result.end,
+      durationSeconds: result.durationSeconds,
+      title: result.title,
+      countsAsReview: result.countsAsReview,
+    );
+    if (error != null) widget.onMessage(error);
   }
 
   Future<void> _confirmDelete(
@@ -511,14 +705,245 @@ class _HistoryTabState extends State<HistoryTab> {
       confirmLabel: 'حذف',
       isDestructive: true,
     );
-    if (confirmed && session.sessionId != null) {
-      widget.onDelete(session.sessionId!);
-    }
+    if (!confirmed || session.sessionId == null) return;
+    final error = await widget.viewModel.deleteReviewSession(session.sessionId!);
+    if (error != null) widget.onMessage(error);
   }
 }
 
-class _DateTimePickerTile extends StatelessWidget {
-  const _DateTimePickerTile({
+class _SessionEditResult {
+  const _SessionEditResult({
+    required this.lessonId,
+    required this.start,
+    required this.end,
+    required this.durationSeconds,
+    required this.title,
+    required this.countsAsReview,
+  });
+
+  final int lessonId;
+  final DateTime start;
+  final DateTime end;
+  final int durationSeconds;
+  final String? title;
+  final bool countsAsReview;
+}
+
+/// The session editor, lifted out of a 120-line closure inside the tab so its
+/// controllers have a real lifecycle and it can be tested on its own.
+class _SessionEditDialog extends StatefulWidget {
+  const _SessionEditDialog({required this.session, required this.lessons});
+
+  final ReviewSession session;
+  final List<Lesson> lessons;
+
+  @override
+  State<_SessionEditDialog> createState() => _SessionEditDialogState();
+}
+
+class _SessionEditDialogState extends State<_SessionEditDialog> {
+  late int _lessonId;
+  late DateTime _start;
+  late DateTime _end;
+  late bool _countsAsReview;
+  late final TextEditingController _titleController;
+  late final TextEditingController _hoursController;
+  late final TextEditingController _minutesController;
+  late final TextEditingController _secondsController;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final session = widget.session;
+    _lessonId = session.lessonId;
+    // Stored timestamps are UTC. Keep editor state in local time so editing one
+    // field does not accidentally re-save an untouched field as UTC twice.
+    _start = parseStoredLocalTime(session.startTime);
+    _end = parseStoredLocalTime(session.endTime);
+    _countsAsReview = session.countsAsReview;
+    _titleController = TextEditingController(text: session.notes ?? '');
+    _hoursController =
+        TextEditingController(text: (session.durationSeconds ~/ 3600).toString());
+    _minutesController = TextEditingController(
+      text: ((session.durationSeconds % 3600) ~/ 60).toString(),
+    );
+    _secondsController =
+        TextEditingController(text: (session.durationSeconds % 60).toString());
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _hoursController.dispose();
+    _minutesController.dispose();
+    _secondsController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final hours = int.tryParse(_hoursController.text.trim());
+    final minutes = int.tryParse(_minutesController.text.trim());
+    final seconds = int.tryParse(_secondsController.text.trim());
+    final valid = hours != null &&
+        minutes != null &&
+        seconds != null &&
+        hours >= 0 &&
+        minutes >= 0 &&
+        minutes <= 59 &&
+        seconds >= 0 &&
+        seconds <= 59;
+    final durationSeconds = valid ? hours * 3600 + minutes * 60 + seconds : null;
+    if (durationSeconds == null || durationSeconds < 5) {
+      setState(() => _error =
+          'مدت باید عدد معتبر و حداقل ۵ ثانیه باشد. دقیقه و ثانیه باید بین ۰ تا ۵۹ باشند.');
+      return;
+    }
+    if (!_end.isAfter(_start)) {
+      setState(() => _error = 'زمان پایان باید بعد از زمان شروع باشد.');
+      return;
+    }
+    Navigator.of(context).pop(
+      _SessionEditResult(
+        lessonId: _lessonId,
+        start: _start,
+        end: _end,
+        durationSeconds: durationSeconds,
+        title: _titleController.text,
+        countsAsReview: _countsAsReview,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('ویرایش مرور'),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<int>(
+                initialValue: _lessonId,
+                decoration: const InputDecoration(labelText: 'درس'),
+                items: widget.lessons
+                    .where((lesson) => lesson.lessonId != null)
+                    .map(
+                      (lesson) => DropdownMenuItem(
+                        value: lesson.lessonId,
+                        child: Text(lesson.name),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) =>
+                    setState(() => _lessonId = value ?? _lessonId),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _titleController,
+                autofocus: true,
+                maxLength: 80,
+                decoration: const InputDecoration(
+                  labelText: 'عنوان مرور',
+                  hintText: 'مثلاً مشتق — جلسهٔ ۲',
+                  prefixIcon: Icon(Icons.drive_file_rename_outline_rounded),
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 6),
+              JalaliDateTimeTile(
+                icon: Icons.login_rounded,
+                label: 'شروع',
+                value: _start,
+                onChanged: (value) => setState(() => _start = value),
+              ),
+              JalaliDateTimeTile(
+                icon: Icons.logout_rounded,
+                label: 'پایان',
+                value: _end,
+                onChanged: (value) => setState(() => _end = value),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _hoursController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'ساعت'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _minutesController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'دقیقه'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _secondsController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'ثانیه'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  'مدت رکورد مستقل از زمان شروع و پایان ذخیره می‌شود؛ برای '
+                  'جلسات متوقف‌شده آن را جداگانه اصلاح کنید.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                value: _countsAsReview,
+                onChanged: (value) => setState(() => _countsAsReview = value),
+                title: const Text('این جلسه در صف مرور محاسبه شود'),
+                subtitle: const Text(
+                  'فاصله‌های مرور از زمان پایان همین جلسه شمرده می‌شوند.',
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('انصراف'),
+        ),
+        FilledButton.icon(
+          onPressed: _submit,
+          icon: const Icon(Icons.save_outlined),
+          label: const Text('ذخیره'),
+        ),
+      ],
+    );
+  }
+}
+
+/// A date+time row that opens the Jalali picker instead of the Gregorian one.
+class JalaliDateTimeTile extends StatelessWidget {
+  const JalaliDateTimeTile({
+    super.key,
     required this.icon,
     required this.label,
     required this.value,
@@ -531,20 +956,22 @@ class _DateTimePickerTile extends StatelessWidget {
   final ValueChanged<DateTime> onChanged;
 
   Future<void> _pick(BuildContext context) async {
-    final date = await showDatePicker(
-      context: context,
+    final date = await showJalaliDatePicker(
+      context,
       initialDate: value,
-      firstDate: DateTime(2020),
+      firstDate: DateTime(2015),
       lastDate: DateTime.now().add(const Duration(days: 1)),
+      title: label,
     );
     if (date == null || !context.mounted) return;
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(value),
     );
-    if (time == null || !context.mounted) return;
+    if (time == null) return;
     onChanged(
-        DateTime(date.year, date.month, date.day, time.hour, time.minute));
+      DateTime(date.year, date.month, date.day, time.hour, time.minute),
+    );
   }
 
   @override
@@ -553,7 +980,7 @@ class _DateTimePickerTile extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon),
       title: Text(label),
-      subtitle: Text('${formatDateShort(value)} · ${formatTimeShort(value)}'),
+      subtitle: Text('${faDate(value)} · ${faTime(value)}'),
       trailing: const Icon(Icons.edit_calendar_outlined),
       onTap: () => _pick(context),
     );

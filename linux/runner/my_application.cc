@@ -45,11 +45,13 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "study_review_tracker");
+    // The raw Dart package name ("study_review_tracker") was showing in the
+    // GNOME title bar and Alt-Tab switcher instead of the app's actual name.
+    gtk_header_bar_set_title(header_bar, "Study Review Tracker");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "study_review_tracker");
+    gtk_window_set_title(window, "Study Review Tracker");
   }
 
   gtk_window_set_default_size(window, 1280, 720);

@@ -15,7 +15,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 
 import '../models/review_session.dart';
-import '../utils/time_utils.dart';
+import '../core/formatting/fa_format.dart';
 
 const List<String> _headers = [
   'درس',
@@ -62,9 +62,9 @@ List<_ExportRow> _toExportRows(List<ReviewSession> sessions) {
         if (DateTime.tryParse(s.endTime) case final end?)
           _ExportRow(
             lessonName: s.lessonName ?? '',
-            date: formatDateShort(start),
-            startTime: formatTimeShort(start),
-            endTime: formatTimeShort(end),
+            date: faDatePlain(start),
+            startTime: faTimePlain(start),
+            endTime: faTimePlain(end),
             minutes: double.parse((s.durationSeconds / 60).toStringAsFixed(1)),
             notes: s.notes ?? '',
           ),

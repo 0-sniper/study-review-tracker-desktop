@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/statistics.dart';
-import '../utils/time_utils.dart';
+import '../core/formatting/fa_format.dart';
 
 /// A four-week activity overview rendered as a stable 7×4 desktop grid.
 class ActivityHeatmap extends StatelessWidget {
@@ -45,7 +45,7 @@ class ActivityHeatmap extends StatelessWidget {
             _HeatmapHeader(
               days: recentDays.length,
               reviews: totalReviews,
-              total: formatDuration(totalSeconds),
+              total: faDurationPlain(totalSeconds),
             ),
             const SizedBox(height: 12),
             Center(
@@ -128,15 +128,17 @@ class _HeatmapHeader extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                '$days روز اخیر · $reviews مرور',
+                '${faNum(days)} روز اخیر · ${faNum(reviews)} مرور',
                 style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
               ),
             ],
           ),
         ),
+        // No forced LTR here: this string mixes Persian digits with Persian
+        // unit letters, and pinning it left-to-right rendered ۱۸س ۲۶د as
+        // "س ۲۶د۱۸".
         Text(
           total,
-          textDirection: TextDirection.ltr,
           style: theme.textTheme.labelLarge?.copyWith(
             color: colors.primary,
             fontWeight: FontWeight.w800,
@@ -166,7 +168,7 @@ class _ActivityCellState extends State<_ActivityCell> {
     final day = widget.day;
     final details = day == null
         ? 'روز بدون داده'
-        : '${formatDateShort(day.date)}\n${day.reviewCount} مرور · ${formatDuration(day.totalSeconds)}';
+        : '${faDatePlain(day.date)}\n${faNum(day.reviewCount)} مرور · ${faDurationPlain(day.totalSeconds)}';
 
     return Tooltip(
       message: details,

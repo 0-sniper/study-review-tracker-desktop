@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/widgets/statistics_tab.dart';
 
@@ -65,8 +66,18 @@ void main() {
     expect(find.text('امروز'), findsOneWidget);
     expect(find.text('این هفته'), findsOneWidget);
     expect(find.text('این ماه'), findsOneWidget);
-    expect(find.text('۱۳د ۶ث · ۲ مرور'), findsNWidgets(2));
-    expect(find.text('۲۳س ۴۰د · ۵۷ مرور'), findsOneWidget);
+    // faStudySummary wraps its output in an RTL bidi run (see
+    // fa_format_test.dart), so the expected text must go through the same
+    // function rather than hardcoding the plain string - an exact find.text
+    // match would otherwise miss the invisible bidi control characters.
+    expect(
+      find.text(faStudySummary(totalSeconds: 786, reviewCount: 2)),
+      findsNWidgets(2),
+    );
+    expect(
+      find.text(faStudySummary(totalSeconds: 85200, reviewCount: 57)),
+      findsOneWidget,
+    );
     expect(find.text('مسیر شخصی شما'), findsOneWidget);
     expect(find.textContaining('کاربران'), findsNothing);
     expect(tester.takeException(), isNull);

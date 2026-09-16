@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/firestore_sync_service.dart';
-import '../utils/time_utils.dart';
+import '../core/formatting/fa_format.dart';
 
 class SyncCenterDialog extends StatefulWidget {
   const SyncCenterDialog({super.key, required this.service});
@@ -124,7 +124,7 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
         builder: (context) => AlertDialog(
           title: const Text('بازگردانی پشتیبان'),
           content: Text(
-            'درس‌ها و مرورهای فعلی با نسخهٔ ${formatDateShort(selected.createdAt)} '
+            'درس‌ها و مرورهای فعلی با نسخهٔ ${faDate(selected.createdAt)} '
             '(${selected.lessonCount} درس، ${selected.reviewCount} مرور) جایگزین می‌شوند. '
             'این کار قابل بازگشت نیست.',
           ),
@@ -453,7 +453,7 @@ class _BackupPickerDialog extends StatelessWidget {
                         color: theme.colorScheme.primary,
                       ),
                       title: Text(
-                        '${formatDateShort(backup.createdAt)} · ${formatTimeShort(backup.createdAt)}',
+                        '${faDate(backup.createdAt)} · ${faTime(backup.createdAt)}',
                       ),
                       subtitle: Text(
                         '${backup.lessonCount} درس · ${backup.reviewCount} مرور',

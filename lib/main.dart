@@ -7,12 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'config/sync_config.dart';
+import 'core/logging/app_logger.dart';
+import 'core/platform/window_service.dart';
 import 'data/app_database.dart';
 import 'data/lesson_repository.dart';
 import 'data/review_repository.dart';
 import 'screens/home_screen.dart';
 import 'services/theme_preference_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/common/async_state_view.dart';
 import 'windows/review_overlay.dart';
 
 Future<void> main() async {
@@ -21,31 +24,48 @@ Future<void> main() async {
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     final windowController = await WindowController.fromCurrentEngine();
     if (windowController.arguments == 'review-overlay') {
+      // The overlay runs in its own engine and configures its own window.
       runApp(const ReviewOverlayApp());
       return;
     }
   }
 
-  try {
-    if (Platform.isAndroid) {
-      await Firebase.initializeApp();
-    } else {
-      await Firebase.initializeApp(
-        options: const FirebaseOptions(
-          apiKey: SyncConfig.firebaseApiKey,
-          appId: SyncConfig.firebaseAppId,
-          messagingSenderId: SyncConfig.firebaseMessagingSenderId,
-          projectId: SyncConfig.firebaseProjectId,
-          storageBucket: SyncConfig.firebaseStorageBucket,
-          authDomain: SyncConfig.firebaseAuthDomain,
-        ),
+  await AppLogger.instance.initialize();
+  AppLogger.installGlobalHandlers();
+  AppLogger.instance.info('Starting up');
+
+  // A protected minimum size and remembered geometry. window_manager was
+  // already a dependency but only the overlay used it, so the main window reset
+  // to 1280x720 at (10,10) on every launch.
+  await WindowService.instance.initialize();
+
+  if (SyncConfig.isConfigured) {
+    try {
+      if (Platform.isAndroid) {
+        await Firebase.initializeApp();
+      } else {
+        await Firebase.initializeApp(
+          options: const FirebaseOptions(
+            apiKey: SyncConfig.firebaseApiKey,
+            appId: SyncConfig.firebaseAppId,
+            messagingSenderId: SyncConfig.firebaseMessagingSenderId,
+            projectId: SyncConfig.firebaseProjectId,
+            storageBucket: SyncConfig.firebaseStorageBucket,
+            authDomain: SyncConfig.firebaseAuthDomain,
+          ),
+        );
+      }
+    } catch (e, stackTrace) {
+      // Local SQLite is the real source of truth - cloud sync just will not be
+      // available this session (offline on first launch, for example).
+      AppLogger.instance.warning(
+        'Firebase init failed, continuing without cloud sync',
+        error: e,
       );
+      AppLogger.instance.debug(stackTrace.toString());
     }
-  } catch (e) {
-    // Local SQLite is the real source of truth - cloud sync just won't be
-    // available this session (e.g. offline on first launch, or the
-    // SyncConfig placeholders haven't been filled in yet).
-    debugPrint('Firebase init failed, continuing without cloud sync: $e');
+  } else {
+    AppLogger.instance.info('Firebase not configured; running local-only');
   }
 
   runApp(const StudyReviewTrackerApp());
@@ -72,7 +92,12 @@ class StudyReviewTrackerApp extends StatefulWidget {
 class _StudyReviewTrackerAppState extends State<StudyReviewTrackerApp> {
   ThemeMode _themeMode = ThemeMode.system;
   final _themePreferenceService = const ThemePreferenceService();
-  late final Future<AppDatabase> _databaseFuture;
+  late Future<AppDatabase> _databaseFuture;
+
+  /// Built once from the opened database rather than on every rebuild, so
+  /// cycling the theme does not allocate a new repository pair.
+  LessonRepository? _lessonRepository;
+  ReviewRepository? _reviewRepository;
 
   @override
   void initState() {
@@ -97,6 +122,14 @@ class _StudyReviewTrackerAppState extends State<StudyReviewTrackerApp> {
     unawaited(_themePreferenceService.save(nextThemeMode));
   }
 
+  void _retryDatabase() {
+    setState(() {
+      _lessonRepository = null;
+      _reviewRepository = null;
+      _databaseFuture = _openDatabaseWithTimeout();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -110,10 +143,10 @@ class _StudyReviewTrackerAppState extends State<StudyReviewTrackerApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      supportedLocales: const [
-        Locale('fa', 'IR'),
-        Locale('en', 'US'),
-      ],
+      // Only fa_IR is offered: the interface, the calendar, and the week start
+      // are all Persian. Listing en_US as "supported" implied a language
+      // switcher that does not exist.
+      supportedLocales: const [Locale('fa', 'IR')],
       locale: const Locale('fa', 'IR'),
       home: FutureBuilder<AppDatabase>(
         future: _databaseFuture,
@@ -133,49 +166,24 @@ class _StudyReviewTrackerAppState extends State<StudyReviewTrackerApp> {
             );
           }
           if (snapshot.hasError) {
-            return _StartupErrorApp(message: snapshot.error.toString());
+            return Scaffold(
+              body: ErrorStateView(
+                title: 'راه‌اندازی ردیاب مرور مطالعه انجام نشد',
+                message: snapshot.error.toString(),
+                onRetry: () async => _retryDatabase(),
+              ),
+            );
           }
           final appDatabase = snapshot.requireData;
+          _lessonRepository ??= LessonRepository(appDatabase.db);
+          _reviewRepository ??= ReviewRepository(appDatabase.db);
           return HomeScreen(
-            lessonRepository: LessonRepository(appDatabase.db),
-            reviewRepository: ReviewRepository(appDatabase.db),
+            lessonRepository: _lessonRepository!,
+            reviewRepository: _reviewRepository!,
             themeMode: _themeMode,
             onCycleThemeMode: _cycleThemeMode,
           );
         },
-      ),
-    );
-  }
-}
-
-class _StartupErrorApp extends StatelessWidget {
-  const _StartupErrorApp({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, size: 48, color: Colors.red),
-                const SizedBox(height: 16),
-                const Text(
-                  'راه‌اندازی ردیاب مرور مطالعه انجام نشد',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Text(message, textAlign: TextAlign.center),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

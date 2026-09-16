@@ -57,6 +57,21 @@ class AppDatabase {
 
   static Future<void> _onConfigure(Database db) async {
     await db.execute('PRAGMA foreign_keys = ON');
+    // WAL survives a hard kill mid-write far better than the default rollback
+    // journal and lets the statistics reads run while a session is being
+    // written. `busy_timeout` stops a transient lock (an antivirus scan, a
+    // backup tool) from surfacing as a startup failure.
+    // These PRAGMAs return a row, so they go through rawQuery rather than
+    // execute. An in-memory database (the one the tests use) reports
+    // `journal_mode = memory` and simply ignores the request, which is fine.
+    try {
+      await db.rawQuery('PRAGMA journal_mode = WAL');
+      await db.rawQuery('PRAGMA busy_timeout = 5000');
+      await db.execute('PRAGMA synchronous = NORMAL');
+    } catch (_) {
+      // Durability tuning is best-effort: a backend that rejects it must not
+      // stop the database from opening.
+    }
   }
 
   /// Running an older build against a newer file would otherwise throw and

@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
+import '../core/formatting/fa_format.dart';
 import '../models/statistics.dart';
 
 class TrendChart extends StatelessWidget {
@@ -26,7 +27,7 @@ class TrendChart extends StatelessWidget {
     final chartMaxY = maxMinutes <= 0 ? 30.0 : maxMinutes * 1.3;
     final gridInterval = chartMaxY / 4;
 
-    final dayLabels = [for (final d in days) _weekdayAbbrev(d.date.weekday)];
+    final dayLabels = [for (final d in days) faWeekdayLetter(d.date)];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,9 +71,9 @@ class TrendChart extends StatelessWidget {
                   getTooltipItems: (spots) => spots.map((spot) {
                     final index = spot.x.round();
                     final day = index >= 0 && index < days.length ? days[index] : null;
-                    final date = day == null ? '' : '${day.date.year}/${day.date.month.toString().padLeft(2, '0')}/${day.date.day.toString().padLeft(2, '0')}';
+                    final date = day == null ? '' : faDatePlain(day.date);
                     return LineTooltipItem(
-                      '${spot.y.toStringAsFixed(1)} دقیقه\n',
+                      '${faNum(spot.y, fractionDigits: 1)} دقیقه\n',
                       TextStyle(
                         color: theme.colorScheme.onInverseSurface,
                         fontWeight: FontWeight.w800,
@@ -108,7 +109,7 @@ class TrendChart extends StatelessWidget {
                       return SideTitleWidget(
                         axisSide: meta.axisSide,
                         child: Text(
-                          '${value.round()} د',
+                          '${faNum(value.round())} د',
                           style: theme.textTheme.bodySmall,
                         ),
                       );
@@ -165,9 +166,4 @@ class TrendChart extends StatelessWidget {
     );
   }
 
-  /// Persian weekday abbreviations. `DateTime.weekday` is 1 (Mon) - 7 (Sun).
-  String _weekdayAbbrev(int weekday) {
-    const names = ['د', 'س', 'چ', 'پ', 'ج', 'ش', 'ی'];
-    return names[(weekday - 1) % 7];
-  }
 }

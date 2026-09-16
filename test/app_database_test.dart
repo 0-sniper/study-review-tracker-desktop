@@ -271,4 +271,40 @@ void main() {
       expect((await upgraded.db.query('lessons')).single['name'], 'ریاضی');
     });
   });
+
+  group('durability PRAGMAs', () {
+    test('a fresh on-disk database opens in WAL mode with a busy timeout',
+        () async {
+      final path = filePath('wal_mode');
+      final appDatabase = await AppDatabase.openWith(
+        factory: databaseFactoryFfi,
+        path: path,
+      );
+      addTearDown(appDatabase.close);
+
+      final journalMode = await appDatabase.db.rawQuery('PRAGMA journal_mode');
+      expect(
+        (journalMode.single.values.first as String).toLowerCase(),
+        'wal',
+      );
+
+      final busyTimeout = await appDatabase.db.rawQuery('PRAGMA busy_timeout');
+      expect(busyTimeout.single.values.first, greaterThan(0));
+    });
+
+    test('opening still succeeds when the backend cannot honor WAL '
+        '(e.g. an in-memory database)', () async {
+      // _onConfigure wraps the durability PRAGMAs in try/catch specifically so
+      // that a backend which cannot honor them - like sqflite_common_ffi's
+      // in-memory mode, used throughout the rest of this test suite - fails
+      // to tune them without failing to open the database at all.
+      final appDatabase = await AppDatabase.openWith(
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+      );
+      addTearDown(appDatabase.close);
+
+      expect(await appDatabase.db.query('lessons'), isEmpty);
+    });
+  });
 }

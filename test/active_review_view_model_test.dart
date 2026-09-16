@@ -151,6 +151,36 @@ void main() {
     expect(await reviews.getAll(), hasLength(1));
   });
 
+  test('elapsedListenable ticks once a second while running, independent of '
+      'the ChangeNotifier', () async {
+    // The review tab subscribes the timer readout to this instead of the
+    // whole ActiveReviewViewModel, so a tick no longer rebuilds the entire
+    // tab. Confirms the notifier actually advances rather than just existing.
+    final reviews = ReviewRepository(appDatabase.db);
+    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    viewModel.start();
+    expect(viewModel.elapsedListenable.value, Duration.zero);
+
+    // Past the 5-second minimum session length, so the stop() below succeeds
+    // and actually clears state rather than returning a validation error.
+    await Future<void>.delayed(const Duration(seconds: 6));
+
+    expect(
+      viewModel.elapsedListenable.value.inSeconds,
+      greaterThanOrEqualTo(5),
+    );
+    expect(viewModel.elapsedListenable.value, viewModel.elapsed);
+
+    final error = await viewModel.stop();
+    expect(error, isNull);
+    expect(viewModel.elapsedListenable.value, Duration.zero,
+        reason: 'the reset after a successful stop zeroes the notifier '
+            'along with the accumulator');
+  });
+
   test('lesson switching is blocked while a session exists', () async {
     final reviews = ReviewRepository(appDatabase.db);
     final other = await LessonRepository(appDatabase.db)

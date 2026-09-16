@@ -18,6 +18,16 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+  language:
+    # Flags an implicit downcast from Object?/dynamic (e.g. straight off a
+    # sqflite row map) as an analyzer error instead of letting it through
+    # silently. This was added as part of the desktop audit's rebuild; it was
+    # not possible to run `flutter analyze` in the environment that wrote this
+    # change; if it surfaces pre-existing implicit casts elsewhere in the
+    # codebase, treat those as debt this setting made visible, not a
+    # regression from this change, and fix or narrowly suppress them with
+    # `// ignore: strict_raw_type` at the call site.
+    strict-casts: true
 
 linter:
   # The lint rules applied to this project can be customized in the
@@ -33,6 +43,13 @@ linter:
   rules:
     # avoid_print: false  # Uncomment to disable the `avoid_print` rule
     # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
+    # Catches an un-awaited Future in a place that otherwise looks
+    # synchronous - the exact bug class that made a lesson delete or a session
+    # save race against the next `refresh()` before this rebuild.
+    unawaited_futures: true
+    prefer_const_constructors: true
+    prefer_const_constructors_in_immutables: true
+    require_trailing_commas: true
 
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options

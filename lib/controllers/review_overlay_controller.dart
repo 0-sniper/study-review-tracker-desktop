@@ -1,0 +1,164 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:desktop_multi_window/desktop_multi_window.dart';
+
+import '../core/logging/app_logger.dart';
+import '../view_models/active_review_view_model.dart';
+
+/// Owns the always-on-top review overlay window and the IPC channel that
+/// drives it.
+///
+/// This used to be ~110 lines inside `home_screen.dart`, mixed in with the
+/// sidebar, the menus, the import/export actions, and the responsive layout.
+/// Pulled out, it can be reasoned about (and tested) on its own, and the
+/// screen goes back to being a screen.
+class ReviewOverlayController {
+  ReviewOverlayController({
+    required this.viewModel,
+    required this.onSessionSaved,
+    required this.onError,
+  });
+
+  static const String overlayArgument = 'review-overlay';
+
+  final ActiveReviewViewModel viewModel;
+
+  /// Called after the overlay's stop command persists a session, so the screen
+  /// can refresh.
+  final Future<void> Function() onSessionSaved;
+
+  /// Called with a user-presentable Persian message when a stop fails.
+  final void Function(String message) onError;
+
+  static bool get isSupported =>
+      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
+  WindowController? _overlayWindow;
+  bool _visible = false;
+  bool _detached = false;
+
+  /// View-model notifications are also emitted by the one-second timer. Queue
+  /// window work so two overlapping callbacks cannot create two overlay
+  /// engines.
+  Future<void> _serial = Future<void>.value();
+
+  Future<void> attach() async {
+    if (!isSupported) return;
+    viewModel.addListener(_scheduleSync);
+    viewModel.elapsedListenable.addListener(_scheduleSync);
+    await _installCommandHandler();
+  }
+
+  /// Unregisters the overlay command handler and hides every overlay window.
+  ///
+  /// The handler closes over the view model, so leaving it registered means a
+  /// late IPC call touches a disposed ChangeNotifier. desktop_multi_window
+  /// 0.3.x has no API to destroy a secondary engine, so hiding is as far as
+  /// this can go.
+  Future<void> detach() async {
+    if (!isSupported) return;
+    _detached = true;
+    viewModel.removeListener(_scheduleSync);
+    viewModel.elapsedListenable.removeListener(_scheduleSync);
+    try {
+      final mainWindow = await WindowController.fromCurrentEngine();
+      await mainWindow.setWindowMethodHandler(null);
+      await _hideAll();
+    } catch (e) {
+      AppLogger.instance.warning('Review overlay teardown failed', error: e);
+    }
+    _overlayWindow = null;
+    _visible = false;
+  }
+
+  Future<void> _installCommandHandler() async {
+    final mainWindow = await WindowController.fromCurrentEngine();
+    await mainWindow.setWindowMethodHandler((call) async {
+      if (call.method != 'review_command') return null;
+      // The handler outlives a detach() that happens mid-call otherwise, and
+      // touching a disposed ChangeNotifier throws.
+      if (_detached) return null;
+      final command = (call.arguments as Map?)?['command'] as String?;
+      switch (command) {
+        case 'pause':
+          viewModel.pause();
+          break;
+        case 'resume':
+          viewModel.resume();
+          break;
+        case 'stop':
+          final error = await viewModel.stop();
+          if (_detached) return null;
+          if (error == null) await _hideAll();
+          await onSessionSaved();
+          if (error != null) onError(error);
+          break;
+      }
+      return null;
+    });
+  }
+
+  void _scheduleSync() {
+    if (!isSupported || _detached) return;
+    _serial = _serial
+        // Logged rather than silently dropped: a swallowed failure here means
+        // the overlay quietly stops updating with no trace.
+        .catchError((Object e) =>
+            AppLogger.instance.warning('Review overlay update failed', error: e))
+        .then<void>((_) => _detached ? null : _pushState());
+  }
+
+  Future<void> _pushState() async {
+    if (!viewModel.isRunning) {
+      await _hideAll();
+      return;
+    }
+
+    final overlay = await _ensureSingleOverlay();
+    if (!_visible) {
+      await overlay.show();
+      _visible = true;
+    }
+    await overlay.invokeMethod('review_state', {
+      'lessonName': viewModel.lesson?.name ?? 'مرور',
+      'sessionTitle': viewModel.sessionTitle,
+      'elapsedSeconds': viewModel.elapsed.inSeconds,
+      'paused': viewModel.isPaused,
+    });
+  }
+
+  Future<WindowController> _ensureSingleOverlay() async {
+    final allWindows = await WindowController.getAll();
+    final overlays = allWindows
+        .where((window) => window.arguments == overlayArgument)
+        .toList(growable: false);
+
+    WindowController? selected = _overlayWindow;
+    if (selected != null &&
+        !overlays.any((window) => window.windowId == selected!.windowId)) {
+      selected = null;
+    }
+    selected ??= overlays.isNotEmpty ? overlays.last : null;
+    selected ??= await WindowController.create(
+      const WindowConfiguration(
+        arguments: overlayArgument,
+        hiddenAtLaunch: true,
+      ),
+    );
+
+    for (final overlay in overlays) {
+      if (overlay.windowId != selected.windowId) await overlay.hide();
+    }
+    _overlayWindow = selected;
+    return selected;
+  }
+
+  Future<void> _hideAll() async {
+    final allWindows = await WindowController.getAll();
+    for (final overlay in allWindows) {
+      if (overlay.arguments == overlayArgument) await overlay.hide();
+    }
+    _visible = false;
+  }
+}

@@ -1,0 +1,47 @@
+rules_version = '2';
+
+// Security rules for Study Review Tracker's cloud sync.
+//
+// This is the piece the audit flagged as unverifiable: FirestoreSyncService
+// reads and writes users/{uid}/lessons, users/{uid}/reviews, and
+// users/{uid}/syncBatches, but nothing in the repository declared who is
+// allowed to touch those paths. Firestore denies everything by default until
+// rules are deployed, but an empty or overly permissive rule set is easy to
+// end up with by accident (e.g. leaving the "test mode" default of
+// `allow read, write: if true` past its 30-day expiry). These rules make the
+// actual policy explicit and enforced server-side: a signed-in user can only
+// ever read or write documents under their own users/{uid} subtree.
+//
+// The Firebase Web API key in a build (see lib/config/sync_config.dart) is a
+// client identifier, not a secret - it is safe to ship in an app binary only
+// because rules like these are what actually protects the data behind it.
+//
+// Deploy with the Firebase CLI from the repository root:
+//   firebase deploy --only firestore:rules
+//
+// Or paste this file's contents into
+// Firebase Console -> Firestore Database -> Rules -> Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      // The user's own profile-ish parent document, if the app ever writes
+      // one directly (currently it only writes subcollections under it, but
+      // owning the parent document the same way keeps the rule consistent).
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+      // Lessons, review sessions, and sync-batch snapshots (see
+      // FirestoreSyncService.prepare/apply) all live under the owning user's
+      // uid and follow the same rule: only that signed-in user may read or
+      // write any document in their own tree, and no one - including other
+      // authenticated users - may touch another user's data.
+      match /{subcollection}/{docId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // Everything else is denied by the absence of a matching rule above -
+    // Firestore's default is deny, and this file relies on that rather than
+    // adding a catch-all `match /{document=**}` that could accidentally widen
+    // access if a future collection is added without its own rule.
+  }
+}

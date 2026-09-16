@@ -1,0 +1,120 @@
+/// Desktop main-window setup: a protected minimum size and remembered
+/// geometry.
+///
+/// `window_manager` was already a dependency but only the review overlay used
+/// it, so the main window reset to 1280x720 at (10,10) on every launch and
+/// could be dragged narrower than the 760px layout breakpoint the UI assumes.
+library;
+
+import 'dart:convert';
+import 'dart:io' show Platform;
+
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:window_manager/window_manager.dart';
+
+import '../logging/app_logger.dart';
+
+class WindowService with WindowListener {
+  WindowService._();
+
+  static final WindowService instance = WindowService._();
+
+  static const String _geometryKey = 'main_window_geometry';
+
+  /// Below this width the desktop layout stops working: the sidebar plus the
+  /// centred navigation pill plus the action lane need roughly this much.
+  static const Size minimumSize = Size(900, 640);
+  static const Size defaultSize = Size(1280, 800);
+
+  static bool get isSupported =>
+      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
+  Future<void> initialize() async {
+    if (!isSupported) return;
+    try {
+      await windowManager.ensureInitialized();
+      final restored = await _loadGeometry();
+      final options = WindowOptions(
+        size: restored?.size ?? defaultSize,
+        minimumSize: minimumSize,
+        center: restored == null,
+        title: 'ردیاب مرور مطالعه',
+      );
+      await windowManager.waitUntilReadyToShow(options, () async {
+        await windowManager.setMinimumSize(minimumSize);
+        final offset = restored?.offset;
+        if (offset != null) await windowManager.setPosition(offset);
+        await windowManager.show();
+        await windowManager.focus();
+      });
+      windowManager.addListener(this);
+    } catch (e, stackTrace) {
+      AppLogger.instance.warning('Window setup failed: $e');
+      AppLogger.instance.debug(stackTrace.toString());
+    }
+  }
+
+  Future<void> dispose() async {
+    if (!isSupported) return;
+    windowManager.removeListener(this);
+  }
+
+  @override
+  void onWindowResized() => _persistGeometry();
+
+  @override
+  void onWindowMoved() => _persistGeometry();
+
+  Future<void> _persistGeometry() async {
+    try {
+      if (await windowManager.isMaximized() ||
+          await windowManager.isFullScreen()) {
+        // Storing a maximised frame would restore a window that cannot be
+        // un-maximised back to a sensible size.
+        return;
+      }
+      final size = await windowManager.getSize();
+      final position = await windowManager.getPosition();
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(
+        _geometryKey,
+        jsonEncode({
+          'width': size.width,
+          'height': size.height,
+          'x': position.dx,
+          'y': position.dy,
+        }),
+      );
+    } catch (e) {
+      AppLogger.instance.debug('Could not persist window geometry: $e');
+    }
+  }
+
+  Future<({Size size, Offset offset})?> _loadGeometry() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final raw = preferences.getString(_geometryKey);
+      if (raw == null) return null;
+      final map = jsonDecode(raw) as Map<String, Object?>;
+      final width = (map['width'] as num?)?.toDouble();
+      final height = (map['height'] as num?)?.toDouble();
+      final x = (map['x'] as num?)?.toDouble();
+      final y = (map['y'] as num?)?.toDouble();
+      if (width == null || height == null || x == null || y == null) return null;
+      // A monitor that has since been unplugged would otherwise restore the
+      // window off-screen with no way to reach its title bar.
+      if (x < -2000 || y < -2000 || x > 20000 || y > 20000) return null;
+      return (
+        size: Size(
+          width.clamp(minimumSize.width, 10000),
+          height.clamp(minimumSize.height, 10000),
+        ),
+        offset: Offset(x, y),
+      );
+    } catch (e) {
+      AppLogger.instance.debug('Could not restore window geometry: $e');
+      return null;
+    }
+  }
+}

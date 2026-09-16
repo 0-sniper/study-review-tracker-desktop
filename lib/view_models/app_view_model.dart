@@ -6,6 +6,7 @@ import '../data/review_repository.dart';
 import '../models/due_review.dart';
 import '../models/lesson.dart';
 import '../models/review_session.dart';
+import '../models/session_digest.dart';
 import '../models/statistics.dart';
 import '../services/analytics_service.dart';
 import '../services/daily_goal_service.dart';
@@ -14,15 +15,24 @@ import '../services/review_schedule_preferences_service.dart';
 import '../services/review_schedule_service.dart';
 import '../services/statistics_service.dart';
 
-/// The app-wide ViewModel: owns lessons, per-lesson stats, overall
-/// statistics, and review history. A single refresh() reloads everything
-/// together, so every tab stays in sync after any mutation - simpler than
-/// coordinating several small ViewModels for an app this size.
+/// The app-wide ViewModel: owns lessons, per-lesson stats, overall statistics,
+/// the review plan, and one page of review history.
+///
+/// A single `refresh()` used to reload everything - including every session row
+/// in the database - after every mutation, so saving one session cost a full
+/// table scan plus an object per row plus an analytics pass over all of them.
+/// The reload is now split: [refreshAggregates] for the figures and the plan,
+/// [refreshHistory] for the visible page. Callers that changed only one of the
+/// two reload only that one.
 class AppViewModel extends ChangeNotifier {
   AppViewModel({required this.lessonRepository, required this.reviewRepository})
       : statisticsService =
             StatisticsService(lessonRepository, reviewRepository),
         importService = ImportService(lessonRepository, reviewRepository);
+
+  /// Rows fetched per history page. Large enough that most users never page,
+  /// small enough that the table stays cheap to build.
+  static const int historyPageSize = 100;
 
   final LessonRepository lessonRepository;
   final ReviewRepository reviewRepository;
@@ -36,6 +46,7 @@ class AppViewModel extends ChangeNotifier {
   final ImportService importService;
 
   bool isLoading = true;
+  bool isHistoryLoading = false;
   String? loadError;
 
   List<Lesson> lessons = [];
@@ -44,8 +55,8 @@ class AppViewModel extends ChangeNotifier {
 
   OverallStats? overallStats;
 
-  /// Oldest-first, last 28 days, for the activity heatmap and (as a
-  /// trailing 7-day slice) the trend chart.
+  /// Oldest-first, last 28 days, for the activity heatmap and (as a trailing
+  /// 7-day slice) the trend chart.
   List<DailyActivity> dailyActivity = [];
   AnalyticsInsights? analyticsInsights;
   List<DueReview> dueReviews = [];
@@ -55,11 +66,32 @@ class AppViewModel extends ChangeNotifier {
   );
   int dailyGoalMinutes = DailyGoalService.defaultMinutes;
 
+  // --- History (paged, filtered, sorted in SQL) ---
+
   List<ReviewSession> historySessions = [];
+  int historyTotal = 0;
+  int historyPage = 0;
   int? historyFilterLessonId;
+  String historyQuery = '';
+  DateTime? historyFrom;
+  DateTime? historyTo;
+  SessionSort historySort = SessionSort.startTime;
+  bool historyAscending = false;
+
+  int get historyPageCount {
+    if (historyTotal <= 0) return 1;
+    return ((historyTotal - 1) ~/ historyPageSize) + 1;
+  }
+
+  bool get hasHistoryFilters =>
+      historyFilterLessonId != null ||
+      historyQuery.trim().isNotEmpty ||
+      historyFrom != null ||
+      historyTo != null;
 
   bool _disposed = false;
-  int _refreshToken = 0;
+  int _aggregateToken = 0;
+  int _historyToken = 0;
 
   @override
   void dispose() {
@@ -84,87 +116,140 @@ class AppViewModel extends ChangeNotifier {
     return null;
   }
 
+  /// Everything. Startup, import, and applied sync only.
   Future<void> refresh() async {
+    await Future.wait([refreshAggregates(), refreshHistory()]);
+  }
+
+  /// Lessons, statistics, the heatmap, insights, and the review plan - but not
+  /// the history page.
+  Future<void> refreshAggregates() async {
     // Concurrent refreshes would race on the field assignments below and a
     // slower one could overwrite fresher data, so only the newest wins.
-    final token = ++_refreshToken;
+    final token = ++_aggregateToken;
     isLoading = true;
     _safeNotifyListeners();
 
     try {
-      // Load every independent data source in parallel. lessons and
-      // per-lesson stats are loaded once here and handed to
-      // StatisticsService, which would otherwise re-run both - and
-      // getPerLessonStats is a full scan of review_sessions.
-      final filterLessonId = historyFilterLessonId;
+      // Every independent source in parallel. Note what is *not* here any
+      // more: a full `getAll()` of the session table. The plan needs only
+      // flagged sessions and analytics needs only two columns per session.
       final results = await Future.wait([
         lessonRepository.getAll(),
         reviewRepository.getPerLessonStats(),
-        reviewRepository.getAll(),
         reviewRepository.getDailyActivity(days: 28),
+        reviewRepository.getFlaggedSessions(),
+        reviewRepository.getSessionDigests(),
         dailyGoalService.loadMinutes(),
         reviewSchedulePreferencesService.loadIntervals(),
       ]);
-      if (_disposed || token != _refreshToken) return;
+      if (_disposed || token != _aggregateToken) return;
 
       final loadedLessons = results[0] as List<Lesson>;
       final loadedPerLesson = results[1] as List<LessonStats>;
-      final allSessions = results[2] as List<ReviewSession>;
+      final loadedActivity = results[2] as List<DailyActivity>;
+      final flaggedSessions = results[3] as List<ReviewSession>;
+      final digests = results[4] as List<SessionDigest>;
 
       final loadedStats = await statisticsService.getOverallStats(
         perLesson: loadedPerLesson,
         lessons: loadedLessons,
       );
-      if (_disposed || token != _refreshToken) return;
+      if (_disposed || token != _aggregateToken) return;
 
       lessons = loadedLessons;
       statsByLessonId = {
-        for (final s in loadedPerLesson) s.lessonId: s,
+        for (final stats in loadedPerLesson) stats.lessonId: stats,
       };
       overallStats = loadedStats;
-      // The unfiltered history is already loaded, so filtering in memory
-      // avoids a second full read of review_sessions.
-      historySessions = filterLessonId == null
-          ? allSessions
-          : allSessions
-              .where((session) => session.lessonId == filterLessonId)
-              .toList();
-      dailyActivity = results[3] as List<DailyActivity>;
+      dailyActivity = loadedActivity;
       analyticsInsights = analyticsService.calculateInsights(
-        sessions: allSessions,
-        dailyActivity: dailyActivity,
+        sessions: digests,
+        dailyActivity: loadedActivity,
         overallStats: loadedStats,
       );
-      dailyGoalMinutes = results[4] as int;
+      dailyGoalMinutes = results[5] as int;
       reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(
-        results[5] as List<int>,
+        results[6] as List<int>,
       );
-      scheduledReviews = reviewScheduleService.buildSchedule(
-        lessons: lessons,
-        sessions: allSessions,
-        intervalsDays: reviewIntervalsDays,
-      );
-      dueReviews = scheduledReviews
-          .where((review) => !review.dueAt.isAfter(DateTime.now()))
-          .toList();
+      _rebuildSchedule(flaggedSessions);
 
       if (selectedLessonId == null && lessons.isNotEmpty) {
         selectedLessonId = lessons.first.lessonId;
       } else if (selectedLessonId != null &&
-          !lessons.any((l) => l.lessonId == selectedLessonId)) {
+          !lessons.any((lesson) => lesson.lessonId == selectedLessonId)) {
         selectedLessonId = lessons.isNotEmpty ? lessons.first.lessonId : null;
       }
 
       loadError = null;
     } catch (e) {
-      if (_disposed || token != _refreshToken) return;
+      if (_disposed || token != _aggregateToken) return;
       loadError = 'بارگیری داده‌ها انجام نشد: $e';
     } finally {
-      if (!_disposed && token == _refreshToken) {
+      if (!_disposed && token == _aggregateToken) {
         isLoading = false;
         _safeNotifyListeners();
       }
     }
+  }
+
+  /// Reloads only the visible history page and its total count.
+  Future<void> refreshHistory() async {
+    final token = ++_historyToken;
+    isHistoryLoading = true;
+    _safeNotifyListeners();
+
+    try {
+      final total = await reviewRepository.countSessions(
+        lessonId: historyFilterLessonId,
+        query: historyQuery,
+        from: historyFrom,
+        to: historyTo,
+      );
+      if (_disposed || token != _historyToken) return;
+
+      // A filter change can leave the current page past the end of the result
+      // set; clamp before fetching rather than showing an empty page.
+      final pageCount = total <= 0 ? 1 : ((total - 1) ~/ historyPageSize) + 1;
+      final page = historyPage.clamp(0, pageCount - 1);
+
+      final sessions = await reviewRepository.getPage(
+        limit: historyPageSize,
+        offset: page * historyPageSize,
+        lessonId: historyFilterLessonId,
+        query: historyQuery,
+        from: historyFrom,
+        to: historyTo,
+        sort: historySort,
+        ascending: historyAscending,
+      );
+      if (_disposed || token != _historyToken) return;
+
+      historyTotal = total;
+      historyPage = page;
+      historySessions = sessions;
+      loadError = null;
+    } catch (e) {
+      if (_disposed || token != _historyToken) return;
+      loadError = 'بارگیری تاریخچه انجام نشد: $e';
+    } finally {
+      if (!_disposed && token == _historyToken) {
+        isHistoryLoading = false;
+        _safeNotifyListeners();
+      }
+    }
+  }
+
+  void _rebuildSchedule(List<ReviewSession> flaggedSessions) {
+    scheduledReviews = reviewScheduleService.buildSchedule(
+      lessons: lessons,
+      sessions: flaggedSessions,
+      intervalsDays: reviewIntervalsDays,
+    );
+    final now = DateTime.now();
+    dueReviews = scheduledReviews
+        .where((review) => !review.dueAt.isAfter(now))
+        .toList();
   }
 
   void selectLesson(int? lessonId) {
@@ -178,15 +263,7 @@ class AppViewModel extends ChangeNotifier {
     );
     await reviewSchedulePreferencesService.saveIntervals(safeIntervals);
     reviewIntervalsDays = safeIntervals;
-    final allSessions = await reviewRepository.getAll();
-    scheduledReviews = reviewScheduleService.buildSchedule(
-      lessons: lessons,
-      sessions: allSessions,
-      intervalsDays: reviewIntervalsDays,
-    );
-    dueReviews = scheduledReviews
-        .where((review) => !review.dueAt.isAfter(DateTime.now()))
-        .toList();
+    _rebuildSchedule(await reviewRepository.getFlaggedSessions());
     _safeNotifyListeners();
   }
 
@@ -199,28 +276,70 @@ class AppViewModel extends ChangeNotifier {
     _safeNotifyListeners();
   }
 
+  // --- History controls. Each resets to the first page, because staying on
+  // page 7 of a result set the user just narrowed is never what they meant. ---
+
   Future<void> setHistoryFilter(int? lessonId) async {
     historyFilterLessonId = lessonId;
-    historySessions = await reviewRepository.getAll(lessonId: lessonId);
-    _safeNotifyListeners();
+    historyPage = 0;
+    await refreshHistory();
   }
 
-  /// Opens a file picker and imports the selected CSV, refreshing on
-  /// success. Returns null if the user cancelled the picker. Throws
-  /// ValidationException/RepositoryException on failure - callers catch
-  /// these directly, same as the export actions already do.
-  Future<ImportResult?> importCsv() async {
-    final result = await importService.pickAndImportCsv();
+  Future<void> setHistoryQuery(String query) async {
+    if (query == historyQuery) return;
+    historyQuery = query;
+    historyPage = 0;
+    await refreshHistory();
+  }
+
+  Future<void> setHistoryDateRange(DateTime? from, DateTime? to) async {
+    historyFrom = from;
+    historyTo = to;
+    historyPage = 0;
+    await refreshHistory();
+  }
+
+  Future<void> setHistorySort(SessionSort sort, bool ascending) async {
+    historySort = sort;
+    historyAscending = ascending;
+    historyPage = 0;
+    await refreshHistory();
+  }
+
+  Future<void> setHistoryPage(int page) async {
+    final clamped = page.clamp(0, historyPageCount - 1);
+    if (clamped == historyPage) return;
+    historyPage = clamped;
+    await refreshHistory();
+  }
+
+  Future<void> clearHistoryFilters() async {
+    historyFilterLessonId = null;
+    historyQuery = '';
+    historyFrom = null;
+    historyTo = null;
+    historyPage = 0;
+    await refreshHistory();
+  }
+
+  /// Opens a file picker and imports the selected CSV, refreshing on success.
+  /// Returns null if the user cancelled the picker. Throws
+  /// ValidationException/RepositoryException on failure - callers catch these
+  /// directly, same as the export actions already do.
+  Future<ImportResult?> importCsv({bool countsAsReview = false}) async {
+    final result = await importService.pickAndImportCsv(
+      countsAsReview: countsAsReview,
+    );
     if (result != null) {
       await refresh();
     }
     return result;
   }
 
-  /// Imports already-read CSV text with no file picker - used by
-  /// auto-sync, which reads the file itself from a watched folder. Same
-  /// merge-by-name and skip-duplicate-session guarantees as [importCsv],
-  /// so it's always safe to call again on a file that hasn't changed.
+  /// Imports already-read CSV text with no file picker - used by auto-sync,
+  /// which reads the file itself from a watched folder. Same merge-by-name and
+  /// skip-duplicate-session guarantees as [importCsv], so it is always safe to
+  /// call again on a file that has not changed.
   Future<ImportResult> importCsvContent(String csvText) async {
     final result = await importService.importCsv(csvText);
     await refresh();
@@ -268,6 +387,7 @@ class AppViewModel extends ChangeNotifier {
     DateTime end, {
     required int durationSeconds,
     String? title,
+    bool? countsAsReview,
   }) =>
       _guard(() async {
         await reviewRepository.update(
@@ -277,6 +397,7 @@ class AppViewModel extends ChangeNotifier {
           end,
           durationSeconds: durationSeconds,
           notes: title?.trim().isEmpty ?? true ? null : title!.trim(),
+          countsAsReview: countsAsReview,
         );
         await refresh();
       });
@@ -291,14 +412,30 @@ class AppViewModel extends ChangeNotifier {
     DateTime start,
     DateTime end, {
     String? notes,
+    bool countsAsReview = false,
   }) =>
       _guard(() async {
         await reviewRepository.create(
           lessonId,
           start,
           end,
-          countsAsReview: false,
+          countsAsReview: countsAsReview,
           notes: notes,
+        );
+        await refresh();
+      });
+
+  /// Bulk action behind the history table's selection mode. This is how
+  /// imported history and rows the v5/v7 migrations reset ever reach the
+  /// review plan.
+  Future<String?> markSessionsAsReview(
+    Iterable<int> sessionIds, {
+    required bool countsAsReview,
+  }) =>
+      _guard(() async {
+        await reviewRepository.setCountsAsReview(
+          sessionIds,
+          countsAsReview: countsAsReview,
         );
         await refresh();
       });

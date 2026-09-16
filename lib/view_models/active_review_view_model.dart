@@ -20,6 +20,17 @@ class ActiveReviewViewModel extends ChangeNotifier {
   Duration _accumulated = Duration.zero;
   Timer? _ticker;
   final ValueNotifier<bool> _interactionLocked = ValueNotifier(false);
+
+  /// The live elapsed time, published separately from [notifyListeners] so a
+  /// tick repaints only the timer readout.
+  ///
+  /// The review tab wraps its whole subtree in a ListenableBuilder on this
+  /// view model, so notifying every second rebuilt the 232px gradient timer
+  /// circle, both box shadows, the review-plan panel, the daily-goal card, and
+  /// the title field once per second - to change one string. Session *state*
+  /// changes (start/pause/resume/stop/save) still notify listeners, because
+  /// those do change which controls are shown.
+  final ValueNotifier<Duration> _elapsedNotifier = ValueNotifier(Duration.zero);
   bool _isPaused = false;
   bool _countsAsReview = false;
   bool _saving = false;
@@ -36,6 +47,10 @@ class ActiveReviewViewModel extends ChangeNotifier {
   /// Changes only when lesson switching should be locked or unlocked, unlike
   /// the per-second timer notifications used by the active-review display.
   ValueListenable<bool> get interactionLocked => _interactionLocked;
+
+  /// Ticks once a second while a session is running. Subscribe to this from
+  /// the timer readout instead of listening to the whole view model.
+  ValueListenable<Duration> get elapsedListenable => _elapsedNotifier;
 
   Duration get elapsed {
     final activeSegment = _activeSegmentStartedAt;
@@ -60,6 +75,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _activeSegmentStartedAt = now;
     _accumulated = Duration.zero;
     _isPaused = false;
+    _elapsedNotifier.value = Duration.zero;
     _interactionLocked.value = true;
     _startTicker();
     notifyListeners();
@@ -73,6 +89,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _isPaused = true;
     _ticker?.cancel();
     _ticker = null;
+    _elapsedNotifier.value = _accumulated;
     notifyListeners();
   }
 
@@ -86,9 +103,10 @@ class ActiveReviewViewModel extends ChangeNotifier {
 
   void _startTicker() {
     _ticker?.cancel();
+    _elapsedNotifier.value = elapsed;
     _ticker = Timer.periodic(
       const Duration(seconds: 1),
-      (_) => notifyListeners(),
+      (_) => _elapsedNotifier.value = elapsed,
     );
   }
 
@@ -136,6 +154,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _accumulated = activeDuration;
     _activeSegmentStartedAt = null;
     _isPaused = true;
+    _elapsedNotifier.value = activeDuration;
     notifyListeners();
 
     try {
@@ -173,6 +192,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _isPaused = false;
     _sessionTitle = '';
     _countsAsReview = false;
+    _elapsedNotifier.value = Duration.zero;
     _interactionLocked.value = false;
     notifyListeners();
   }
@@ -188,6 +208,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _ticker?.cancel();
+    _elapsedNotifier.dispose();
     _interactionLocked.dispose();
     super.dispose();
   }

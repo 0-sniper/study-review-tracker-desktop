@@ -4,5 +4,15 @@
 <dict>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
+	<!-- Firebase cloud sync (Firestore) needs outbound network access. Without
+	     this the sandbox silently drops every request and sync fails with no
+	     usable error on macOS specifically, while every other platform works. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- CSV/Excel import and export both go through a native file picker
+	     (file_selector / the platform save panel), which needs this entitlement
+	     to read or write the file the user chose while sandboxed. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
 </dict>
 </plist>
