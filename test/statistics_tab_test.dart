@@ -154,6 +154,11 @@ void main() {
     );
 
     expect(find.text(message), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('درس‌های در خطر فراموشی'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     // The label text now reflects the retention model, not a flat day count.
     expect(find.text('درس‌های در خطر فراموشی'), findsOneWidget);
     // Longest-streak and week-over-week cards, added alongside the
@@ -212,6 +217,11 @@ void main() {
     );
 
     expect(find.text(balanceMessage), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('از امروز شروع کنید'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     // Streak still zero, longest streak also zero -> the "no record yet"
     // placeholder, and week-over-week with no history -> the null-state copy.
     expect(find.text('از امروز شروع کنید'), findsOneWidget);
