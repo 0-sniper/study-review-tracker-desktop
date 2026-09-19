@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import '../core/formatting/fa_format.dart';
+import '../models/lesson.dart';
 import '../models/session_digest.dart';
 import '../models/statistics.dart';
 
@@ -7,16 +9,107 @@ import '../models/statistics.dart';
 class _AnalyticsConstants {
   const _AnalyticsConstants._();
 
-  static const int forgettingRiskThresholdDays = 7;
   static const double efficiencyImprovementThreshold = 1.1;
   static const double efficiencyDeclineThreshold = 0.9;
   static const int minDaysForTrendAnalysis = 4;
   static const int secondsPerHour = 3600;
   static const int secondsPerMinute = 60;
+
+  // --- Retention / recommendation model ---
+  //
+  // A simplified Ebbinghaus-style exponential decay: retention falls off with
+  // days since the last review, and each additional past review widens the
+  // assumed memory "half-life" (stabilityDays). This is deliberately a rough,
+  // explainable heuristic for *ranking* lessons by urgency - not a rigorous
+  // spaced-repetition model like SM-2 or FSRS, which would need per-review
+  // recall-quality ratings this app does not collect.
+  //
+  // stabilityDays = retentionBaseStabilityDays * (1 + sqrt(reviewCount))
+  // retention     = exp(-daysSinceLastReview / stabilityDays)
+  static const double retentionBaseStabilityDays = 2.0;
+
+  /// Below this estimated retention, a lesson is "at risk of being forgotten"
+  /// - this is what forgettingRiskLessons now counts, replacing the old flat
+  /// 7-day-since-last-review cutoff that could not tell a lesson reviewed 20
+  /// times from one reviewed twice.
+  static const double criticalRetentionThreshold = 0.35;
+
+  /// Below this, a lesson is worth a gentle mention even if not yet critical.
+  static const double moderateRetentionThreshold = 0.6;
+
+  /// How many lessons the recommendation list surfaces at once - enough to
+  /// act on, not so many it reads like a second history table. One slot is
+  /// always reserved for a balance recommendation (see below) when one
+  /// qualifies, so a forgetting-heavy week never crowds it out entirely.
+  static const int maxRecommendations = 3;
+
+  // --- Cross-lesson time-balance model ---
+  //
+  // Separate from retention: retention is about one lesson's own history,
+  // balance is about whether recent attention across *all* lessons is
+  // lopsided. A lesson can have perfectly fine retention (reviewed often
+  // historically, so it decays slowly) while still having been almost
+  // entirely ignored this week - retention alone would not catch that.
+  static const int balanceWindowDays = 7;
+
+  /// Below this much *total* recent study time across every lesson, there is
+  /// not enough signal to call anything "imbalanced" - one short session
+  /// should not trigger a balance warning.
+  static const int balanceMinTotalSeconds = 20 * secondsPerMinute;
+
+  /// A lesson with history is flagged as neglected this week if its share of
+  /// recent study time falls at or below this fraction.
+  static const double balanceNeglectedShareThreshold = 0.1;
 }
 
 /// Trend direction for study efficiency.
 enum EfficiencyTrend { improving, declining, stable }
+
+/// How urgently a lesson needs review, derived from [LessonRecommendation.retentionEstimate].
+enum RetentionUrgency { critical, moderate }
+
+/// Why a lesson was recommended - what to show and how to phrase it differs
+/// by reason, even though both share the same [LessonRecommendation] shape
+/// and the same ranked list in the UI.
+enum RecommendationReason {
+  /// This lesson's own estimated retention is low - see [RetentionUrgency].
+  forgetting,
+
+  /// Not about this lesson's own history - about recent attention being
+  /// lopsided across lessons, with this one getting the smallest share.
+  balance,
+}
+
+/// A single lesson-level recommendation: how well it is likely retained right
+/// now, and a ready-to-show Persian sentence explaining why.
+///
+/// [retentionEstimate] is a 0-1 heuristic, not a measured probability -
+/// treat it as a ranking signal (lower = more urgent), not a percentage to
+/// quote back to the user. For a [RecommendationReason.balance] entry,
+/// [urgency] is always [RetentionUrgency.moderate] and [retentionEstimate]
+/// reflects that lesson's own retention (which may well be fine) rather than
+/// the balance signal itself - the balance concern lives in [message].
+class LessonRecommendation {
+  const LessonRecommendation({
+    required this.lessonId,
+    required this.lessonName,
+    required this.retentionEstimate,
+    required this.daysSinceLastReview,
+    required this.reviewCount,
+    required this.urgency,
+    required this.message,
+    this.reason = RecommendationReason.forgetting,
+  });
+
+  final int lessonId;
+  final String lessonName;
+  final double retentionEstimate;
+  final int daysSinceLastReview;
+  final int reviewCount;
+  final RetentionUrgency urgency;
+  final String message;
+  final RecommendationReason reason;
+}
 
 /// Comprehensive learning analytics derived from study data.
 class AnalyticsInsights {
@@ -28,6 +121,9 @@ class AnalyticsInsights {
     required this.efficiencyTrend,
     required this.averageSessionMinutes,
     required this.studyStreakDays,
+    required this.longestStreakDays,
+    required this.weekOverWeekReviewChangePercent,
+    required this.recommendations,
   });
 
   final double learningVelocity;
@@ -36,32 +132,79 @@ class AnalyticsInsights {
   final int forgettingRiskLessons;
   final EfficiencyTrend efficiencyTrend;
   final double averageSessionMinutes;
+
+  /// Consecutive active days ending on the most recent day in the window.
   final int studyStreakDays;
+
+  /// The longest run of consecutive active days anywhere in the window -
+  /// the personal record, separate from whether it is still going.
+  final int longestStreakDays;
+
+  /// Percent change in review count between the most recent 7-day window and
+  /// the 7 days before it, both within the supplied daily-activity range.
+  /// Null when there is not enough history (under 14 days) or when the
+  /// previous week had zero reviews and this week has more than zero, since
+  /// a percentage change from zero is not a meaningful number to show.
+  final int? weekOverWeekReviewChangePercent;
+
+  /// Up to [_AnalyticsConstants.maxRecommendations] lessons, most urgent
+  /// first. Empty means nothing is currently at risk - the UI shows a calm
+  /// "you're on track" message for that case rather than this class
+  /// synthesizing one, so display copy for the empty state stays with the
+  /// other display copy in the widget layer.
+  final List<LessonRecommendation> recommendations;
+}
+
+/// Per-lesson study summary the recommendation engine needs: how many times
+/// it's been reviewed and when it was last touched. Built once from the
+/// session digests and reused by both the forgetting-risk count and the
+/// recommendation list, instead of walking the session list twice.
+class _LessonReviewSummary {
+  _LessonReviewSummary({required this.count, required this.lastReviewedAt});
+
+  int count;
+  DateTime lastReviewedAt;
 }
 
 /// Calculates advanced learning analytics from study data.
 class AnalyticsService {
   /// Analyzes study patterns and returns comprehensive insights.
+  ///
+  /// [lessons] supplies the display names for [AnalyticsInsights.recommendations]
+  /// - the session digests alone only carry lesson ids.
   AnalyticsInsights calculateInsights({
     required List<SessionDigest> sessions,
     required List<DailyActivity> dailyActivity,
     required OverallStats overallStats,
+    required List<Lesson> lessons,
     DateTime? now,
   }) {
+    final referenceTime = now ?? DateTime.now();
     final totalHours =
         overallStats.totalSeconds / _AnalyticsConstants.secondsPerHour;
     final velocity = totalHours > 0
         ? overallStats.totalReviews / totalHours
         : 0.0;
+    final summaryByLesson = _summarizeSessionsByLesson(sessions);
 
     return AnalyticsInsights(
       learningVelocity: _roundToTwoDecimals(velocity),
       consistencyScore: _calculateConsistency(dailyActivity),
       peakStudyHour: _findPeakHour(sessions),
-      forgettingRiskLessons: _calculateForgettingRisk(sessions, now: now),
+      forgettingRiskLessons: _countAtRisk(summaryByLesson, referenceTime),
       efficiencyTrend: _calculateEfficiencyTrend(dailyActivity),
       averageSessionMinutes: _calculateAverageSessionMinutes(overallStats),
       studyStreakDays: _calculateStreak(dailyActivity),
+      longestStreakDays: _calculateLongestStreak(dailyActivity),
+      weekOverWeekReviewChangePercent: _calculateWeekOverWeekChange(
+        dailyActivity,
+      ),
+      recommendations: _buildRecommendations(
+        lessons: lessons,
+        sessions: sessions,
+        summaryByLesson: summaryByLesson,
+        referenceTime: referenceTime,
+      ),
     );
   }
 
@@ -106,31 +249,263 @@ class AnalyticsService {
     return hourCounts.entries.reduce((a, b) => a.value > b.value ? a : b).key;
   }
 
-  /// Counts lessons whose last review was more than [thresholdDays] ago.
-  int _calculateForgettingRisk(List<SessionDigest> sessions, {DateTime? now}) {
-    final referenceTime = now ?? DateTime.now();
-    final threshold = referenceTime.subtract(
-      const Duration(days: _AnalyticsConstants.forgettingRiskThresholdDays),
-    );
-
-    final lastReviewByLesson = _buildLastReviewMap(sessions);
-
-    return lastReviewByLesson.values
-        .where((date) => date.isBefore(threshold))
-        .length;
-  }
-
-  /// Builds a map of lessonId -> most recent review date.
-  Map<int, DateTime> _buildLastReviewMap(List<SessionDigest> sessions) {
-    final lastReviewByLesson = <int, DateTime>{};
+  /// Builds a map of lessonId -> {review count, most recent review date}, in
+  /// one pass over the session digests.
+  Map<int, _LessonReviewSummary> _summarizeSessionsByLesson(
+    List<SessionDigest> sessions,
+  ) {
+    final summaryByLesson = <int, _LessonReviewSummary>{};
     for (final session in sessions) {
-      final date = session.startedAt;
-      final existing = lastReviewByLesson[session.lessonId];
-      if (existing == null || date.isAfter(existing)) {
-        lastReviewByLesson[session.lessonId] = date;
+      final existing = summaryByLesson[session.lessonId];
+      if (existing == null) {
+        summaryByLesson[session.lessonId] = _LessonReviewSummary(
+          count: 1,
+          lastReviewedAt: session.startedAt,
+        );
+      } else {
+        existing.count += 1;
+        if (session.startedAt.isAfter(existing.lastReviewedAt)) {
+          existing.lastReviewedAt = session.startedAt;
+        }
       }
     }
-    return lastReviewByLesson;
+    return summaryByLesson;
+  }
+
+  /// A simplified exponential-decay retention estimate for one lesson - see
+  /// the constants above for the model this implements and its limits.
+  double _retentionEstimate({
+    required int reviewCount,
+    required int daysSinceLastReview,
+  }) {
+    final stabilityDays =
+        _AnalyticsConstants.retentionBaseStabilityDays *
+        (1 + math.sqrt(reviewCount));
+    return math.exp(-daysSinceLastReview / stabilityDays);
+  }
+
+  int _countAtRisk(
+    Map<int, _LessonReviewSummary> summaryByLesson,
+    DateTime referenceTime,
+  ) {
+    var count = 0;
+    for (final summary in summaryByLesson.values) {
+      final daysSince = referenceTime.difference(summary.lastReviewedAt).inDays;
+      final retention = _retentionEstimate(
+        reviewCount: summary.count,
+        daysSinceLastReview: daysSince < 0 ? 0 : daysSince,
+      );
+      if (retention < _AnalyticsConstants.criticalRetentionThreshold) count++;
+    }
+    return count;
+  }
+
+  /// Ranks lessons by estimated retention (lowest first), turns the most
+  /// urgent ones into ready-to-show Persian recommendations, and - if one
+  /// qualifies - appends a single cross-lesson balance recommendation.
+  ///
+  /// Only considers lessons with at least one recorded session for the
+  /// forgetting-based half - a lesson that has never been studied is "not
+  /// started", a different situation from "at risk of being forgotten", and
+  /// is left to whatever other part of the UI surfaces new/empty lessons.
+  List<LessonRecommendation> _buildRecommendations({
+    required List<Lesson> lessons,
+    required List<SessionDigest> sessions,
+    required Map<int, _LessonReviewSummary> summaryByLesson,
+    required DateTime referenceTime,
+  }) {
+    final lessonNameById = <int, String>{
+      for (final lesson in lessons)
+        if (lesson.lessonId != null) lesson.lessonId!: lesson.name,
+    };
+
+    final candidates = <LessonRecommendation>[];
+    for (final entry in summaryByLesson.entries) {
+      final lessonName = lessonNameById[entry.key];
+      if (lessonName == null)
+        continue; // archived/soft-deleted since the digest was built
+
+      final daysSince = referenceTime
+          .difference(entry.value.lastReviewedAt)
+          .inDays;
+      final safeDays = daysSince < 0 ? 0 : daysSince;
+      final retention = _retentionEstimate(
+        reviewCount: entry.value.count,
+        daysSinceLastReview: safeDays,
+      );
+      if (retention >= _AnalyticsConstants.moderateRetentionThreshold) continue;
+
+      final urgency = retention < _AnalyticsConstants.criticalRetentionThreshold
+          ? RetentionUrgency.critical
+          : RetentionUrgency.moderate;
+
+      candidates.add(
+        LessonRecommendation(
+          lessonId: entry.key,
+          lessonName: lessonName,
+          retentionEstimate: retention,
+          daysSinceLastReview: safeDays,
+          reviewCount: entry.value.count,
+          urgency: urgency,
+          message: _recommendationMessage(
+            lessonName: lessonName,
+            daysSince: safeDays,
+            reviewCount: entry.value.count,
+            urgency: urgency,
+          ),
+        ),
+      );
+    }
+    candidates.sort(
+      (a, b) => a.retentionEstimate.compareTo(b.retentionEstimate),
+    );
+
+    // One slot is always reserved for a balance recommendation, so a week
+    // full of forgetting-risk lessons never crowds it out - but if nothing
+    // qualifies for balance, the reserved slot goes back to the ranked list
+    // instead of being left empty.
+    final forgettingSlots = _AnalyticsConstants.maxRecommendations - 1;
+    final balance = _buildBalanceRecommendation(
+      lessonNameById: lessonNameById,
+      summaryByLesson: summaryByLesson,
+      sessions: sessions,
+      referenceTime: referenceTime,
+      // A lesson with a forgetting-based concern of its own - critical or
+      // just moderate, cut from the final list or not - never also gets a
+      // balance message. Balance only ever points at a lesson whose own
+      // retention is fine but whose recent share of attention was not;
+      // downgrading an already-critical lesson into a milder balance framing
+      // would understate it, not add a second, distinct insight.
+      excludeLessonIds: candidates.map((c) => c.lessonId).toSet(),
+    );
+
+    final result = candidates
+        .take(
+          balance == null
+              ? _AnalyticsConstants.maxRecommendations
+              : forgettingSlots,
+        )
+        .toList();
+    if (balance != null) result.add(balance);
+    return result;
+  }
+
+  String _recommendationMessage({
+    required String lessonName,
+    required int daysSince,
+    required int reviewCount,
+    required RetentionUrgency urgency,
+  }) {
+    // daysSince == 0 cannot actually reach this function: retention is
+    // exp(0) == 1.0 whenever daysSince is 0, always above
+    // moderateRetentionThreshold, so _buildRecommendations already filtered
+    // it out. The branch stays as a harmless fallback rather than an
+    // assumption baked silently into the string below.
+    final dayPhrase = daysSince <= 0 ? 'امروز' : '${faNum(daysSince)} روز پیش';
+    if (urgency == RetentionUrgency.critical) {
+      return reviewCount <= 2
+          ? '«$lessonName» فقط ${faNum(reviewCount)} بار مرور شده و آخرین بار '
+                '$dayPhrase بوده - در آستانهٔ فراموشیه، همین حالا مرورش کن.'
+          : '«$lessonName» آخرین بار $dayPhrase مرور شده و داره فراموش '
+                'می‌شه؛ وقتشه دوباره سراغش بری.';
+    }
+    return '«$lessonName» مدتیه مرور نشده (آخرین بار $dayPhrase). یه مرور '
+        'کوتاه الان کمک می‌کنه پابرجا بمونه.';
+  }
+
+  /// Finds the most-neglected lesson in the trailing [balanceWindowDays], if
+  /// recent attention across lessons is lopsided enough to be worth a
+  /// separate mention from the per-lesson retention signal.
+  ///
+  /// Returns null when there is not enough recent activity to judge fairly,
+  /// when there is nothing to compare (fewer than two lessons with history),
+  /// or when no lesson's share is low enough to qualify.
+  LessonRecommendation? _buildBalanceRecommendation({
+    required Map<int, String> lessonNameById,
+    required Map<int, _LessonReviewSummary> summaryByLesson,
+    required List<SessionDigest> sessions,
+    required DateTime referenceTime,
+    required Set<int> excludeLessonIds,
+  }) {
+    if (summaryByLesson.length < 2) return null;
+
+    final windowStart = referenceTime.subtract(
+      const Duration(days: _AnalyticsConstants.balanceWindowDays),
+    );
+    final recentSecondsByLesson = <int, int>{};
+    for (final session in sessions) {
+      if (session.startedAt.isBefore(windowStart)) continue;
+      if (!lessonNameById.containsKey(session.lessonId)) continue;
+      recentSecondsByLesson.update(
+        session.lessonId,
+        (seconds) => seconds + session.durationSeconds,
+        ifAbsent: () => session.durationSeconds,
+      );
+    }
+
+    final totalRecentSeconds = recentSecondsByLesson.values.fold<int>(
+      0,
+      (a, b) => a + b,
+    );
+    if (totalRecentSeconds < _AnalyticsConstants.balanceMinTotalSeconds) {
+      return null;
+    }
+
+    // Every lesson with any history is a candidate for "neglected this
+    // week", including one with zero recent seconds - it simply is not in
+    // recentSecondsByLesson at all, which a share of 0 covers correctly.
+    int? neglectedId;
+    var neglectedShare = 1.0;
+    for (final lessonId in summaryByLesson.keys) {
+      if (excludeLessonIds.contains(lessonId)) continue;
+      if (!lessonNameById.containsKey(lessonId)) continue;
+      final share = (recentSecondsByLesson[lessonId] ?? 0) / totalRecentSeconds;
+      if (share < neglectedShare) {
+        neglectedShare = share;
+        neglectedId = lessonId;
+      }
+    }
+    if (neglectedId == null ||
+        neglectedShare > _AnalyticsConstants.balanceNeglectedShareThreshold) {
+      return null;
+    }
+
+    final dominantEntry = recentSecondsByLesson.entries
+        .where((entry) => entry.key != neglectedId)
+        .fold<MapEntry<int, int>?>(
+          null,
+          (best, entry) =>
+              best == null || entry.value > best.value ? entry : best,
+        );
+    final dominantName = dominantEntry == null
+        ? null
+        : lessonNameById[dominantEntry.key];
+    final neglectedName = lessonNameById[neglectedId]!;
+    final neglectedSummary = summaryByLesson[neglectedId]!;
+    final daysSince = referenceTime
+        .difference(neglectedSummary.lastReviewedAt)
+        .inDays;
+    final safeDays = daysSince < 0 ? 0 : daysSince;
+
+    return LessonRecommendation(
+      lessonId: neglectedId,
+      lessonName: neglectedName,
+      retentionEstimate: _retentionEstimate(
+        reviewCount: neglectedSummary.count,
+        daysSinceLastReview: safeDays,
+      ),
+      daysSinceLastReview: safeDays,
+      reviewCount: neglectedSummary.count,
+      urgency: RetentionUrgency.moderate,
+      reason: RecommendationReason.balance,
+      message: dominantName == null
+          ? 'این هفته تقریباً همهٔ وقتت رو روی درس‌های دیگه گذاشتی؛ «$neglectedName» '
+                'کمتر از ${faPercent((_AnalyticsConstants.balanceNeglectedShareThreshold * 100).round())} '
+                'از توجهت رو گرفته - یه سر بهش بزن.'
+          : 'این هفته بیشتر تمرکزت روی «$dominantName» بوده؛ به «$neglectedName» '
+                'کمتر از ${faPercent((_AnalyticsConstants.balanceNeglectedShareThreshold * 100).round())} '
+                'از وقتت رسیده - بد نیست امروز بهش سر بزنی.',
+    );
   }
 
   /// Compares first half vs second half of daily activity to detect trend.
@@ -179,6 +554,45 @@ class AnalyticsService {
       }
     }
     return streak;
+  }
+
+  /// The longest run of consecutive active days anywhere in the window -
+  /// [dailyActivity] is oldest-first, so this is a single left-to-right scan.
+  int _calculateLongestStreak(List<DailyActivity> dailyActivity) {
+    var longest = 0;
+    var current = 0;
+    for (final day in dailyActivity) {
+      if (day.reviewCount > 0) {
+        current++;
+        if (current > longest) longest = current;
+      } else {
+        current = 0;
+      }
+    }
+    return longest;
+  }
+
+  /// Percent change in review count between the most recent 7 days and the 7
+  /// days before that, both within [dailyActivity] (oldest-first). Null when
+  /// there are fewer than 14 days to compare, or when the previous week had
+  /// zero reviews and this week has more than zero (an undefined percentage).
+  int? _calculateWeekOverWeekChange(List<DailyActivity> dailyActivity) {
+    const window = _AnalyticsConstants.balanceWindowDays;
+    if (dailyActivity.length < window * 2) return null;
+
+    final thisWeek = dailyActivity.sublist(dailyActivity.length - window);
+    final lastWeek = dailyActivity.sublist(
+      dailyActivity.length - window * 2,
+      dailyActivity.length - window,
+    );
+    final thisWeekReviews = thisWeek.fold<int>(0, (a, d) => a + d.reviewCount);
+    final lastWeekReviews = lastWeek.fold<int>(0, (a, d) => a + d.reviewCount);
+
+    if (lastWeekReviews == 0) {
+      return thisWeekReviews == 0 ? 0 : null;
+    }
+    return (((thisWeekReviews - lastWeekReviews) / lastWeekReviews) * 100)
+        .round();
   }
 
   // --- Math helpers ---

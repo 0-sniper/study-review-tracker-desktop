@@ -132,7 +132,8 @@ class AppViewModel extends ChangeNotifier {
     try {
       // Every independent source in parallel. Note what is *not* here any
       // more: a full `getAll()` of the session table. The plan needs only
-      // flagged sessions and analytics needs only two columns per session.
+      // flagged sessions and analytics needs only a lightweight digest per
+      // session, not the full row.
       final results = await Future.wait([
         lessonRepository.getAll(),
         reviewRepository.getPerLessonStats(),
@@ -166,6 +167,7 @@ class AppViewModel extends ChangeNotifier {
         sessions: digests,
         dailyActivity: loadedActivity,
         overallStats: loadedStats,
+        lessons: loadedLessons,
       );
       dailyGoalMinutes = results[5] as int;
       reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(

@@ -464,6 +464,53 @@ void main() {
     );
   });
 
+  group('getSessionDigests', () {
+    test('carries lesson id, local start time, and duration for the '
+        'analytics pass', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(hours: 2));
+      await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 15)),
+      );
+
+      final digests = await reviews.getSessionDigests();
+
+      expect(digests, hasLength(1));
+      expect(digests.single.lessonId, lessonId);
+      expect(digests.single.durationSeconds, 15 * 60);
+      expect(digests.single.startedAt.isUtc, isFalse);
+    });
+
+    test('excludes soft-deleted sessions and lessons, same as every other '
+        'read path', () async {
+      final activeLesson = await createLesson('فعال');
+      final deletedLesson = await createLesson('حذف‌شده');
+      final start = DateTime.now().subtract(const Duration(hours: 1));
+
+      await reviews.create(
+        activeLesson,
+        start,
+        start.add(const Duration(minutes: 10)),
+      );
+      final deletedSession = await reviews.create(
+        activeLesson,
+        start.add(const Duration(hours: 1)),
+        start.add(const Duration(hours: 1, minutes: 10)),
+      );
+      await reviews.delete(deletedSession.sessionId!);
+      await reviews.create(
+        deletedLesson,
+        start.add(const Duration(hours: 2)),
+        start.add(const Duration(hours: 2, minutes: 10)),
+      );
+      await lessons.delete(deletedLesson);
+
+      expect(await reviews.getSessionDigests(), hasLength(1));
+    });
+  });
+
   group('create', () {
     test('rejects sessions shorter than the configured minimum', () async {
       final lessonId = await createLesson();

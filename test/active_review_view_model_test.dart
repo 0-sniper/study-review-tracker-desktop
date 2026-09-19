@@ -171,6 +171,7 @@ void main() {
       viewModel.elapsedListenable.value.inSeconds,
       greaterThanOrEqualTo(5),
     );
+    expect(viewModel.elapsedListenable.value, viewModel.elapsed);
 
     final error = await viewModel.stop();
     expect(error, isNull);

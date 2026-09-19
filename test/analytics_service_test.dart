@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
@@ -6,12 +7,29 @@ import 'package:study_review_tracker/services/analytics_service.dart';
 void main() {
   final service = AnalyticsService();
 
-  // calculateInsights takes a SessionDigest - lessonId and local start time
-  // only - rather than a full ReviewSession, since that's all the analytics
-  // pass ever needed. durationSeconds is unused by any of the calculations
-  // exercised here, so it is dropped rather than carried along for no reason.
-  SessionDigest session({required int lessonId, required DateTime start}) {
-    return SessionDigest(lessonId: lessonId, startedAt: start);
+  // calculateInsights takes a SessionDigest - lessonId, local start time, and
+  // duration - rather than a full ReviewSession, since that's all the
+  // analytics pass ever needs. duration defaults to 0 since most of these
+  // calculations (peak-hour, streak, retention) never read it; only the
+  // balance-recommendation tests below pass a real value.
+  SessionDigest session({
+    required int lessonId,
+    required DateTime start,
+    int duration = 0,
+  }) {
+    return SessionDigest(
+      lessonId: lessonId,
+      startedAt: start,
+      durationSeconds: duration,
+    );
+  }
+
+  Lesson lesson(int id, String name) {
+    return Lesson(
+      lessonId: id,
+      name: name,
+      createdAt: DateTime(2026, 1, 1).toUtc().toIso8601String(),
+    );
   }
 
   OverallStats stats({required int reviews, required int totalSeconds}) {
@@ -55,6 +73,7 @@ void main() {
       ],
       dailyActivity: dailyActivity,
       overallStats: stats(reviews: 4, totalSeconds: 2 * 60 * 60),
+      lessons: [lesson(1, 'ریاضی'), lesson(2, 'زیست‌شناسی')],
       now: now,
     );
 
@@ -64,10 +83,22 @@ void main() {
     // converts to local before building a SessionDigest, so peakHour (already
     // local here) needs no further conversion for this comparison.
     expect(insights.peakStudyHour, peakHour.hour);
+    // Lesson 1 was just reviewed twice (healthy - excluded); lesson 2's only
+    // review was 8 days ago, which the retention model marks critical.
     expect(insights.forgettingRiskLessons, 1);
     expect(insights.efficiencyTrend, EfficiencyTrend.stable);
     expect(insights.averageSessionMinutes, 30.0);
     expect(insights.studyStreakDays, 7);
+
+    expect(insights.recommendations, hasLength(1));
+    final recommendation = insights.recommendations.single;
+    expect(recommendation.lessonId, 2);
+    expect(recommendation.lessonName, 'زیست‌شناسی');
+    expect(recommendation.urgency, RetentionUrgency.critical);
+    expect(recommendation.daysSinceLastReview, 8);
+    expect(recommendation.reviewCount, 1);
+    expect(recommendation.message, contains('زیست‌شناسی'));
+    expect(recommendation.retentionEstimate, lessThan(0.35));
   });
 
   test('buckets the peak study hour in local time, not UTC', () {
@@ -84,6 +115,7 @@ void main() {
       ],
       dailyActivity: const [],
       overallStats: stats(reviews: 2, totalSeconds: 1200),
+      lessons: [lesson(1, 'ریاضی')],
     );
 
     expect(insights.peakStudyHour, 22);
@@ -106,6 +138,7 @@ void main() {
         ),
       ),
       overallStats: stats(reviews: 0, totalSeconds: 0),
+      lessons: [lesson(1, 'ریاضی'), lesson(2, 'زیست‌شناسی')],
     );
 
     expect(insights.learningVelocity, 0.0);
@@ -114,5 +147,352 @@ void main() {
     expect(insights.forgettingRiskLessons, 0);
     expect(insights.averageSessionMinutes, 0.0);
     expect(insights.studyStreakDays, 0);
+    expect(
+      insights.recommendations,
+      isEmpty,
+      reason: 'a lesson with no sessions is "not started", not "at risk"',
+    );
+  });
+
+  group('recommendations', () {
+    final now = DateTime(2026, 8, 28, 14);
+
+    test('never recommends a lesson that was just reviewed', () {
+      final insights = service.calculateInsights(
+        sessions: [session(lessonId: 1, start: now)],
+        dailyActivity: const [],
+        overallStats: stats(reviews: 1, totalSeconds: 600),
+        lessons: [lesson(1, 'ریاضی')],
+        now: now,
+      );
+
+      expect(insights.recommendations, isEmpty);
+    });
+
+    test('a lesson reviewed many times is flagged less urgently than one '
+        'reviewed only once, given the identical idle gap', () {
+      // Same 10-day gap since the last review; the only difference is prior
+      // review count. This is the exact distinction the flat 7-day threshold
+      // could not make - a well-established lesson gets a gentle nudge where
+      // a barely-reviewed one gets flagged critical.
+      final tenDaysAgo = now.subtract(const Duration(days: 10));
+      final insights = service.calculateInsights(
+        sessions: [
+          for (var i = 0; i < 20; i++)
+            session(
+              lessonId: 1,
+              start: tenDaysAgo.subtract(Duration(days: i * 3)),
+            ),
+          session(lessonId: 2, start: tenDaysAgo),
+        ],
+        dailyActivity: const [],
+        overallStats: stats(reviews: 21, totalSeconds: 21 * 600),
+        lessons: [lesson(1, 'ریاضی'), lesson(2, 'زیست‌شناسی')],
+        now: now,
+      );
+
+      final byLesson = {
+        for (final r in insights.recommendations) r.lessonId: r,
+      };
+      expect(
+        byLesson[2]?.urgency,
+        RetentionUrgency.critical,
+        reason: 'reviewed once, 10 days idle',
+      );
+      expect(
+        byLesson[1]?.urgency,
+        RetentionUrgency.moderate,
+        reason:
+            'reviewed 20 times - the same idle gap is a gentle nudge, '
+            'not urgent',
+      );
+      expect(
+        byLesson[1]!.retentionEstimate,
+        greaterThan(byLesson[2]!.retentionEstimate),
+      );
+    });
+
+    test('ranks the most urgent (lowest retention) lesson first', () {
+      final insights = service.calculateInsights(
+        sessions: [
+          session(lessonId: 1, start: now.subtract(const Duration(days: 20))),
+          session(lessonId: 2, start: now.subtract(const Duration(days: 6))),
+        ],
+        dailyActivity: const [],
+        overallStats: stats(reviews: 2, totalSeconds: 1200),
+        lessons: [lesson(1, 'ریاضی'), lesson(2, 'زیست‌شناسی')],
+        now: now,
+      );
+
+      expect(
+        insights.recommendations.first.lessonId,
+        1,
+        reason: 'idle 20 days is more urgent than idle 6 days',
+      );
+    });
+
+    test('caps the list even when many lessons are at risk', () {
+      final sessions = <SessionDigest>[];
+      final lessons = <Lesson>[];
+      for (var id = 1; id <= 6; id++) {
+        sessions.add(
+          session(lessonId: id, start: now.subtract(const Duration(days: 30))),
+        );
+        lessons.add(lesson(id, 'درس $id'));
+      }
+
+      final insights = service.calculateInsights(
+        sessions: sessions,
+        dailyActivity: const [],
+        overallStats: stats(reviews: 6, totalSeconds: 3600),
+        lessons: lessons,
+        now: now,
+      );
+
+      expect(insights.recommendations, hasLength(3));
+    });
+
+    test('skips a lesson that was soft-deleted after the digest was built', () {
+      // getSessionDigests() and getAll() run close together but are not one
+      // atomic snapshot; a lesson deleted in between would leave a dangling
+      // lessonId with no matching Lesson. Recommending a lesson the user can
+      // no longer open would be worse than silently omitting it.
+      final insights = service.calculateInsights(
+        sessions: [
+          session(lessonId: 99, start: now.subtract(const Duration(days: 30))),
+        ],
+        dailyActivity: const [],
+        overallStats: stats(reviews: 1, totalSeconds: 600),
+        lessons: const [],
+        now: now,
+      );
+
+      expect(insights.recommendations, isEmpty);
+    });
+
+    test('flags the most-neglected lesson when recent attention is lopsided '
+        'across otherwise-healthy lessons', () {
+      // Both lessons were reviewed today, so both have retention 1.0 (no
+      // forgetting-based concern of their own) - the only difference is how
+      // much of today's time went to each.
+      final insights = service.calculateInsights(
+        sessions: [
+          session(lessonId: 1, start: now, duration: 3000),
+          session(lessonId: 2, start: now, duration: 60),
+        ],
+        dailyActivity: const [],
+        overallStats: stats(reviews: 2, totalSeconds: 3060),
+        lessons: [lesson(1, 'ریاضی'), lesson(2, 'شیمی')],
+        now: now,
+      );
+
+      expect(insights.recommendations, hasLength(1));
+      final balance = insights.recommendations.single;
+      expect(balance.lessonId, 2);
+      expect(balance.reason, RecommendationReason.balance);
+      expect(balance.urgency, RetentionUrgency.moderate);
+      expect(balance.message, contains('شیمی'));
+      expect(
+        balance.message,
+        contains('ریاضی'),
+        reason:
+            'names the lesson that took most of the time too, not '
+            'just the neglected one',
+      );
+    });
+
+    test('does not flag balance when total recent activity is too small to '
+        'judge fairly', () {
+      final insights = service.calculateInsights(
+        sessions: [
+          session(lessonId: 1, start: now, duration: 100),
+          session(lessonId: 2, start: now, duration: 5),
+        ],
+        dailyActivity: const [],
+        overallStats: stats(reviews: 2, totalSeconds: 105),
+        lessons: [lesson(1, 'ریاضی'), lesson(2, 'شیمی')],
+        now: now,
+      );
+
+      expect(insights.recommendations, isEmpty);
+    });
+
+    test('never shows both a forgetting message and a balance message for '
+        'the same lesson', () {
+      // Lesson 2 is already critical on its own history; it also happens to
+      // have zero time in the last 7 days (idle 20 days). It should show up
+      // once, with its own forgetting message - not a second time as "the
+      // neglected one" relative to lesson 1.
+      final insights = service.calculateInsights(
+        sessions: [
+          session(lessonId: 1, start: now, duration: 3000),
+          session(
+            lessonId: 2,
+            start: now.subtract(const Duration(days: 20)),
+            duration: 600,
+          ),
+        ],
+        dailyActivity: const [],
+        overallStats: stats(reviews: 2, totalSeconds: 3600),
+        lessons: [lesson(1, 'ریاضی'), lesson(2, 'شیمی')],
+        now: now,
+      );
+
+      expect(insights.recommendations, hasLength(1));
+      expect(insights.recommendations.single.lessonId, 2);
+      expect(
+        insights.recommendations.single.reason,
+        RecommendationReason.forgetting,
+      );
+    });
+
+    test('reserves a slot for a balance insight instead of always filling '
+        'all three with forgetting risks', () {
+      // Three lessons idle long enough to all be critical on their own -
+      // without a reservation, all three would fill the capped list. A
+      // fourth and fifth lesson, both reviewed today (healthy), split this
+      // week's actual study time very unevenly.
+      final insights = service.calculateInsights(
+        sessions: [
+          session(lessonId: 1, start: now.subtract(const Duration(days: 32))),
+          session(lessonId: 2, start: now.subtract(const Duration(days: 31))),
+          session(lessonId: 3, start: now.subtract(const Duration(days: 30))),
+          session(lessonId: 4, start: now, duration: 30),
+          session(lessonId: 5, start: now, duration: 4000),
+        ],
+        dailyActivity: const [],
+        overallStats: stats(reviews: 5, totalSeconds: 4030),
+        lessons: [
+          lesson(1, 'درس ۱'),
+          lesson(2, 'درس ۲'),
+          lesson(3, 'درس ۳'),
+          lesson(4, 'درس ۴'),
+          lesson(5, 'درس ۵'),
+        ],
+        now: now,
+      );
+
+      expect(insights.recommendations, hasLength(3));
+      final reasons = insights.recommendations.map((r) => r.reason).toList();
+      expect(
+        reasons.where((r) => r == RecommendationReason.forgetting).length,
+        2,
+        reason:
+            'only the 2 most urgent forgetting risks fit once a slot '
+            'is reserved',
+      );
+      expect(reasons.where((r) => r == RecommendationReason.balance).length, 1);
+      // The most urgent two, not an arbitrary two.
+      expect(insights.recommendations[0].lessonId, 1);
+      expect(insights.recommendations[1].lessonId, 2);
+      expect(insights.recommendations[2].lessonId, 4);
+    });
+  });
+
+  group('streaks and week-over-week trend', () {
+    DailyActivity day(DateTime date, {int reviewCount = 0}) {
+      return DailyActivity(
+        date: date,
+        reviewCount: reviewCount,
+        totalSeconds: reviewCount * 600,
+      );
+    }
+
+    test('longest streak can exceed the current (still-active) streak', () {
+      final start = DateTime(2026, 8, 1);
+      // Active Aug 1-5 (5 days), gap Aug 6-7, active Aug 8-9 (2 days,
+      // running up to "today"). Longest run is 5, current run is 2.
+      final activity = [
+        for (var i = 0; i < 5; i++)
+          day(start.add(Duration(days: i)), reviewCount: 2),
+        day(start.add(const Duration(days: 5)), reviewCount: 0),
+        day(start.add(const Duration(days: 6)), reviewCount: 0),
+        day(start.add(const Duration(days: 7)), reviewCount: 1),
+        day(start.add(const Duration(days: 8)), reviewCount: 1),
+      ];
+
+      final insights = service.calculateInsights(
+        sessions: const [],
+        dailyActivity: activity,
+        overallStats: stats(reviews: 12, totalSeconds: 7200),
+        lessons: const [],
+      );
+
+      expect(insights.studyStreakDays, 2);
+      expect(insights.longestStreakDays, 5);
+    });
+
+    test('computes week-over-week review change from the trailing 14 days', () {
+      final start = DateTime(2026, 8, 1);
+      // Previous week: 2 reviews/day * 7 = 14. Current week: 3/day * 7 = 21.
+      // (21 - 14) / 14 * 100 = 50%.
+      final activity = [
+        for (var i = 0; i < 7; i++)
+          day(start.add(Duration(days: i)), reviewCount: 2),
+        for (var i = 7; i < 14; i++)
+          day(start.add(Duration(days: i)), reviewCount: 3),
+      ];
+
+      final insights = service.calculateInsights(
+        sessions: const [],
+        dailyActivity: activity,
+        overallStats: stats(reviews: 14 + 21, totalSeconds: 0),
+        lessons: const [],
+      );
+
+      expect(insights.weekOverWeekReviewChangePercent, 50);
+    });
+
+    test('is null with fewer than 14 days of activity history', () {
+      final activity = List.generate(
+        13,
+        (i) => day(DateTime(2026, 8, 1).add(Duration(days: i)), reviewCount: 1),
+      );
+
+      final insights = service.calculateInsights(
+        sessions: const [],
+        dailyActivity: activity,
+        overallStats: stats(reviews: 13, totalSeconds: 0),
+        lessons: const [],
+      );
+
+      expect(insights.weekOverWeekReviewChangePercent, isNull);
+    });
+
+    test('is null (not a divide-by-zero) when the previous week had no '
+        'reviews but this week does', () {
+      final start = DateTime(2026, 8, 1);
+      final activity = [
+        for (var i = 0; i < 7; i++) day(start.add(Duration(days: i))),
+        for (var i = 7; i < 14; i++)
+          day(start.add(Duration(days: i)), reviewCount: 2),
+      ];
+
+      final insights = service.calculateInsights(
+        sessions: const [],
+        dailyActivity: activity,
+        overallStats: stats(reviews: 14, totalSeconds: 0),
+        lessons: const [],
+      );
+
+      expect(insights.weekOverWeekReviewChangePercent, isNull);
+    });
+
+    test('is exactly 0 when both weeks had no reviews at all', () {
+      final start = DateTime(2026, 8, 1);
+      final activity = List.generate(
+        14,
+        (i) => day(start.add(Duration(days: i))),
+      );
+
+      final insights = service.calculateInsights(
+        sessions: const [],
+        dailyActivity: activity,
+        overallStats: stats(reviews: 0, totalSeconds: 0),
+        lessons: const [],
+      );
+
+      expect(insights.weekOverWeekReviewChangePercent, 0);
+    });
   });
 }

@@ -330,10 +330,12 @@ class ReviewRepository {
     return rows.map(ReviewSession.fromMap).toList();
   }
 
-  /// Two columns per session for the analytics pass, instead of the full row.
+  /// Three columns per session for the analytics pass, instead of the full
+  /// row.
   Future<List<SessionDigest>> getSessionDigests() async {
     final rows = await db.rawQuery('''
-      SELECT r.lesson_id AS lesson_id, r.start_time AS start_time
+      SELECT r.lesson_id AS lesson_id, r.start_time AS start_time,
+             r.duration_seconds AS duration_seconds
       $_activeSessions
     ''');
     final digests = <SessionDigest>[];
@@ -342,7 +344,11 @@ class ReviewRepository {
       final lessonId = row['lesson_id'] as int?;
       if (startedAt == null || lessonId == null) continue;
       digests.add(
-        SessionDigest(lessonId: lessonId, startedAt: startedAt.toLocal()),
+        SessionDigest(
+          lessonId: lessonId,
+          startedAt: startedAt.toLocal(),
+          durationSeconds: row['duration_seconds'] as int? ?? 0,
+        ),
       );
     }
     return digests;

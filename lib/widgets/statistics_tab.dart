@@ -15,12 +15,19 @@ class StatisticsTab extends StatelessWidget {
     required this.dailyActivity,
     required this.insights,
     required this.dailyGoalMinutes,
+    this.onLessonSelected,
   });
 
   final OverallStats? stats;
   final List<DailyActivity> dailyActivity;
   final AnalyticsInsights? insights;
   final int dailyGoalMinutes;
+
+  /// Called when a recommendation card is tapped, with the lesson id it
+  /// points at. HomeScreen wires this to select the lesson and jump to the
+  /// Review tab, so a recommendation is something the user can act on
+  /// immediately rather than just information to read.
+  final ValueChanged<int>? onLessonSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +58,13 @@ class StatisticsTab extends StatelessWidget {
       children: [
         _DailyFocusCard(today: s.today, goalMinutes: dailyGoalMinutes),
         const SizedBox(height: 16),
+        if (insights != null) ...[
+          _RecommendationsCard(
+            recommendations: insights!.recommendations,
+            onLessonTap: onLessonSelected,
+          ),
+          const SizedBox(height: 16),
+        ],
         if (dailyActivity.isNotEmpty) ...[
           isNarrow
               ? Column(
@@ -143,6 +157,11 @@ class StatisticsTab extends StatelessWidget {
                 value: _formatStreak(insights!.studyStreakDays),
               ),
               _StatCard(
+                icon: Icons.emoji_events_outlined,
+                label: 'رکورد تداوم',
+                value: _formatLongestStreak(insights!.longestStreakDays),
+              ),
+              _StatCard(
                 icon: Icons.equalizer_outlined,
                 label: 'تداوم ۲۸روزه',
                 value: faPercent(insights!.consistencyScore),
@@ -158,8 +177,17 @@ class StatisticsTab extends StatelessWidget {
                 value: _trendLabel(insights!.efficiencyTrend),
               ),
               _StatCard(
+                icon: _weekOverWeekIcon(
+                  insights!.weekOverWeekReviewChangePercent,
+                ),
+                label: 'نسبت به هفتهٔ قبل',
+                value: _formatWeekOverWeek(
+                  insights!.weekOverWeekReviewChangePercent,
+                ),
+              ),
+              _StatCard(
                 icon: Icons.psychology_alt_outlined,
-                label: 'درس‌های غیرفعال ۷+ روز',
+                label: 'درس‌های در خطر فراموشی',
                 value: faNum(insights!.forgettingRiskLessons),
               ),
             ],
@@ -182,6 +210,33 @@ class StatisticsTab extends StatelessWidget {
   String _formatStreak(int days) {
     if (days == 0) return 'از امروز شروع کنید';
     return '${faNum(days)} روز';
+  }
+
+  /// The best run anywhere in the window, distinct from [_formatStreak]
+  /// (the run still going today) - a personal record worth keeping visible
+  /// even on a day the current streak has reset to zero.
+  String _formatLongestStreak(int days) {
+    if (days == 0) return '—';
+    return '${faNum(days)} روز';
+  }
+
+  IconData _weekOverWeekIcon(int? percent) {
+    if (percent == null || percent == 0) return Icons.trending_flat_outlined;
+    return percent > 0
+        ? Icons.trending_up_outlined
+        : Icons.trending_down_outlined;
+  }
+
+  /// Percent change in reviews between the most recent 7 days and the 7
+  /// before - a precise complement to [_trendLabel]'s coarser whole-window
+  /// read. The direction is carried by [_weekOverWeekIcon]'s icon rather than
+  /// an arrow glyph in the text, since a directional symbol mixed with
+  /// Persian digits in an RTL string is exactly the kind of pairing that
+  /// reorders unpredictably without a bidi wrapper.
+  String _formatWeekOverWeek(int? percent) {
+    if (percent == null) return 'داده کافی نیست';
+    if (percent == 0) return 'بدون تغییر';
+    return rtl(faPercent(percent));
   }
 
   String _formatPeakHour(int? hour) {
@@ -525,6 +580,156 @@ class _PersonalProgressPanel extends StatelessWidget {
   }
 }
 
+/// The "what should I do right now" card - the direct answer to the request
+/// this feature came from: recommendations synthesized from each lesson's
+/// estimated retention (see AnalyticsService), ranked most urgent first, and
+/// tappable to jump straight to that lesson.
+///
+/// Deliberately a fully local, offline computation - no network call, no API
+/// key, no per-request cost. The tradeoff is that "message" is a templated
+/// sentence built from a heuristic retention estimate, not a model-generated
+/// one; see AnalyticsService's doc comments for what the estimate is and is
+/// not.
+class _RecommendationsCard extends StatelessWidget {
+  const _RecommendationsCard({
+    required this.recommendations,
+    required this.onLessonTap,
+  });
+
+  final List<LessonRecommendation> recommendations;
+  final ValueChanged<int>? onLessonTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.auto_awesome_outlined,
+                  color: colors.primary,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Text('چیکار کنم؟', style: theme.textTheme.titleMedium),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'بر اساس فاصلهٔ مرورها و تعداد دفعاتِ هر درس، نه یک قانون '
+              'ثابت برای همه.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (recommendations.isEmpty)
+              _RecommendationRow(
+                icon: Icons.check_circle_outline_rounded,
+                iconColor: colors.primary,
+                text:
+                    'وضعیت مرور درس‌هات خوبه؛ فعلاً هیچ‌کدوم در آستانهٔ '
+                    'فراموشی نیست.',
+                onTap: null,
+              )
+            else
+              for (var i = 0; i < recommendations.length; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                _RecommendationRow(
+                  icon: _iconFor(recommendations[i]),
+                  iconColor: _iconColorFor(recommendations[i], colors),
+                  text: recommendations[i].message,
+                  lessonId: recommendations[i].lessonId,
+                  onTap: onLessonTap,
+                ),
+              ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// A balance recommendation is a distinct kind of concern (lopsided recent
+  /// attention, not this lesson's own forgetting risk) and gets its own icon
+  /// regardless of urgency; forgetting-based ones still read by urgency.
+  IconData _iconFor(LessonRecommendation recommendation) {
+    if (recommendation.reason == RecommendationReason.balance) {
+      return Icons.balance_outlined;
+    }
+    return recommendation.urgency == RetentionUrgency.critical
+        ? Icons.warning_amber_rounded
+        : Icons.info_outline_rounded;
+  }
+
+  Color _iconColorFor(LessonRecommendation recommendation, ColorScheme colors) {
+    if (recommendation.reason == RecommendationReason.balance) {
+      return colors.secondary;
+    }
+    return recommendation.urgency == RetentionUrgency.critical
+        ? colors.error
+        : colors.tertiary;
+  }
+}
+
+class _RecommendationRow extends StatelessWidget {
+  const _RecommendationRow({
+    required this.icon,
+    required this.iconColor,
+    required this.text,
+    required this.onTap,
+    this.lessonId,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String text;
+  final int? lessonId;
+  final ValueChanged<int>? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tappable = onTap != null && lessonId != null;
+
+    return Material(
+      color: colors.surfaceContainerHighest.withValues(alpha: 0.4),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: tappable ? () => onTap!(lessonId!) : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: iconColor, size: 20),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
+              if (tappable) ...[
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.chevron_left_rounded,
+                  color: colors.onSurfaceVariant,
+                  size: 18,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ResponsiveStatGrid extends StatelessWidget {
   const _ResponsiveStatGrid({required this.children});
 
@@ -626,9 +831,11 @@ class _StatCard extends StatelessWidget {
 
   Color _accentColor(ColorScheme colors) {
     if (label.contains('زمان')) return const Color(0xFF0E8A83);
-    if (label.contains('مرور')) return const Color(0xFFDE8A2E);
+    if (label.contains('مرور') || label.contains('قبل')) {
+      return const Color(0xFFDE8A2E);
+    }
     if (label.contains('تداوم')) return const Color(0xFF7C65C7);
-    if (label.contains('غیرفعال')) return const Color(0xFFC25767);
+    if (label.contains('خطر')) return const Color(0xFFC25767);
     if (label.contains('درس')) return const Color(0xFF4C7D3B);
     return colors.primary;
   }

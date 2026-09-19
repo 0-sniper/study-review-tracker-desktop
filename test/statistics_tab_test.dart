@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/statistics.dart';
+import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/widgets/statistics_tab.dart';
 
 void main() {
@@ -76,6 +77,151 @@ void main() {
     );
     expect(find.text('مسیر شخصی شما'), findsOneWidget);
     expect(find.textContaining('کاربران'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shows a calm message when nothing needs review', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatisticsTab(
+            stats: stats,
+            dailyActivity: const [],
+            insights: const AnalyticsInsights(
+              learningVelocity: 1.0,
+              consistencyScore: 80,
+              peakStudyHour: 14,
+              forgettingRiskLessons: 0,
+              efficiencyTrend: EfficiencyTrend.stable,
+              averageSessionMinutes: 20,
+              studyStreakDays: 3,
+              longestStreakDays: 9,
+              weekOverWeekReviewChangePercent: 15,
+              recommendations: [],
+            ),
+            dailyGoalMinutes: 60,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('چیکار کنم؟'), findsOneWidget);
+    expect(find.textContaining('فعلاً هیچ‌کدوم در آستانهٔ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('renders recommendations and lets the user tap one', (
+    tester,
+  ) async {
+    int? tappedLessonId;
+    const message =
+        '«زیست‌شناسی» فقط ۱ بار مرور شده و آخرین بار ۸ روز پیش '
+        'بوده - در آستانهٔ فراموشیه، همین حالا مرورش کن.';
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatisticsTab(
+            stats: stats,
+            dailyActivity: const [],
+            insights: const AnalyticsInsights(
+              learningVelocity: 1.0,
+              consistencyScore: 80,
+              peakStudyHour: 14,
+              forgettingRiskLessons: 1,
+              efficiencyTrend: EfficiencyTrend.stable,
+              averageSessionMinutes: 20,
+              studyStreakDays: 3,
+              longestStreakDays: 9,
+              weekOverWeekReviewChangePercent: -10,
+              recommendations: [
+                LessonRecommendation(
+                  lessonId: 1,
+                  lessonName: 'زیست‌شناسی',
+                  retentionEstimate: 0.08,
+                  daysSinceLastReview: 8,
+                  reviewCount: 1,
+                  urgency: RetentionUrgency.critical,
+                  message: message,
+                ),
+              ],
+            ),
+            dailyGoalMinutes: 60,
+            onLessonSelected: (id) => tappedLessonId = id,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text(message), findsOneWidget);
+    // The label text now reflects the retention model, not a flat day count.
+    expect(find.text('درس‌های در خطر فراموشی'), findsOneWidget);
+    // Longest-streak and week-over-week cards, added alongside the
+    // recommendation engine.
+    expect(find.text('۹ روز'), findsOneWidget);
+    expect(find.text(rtl(faPercent(-10))), findsOneWidget);
+
+    await tester.tap(find.text(message));
+    await tester.pump();
+
+    expect(tappedLessonId, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('renders a balance recommendation alongside its own icon '
+      'without crashing', (tester) async {
+    int? tappedLessonId;
+    const balanceMessage =
+        'این هفته بیشتر تمرکزت روی «ریاضی» بوده؛ به '
+        '«شیمی» کمتر از ۱۰٪ از وقتت رسیده - بد نیست امروز بهش سر بزنی.';
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatisticsTab(
+            stats: stats,
+            dailyActivity: const [],
+            insights: const AnalyticsInsights(
+              learningVelocity: 1.0,
+              consistencyScore: 80,
+              peakStudyHour: 14,
+              forgettingRiskLessons: 0,
+              efficiencyTrend: EfficiencyTrend.stable,
+              averageSessionMinutes: 20,
+              studyStreakDays: 0,
+              longestStreakDays: 0,
+              weekOverWeekReviewChangePercent: null,
+              recommendations: [
+                LessonRecommendation(
+                  lessonId: 2,
+                  lessonName: 'شیمی',
+                  retentionEstimate: 1.0,
+                  daysSinceLastReview: 0,
+                  reviewCount: 1,
+                  urgency: RetentionUrgency.moderate,
+                  reason: RecommendationReason.balance,
+                  message: balanceMessage,
+                ),
+              ],
+            ),
+            dailyGoalMinutes: 60,
+            onLessonSelected: (id) => tappedLessonId = id,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text(balanceMessage), findsOneWidget);
+    // Streak still zero, longest streak also zero -> the "no record yet"
+    // placeholder, and week-over-week with no history -> the null-state copy.
+    expect(find.text('از امروز شروع کنید'), findsOneWidget);
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('داده کافی نیست'), findsOneWidget);
+
+    await tester.tap(find.text(balanceMessage));
+    await tester.pump();
+
+    expect(tappedLessonId, 2);
     expect(tester.takeException(), isNull);
   });
 }

@@ -1,6 +1,6 @@
 import 'dart:io' show Platform;
+import 'dart:ui' show FontFeature;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';

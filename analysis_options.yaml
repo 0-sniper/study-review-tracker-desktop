@@ -47,12 +47,9 @@ linter:
     # synchronous - the exact bug class that made a lesson delete or a session
     # save race against the next `refresh()` before this rebuild.
     unawaited_futures: true
-    # These style hints are intentionally non-blocking for the rebuilt source;
-    # dart format remains enforced by CI, while analyzer failures are reserved
-    # for correctness and type-safety issues.
-    prefer_const_constructors: false
-    prefer_const_constructors_in_immutables: false
-    require_trailing_commas: false
+    prefer_const_constructors: true
+    prefer_const_constructors_in_immutables: true
+    require_trailing_commas: true
 
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options

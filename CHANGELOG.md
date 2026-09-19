@@ -11,6 +11,69 @@ audit of v1.5.14. Nothing in this entry has been compiled or run - there is
 no Flutter toolchain in the environment that made these changes. Run
 `flutter analyze && flutter test` before trusting any of it.
 
+### Added
+
+- **A recommendation engine for the "بینش‌های مطالعه" (study insights)
+  section** - a new "چیکار کنم؟" card ranks lessons by an estimated
+  retention score and surfaces the most urgent ones as tappable, plain-Persian
+  recommendations (e.g. "«زیست‌شناسی» فقط ۱ بار مرور شده و آخرین بار ۸ روز
+  پیش بوده..."). Tapping one selects that lesson and switches to the Review
+  tab.
+  - The estimate is a deliberately simple, fully local/offline heuristic - an
+    exponential decay whose stability widens with prior review count (`stabilityDays
+    = 2 * (1 + sqrt(reviewCount))`, `retention = exp(-daysIdle / stabilityDays)`).
+    It is explicitly *not* a rigorous spaced-repetition model like SM-2/FSRS,
+    which would need per-review recall-quality input this app does not collect;
+    it exists to rank lessons by urgency, not to quote a memory percentage.
+    See the doc comments in `AnalyticsService` for the exact model and its
+    limits.
+  - `forgettingRiskLessons` (the "at-risk lesson count" stat) now shares this
+    same retention model instead of a flat "no review in 7+ days" cutoff -
+    the old cutoff could not distinguish a lesson reviewed 20 times from one
+    reviewed twice; both were flagged identically the moment either crossed
+    7 days. Its label changed from "درس‌های غیرفعال ۷+ روز" to "درس‌های در
+    خطر فراموشی" to match.
+  - No network call, no API key, no per-request cost - this was a deliberate
+    choice over calling an LLM API, to keep the app's local-first, fully
+    offline design intact. A real LLM-backed version (send study data to
+    Claude/GPT for generated advice) was discussed and explicitly deferred;
+    it would need its own settings screen for a user-supplied API key (never
+    hardcoded - see the Firebase-key fix below) and a decision about the
+    app's offline guarantee.
+- **A cross-lesson time-balance insight**, folded into the same "چیکار کنم؟"
+  list rather than a separate card. Retention is about one lesson's own
+  history; balance is about whether the last 7 days of actual study time were
+  lopsided across lessons - a lesson can have fine retention (reviewed often
+  historically, so it decays slowly) while still having been almost entirely
+  ignored this week, which retention alone would not catch.
+  - `SessionDigest` (the projection `AnalyticsService` reads) now also carries
+    `durationSeconds`; `ReviewRepository.getSessionDigests()` selects one more
+    column for it. Everything else about the digest - the "load only what
+    analytics needs, not full session rows" reasoning - is unchanged.
+  - Only fires with at least 20 minutes of *total* recent study time across
+    all lessons (not enough signal below that) and only names a lesson whose
+    share of that time is 10% or less; the message names both the neglected
+    lesson and the one that took most of the time.
+  - Never doubles up with a forgetting-based message for the same lesson - a
+    lesson with its own retention concern keeps that message; balance only
+    ever points at a lesson that is otherwise fine on its own history. One of
+    the 3 recommendation slots is reserved for a balance insight when one
+    qualifies, so a week full of forgetting-risk lessons does not crowd it
+    out - if nothing qualifies for balance, the reserved slot goes back to
+    the ranked forgetting list instead of sitting empty.
+- **A longest-streak record and a precise week-over-week comparison**,
+  alongside the existing current-streak and coarse overall trend stats.
+  - "رکورد تداوم" is the longest run of consecutive active days anywhere in
+    the 28-day window, shown next to "تداوم مطالعه" (the streak still going
+    today) so a broken streak does not erase the personal best from view.
+  - "نسبت به هفتهٔ قبل" compares total reviews in the most recent 7 days
+    against the 7 before that - a precise number, unlike "روند مرور"'s
+    coarser first-half-vs-second-half read of the whole window. Shows "داده
+    کافی نیست" under 14 days of history, and is deliberately left null
+    (rather than shown as some artificial spike) when the previous week had
+    zero reviews and this week has more than zero, since a percent change
+    from zero is not a meaningful number.
+
 ### Fixed
 
 - **Release build could never reach Firebase.** `AndroidManifest.xml`
