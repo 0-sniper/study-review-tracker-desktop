@@ -10,7 +10,6 @@ import 'package:study_review_tracker/screens/home_screen.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/services/export_service.dart';
 import 'package:study_review_tracker/widgets/common/async_state_view.dart';
-import 'package:study_review_tracker/widgets/common/jalali_date_picker.dart';
 import 'package:study_review_tracker/widgets/history_tab.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
 import 'package:study_review_tracker/widgets/sync_center_dialog.dart';
