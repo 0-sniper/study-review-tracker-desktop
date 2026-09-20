@@ -1103,8 +1103,11 @@ class _ReviewPlanRow extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('حذف مرور از صف'),
-        content: Text('مرور «${review.title ?? review.lesson.name}» حذف شود؟'),
+        title: const Text('خارج‌کردن از صف مرور'),
+        content: Text(
+          'مرور «${review.title ?? review.lesson.name}» از صف خارج شود؟ '
+          'سابقهٔ ثبت‌شدهٔ آن حفظ می‌شود.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -1237,7 +1240,7 @@ class _ReviewPlanRow extends StatelessWidget {
                   onPressed: onStart,
                 ),
                 IconButton(
-                  tooltip: 'حذف از صف مرور',
+                  tooltip: 'خارج‌کردن از صف مرور',
                   icon: const Icon(Icons.close_rounded, size: 18),
                   visualDensity: VisualDensity.compact,
                   onPressed:

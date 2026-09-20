@@ -293,7 +293,16 @@ class _DailyFocusCard extends StatelessWidget {
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        gradient: AppGradients.dailyFocus,
+        gradient: const LinearGradient(
+          begin: Alignment.centerRight,
+          end: Alignment.centerLeft,
+          colors: [
+            Color(0xFF0B3F3A),
+            Color(0xFF146D65),
+            Color(0xFF234F5B),
+          ],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
         boxShadow: [
           BoxShadow(
             color: colors.primary.withValues(alpha: 0.22),

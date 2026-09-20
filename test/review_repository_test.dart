@@ -144,8 +144,8 @@ void main() {
       'excludes only soft-deleted sessions from statistics activity',
       () async {
         final lessonId = await createLesson();
-        final start = localMidnight(DateTime.now())
-            .add(const Duration(hours: 9));
+        final start =
+            localMidnight(DateTime.now()).add(const Duration(hours: 9));
 
         final counted = await reviews.create(
           lessonId,
@@ -268,6 +268,31 @@ void main() {
     });
   });
 
+  group('review queue flags', () {
+    test('removing a queued item preserves the recorded session', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(days: 2));
+      final session = await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 15)),
+        countsAsReview: true,
+        notes: 'مرور فصل اول',
+      );
+
+      await reviews.setCountsAsReview(
+        [session.sessionId!],
+        countsAsReview: false,
+      );
+
+      final stored = await reviews.getAll();
+      expect(stored, hasLength(1));
+      expect(stored.single.sessionId, session.sessionId);
+      expect(stored.single.countsAsReview, isFalse);
+      expect(await reviews.getFlaggedSessions(), isEmpty);
+    });
+  });
+
   group('soft deletes', () {
     test('hide a lesson\'s reviews from history and stats', () async {
       final lessonId = await createLesson();
@@ -304,8 +329,8 @@ void main() {
         // (ReviewRepository._activeSessions) that checks both tables.
         final keptLessonId = await createLesson('باقی‌مانده');
         final deletedLessonId = await createLesson('حذف‌شده');
-        final start = localMidnight(DateTime.now())
-            .add(const Duration(hours: 9));
+        final start =
+            localMidnight(DateTime.now()).add(const Duration(hours: 9));
 
         await reviews.create(
           keptLessonId,
@@ -362,10 +387,13 @@ void main() {
           start.add(const Duration(hours: 2, minutes: 10)),
         );
 
-        final updated = await reviews.setCountsAsReview([
-          a.sessionId!,
-          b.sessionId!,
-        ], countsAsReview: true,);
+        final updated = await reviews.setCountsAsReview(
+          [
+            a.sessionId!,
+            b.sessionId!,
+          ],
+          countsAsReview: true,
+        );
         expect(updated, 2);
 
         final flagged = await reviews.getFlaggedSessions();
@@ -391,9 +419,12 @@ void main() {
 
         expect(await reviews.setCountsAsReview([], countsAsReview: true), 0);
 
-        final updated = await reviews.setCountsAsReview([
-          created.sessionId!,
-        ], countsAsReview: false,);
+        final updated = await reviews.setCountsAsReview(
+          [
+            created.sessionId!,
+          ],
+          countsAsReview: false,
+        );
         expect(updated, 1);
         expect(await reviews.getFlaggedSessions(), isEmpty);
       },
@@ -409,9 +440,12 @@ void main() {
       );
       await reviews.delete(created.sessionId!);
 
-      final updated = await reviews.setCountsAsReview([
-        created.sessionId!,
-      ], countsAsReview: true,);
+      final updated = await reviews.setCountsAsReview(
+        [
+          created.sessionId!,
+        ],
+        countsAsReview: true,
+      );
       expect(updated, 0);
       expect(await reviews.getFlaggedSessions(), isEmpty);
     });
@@ -478,7 +512,8 @@ void main() {
   });
 
   group('getSessionDigests', () {
-    test('carries lesson id, local start time, and duration for the '
+    test(
+        'carries lesson id, local start time, and duration for the '
         'analytics pass', () async {
       final lessonId = await createLesson();
       final start = DateTime.now().subtract(const Duration(hours: 2));
@@ -496,7 +531,8 @@ void main() {
       expect(digests.single.startedAt.isUtc, isFalse);
     });
 
-    test('excludes soft-deleted sessions and lessons, same as every other '
+    test(
+        'excludes soft-deleted sessions and lessons, same as every other '
         'read path', () async {
       final activeLesson = await createLesson('فعال');
       final deletedLesson = await createLesson('حذف‌شده');
