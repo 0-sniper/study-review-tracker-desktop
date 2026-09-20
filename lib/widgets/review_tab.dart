@@ -109,9 +109,8 @@ class _ReviewTabState extends State<ReviewTab> {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
-        final lesson = viewModel.isRunning
-            ? viewModel.lesson
-            : widget.selectedLesson;
+        final lesson =
+            viewModel.isRunning ? viewModel.lesson : widget.selectedLesson;
         if (lesson == null) {
           return Center(
             child: Text(
@@ -201,7 +200,11 @@ class _ReviewTabState extends State<ReviewTab> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _LessonIdentityHeader(lesson: lesson, accent: accent),
+              _LessonIdentityHeader(
+                lesson: lesson,
+                accent: accent,
+                running: viewModel.isRunning,
+              ),
               if (viewModel.isRunning && viewModel.sessionTitle.isNotEmpty) ...[
                 const SizedBox(height: 6),
                 Text(
@@ -265,7 +268,11 @@ class _ReviewTabState extends State<ReviewTab> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _LessonIdentityHeader(lesson: lesson, accent: accent),
+        _LessonIdentityHeader(
+          lesson: lesson,
+          accent: accent,
+          running: viewModel.isRunning,
+        ),
         if (viewModel.isRunning && viewModel.sessionTitle.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(
@@ -358,8 +365,8 @@ class _ReviewTabState extends State<ReviewTab> {
             // White on the lighter lesson colours measured as low as 3.85:1.
             foregroundColor:
                 ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
-                ? Colors.white
-                : Colors.black87,
+                    ? Colors.white
+                    : Colors.black87,
           ),
           onPressed: () => _startReview(viewModel),
           icon: const Icon(Icons.play_arrow_rounded),
@@ -406,8 +413,8 @@ class _ReviewTabState extends State<ReviewTab> {
                   showInlineControls
                       ? 'کنترل‌های مرور در همین صفحه در دسترس هستند.'
                       : viewModel.isPaused
-                      ? 'مرور متوقف است؛ از کنترل شناور ادامه دهید.'
-                      : 'مرور در حال اجراست؛ کنترل‌ها پایینِ سمت راست هستند.',
+                          ? 'مرور متوقف است؛ از کنترل شناور ادامه دهید.'
+                          : 'مرور در حال اجراست؛ کنترل‌ها پایینِ سمت راست هستند.',
                   style: theme.textTheme.bodyMedium,
                 ),
               ),
@@ -420,9 +427,8 @@ class _ReviewTabState extends State<ReviewTab> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: viewModel.isPaused
-                      ? viewModel.resume
-                      : viewModel.pause,
+                  onPressed:
+                      viewModel.isPaused ? viewModel.resume : viewModel.pause,
                   icon: Icon(
                     viewModel.isPaused
                         ? Icons.play_arrow_rounded
@@ -723,9 +729,8 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                 const SizedBox(height: 10),
                 _ReviewPlanSection(
                   title: 'مرور امروز',
-                  subtitle: today.isEmpty
-                      ? 'برای امروز موردی ثبت نشده است'
-                      : null,
+                  subtitle:
+                      today.isEmpty ? 'برای امروز موردی ثبت نشده است' : null,
                   icon: Icons.today_outlined,
                   color: todayAccent,
                   countColor: colors.onPrimaryContainer,
@@ -886,10 +891,10 @@ class _QueueCountBadge extends StatelessWidget {
               _label,
               textDirection: TextDirection.ltr,
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: foreground,
-                fontWeight: FontWeight.w800,
-                height: 1.1,
-              ),
+                    color: foreground,
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
+                  ),
             ),
           ),
         ),
@@ -1094,8 +1099,8 @@ class _ReviewPlanRow extends StatelessWidget {
     final urgencyLabel = review.isOverdue
         ? 'عقب‌افتاده'
         : review.dueAt.isBefore(DateTime.now().add(const Duration(days: 1)))
-        ? 'امروز'
-        : 'بعدی';
+            ? 'امروز'
+            : 'بعدی';
     final rowBackground = colors.surfaceContainerHighest.withValues(
       alpha: 0.45,
     );
@@ -1103,8 +1108,8 @@ class _ReviewPlanRow extends StatelessWidget {
     final urgencyColor = review.isOverdue
         ? colors.error
         : review.dueAt.isBefore(DateTime.now().add(const Duration(days: 1)))
-        ? colors.primary
-        : colors.onSurfaceVariant;
+            ? colors.primary
+            : colors.onSurfaceVariant;
     return Semantics(
       button: true,
       label: '${review.lesson.name}، $dueText',
@@ -1192,9 +1197,8 @@ class _ReviewPlanRow extends StatelessWidget {
                   tooltip: 'حذف از صف مرور',
                   icon: const Icon(Icons.close_rounded, size: 18),
                   visualDensity: VisualDensity.compact,
-                  onPressed: onDelete == null
-                      ? null
-                      : () => _confirmDelete(context),
+                  onPressed:
+                      onDelete == null ? null : () => _confirmDelete(context),
                 ),
               ],
             ),
@@ -1319,37 +1323,106 @@ class _EmptyQueueMessage extends StatelessWidget {
 }
 
 class _LessonIdentityHeader extends StatelessWidget {
-  const _LessonIdentityHeader({required this.lesson, required this.accent});
+  const _LessonIdentityHeader({
+    required this.lesson,
+    required this.accent,
+    required this.running,
+  });
 
   final Lesson lesson;
   final Color accent;
+  final bool running;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: MainAxisSize.max,
       children: [
-        CircleAvatar(
-          radius: 19,
-          backgroundColor: accent,
-          foregroundColor: Colors.white,
-          child: Text(
-            lessonInitial(lesson.name),
-            style: const TextStyle(fontWeight: FontWeight.w800),
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: accent.withValues(alpha: 0.32), width: 2),
           ),
-        ),
-        const SizedBox(width: 10),
-        Flexible(
-          child: Text(
-            lesson.name,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
+          child: CircleAvatar(
+            radius: 23,
+            backgroundColor: accent,
+            foregroundColor: Colors.white,
+            child: Text(
+              lessonInitial(lesson.name),
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           ),
         ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'جلسهٔ مطالعه',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: accent,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.1,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                lesson.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: colors.onSurface,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        _SessionStatusPill(running: running, accent: accent),
       ],
+    );
+  }
+}
+
+class _SessionStatusPill extends StatelessWidget {
+  const _SessionStatusPill({required this.running, required this.accent});
+
+  final bool running;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final color = running ? accent : colors.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            running ? Icons.circle : Icons.radio_button_unchecked,
+            size: 9,
+            color: color,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            running ? 'در حال مطالعه' : 'آمادهٔ شروع',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1441,9 +1514,8 @@ class _DailyGoalCard extends StatelessWidget {
     final reviewCount = today?.reviewCount ?? 0;
     final studiedSeconds = today?.totalSeconds ?? 0;
     final targetSeconds = goalMinutes * 60;
-    final progress = studiedSeconds >= targetSeconds
-        ? 1.0
-        : studiedSeconds / targetSeconds;
+    final progress =
+        studiedSeconds >= targetSeconds ? 1.0 : studiedSeconds / targetSeconds;
     final percentage = studiedSeconds >= targetSeconds
         ? 100
         : ((studiedSeconds * 100) / targetSeconds).round();
