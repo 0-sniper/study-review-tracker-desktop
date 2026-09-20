@@ -26,7 +26,7 @@ class _FailingReviewRepository extends ReviewRepository {
     String? notes,
   }) async {
     createCalls++;
-    throw const RepositoryException('دیسک پر است.');
+    throw const RepositoryException('Ø¯ÛŒØ³Ú© Ù¾Ø± Ø§Ø³Øª.');
   }
 }
 
@@ -41,7 +41,7 @@ void main() {
       factory: databaseFactoryFfi,
       path: inMemoryDatabasePath,
     );
-    lesson = await LessonRepository(appDatabase.db).create('فیزیک', null, null);
+    lesson = await LessonRepository(appDatabase.db).create('ÙÛŒØ²ÛŒÚ©', null, null);
   });
 
   tearDown(() async {
@@ -54,7 +54,7 @@ void main() {
     addTearDown(viewModel.dispose);
 
     viewModel.setLesson(lesson);
-    viewModel.start(title: 'مرور فصل ۲');
+    viewModel.start(title: 'Ù…Ø±ÙˆØ± ÙØµÙ„ Û²');
     expect(viewModel.isRunning, isTrue);
     expect(viewModel.interactionLocked.value, isTrue);
 
@@ -70,7 +70,7 @@ void main() {
 
     final stored = await reviews.getAll();
     expect(stored, hasLength(1));
-    expect(stored.single.notes, 'مرور فصل ۲');
+    expect(stored.single.notes, 'Ù…Ø±ÙˆØ± ÙØµÙ„ Û²');
     expect(stored.single.durationSeconds, greaterThanOrEqualTo(5));
   });
 
@@ -86,7 +86,7 @@ void main() {
 
     final error = await viewModel.stop();
 
-    expect(error, 'دیسک پر است.');
+    expect(error, 'Ø¯ÛŒØ³Ú© Ù¾Ø± Ø§Ø³Øª.');
     // The state used to be cleared before the insert, so the recorded time was
     // gone for good the moment the write failed.
     expect(viewModel.isRunning, isTrue);
@@ -96,7 +96,7 @@ void main() {
 
     // Retrying is possible.
     final retry = await viewModel.stop();
-    expect(retry, 'دیسک پر است.');
+    expect(retry, 'Ø¯ÛŒØ³Ú© Ù¾Ø± Ø§Ø³Øª.');
     expect(failing.createCalls, 2);
   });
 
@@ -189,7 +189,7 @@ void main() {
   test('lesson switching is blocked while a session exists', () async {
     final reviews = ReviewRepository(appDatabase.db);
     final other =
-        await LessonRepository(appDatabase.db).create('شیمی', null, null);
+        await LessonRepository(appDatabase.db).create('Ø´ÛŒÙ…ÛŒ', null, null);
     final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
     addTearDown(viewModel.dispose);
 
@@ -239,25 +239,30 @@ void main() {
       ),
     );
 
-    final titleField = find.byType(TextField);
-    await tester.enterText(titleField, 'مرور فصل ۲');
+    final titleField = find.byKey(const ValueKey('review_title_field'));
+    expect(titleField, findsOneWidget);
+    final titleTextField = tester.widget<TextField>(titleField);
+    titleTextField.controller?.text = 'Ù…Ø±ÙˆØ± ÙØµÙ„ Û²';
+    await tester.pump();
     expect(
-      (tester.widget<TextField>(titleField).controller?.text ?? ''),
-      'مرور فصل ۲',
+      titleTextField.controller?.text ?? '',
+      'Ù…Ø±ÙˆØ± ÙØµÙ„ Û²',
     );
 
-    final startButton = find.text('شروع مرور');
+    final startButton = find.text('Ø´Ø±ÙˆØ¹ Ù…Ø±ÙˆØ±');
     await tester.ensureVisible(startButton);
     await tester.tap(startButton);
     await tester.pump();
 
-    expect(find.text('لغو بدون ذخیره'), findsOneWidget);
+    expect(find.text('Ù„ØºÙˆ Ø¨Ø¯ÙˆÙ† Ø°Ø®ÛŒØ±Ù‡'), findsOneWidget);
 
-    await tester.tap(find.text('لغو بدون ذخیره'));
+    await tester.tap(find.text('Ù„ØºÙˆ Ø¨Ø¯ÙˆÙ† Ø°Ø®ÛŒØ±Ù‡'));
     await tester.pump();
 
-    expect(find.byType(TextField), findsOneWidget);
-    final resetField = tester.widget<TextField>(find.byType(TextField));
+    expect(find.byKey(const ValueKey('review_title_field')), findsOneWidget);
+    final resetField = tester.widget<TextField>(
+      find.byKey(const ValueKey('review_title_field')),
+    );
     expect(resetField.controller?.text ?? '', isEmpty);
   });
 }
