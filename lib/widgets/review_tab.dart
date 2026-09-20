@@ -49,14 +49,33 @@ class ReviewTab extends StatefulWidget {
 class _ReviewTabState extends State<ReviewTab> {
   final _titleController = TextEditingController();
   bool _countsAsReview = false;
+  bool _wasRunning = false;
 
   bool get _usesDesktopOverlay =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
   @override
+  void didUpdateWidget(covariant ReviewTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final isRunningNow = widget.viewModel.isRunning;
+    if (_wasRunning && !isRunningNow) {
+      _resetReviewFormState();
+    }
+    _wasRunning = isRunningNow;
+  }
+
+  @override
   void dispose() {
     _titleController.dispose();
     super.dispose();
+  }
+
+  void _resetReviewFormState() {
+    if (_titleController.text.isNotEmpty || _countsAsReview) {
+      _titleController.clear();
+      _countsAsReview = false;
+      if (mounted) setState(() {});
+    }
   }
 
   void _startReview(ActiveReviewViewModel viewModel) {
@@ -65,11 +84,15 @@ class _ReviewTabState extends State<ReviewTab> {
       title: _titleController.text,
       countsAsReview: _countsAsReview,
     );
+    _resetReviewFormState();
   }
 
   Future<void> _stopReview(ActiveReviewViewModel viewModel) async {
     final error = await viewModel.stop();
     if (!mounted) return;
+    if (error == null) {
+      _resetReviewFormState();
+    }
     await widget.onStopped();
     if (!mounted) return;
     if (error != null) {
@@ -313,17 +336,20 @@ class _ReviewTabState extends State<ReviewTab> {
           ),
         ),
         const SizedBox(height: 8),
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          title: const Text('این جلسه به‌عنوان مرور در نظر گرفته شود'),
-          // Matches the wording in manual_review_dialog.dart and
-          // history_tab.dart: this flag only controls the review queue, not
-          // any statistic. Every stat, the heatmap, and the trend chart
-          // already count every active session regardless of this switch.
-          subtitle: const Text('در صف مرور محاسبه شود'),
-          value: _countsAsReview,
-          onChanged: (value) => setState(() => _countsAsReview = value),
+        Material(
+          color: Colors.transparent,
+          child: SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: const Text('این جلسه به‌عنوان مرور در نظر گرفته شود'),
+            // Matches the wording in manual_review_dialog.dart and
+            // history_tab.dart: this flag only controls the review queue, not
+            // any statistic. Every stat, the heatmap, and the trend chart
+            // already count every active session regardless of this switch.
+            subtitle: const Text('در صف مرور محاسبه شود'),
+            value: _countsAsReview,
+            onChanged: (value) => setState(() => _countsAsReview = value),
+          ),
         ),
         const SizedBox(height: 8),
         FilledButton.icon(
@@ -422,7 +448,10 @@ class _ReviewTabState extends State<ReviewTab> {
         ],
         const SizedBox(height: 8),
         TextButton.icon(
-          onPressed: viewModel.cancel,
+          onPressed: () {
+            viewModel.cancel();
+            _resetReviewFormState();
+          },
           icon: const Icon(Icons.close_rounded),
           label: const Text('لغو بدون ذخیره'),
         ),
@@ -611,34 +640,41 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                 textDirection: TextDirection.rtl,
                 children: [
                   Expanded(
-                    child: Row(
-                      children: [
-                        Text(
-                          'صف مرور',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: primaryText,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '${faNum(visibleCount)} کارت',
-                            style: theme.textTheme.labelMedium?.copyWith(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'صف مرور',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
                               color: primaryText,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${faNum(visibleCount)} کارت',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: primaryText,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   IconButton(
@@ -662,6 +698,13 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                   onSave: _saveIntervals,
                 ),
               ],
+              const SizedBox(height: 10),
+              _QueueOverviewStrip(
+                overdueCount: overdue.length,
+                todayCount: today.length,
+                upcomingCount: upcoming.length,
+                colors: colors,
+              ),
               const SizedBox(height: 10),
               if (overdue.isEmpty && today.isEmpty && upcoming.isEmpty)
                 _EmptyQueueMessage(colors: colors)
@@ -972,6 +1015,17 @@ class _ReviewPlanSectionState extends State<_ReviewPlanSection> {
                     : () => widget.onReviewDeleted(review.sessionId!),
               ),
             ],
+            if (widget.reviews.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'برای پیشرفت، درس را انتخاب کنید و یک جلسهٔ مرور جدید آغاز کنید.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
             if (widget.reviews.length > visible.length)
               Padding(
                 padding: const EdgeInsets.only(top: 7),
@@ -1037,10 +1091,20 @@ class _ReviewPlanRow extends StatelessWidget {
     final dueText = review.isFirstReview
         ? 'اولین مرور'
         : '${faDate(review.dueAt)} · مرور ${faNum(review.reviewCount + 1)}';
+    final urgencyLabel = review.isOverdue
+        ? 'عقب‌افتاده'
+        : review.dueAt.isBefore(DateTime.now().add(const Duration(days: 1)))
+        ? 'امروز'
+        : 'بعدی';
     final rowBackground = colors.surfaceContainerHighest.withValues(
       alpha: 0.45,
     );
     final rowBorder = colors.outlineVariant;
+    final urgencyColor = review.isOverdue
+        ? colors.error
+        : review.dueAt.isBefore(DateTime.now().add(const Duration(days: 1)))
+        ? colors.primary
+        : colors.onSurfaceVariant;
     return Semantics(
       button: true,
       label: '${review.lesson.name}، $dueText',
@@ -1086,14 +1150,39 @@ class _ReviewPlanRow extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      Text(
-                        dueText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: urgencyColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              urgencyLabel,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: urgencyColor,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              dueText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.right,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -1116,6 +1205,97 @@ class _ReviewPlanRow extends StatelessWidget {
   }
 }
 
+class _QueueOverviewStrip extends StatelessWidget {
+  const _QueueOverviewStrip({
+    required this.overdueCount,
+    required this.todayCount,
+    required this.upcomingCount,
+    required this.colors,
+  });
+
+  final int overdueCount;
+  final int todayCount;
+  final int upcomingCount;
+  final ColorScheme colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = [
+      _QueueSummaryChip(
+        label: 'عقب‌افتاده',
+        value: overdueCount,
+        color: colors.error,
+        background: colors.errorContainer,
+      ),
+      _QueueSummaryChip(
+        label: 'امروز',
+        value: todayCount,
+        color: colors.primary,
+        background: colors.primaryContainer,
+      ),
+      _QueueSummaryChip(
+        label: 'بعدی',
+        value: upcomingCount,
+        color: colors.onSurfaceVariant,
+        background: colors.surfaceContainerHighest,
+      ),
+    ];
+
+    return Row(
+      children: [
+        for (var i = 0; i < summary.length; i++) ...[
+          Expanded(child: summary[i]),
+          if (i < summary.length - 1) const SizedBox(width: 8),
+        ],
+      ],
+    );
+  }
+}
+
+class _QueueSummaryChip extends StatelessWidget {
+  const _QueueSummaryChip({
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.background,
+  });
+
+  final String label;
+  final int value;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Text(
+            faNum(value),
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _EmptyQueueMessage extends StatelessWidget {
   const _EmptyQueueMessage({required this.colors});
 
@@ -1124,13 +1304,13 @@ class _EmptyQueueMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
       decoration: BoxDecoration(
         color: colors.tertiaryContainer.withValues(alpha: .25),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Text(
-        'هنوز برنامه‌ای برای مرور ثبت نشده است.',
+        'هنوز برنامه‌ای برای مرور ثبت نشده است. درس را انتخاب کنید و اولین جلسه را شروع کنید.',
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodyMedium,
       ),

@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
@@ -6,6 +7,7 @@ import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/data/review_repository.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/view_models/active_review_view_model.dart';
+import 'package:study_review_tracker/widgets/review_tab.dart';
 
 /// A repository that fails every write, to prove a failed save does not throw
 /// away the session the user just recorded.
@@ -195,5 +197,65 @@ void main() {
     viewModel.setLesson(other);
 
     expect(viewModel.lesson, lesson);
+  });
+
+  testWidgets('starting a new review clears stale form state', (tester) async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    addTearDown(viewModel.dispose);
+
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 520,
+              child: ReviewTab(
+                viewModel: viewModel,
+                selectedLesson: lesson,
+                scheduledReviews: const [],
+                onDueReviewSelected: (_) {},
+                reviewIntervalsDays: const [1, 3, 7],
+                onReviewIntervalsChanged: (_) async {},
+                dailyGoalMinutes: 30,
+                onDailyGoalChanged: (_) async {},
+                overallStats: null,
+                onStopped: () async {},
+                onReviewDeleted: (_) async => null,
+                onManualEntry: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final titleField = find.byType(TextField);
+    await tester.enterText(titleField, 'مرور فصل ۲');
+    expect(
+      (tester.widget<TextField>(titleField).controller?.text ?? ''),
+      'مرور فصل ۲',
+    );
+
+    final startButton = find.text('شروع مرور');
+    await tester.ensureVisible(startButton);
+    await tester.tap(startButton);
+    await tester.pump();
+
+    expect(find.text('لغو بدون ذخیره'), findsOneWidget);
+
+    await tester.tap(find.text('لغو بدون ذخیره'));
+    await tester.pump();
+
+    expect(find.byType(TextField), findsOneWidget);
+    final resetField = tester.widget<TextField>(find.byType(TextField));
+    expect(resetField.controller?.text ?? '', isEmpty);
   });
 }
