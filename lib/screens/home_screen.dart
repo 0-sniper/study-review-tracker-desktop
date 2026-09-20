@@ -9,6 +9,7 @@ import '../core/formatting/fa_format.dart';
 import '../core/logging/app_logger.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
+import '../models/due_review.dart';
 import '../services/auto_import_service.dart';
 import '../services/firestore_sync_service.dart';
 import '../view_models/active_review_view_model.dart';
@@ -164,23 +165,27 @@ class _HomeScreenState extends State<HomeScreen>
   // --- Keyboard ---------------------------------------------------------
 
   Map<ShortcutActivator, VoidCallback> get _shortcuts => {
-    const SingleActivator(LogicalKeyboardKey.enter, control: true):
-        _toggleSession,
-    const SingleActivator(LogicalKeyboardKey.keyP, control: true): _togglePause,
-    const SingleActivator(LogicalKeyboardKey.keyN, control: true): _addLesson,
-    const SingleActivator(LogicalKeyboardKey.keyM, control: true): _manualEntry,
-    const SingleActivator(LogicalKeyboardKey.keyF, control: true): _focusSearch,
-    const SingleActivator(LogicalKeyboardKey.keyS, control: true): () =>
-        unawaited(_dataActions.exportCsv()),
-    const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
-        _selectTab(0),
-    const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
-        _selectTab(1),
-    const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
-        _selectTab(2),
-    const SingleActivator(LogicalKeyboardKey.f5): () =>
-        unawaited(_appViewModel.refresh()),
-  };
+        const SingleActivator(LogicalKeyboardKey.enter, control: true):
+            _toggleSession,
+        const SingleActivator(LogicalKeyboardKey.keyP, control: true):
+            _togglePause,
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true):
+            _addLesson,
+        const SingleActivator(LogicalKeyboardKey.keyM, control: true):
+            _manualEntry,
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            _focusSearch,
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () =>
+            unawaited(_dataActions.exportCsv()),
+        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
+            _selectTab(0),
+        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
+            _selectTab(1),
+        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
+            _selectTab(2),
+        const SingleActivator(LogicalKeyboardKey.f5): () =>
+            unawaited(_appViewModel.refresh()),
+      };
 
   void _toggleSession() {
     if (_activeReviewViewModel.isRunning) {
@@ -201,6 +206,18 @@ class _HomeScreenState extends State<HomeScreen>
     } else {
       _activeReviewViewModel.pause();
     }
+  }
+
+  void _startQueuedReview(DueReview review) {
+    final lessonId = review.lesson.lessonId;
+    if (lessonId == null || _activeReviewViewModel.isRunning) return;
+    _appViewModel.selectLesson(lessonId);
+    _selectTab(0);
+    _activeReviewViewModel.setLesson(review.lesson);
+    _activeReviewViewModel.start(
+      title: review.title,
+      countsAsReview: true,
+    );
   }
 
   Future<void> _stopSession() async {
@@ -245,7 +262,9 @@ class _HomeScreenState extends State<HomeScreen>
                       Expanded(child: Text(row.$2)),
                       Text(
                         row.$1,
-                        style: Theme.of(context).textTheme.labelLarge
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelLarge
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                     ],
@@ -282,8 +301,7 @@ class _HomeScreenState extends State<HomeScreen>
     final confirmed = await showConfirmationDialog(
       context,
       title: 'بایگانی درس',
-      message:
-          'درس «${lesson.name}» بایگانی شود؟ از فهرست فعال پنهان می‌شود، '
+      message: 'درس «${lesson.name}» بایگانی شود؟ از فهرست فعال پنهان می‌شود، '
           'اما سابقهٔ مرور آن حفظ خواهد شد.',
       confirmLabel: 'بایگانی',
     );
@@ -305,8 +323,7 @@ class _HomeScreenState extends State<HomeScreen>
       // so nothing is actually erased. Now that the period and heatmap queries
       // join `lessons`, the promise below is finally true of every figure in
       // the app rather than only the all-time totals.
-      message:
-          'درس «${lesson.name}» و ${faNum(count)} مرور آن از فهرست‌ها و '
+      message: 'درس «${lesson.name}» و ${faNum(count)} مرور آن از فهرست‌ها و '
           'آمار حذف می‌شوند. این کار از داخل برنامه قابل بازگشت نیست.',
       confirmLabel: 'حذف',
       isDestructive: true,
@@ -595,6 +612,7 @@ class _HomeScreenState extends State<HomeScreen>
           selectedLesson: _appViewModel.selectedLesson,
           scheduledReviews: _appViewModel.scheduledReviews,
           onDueReviewSelected: _appViewModel.selectLesson,
+          onDueReviewStarted: _startQueuedReview,
           reviewIntervalsDays: _appViewModel.reviewIntervalsDays,
           onReviewIntervalsChanged: _appViewModel.setReviewIntervals,
           dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
@@ -875,19 +893,19 @@ class _HomeScreenState extends State<HomeScreen>
                     child: isInitialLoad
                         ? const SkeletonList(count: 5, itemHeight: 96)
                         : _appViewModel.loadError != null
-                        // Used to be a bare centred Text with no way
-                        // forward except restarting the app.
-                        ? ErrorStateView(
-                            message: _appViewModel.loadError!,
-                            onRetry: _appViewModel.refresh,
-                          )
-                        : isNarrow
-                        ? _buildTabs()
-                        : _buildDesktopContent(
-                            context: context,
-                            hasSelection: hasSelection,
-                            compact: isCompactDesktop,
-                          ),
+                            // Used to be a bare centred Text with no way
+                            // forward except restarting the app.
+                            ? ErrorStateView(
+                                message: _appViewModel.loadError!,
+                                onRetry: _appViewModel.refresh,
+                              )
+                            : isNarrow
+                                ? _buildTabs()
+                                : _buildDesktopContent(
+                                    context: context,
+                                    hasSelection: hasSelection,
+                                    compact: isCompactDesktop,
+                                  ),
                   ),
                 ],
               ),

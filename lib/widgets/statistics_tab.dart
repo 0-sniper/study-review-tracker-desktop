@@ -10,7 +10,7 @@ import 'trend_chart.dart';
 
 class StatisticsTab extends StatelessWidget {
   const StatisticsTab({
-    super.key, 
+    super.key,
     required this.stats,
     required this.dailyActivity,
     required this.insights,
@@ -313,6 +313,8 @@ class _DailyFocusCard extends StatelessWidget {
           final metrics = _FocusMetrics(
             studiedSeconds: studiedSeconds,
             reviewCount: today.reviewCount,
+            goalMinutes: goalMinutes,
+            progress: progress,
           );
           final personalPanel = _PersonalProgressPanel(
             complete: complete,
@@ -424,10 +426,14 @@ class _FocusMetrics extends StatelessWidget {
   const _FocusMetrics({
     required this.studiedSeconds,
     required this.reviewCount,
+    required this.goalMinutes,
+    required this.progress,
   });
 
   final int studiedSeconds;
   final int reviewCount;
+  final int goalMinutes;
+  final double progress;
 
   @override
   Widget build(BuildContext context) {
@@ -445,10 +451,41 @@ class _FocusMetrics extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                faDurationPlain(studiedSeconds),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'از ${faNum(goalMinutes)} دقیقه هدف',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: Colors.white.withValues(alpha: 0.76),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 7,
+              color: const Color(0xFFA0F1D7),
+              backgroundColor: Colors.white.withValues(alpha: 0.16),
+            ),
+          ),
+          const SizedBox(height: 12),
           Wrap(
-            spacing: 18,
-            runSpacing: 8,
+            spacing: 20,
+            runSpacing: 10,
             children: [
               _FocusMetric(
                 icon: Icons.schedule_outlined,

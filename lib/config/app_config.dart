@@ -6,7 +6,7 @@ class AppConfig {
   AppConfig._();
 
   static const String appName = 'ردیاب مرور مطالعه';
-  static const String releaseVersion = '1.5.28';
+  static const String releaseVersion = '1.5.29';
   static const String creatorName = 'علیرضا هنرور';
   static const String creatorNameEnglish = 'Alireza Honarvar';
   static const String dbFileName = 'study_tracker.db';

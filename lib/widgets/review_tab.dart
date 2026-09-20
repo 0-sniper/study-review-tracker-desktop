@@ -19,6 +19,7 @@ class ReviewTab extends StatefulWidget {
     required this.selectedLesson,
     required this.scheduledReviews,
     required this.onDueReviewSelected,
+    required this.onDueReviewStarted,
     required this.reviewIntervalsDays,
     required this.onReviewIntervalsChanged,
     required this.dailyGoalMinutes,
@@ -33,6 +34,7 @@ class ReviewTab extends StatefulWidget {
   final Lesson? selectedLesson;
   final List<DueReview> scheduledReviews;
   final ValueChanged<int> onDueReviewSelected;
+  final ValueChanged<DueReview> onDueReviewStarted;
   final List<int> reviewIntervalsDays;
   final Future<void> Function(List<int>) onReviewIntervalsChanged;
   final int dailyGoalMinutes;
@@ -222,17 +224,6 @@ class _ReviewTabState extends State<ReviewTab> {
                 accent: accent,
                 running: viewModel.isRunning,
               ),
-              if (!viewModel.isRunning) ...[
-                const SizedBox(height: 14),
-                _ReviewPlanPanel(
-                  selectedLessonId: lesson.lessonId,
-                  scheduledReviews: widget.scheduledReviews,
-                  reviewIntervalsDays: widget.reviewIntervalsDays,
-                  onReviewSelected: widget.onDueReviewSelected,
-                  onReviewIntervalsChanged: widget.onReviewIntervalsChanged,
-                  onReviewDeleted: widget.onReviewDeleted,
-                ),
-              ],
             ],
           ),
         ),
@@ -252,7 +243,23 @@ class _ReviewTabState extends State<ReviewTab> {
                   accent,
                   showInlineControls: false,
                 )
-              : _startPanel(theme, viewModel, accent, today),
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _ReviewPlanPanel(
+                      selectedLessonId: lesson.lessonId,
+                      scheduledReviews: widget.scheduledReviews,
+                      reviewIntervalsDays: widget.reviewIntervalsDays,
+                      onReviewSelected: widget.onDueReviewSelected,
+                      onReviewStarted: widget.onDueReviewStarted,
+                      onReviewIntervalsChanged: widget.onReviewIntervalsChanged,
+                      onReviewDeleted: widget.onReviewDeleted,
+                    ),
+                    const SizedBox(height: 18),
+                    _startPanel(theme, viewModel, accent, today),
+                  ],
+                ),
         ),
       ],
     );
@@ -297,6 +304,7 @@ class _ReviewTabState extends State<ReviewTab> {
             scheduledReviews: widget.scheduledReviews,
             reviewIntervalsDays: widget.reviewIntervalsDays,
             onReviewSelected: widget.onDueReviewSelected,
+            onReviewStarted: widget.onDueReviewStarted,
             onReviewIntervalsChanged: widget.onReviewIntervalsChanged,
             onReviewDeleted: widget.onReviewDeleted,
           ),
@@ -472,6 +480,7 @@ class _ReviewPlanPanel extends StatefulWidget {
     required this.scheduledReviews,
     required this.reviewIntervalsDays,
     required this.onReviewSelected,
+    required this.onReviewStarted,
     required this.onReviewIntervalsChanged,
     required this.onReviewDeleted,
   });
@@ -480,6 +489,7 @@ class _ReviewPlanPanel extends StatefulWidget {
   final List<DueReview> scheduledReviews;
   final List<int> reviewIntervalsDays;
   final ValueChanged<int> onReviewSelected;
+  final ValueChanged<DueReview> onReviewStarted;
   final Future<void> Function(List<int>) onReviewIntervalsChanged;
   final Future<String?> Function(int sessionId) onReviewDeleted;
 
@@ -724,6 +734,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                   countBackground: colors.errorContainer,
                   reviews: overdue,
                   onReviewSelected: widget.onReviewSelected,
+                  onReviewStarted: widget.onReviewStarted,
                   onReviewDeleted: widget.onReviewDeleted,
                 ),
                 const SizedBox(height: 10),
@@ -737,6 +748,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                   countBackground: colors.primaryContainer,
                   reviews: today,
                   onReviewSelected: widget.onReviewSelected,
+                  onReviewStarted: widget.onReviewStarted,
                   onReviewDeleted: widget.onReviewDeleted,
                 ),
                 const SizedBox(height: 10),
@@ -751,6 +763,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                   countBackground: colors.surfaceContainerHighest,
                   reviews: upcoming,
                   onReviewSelected: widget.onReviewSelected,
+                  onReviewStarted: widget.onReviewStarted,
                   onReviewDeleted: widget.onReviewDeleted,
                 ),
               ],
@@ -913,6 +926,7 @@ class _ReviewPlanSection extends StatefulWidget {
     required this.countBackground,
     required this.reviews,
     required this.onReviewSelected,
+    required this.onReviewStarted,
     required this.onReviewDeleted,
   });
 
@@ -924,6 +938,7 @@ class _ReviewPlanSection extends StatefulWidget {
   final Color countBackground;
   final List<DueReview> reviews;
   final ValueChanged<int> onReviewSelected;
+  final ValueChanged<DueReview> onReviewStarted;
   final Future<String?> Function(int sessionId) onReviewDeleted;
 
   @override
@@ -932,20 +947,21 @@ class _ReviewPlanSection extends StatefulWidget {
 
 class _ReviewPlanSectionState extends State<_ReviewPlanSection> {
   bool _expanded = false;
+  bool _showAll = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final visible = widget.reviews.take(3).toList();
+    final visible = _showAll ? widget.reviews : widget.reviews.take(3).toList();
     final colors = theme.colorScheme;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
-      padding: EdgeInsets.all(_expanded ? 10 : 4),
+      padding: EdgeInsets.all(_expanded ? 12 : 7),
       decoration: BoxDecoration(
-        color: widget.color.withValues(alpha: _expanded ? .06 : .025),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: widget.color.withValues(alpha: .12)),
+        color: widget.color.withValues(alpha: _expanded ? .09 : .045),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: widget.color.withValues(alpha: .16)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -993,6 +1009,20 @@ class _ReviewPlanSectionState extends State<_ReviewPlanSection> {
                       color: colors.onSurfaceVariant,
                     ),
                   ),
+                  if (widget.reviews.isNotEmpty) ...[
+                    const SizedBox(width: 2),
+                    IconButton(
+                      tooltip: 'شروع نزدیک‌ترین مرور',
+                      visualDensity: VisualDensity.compact,
+                      style: IconButton.styleFrom(
+                        foregroundColor: widget.color,
+                        backgroundColor: widget.color.withValues(alpha: .12),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      onPressed: () =>
+                          widget.onReviewStarted(widget.reviews.first),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1015,6 +1045,7 @@ class _ReviewPlanSectionState extends State<_ReviewPlanSection> {
                 color: widget.color,
                 onPressed: () =>
                     widget.onReviewSelected(review.lesson.lessonId!),
+                onStart: () => widget.onReviewStarted(review),
                 onDelete: review.sessionId == null
                     ? null
                     : () => widget.onReviewDeleted(review.sessionId!),
@@ -1031,15 +1062,18 @@ class _ReviewPlanSectionState extends State<_ReviewPlanSection> {
                   ),
                 ),
               ),
-            if (widget.reviews.length > visible.length)
-              Padding(
-                padding: const EdgeInsets.only(top: 7),
-                child: Text(
-                  '${faNum(widget.reviews.length - visible.length)} مورد دیگر',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+            if (widget.reviews.length > 3)
+              TextButton.icon(
+                onPressed: () => setState(() => _showAll = !_showAll),
+                icon: Icon(
+                  _showAll
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                ),
+                label: Text(
+                  _showAll
+                      ? 'نمایش کمتر'
+                      : '${faNum(widget.reviews.length - visible.length)} مورد دیگر',
                 ),
               ),
           ],
@@ -1054,12 +1088,14 @@ class _ReviewPlanRow extends StatelessWidget {
     required this.review,
     required this.color,
     required this.onPressed,
+    required this.onStart,
     required this.onDelete,
   });
 
   final DueReview review;
   final Color color;
   final VoidCallback onPressed;
+  final VoidCallback onStart;
   final Future<String?> Function()? onDelete;
 
   Future<void> _confirmDelete(BuildContext context) async {
@@ -1193,6 +1229,13 @@ class _ReviewPlanRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'شروع این مرور',
+                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                  visualDensity: VisualDensity.compact,
+                  color: color,
+                  onPressed: onStart,
+                ),
                 IconButton(
                   tooltip: 'حذف از صف مرور',
                   icon: const Icon(Icons.close_rounded, size: 18),

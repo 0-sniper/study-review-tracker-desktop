@@ -74,7 +74,8 @@ void main() {
     expect(stored.single.durationSeconds, greaterThanOrEqualTo(5));
   });
 
-  test('a failed save keeps the session recoverable instead of losing it', () async {
+  test('a failed save keeps the session recoverable instead of losing it',
+      () async {
     final failing = _FailingReviewRepository(appDatabase.db);
     final viewModel = ActiveReviewViewModel(reviewRepository: failing);
     addTearDown(viewModel.dispose);
@@ -152,7 +153,8 @@ void main() {
     expect(await reviews.getAll(), hasLength(1));
   });
 
-  test('elapsedListenable ticks once a second while running, independent of '
+  test(
+      'elapsedListenable ticks once a second while running, independent of '
       'the ChangeNotifier', () async {
     // The review tab subscribes the timer readout to this instead of the
     // whole ActiveReviewViewModel, so a tick no longer rebuilds the entire
@@ -179,16 +181,15 @@ void main() {
     expect(
       viewModel.elapsedListenable.value,
       Duration.zero,
-      reason:
-          'the reset after a successful stop zeroes the notifier '
+      reason: 'the reset after a successful stop zeroes the notifier '
           'along with the accumulator',
     );
   });
 
   test('lesson switching is blocked while a session exists', () async {
     final reviews = ReviewRepository(appDatabase.db);
-    final other = await LessonRepository(appDatabase.db)
-        .create('شیمی', null, null);
+    final other =
+        await LessonRepository(appDatabase.db).create('شیمی', null, null);
     final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
     addTearDown(viewModel.dispose);
 
@@ -222,6 +223,7 @@ void main() {
                 selectedLesson: lesson,
                 scheduledReviews: const [],
                 onDueReviewSelected: (_) {},
+                onDueReviewStarted: (_) {},
                 reviewIntervalsDays: const [1, 3, 7],
                 onReviewIntervalsChanged: (_) async {},
                 dailyGoalMinutes: 30,
