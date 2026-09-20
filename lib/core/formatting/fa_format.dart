@@ -120,12 +120,13 @@ String faTime(DateTime dateTime) {
 
 /// `۰۸:۴۸ – ۰۹:۳۹` as one LTR run, so the start always appears first.
 String faTimeRange(DateTime start, DateTime end) {
-  final local = (DateTime value) {
+  String local(DateTime value) {
     final v = value.toLocal();
     return toPersianDigits(
       '${v.hour.toString().padLeft(2, '0')}:${v.minute.toString().padLeft(2, '0')}',
     );
-  };
+  }
+
   return ltr('${local(start)} – ${local(end)}');
 }
 

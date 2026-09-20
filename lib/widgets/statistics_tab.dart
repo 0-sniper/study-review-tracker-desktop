@@ -10,7 +10,7 @@ import 'trend_chart.dart';
 
 class StatisticsTab extends StatelessWidget {
   const StatisticsTab({
-    super.key,
+    super.key, 
     required this.stats,
     required this.dailyActivity,
     required this.insights,
@@ -42,8 +42,7 @@ class StatisticsTab extends StatelessWidget {
       return const EmptyStateView(
         icon: Icons.insights_outlined,
         title: 'هنوز آماری برای نمایش نیست',
-        message:
-            'یک درس اضافه کنید و اولین مرور را ثبت کنید تا نمودارها '
+        message: 'یک درس اضافه کنید و اولین مرور را ثبت کنید تا نمودارها '
             'و بینش‌ها ساخته شوند.',
       );
     }
@@ -287,22 +286,14 @@ class _DailyFocusCard extends StatelessWidget {
     final personalSummary = today.reviewCount == 0
         ? 'اولین مرور امروز، روند شخصی شما را آغاز می‌کند.'
         : complete
-        ? 'هدف شخصی امروز شما با ${faNum(today.reviewCount)} مرور کامل شد.'
-        : '${faDurationPlain(remaining)} تا هدف شخصی امروزتان باقی مانده است.';
+            ? 'هدف شخصی امروز شما با ${faNum(today.reviewCount)} مرور کامل شد.'
+            : '${faDurationPlain(remaining)} تا هدف شخصی امروزتان باقی مانده است.';
 
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: LinearGradient(
-          colors: [
-            const Color(0xFF087F87),
-            Color.lerp(const Color(0xFF087F87), colors.primary, 0.62)!,
-            const Color(0xFF145F9D),
-          ],
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-        ),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        gradient: AppGradients.dailyFocus,
         boxShadow: [
           BoxShadow(
             color: colors.primary.withValues(alpha: 0.22),
@@ -635,8 +626,7 @@ class _RecommendationsCard extends StatelessWidget {
               _RecommendationRow(
                 icon: Icons.check_circle_outline_rounded,
                 iconColor: colors.primary,
-                text:
-                    'وضعیت مرور درس‌هات خوبه؛ فعلاً هیچ‌کدوم در آستانهٔ '
+                text: 'وضعیت مرور درس‌هات خوبه؛ فعلاً هیچ‌کدوم در آستانهٔ '
                     'فراموشی نیست.',
                 onTap: null,
               )
@@ -742,8 +732,8 @@ class _ResponsiveStatGrid extends StatelessWidget {
         final desiredColumns = constraints.maxWidth >= 1080
             ? 4
             : constraints.maxWidth >= 620
-            ? 2
-            : 1;
+                ? 2
+                : 1;
         final columns = desiredColumns.clamp(1, children.length);
         const spacing = 12.0;
         final cardWidth =

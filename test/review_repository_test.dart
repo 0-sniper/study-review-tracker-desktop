@@ -175,6 +175,19 @@ void main() {
   });
 
   group('update', () {
+    test('rejects lesson names longer than 200 characters', () async {
+      final lessonId = await createLesson();
+      final longName = 'الف' * 201;
+
+      expect(
+        () => lessons.update(lessonId, longName, null, null),
+        throwsA(isA<ValidationException>()),
+      );
+
+      final unchanged = await lessons.getById(lessonId);
+      expect(unchanged?.name, 'زیست‌شناسی');
+    });
+
     test('preserves the recorded active duration by default', () async {
       final lessonId = await createLesson();
       final start = DateTime.now().subtract(const Duration(hours: 2));
@@ -352,7 +365,7 @@ void main() {
         final updated = await reviews.setCountsAsReview([
           a.sessionId!,
           b.sessionId!,
-        ], countsAsReview: true);
+        ], countsAsReview: true,);
         expect(updated, 2);
 
         final flagged = await reviews.getFlaggedSessions();
@@ -380,7 +393,7 @@ void main() {
 
         final updated = await reviews.setCountsAsReview([
           created.sessionId!,
-        ], countsAsReview: false);
+        ], countsAsReview: false,);
         expect(updated, 1);
         expect(await reviews.getFlaggedSessions(), isEmpty);
       },
@@ -398,7 +411,7 @@ void main() {
 
       final updated = await reviews.setCountsAsReview([
         created.sessionId!,
-      ], countsAsReview: true);
+      ], countsAsReview: true,);
       expect(updated, 0);
       expect(await reviews.getFlaggedSessions(), isEmpty);
     });

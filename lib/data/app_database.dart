@@ -176,7 +176,7 @@ class AppDatabase {
       // from the review queue even though the rows remained in history.
       await db.update('review_sessions', {
         'counts_as_review': 0,
-      }, where: 'deleted_at IS NULL');
+      }, where: 'deleted_at IS NULL',);
     }
     if (oldVersion < 7) {
       // There is no reliable way to infer whether a legacy study session was
@@ -185,7 +185,7 @@ class AppDatabase {
       // user can enter it.
       await db.update('review_sessions', {
         'counts_as_review': 0,
-      }, where: 'deleted_at IS NULL');
+      }, where: 'deleted_at IS NULL',);
     }
     // Version 4 adds no columns, only the composite indexes below.
     await _createIndexes(db);

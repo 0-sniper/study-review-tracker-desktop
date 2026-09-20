@@ -46,7 +46,7 @@ class ReviewRepository {
     final duration =
         activeDuration?.inSeconds ?? endTime.difference(startTime).inSeconds;
     if (duration < AppConfig.minSessionSeconds) {
-      throw ValidationException(
+      throw const ValidationException(
         'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.',
       );
     }
@@ -123,7 +123,7 @@ class ReviewRepository {
       );
     }
     if (duration.inSeconds < AppConfig.minSessionSeconds) {
-      throw ValidationException(
+      throw const ValidationException(
         'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.',
       );
     }

@@ -322,7 +322,7 @@ void main() {
 
       final error = await viewModel.markSessionsAsReview([
         created.sessionId!,
-      ], countsAsReview: true);
+      ], countsAsReview: true,);
 
       expect(error, isNull);
       expect(

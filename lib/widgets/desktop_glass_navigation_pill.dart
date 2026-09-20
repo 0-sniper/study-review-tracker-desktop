@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
 import 'liquid_glass_nav_bar.dart';
 
 /// A light desktop navigation control with Persian labels that stay visible.
@@ -20,21 +21,18 @@ class DesktopGlassNavigationPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
     return RepaintBoundary(
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
-          color: isDark ? const Color(0xFF1B292B) : const Color(0xFFF6F9F8),
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.11)
-                : const Color(0xFFDCEBE7),
-          ),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          color: colors.surfaceContainerHigh,
+          border: Border.all(color: colors.outlineVariant),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.045),
+              color: colors.shadow.withValues(alpha: isDark ? 0.22 : 0.05),
               blurRadius: 12,
               offset: const Offset(0, 4),
             ),
@@ -87,12 +85,10 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final foreground = widget.selected
-        ? Colors.white
-        : _hovered
-        ? const Color(0xFF167A73)
-        : isDark
-        ? colors.onSurfaceVariant
-        : const Color(0xFF516360);
+      ? colors.onPrimary
+      : _hovered
+      ? colors.primary
+      : colors.onSurfaceVariant;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -108,7 +104,7 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
             color: Colors.transparent,
             child: InkWell(
               onTap: widget.onTap,
-              borderRadius: BorderRadius.circular(21),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
                 curve: Curves.easeOutCubic,
@@ -117,12 +113,11 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(21),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   color: widget.selected
-                      ? const Color(0xFF12877D)
+                      ? colors.primary
                       : _hovered
-                      ? const Color(0xFF2B7D7A)
-                            .withValues(alpha: isDark ? 0.18 : 0.075)
+                      ? colors.primary.withValues(alpha: isDark ? 0.18 : 0.08)
                       : Colors.transparent,
                 ),
                 child: Row(

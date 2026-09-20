@@ -63,7 +63,8 @@ class ActivityHeatmap extends StatelessWidget {
                   physics: const NeverScrollableScrollPhysics(),
                   padding: EdgeInsets.zero,
                   itemCount: _cellCount,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: _columns,
                     crossAxisSpacing: gap,
                     mainAxisSpacing: gap,
@@ -84,8 +85,9 @@ class ActivityHeatmap extends StatelessWidget {
 
   Color _cellColor(ThemeData theme, int count) {
     final primary = theme.colorScheme.primary;
-    if (count == 0)
+    if (count == 0) {
       return theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.58);
+    }
     if (count == 1) return primary.withValues(alpha: 0.30);
     if (count <= 3) return primary.withValues(alpha: 0.60);
     return primary.withValues(alpha: 0.92);

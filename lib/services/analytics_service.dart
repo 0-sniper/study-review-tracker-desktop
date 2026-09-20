@@ -322,8 +322,9 @@ class AnalyticsService {
     final candidates = <LessonRecommendation>[];
     for (final entry in summaryByLesson.entries) {
       final lessonName = lessonNameById[entry.key];
-      if (lessonName == null)
+      if (lessonName == null) {
         continue; // archived/soft-deleted since the digest was built
+      }
 
       final daysSince = referenceTime
           .difference(entry.value.lastReviewedAt)

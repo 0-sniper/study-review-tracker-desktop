@@ -61,6 +61,9 @@ class LessonRepository {
     if (trimmed.isEmpty) {
       throw const ValidationException('نام درس را وارد کنید.');
     }
+    if (trimmed.length > 200) {
+      throw const ValidationException('نام درس نباید بیشتر از ۲۰۰ نویسه باشد.');
+    }
     try {
       final count = await db.update(
         'lessons',
@@ -74,7 +77,7 @@ class LessonRepository {
         whereArgs: [lessonId],
       );
       if (count == 0) {
-        throw ValidationException('درس موردنظر پیدا نشد.');
+        throw const ValidationException('درس موردنظر پیدا نشد.');
       }
     } on DatabaseException catch (e) {
       if (e.isUniqueConstraintError()) {
@@ -115,7 +118,7 @@ class LessonRepository {
       whereArgs: [lessonId],
     );
     if (count == 0) {
-      throw ValidationException('درس موردنظر پیدا نشد.');
+      throw const ValidationException('درس موردنظر پیدا نشد.');
     }
   }
 
@@ -129,7 +132,7 @@ class LessonRepository {
       whereArgs: [lessonId],
     );
     if (count == 0) {
-      throw ValidationException('درس موردنظر پیدا نشد.');
+      throw const ValidationException('درس موردنظر پیدا نشد.');
     }
   }
 }

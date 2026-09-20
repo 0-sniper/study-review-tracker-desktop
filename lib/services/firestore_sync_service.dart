@@ -143,7 +143,7 @@ class FirestoreSyncService {
               'email': signedInUser.email,
               'createdAt': nowIso,
               'updatedAt': nowIso,
-            }, SetOptions(merge: true));
+            }, SetOptions(merge: true),);
       }
       return null;
     } on FirebaseAuthException catch (e) {
@@ -798,7 +798,7 @@ class FirestoreSyncService {
       await database.insert('sync_meta', {
         'key': 'device_id',
         'value': deviceId,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }, conflictAlgorithm: ConflictAlgorithm.replace,);
       return deviceId;
     }
     return rows.first['value'] as String;

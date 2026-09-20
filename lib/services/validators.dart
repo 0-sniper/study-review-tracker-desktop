@@ -23,7 +23,7 @@ class Validators {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
     }
     if (end.difference(start).inSeconds < AppConfig.minSessionSeconds) {
-      throw ValidationException(
+      throw const ValidationException(
         'هر مرور باید دست‌کم ${AppConfig.minSessionSeconds} ثانیه باشد.',
       );
     }

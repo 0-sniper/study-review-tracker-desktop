@@ -1,5 +1,24 @@
 import 'package:flutter/material.dart';
 
+class AppRadius {
+  const AppRadius._();
+
+  static const double xs = 10;
+  static const double sm = 14;
+  static const double md = 20;
+  static const double lg = 28;
+}
+
+class AppGradients {
+  const AppGradients._();
+
+  static const LinearGradient dailyFocus = LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [Color(0xFF142422), Color(0xFF5E4D26), Color(0xFF936125)],
+  );
+}
+
 const Color _seedColor = Color(0xFF0E6E63);
 
 const List<Color> lessonPalette = [

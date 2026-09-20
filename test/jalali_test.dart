@@ -100,20 +100,20 @@ void main() {
 
   group('addMonths', () {
     test('advances within a year', () {
-      expect(Jalali(1404, 3, 15).addMonths(2), Jalali(1404, 5, 15));
+      expect(Jalali(1404, 3, 15).addMonths(2), const Jalali(1404, 5, 15));
     });
 
     test('rolls over into the next year', () {
-      expect(Jalali(1404, 11, 10).addMonths(3), Jalali(1405, 2, 10));
+      expect(Jalali(1404, 11, 10).addMonths(3), const Jalali(1405, 2, 10));
     });
 
     test('rolls back into the previous year', () {
-      expect(Jalali(1404, 2, 10).addMonths(-3), Jalali(1403, 11, 10));
+      expect(Jalali(1404, 2, 10).addMonths(-3), const Jalali(1403, 11, 10));
     });
 
     test('clamps the day when the target month is shorter', () {
       // Farvardin (month 1) has 31 days; Aban (month 8) has 30.
-      expect(Jalali(1404, 1, 31).addMonths(7), Jalali(1404, 8, 30));
+      expect(Jalali(1404, 1, 31).addMonths(7), const Jalali(1404, 8, 30));
     });
   });
 
@@ -122,6 +122,6 @@ void main() {
     final later = Jalali(1405, 1, 1);
     expect(earlier.compareTo(later), lessThan(0));
     expect(later.compareTo(earlier), greaterThan(0));
-    expect(earlier.compareTo(Jalali(1404, 6, 24)), 0);
+    expect(earlier.compareTo(const Jalali(1404, 6, 24)), 0);
   });
 }

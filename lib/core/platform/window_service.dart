@@ -101,11 +101,14 @@ class WindowService with WindowListener {
       final height = (map['height'] as num?)?.toDouble();
       final x = (map['x'] as num?)?.toDouble();
       final y = (map['y'] as num?)?.toDouble();
-      if (width == null || height == null || x == null || y == null)
+      if (width == null || height == null || x == null || y == null) {
         return null;
+      }
       // A monitor that has since been unplugged would otherwise restore the
       // window off-screen with no way to reach its title bar.
-      if (x < -2000 || y < -2000 || x > 20000 || y > 20000) return null;
+      if (x < -2000 || y < -2000 || x > 20000 || y > 20000) {
+        return null;
+      }
       return (
         size: Size(
           width.clamp(minimumSize.width, 10000),
