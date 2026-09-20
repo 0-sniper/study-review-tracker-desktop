@@ -13,16 +13,18 @@ import '../utils/time_utils.dart';
 import '../view_models/active_review_view_model.dart';
 
 // Layout rules for this screen (keep them when editing):
-//  * Exactly ONE boxed surface: the stage card. The queue panel inside it is
-//    the only nested surface, and it is a quiet one.
-//  * The lesson accent colour drives the timer glow, the primary button and
-//    the "today" tab. Red (colorScheme.error) is reserved for overdue.
-//  * The primary action ("شروع مرور") must stay visible without scrolling on
-//    a ~720px-high window, so the stage card never grows taller than that.
-//  * Each fact appears once: the queue counts live in the tabs, and the list
-//    below shows only the selected tab's items.
-//  * Never build one string out of Persian words + digits + separators; put
-//    each piece in its own Text so bidi can't reorder it.
+//  * At most ONE surface level: the queue panel is the only boxed thing.
+//    The session column (header, timer, form) sits directly on the page.
+//  * The lesson accent colour is used for the timer, the primary button and
+//    the "today" tab only. Everything else is neutral ColorScheme roles.
+//    Red (colorScheme.error) is reserved for overdue.
+//  * The primary action ("شروع مرور") must be visible without scrolling on a
+//    ~720px-high window.
+//  * Each fact appears once. The queue counts live in the tabs; the list below
+//    only shows the selected tab's items.
+//  * Never build one string out of Persian words + digits + separators and
+//    hope bidi works. Put each piece in its own Text and pin sentences with
+//    rtl() from fa_format.dart.
 
 class ReviewTab extends StatefulWidget {
   const ReviewTab({
@@ -139,25 +141,45 @@ class _ReviewTabState extends State<ReviewTab> {
 
         return LayoutBuilder(
           builder: (context, constraints) {
-            final desktopLayout = constraints.maxWidth >= 760;
-            final verticalPadding = constraints.maxHeight < 560 ? 20.0 : 36.0;
-            final bottomPadding = desktopLayout ? verticalPadding : 156.0;
+            final wide = constraints.maxWidth >= 760;
+            // A 1366x720 window leaves ~625px under the top bar. Compact mode
+            // tightens the gaps so the whole start form (button included)
+            // fits without scrolling.
+            final compact = constraints.maxHeight < 680;
+            final verticalPadding = compact ? 20.0 : 32.0;
+            final horizontalPadding = wide ? 32.0 : 20.0;
+            // On phones the floating nav bar overlaps the bottom edge.
+            final bottomPadding = wide ? verticalPadding : 156.0;
+            final available = constraints.hasBoundedHeight
+                ? constraints.maxHeight - verticalPadding - bottomPadding
+                : 0.0;
 
+            // Centred vertically when there is room, scrolls when there isn't.
             return SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
-                desktopLayout ? 32 : 20,
+                horizontalPadding,
                 verticalPadding,
-                desktopLayout ? 32 : 20,
+                horizontalPadding,
                 bottomPadding,
               ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: desktopLayout ? 1080 : 480,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: available > 0 ? available : 0,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: wide ? 960 : 480),
+                    child: wide
+                        ? _desktopBody(
+                            theme,
+                            viewModel,
+                            lesson,
+                            accent,
+                            today,
+                            compact: compact,
+                          )
+                        : _mobileBody(theme, viewModel, lesson, accent, today),
                   ),
-                  child: desktopLayout
-                      ? _desktopBody(theme, viewModel, lesson, accent, today)
-                      : _mobileBody(theme, viewModel, lesson, accent, today),
                 ),
               ),
             );
@@ -172,58 +194,44 @@ class _ReviewTabState extends State<ReviewTab> {
     ActiveReviewViewModel viewModel,
     Lesson lesson,
     Color accent,
-    PeriodSummary? today,
-  ) {
-    return _StageCard(
-      accent: accent,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              flex: 4,
-              child: _sessionColumn(
-                theme,
-                viewModel,
-                lesson,
-                accent,
-                today,
-                timerSize: 216,
-                inlineControls: false,
-                showStartForm: false,
-              ),
+    PeriodSummary? today, {
+    required bool compact,
+  }) {
+    final session = _sessionColumn(
+      theme,
+      viewModel,
+      lesson,
+      accent,
+      today,
+      timerSize: compact ? 168 : 208,
+      gap: compact ? 16 : 24,
+      inlineControls: false,
+    );
+
+    // While a session runs, show only the timer: no queue to distract.
+    if (viewModel.isRunning) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: session,
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 5,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: session,
             ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-              child: _VerticalAccentDivider(),
-            ),
-            Expanded(
-              flex: 5,
-              child: viewModel.isRunning
-                  ? _runningPanel(theme, viewModel, accent)
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _startPanel(theme, viewModel, accent, today),
-                        const SizedBox(height: 20),
-                        _ReviewPlanPanel(
-                          selectedLessonId: lesson.lessonId,
-                          accent: accent,
-                          scheduledReviews: widget.scheduledReviews,
-                          reviewIntervalsDays: widget.reviewIntervalsDays,
-                          onReviewSelected: widget.onDueReviewSelected,
-                          onReviewStarted: widget.onDueReviewStarted,
-                          onReviewIntervalsChanged:
-                              widget.onReviewIntervalsChanged,
-                          onReviewDeleted: widget.onReviewDeleted,
-                        ),
-                      ],
-                    ),
-            ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(width: 40),
+        Expanded(flex: 4, child: _reviewPlan(lesson, accent)),
+      ],
     );
   }
 
@@ -234,42 +242,42 @@ class _ReviewTabState extends State<ReviewTab> {
     Color accent,
     PeriodSummary? today,
   ) {
-    return _StageCard(
-      accent: accent,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sessionColumn(
-            theme,
-            viewModel,
-            lesson,
-            accent,
-            today,
-            timerSize: 188,
-            inlineControls: !_usesDesktopOverlay,
-            showStartForm: false,
-          ),
-          if (!viewModel.isRunning) ...[
-            const SizedBox(height: 24),
-            _startPanel(theme, viewModel, accent, today),
-            const SizedBox(height: 20),
-            _ReviewPlanPanel(
-              selectedLessonId: lesson.lessonId,
-              accent: accent,
-              scheduledReviews: widget.scheduledReviews,
-              reviewIntervalsDays: widget.reviewIntervalsDays,
-              onReviewSelected: widget.onDueReviewSelected,
-              onReviewStarted: widget.onDueReviewStarted,
-              onReviewIntervalsChanged: widget.onReviewIntervalsChanged,
-              onReviewDeleted: widget.onReviewDeleted,
-            ),
-          ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sessionColumn(
+          theme,
+          viewModel,
+          lesson,
+          accent,
+          today,
+          timerSize: 184,
+          gap: 24,
+          inlineControls: !_usesDesktopOverlay,
+        ),
+        if (!viewModel.isRunning) ...[
+          const SizedBox(height: 28),
+          _reviewPlan(lesson, accent),
         ],
-      ),
+      ],
     );
   }
 
+  Widget _reviewPlan(Lesson lesson, Color accent) {
+    return _ReviewPlanPanel(
+      selectedLessonId: lesson.lessonId,
+      accent: accent,
+      scheduledReviews: widget.scheduledReviews,
+      reviewIntervalsDays: widget.reviewIntervalsDays,
+      onReviewSelected: widget.onDueReviewSelected,
+      onReviewStarted: widget.onDueReviewStarted,
+      onReviewIntervalsChanged: widget.onReviewIntervalsChanged,
+      onReviewDeleted: widget.onReviewDeleted,
+    );
+  }
+
+  /// Header + timer + either the start form or the running controls.
   Widget _sessionColumn(
     ThemeData theme,
     ActiveReviewViewModel viewModel,
@@ -277,19 +285,15 @@ class _ReviewTabState extends State<ReviewTab> {
     Color accent,
     PeriodSummary? today, {
     required double timerSize,
+    required double gap,
     required bool inlineControls,
-    required bool showStartForm,
   }) {
     final running = viewModel.isRunning;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _LessonIdentityHeader(
-          lesson: lesson,
-          accent: accent,
-          running: running,
-        ),
+        _LessonHeader(lesson: lesson, accent: accent, running: running),
         if (running && viewModel.sessionTitle.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
@@ -303,9 +307,9 @@ class _ReviewTabState extends State<ReviewTab> {
             ),
           ),
         ],
-        const SizedBox(height: 22),
+        SizedBox(height: gap),
         Center(
-          child: _TimerSurface(
+          child: _TimerDisplay(
             elapsed: viewModel.elapsedListenable,
             accent: accent,
             running: running,
@@ -313,11 +317,11 @@ class _ReviewTabState extends State<ReviewTab> {
             size: timerSize,
           ),
         ),
-        const SizedBox(height: 22),
+        SizedBox(height: gap),
         if (running)
           ..._runningControls(theme, viewModel, inlineControls: inlineControls)
-        else if (showStartForm)
-          ..._startControls(theme, viewModel, accent, today),
+        else
+          ..._startControls(theme, viewModel, accent, today, gap: gap),
       ],
     );
   }
@@ -326,8 +330,9 @@ class _ReviewTabState extends State<ReviewTab> {
     ThemeData theme,
     ActiveReviewViewModel viewModel,
     Color accent,
-    PeriodSummary? today,
-  ) {
+    PeriodSummary? today, {
+    required double gap,
+  }) {
     final colors = theme.colorScheme;
     // White on the lighter lesson colours measured as low as 3.85:1.
     final onAccent =
@@ -342,13 +347,13 @@ class _ReviewTabState extends State<ReviewTab> {
         textInputAction: TextInputAction.done,
         maxLength: 80,
         decoration: InputDecoration(
-          labelText: 'عنوان این مرور',
+          labelText: 'عنوان این مرور (اختیاری)',
           hintText: 'مثلاً مشتق — جلسهٔ ۲',
           prefixIcon: const Icon(Icons.drive_file_rename_outline_rounded),
           counterText: '',
-          filled: true,
-          fillColor: colors.surfaceContainerHighest.withValues(alpha: 0.55),
-          enabledBorder: _outline(colors.outline.withValues(alpha: 0.45), 1),
+          // An explicit outline so it reads as an input, not a disabled button.
+          filled: false,
+          enabledBorder: _outline(colors.outline.withValues(alpha: 0.55), 1),
           focusedBorder: _outline(accent, 2),
         ),
       ),
@@ -356,13 +361,23 @@ class _ReviewTabState extends State<ReviewTab> {
       Center(
         // Same wording as manual_review_dialog.dart and history_tab.dart: this
         // flag only controls the review queue, not any statistic. Every stat,
-        // the heatmap and the trend chart count every active session.
+        // the heatmap, and the trend chart already count every active session
+        // regardless of it.
         child: FilterChip(
           label: const Text('این جلسه در صف مرور محاسبه شود'),
           selected: _countsAsReview,
           onSelected: (value) => setState(() => _countsAsReview = value),
+          // An explicit on/off icon: without it the unselected chip is a grey
+          // pill that reads as a button, not a toggle.
+          showCheckmark: false,
+          avatar: Icon(
+            _countsAsReview
+                ? Icons.check_circle_rounded
+                : Icons.radio_button_unchecked_rounded,
+            size: 18,
+            color: _countsAsReview ? accent : colors.onSurfaceVariant,
+          ),
           selectedColor: accent.withValues(alpha: 0.16),
-          checkmarkColor: accent,
           side: BorderSide(
             color: _countsAsReview ? accent : colors.outlineVariant,
           ),
@@ -377,9 +392,6 @@ class _ReviewTabState extends State<ReviewTab> {
           textStyle: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w800,
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
         ),
         onPressed: () => _startReview(viewModel),
         icon: const Icon(Icons.play_arrow_rounded),
@@ -393,8 +405,8 @@ class _ReviewTabState extends State<ReviewTab> {
           label: const Text('ثبت مرور دستی'),
         ),
       ),
-      Divider(height: 32, color: colors.outlineVariant),
-      _DailyGoalCard(
+      Divider(height: gap + 8, color: colors.outlineVariant),
+      _DailyGoal(
         today: today,
         goalMinutes: widget.dailyGoalMinutes,
         accent: accent,
@@ -440,36 +452,30 @@ class _ReviewTabState extends State<ReviewTab> {
           ],
         )
       else
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerHighest.withValues(alpha: 0.6),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-          ),
-          child: Row(
-            children: [
-              Icon(
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              viewModel.isPaused
+                  ? Icons.pause_circle_outline_rounded
+                  : Icons.timer_outlined,
+              size: 18,
+              color:
+                  viewModel.isPaused ? colors.tertiary : colors.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
                 viewModel.isPaused
-                    ? Icons.pause_circle_outline_rounded
-                    : Icons.timer_outlined,
-                size: 18,
-                color: viewModel.isPaused
-                    ? colors.tertiary
-                    : colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  viewModel.isPaused
-                      ? 'مرور متوقف است؛ از کنترل شناور ادامه دهید.'
-                      : 'مرور در حال اجراست؛ کنترل‌ها پایینِ سمت راست هستند.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+                    ? 'مرور متوقف است؛ از کنترل شناور ادامه دهید.'
+                    : 'مرور در حال اجراست؛ کنترل‌ها پایینِ سمت راست هستند.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       const SizedBox(height: 12),
       Center(
@@ -484,115 +490,19 @@ class _ReviewTabState extends State<ReviewTab> {
       ),
     ];
   }
-
-  Widget _startPanel(
-    ThemeData theme,
-    ActiveReviewViewModel viewModel,
-    Color accent,
-    PeriodSummary? today,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: _startControls(theme, viewModel, accent, today),
-    );
-  }
-
-  Widget _runningPanel(
-    ThemeData theme,
-    ActiveReviewViewModel viewModel,
-    Color accent,
-  ) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: _runningControls(
-        theme,
-        viewModel,
-        inlineControls: false,
-      ),
-    );
-  }
 }
 
 OutlineInputBorder _outline(Color color, double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.sm),
+      borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: color, width: width),
     );
-
-// ---------------------------------------------------------------------------
-// Stage card: the single boxed surface of this screen
-// ---------------------------------------------------------------------------
-
-/// One calm, slightly translucent surface with a soft accent-tinted shadow.
-/// Everything else (header, timer, form, queue) lives directly on it.
-class _StageCard extends StatelessWidget {
-  const _StageCard({required this.accent, required this.child});
-
-  final Color accent;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(28),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: accent.withValues(alpha: 0.14)),
-        boxShadow: [
-          BoxShadow(
-            color: accent.withValues(alpha: 0.07),
-            blurRadius: 32,
-            offset: const Offset(0, 14),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
-}
-
-class _VerticalAccentDivider extends StatelessWidget {
-  const _VerticalAccentDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final height = constraints.maxHeight.isFinite ? constraints.maxHeight : 320.0;
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            Container(
-              width: 1,
-              height: height,
-              color: colors.outlineVariant,
-            ),
-            Container(
-              width: 3,
-              height: 72,
-              decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Session column pieces
 // ---------------------------------------------------------------------------
 
-class _LessonIdentityHeader extends StatelessWidget {
-  const _LessonIdentityHeader({
+class _LessonHeader extends StatelessWidget {
+  const _LessonHeader({
     required this.lesson,
     required this.accent,
     required this.running,
@@ -607,38 +517,23 @@ class _LessonIdentityHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Row(
-      mainAxisSize: MainAxisSize.max,
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Container(
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: accent.withValues(alpha: 0.32), width: 2),
-          ),
-          child: CircleAvatar(
-            radius: 23,
-            backgroundColor: accent,
-            foregroundColor: Colors.white,
-            child: Text(
-              lessonInitial(lesson.name),
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
+        CircleAvatar(
+          radius: 22,
+          backgroundColor: accent,
+          foregroundColor: Colors.white,
+          child: Text(
+            lessonInitial(lesson.name),
+            style: const TextStyle(fontWeight: FontWeight.w800),
           ),
         ),
         const SizedBox(width: 12),
-        Expanded(
+        Flexible(
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'جلسهٔ مطالعه',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: accent,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.1,
-                ),
-              ),
-              const SizedBox(height: 2),
               Text(
                 lesson.name,
                 maxLines: 1,
@@ -648,59 +543,39 @@ class _LessonIdentityHeader extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                 ),
               ),
+              const SizedBox(height: 2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: running ? accent : colors.outline,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    running ? 'در حال مطالعه' : 'آمادهٔ شروع',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
-        const SizedBox(width: 10),
-        _SessionStatusPill(running: running, accent: accent),
       ],
     );
   }
 }
 
-class _SessionStatusPill extends StatelessWidget {
-  const _SessionStatusPill({required this.running, required this.accent});
-
-  final bool running;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final color = running ? accent : colors.onSurfaceVariant;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            running ? Icons.circle : Icons.radio_button_unchecked,
-            size: 9,
-            color: color,
-          ),
-          const SizedBox(width: 6),
-          Text(
-            running ? 'در حال مطالعه' : 'آمادهٔ شروع',
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The timer: a radial gradient orb with a soft accent glow and a ring that
-/// thickens and brightens while a session runs. The readout is the only thing
-/// that changes per tick, so the rest of the tab does not rebuild.
-class _TimerSurface extends StatelessWidget {
-  const _TimerSurface({
+/// A plain ring with the readout inside. No gradient, no glow, and no play
+/// icon: it isn't a button, so it shouldn't look like one.
+class _TimerDisplay extends StatelessWidget {
+  const _TimerDisplay({
     required this.elapsed,
     required this.accent,
     required this.running,
@@ -708,6 +583,9 @@ class _TimerSurface extends StatelessWidget {
     required this.size,
   });
 
+  /// The only thing that changes per tick. Subscribing here instead of letting
+  /// the view model's `notifyListeners()` drive the whole tab keeps the rest of
+  /// the screen from rebuilding once a second.
   final ValueListenable<Duration> elapsed;
   final Color accent;
   final bool running;
@@ -719,73 +597,38 @@ class _TimerSurface extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final live = paused ? colors.tertiary : accent;
-
-    return SizedBox(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
       width: size,
       height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // Soft outer halo: the "gradient around the timer".
-          Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  live.withValues(alpha: running ? 0.24 : 0.15),
-                  live.withValues(alpha: 0.05),
-                  Colors.transparent,
-                ],
-                stops: const [0.0, 0.62, 1.0],
-              ),
-            ),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: running ? live : accent.withValues(alpha: 0.30),
+          width: running ? 4 : 2,
+        ),
+      ),
+      child: ValueListenableBuilder<Duration>(
+        valueListenable: elapsed,
+        builder: (context, value, _) => Text(
+          faStopwatch(value),
+          textDirection: TextDirection.ltr,
+          style: theme.textTheme.displaySmall?.copyWith(
+            color: running ? live : colors.onSurfaceVariant,
+            fontWeight: FontWeight.w800,
+            // Stops the readout jittering as digit widths change.
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
-          // The ring itself.
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 260),
-            width: size * 0.78,
-            height: size * 0.78,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
-              border: Border.all(
-                color: running ? live : accent.withValues(alpha: 0.30),
-                width: running ? 4 : 2,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: live.withValues(alpha: running ? 0.26 : 0.12),
-                  blurRadius: 26,
-                  spreadRadius: running ? 3 : 1,
-                ),
-              ],
-            ),
-            child: ValueListenableBuilder<Duration>(
-              valueListenable: elapsed,
-              builder: (context, value, _) => Text(
-                faStopwatch(value),
-                textDirection: TextDirection.ltr,
-                style: theme.textTheme.displaySmall?.copyWith(
-                  color: running ? live : colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w800,
-                  // Stops the readout jittering as digit widths change.
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
 /// Goal progress as one quiet row: title, thin bar, one line of numbers.
-class _DailyGoalCard extends StatelessWidget {
-  const _DailyGoalCard({
+class _DailyGoal extends StatelessWidget {
+  const _DailyGoal({
     required this.today,
     required this.goalMinutes,
     required this.accent,
@@ -804,11 +647,8 @@ class _DailyGoalCard extends StatelessWidget {
     final reviewCount = today?.reviewCount ?? 0;
     final studiedSeconds = today?.totalSeconds ?? 0;
     final targetSeconds = goalMinutes * 60;
-    final progress = targetSeconds == 0
-        ? 0.0
-        : studiedSeconds >= targetSeconds
-            ? 1.0
-            : studiedSeconds / targetSeconds;
+    final progress =
+        studiedSeconds >= targetSeconds ? 1.0 : studiedSeconds / targetSeconds;
     final remainingSeconds = (targetSeconds - studiedSeconds).clamp(
       0,
       targetSeconds,
@@ -854,26 +694,31 @@ class _DailyGoalCard extends StatelessWidget {
           minHeight: 6,
           borderRadius: BorderRadius.circular(99),
           color: accent,
-          backgroundColor: accent.withValues(alpha: 0.16),
+          backgroundColor: colors.outlineVariant.withValues(alpha: 0.6),
         ),
         const SizedBox(height: 8),
         Row(
           children: [
-            // No forced LTR: this is a Persian sentence with Persian numerals
-            // in it. Pinning it left-to-right rendered "۰ث از ۴۸۰ دقیقه" as
-            // "ث از 480 دقیقه٠٠".
+            // These are Persian sentences with numerals in them: never force
+            // LTR on the Text (that scrambled "۰ث از ۴۸۰ دقیقه" before). Pin
+            // the whole sentence RTL with rtl() from fa_format instead, and
+            // keep each sentence in its own Text so they can't reorder each
+            // other.
             Expanded(
               child: Text(
-                '${faDurationPlain(studiedSeconds)} از ${faNum(goalMinutes)} دقیقه',
+                rtl(
+                  '${faDurationPlain(studiedSeconds)} از '
+                  '${faNum(goalMinutes)} دقیقه',
+                ),
                 style: quiet,
               ),
             ),
-            // Its own Text: never share a string with the percent sign or a
-            // separator dot (that mix is what scrambled the old line).
             Text(
-              isComplete
-                  ? '${faNum(reviewCount)} مرور'
-                  : '${faDurationPlain(remainingSeconds)} مانده',
+              rtl(
+                isComplete
+                    ? '${faNum(reviewCount)} مرور'
+                    : '${faDurationPlain(remainingSeconds)} مانده',
+              ),
               style: quiet,
             ),
           ],
@@ -966,9 +811,9 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   _QueueBucket? _chosen;
   bool _showAll = false;
 
-  // This panel sits inside a ListenableBuilder driven by the one-second review
-  // ticker, so bucketing the plan in build() re-walked the whole list every
-  // second. Recomputed only when the data or the local calendar day changes.
+  // This panel sits inside a ListenableBuilder, so bucketing the plan in
+  // build() would re-walk the whole list on every rebuild. Recomputed only
+  // when the data or the local calendar day changes.
   List<DueReview> _overdue = const [];
   List<DueReview> _dueToday = const [];
   List<DueReview> _upcoming = const [];
@@ -1024,7 +869,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   }
 
   /// Keeps the buckets correct across a midnight rollover while the app stays
-  /// open, without recomputing them on every ticker rebuild.
+  /// open, without recomputing them on every rebuild.
   void _rebucketIfDayChanged() {
     if (_bucketedForDay != localMidnight(DateTime.now())) _rebucket();
   }
@@ -1112,17 +957,17 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
     final visible = _showAll ? reviews : reviews.take(_collapsedCount).toList();
     final hidden = reviews.length - visible.length;
 
-    // The queue is the one nested surface: quiet, so it doesn't fight the
-    // stage card, but clearly its own panel.
+    // Material (not Container) so the InkWells inside paint their splash on
+    // top of this surface instead of underneath it.
     return Material(
-      color: colors.surfaceContainerHighest.withValues(alpha: 0.40),
+      color: colors.surfaceContainerLow,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: colors.outlineVariant),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1266,7 +1111,7 @@ class _QueueTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: colors.outlineVariant)),
       ),
@@ -1390,8 +1235,6 @@ class _QueueRow extends StatelessWidget {
   final VoidCallback onStart;
   final Future<String?> Function()? onDelete;
 
-  bool get _isOverdue => bucket == _QueueBucket.overdue;
-
   Future<void> _confirmDelete(BuildContext context) async {
     if (onDelete == null) return;
     final confirmed = await showDialog<bool>(
@@ -1426,171 +1269,99 @@ class _QueueRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final title = review.title?.trim().isNotEmpty == true
+        ? review.title!
+        : review.lesson.name;
+    final subColor = bucket == _QueueBucket.overdue
+        ? colors.error
+        : colors.onSurfaceVariant;
+    final subStyle = theme.textTheme.bodySmall?.copyWith(color: subColor);
+    final semanticsDue = review.isFirstReview
+        ? 'اولین مرور'
+        : '${faDate(review.dueAt)}، مرور ${faNum(review.reviewCount + 1)}';
+
     return Semantics(
       button: true,
-      label: '${review.lesson.name}، ${_dateLabel()}',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onPressed,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 56),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              textDirection: TextDirection.rtl,
-              children: [
-                Icon(
-                  review.isFirstReview
-                      ? Icons.calendar_today_outlined
-                      : Icons.schedule_rounded,
-                  size: 17,
-                  color: _isOverdue ? colors.error : accent,
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        review.title?.trim().isNotEmpty == true
-                            ? review.title!
-                            : review.lesson.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+      label: '${review.lesson.name}، $semanticsDue',
+      child: InkWell(
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(height: 2),
+                    ),
+                    const SizedBox(height: 2),
+                    // Each piece in its own Text so the date, the separator
+                    // and the Persian word can't be reordered by bidi.
+                    if (review.isFirstReview)
+                      Text('اولین مرور', style: subStyle)
+                    else
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (_isOverdue) ...[
-                            Text(
-                              'عقب‌افتاده',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.error,
-                                fontWeight: FontWeight.w700,
-                              ),
+                          Text(faDate(review.dueAt), style: subStyle),
+                          Container(
+                            width: 3,
+                            height: 3,
+                            margin: const EdgeInsets.symmetric(horizontal: 7),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: subColor.withValues(alpha: 0.7),
                             ),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: _DateLabel(review: review),
+                          ),
+                          Text(
+                            'مرور ${faNum(review.reviewCount + 1)}',
+                            style: subStyle,
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                  ],
                 ),
-                const SizedBox(width: 4),
-                IconButton(
-                  tooltip: 'شروع این مرور',
-                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                  visualDensity: VisualDensity.compact,
-                  color: _isOverdue ? colors.error : accent,
-                  onPressed: onStart,
+              ),
+              IconButton.filledTonal(
+                tooltip: 'شروع این مرور',
+                onPressed: onStart,
+                icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                visualDensity: VisualDensity.compact,
+                style: IconButton.styleFrom(
+                  foregroundColor: accent,
+                  backgroundColor: accent.withValues(alpha: 0.12),
                 ),
+              ),
+              // Removing lives in a menu so it can't be hit by mistake next to
+              // the play button.
+              if (onDelete != null)
                 PopupMenuButton<String>(
-                  tooltip: 'گزینه‌های این مرور',
-                  icon: const Icon(Icons.more_vert_rounded, size: 18),
-                  itemBuilder: (context) => [
+                  tooltip: 'گزینه‌ها',
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    size: 20,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  onSelected: (_) => _confirmDelete(context),
+                  itemBuilder: (context) => const [
                     PopupMenuItem<String>(
                       value: 'remove',
-                      enabled: onDelete != null,
-                      child: const Row(
-                        children: [
-                          Icon(Icons.delete_outline_rounded, size: 18),
-                          SizedBox(width: 8),
-                          Text('خارج‌کردن از صف مرور'),
-                        ],
-                      ),
+                      child: Text('خارج‌کردن از صف مرور'),
                     ),
                   ],
-                  onSelected: (value) {
-                    if (value == 'remove') _confirmDelete(context);
-                  },
                 ),
-              ],
-            ),
+            ],
           ),
         ),
-      ),
-    );
-  }
-
-  String _dateLabel() {
-    if (review.isFirstReview) return 'اولین مرور';
-    return '${faDate(review.dueAt)} · مرور ${faNum(review.reviewCount + 1)}';
-  }
-}
-
-/// Date and stage as separate Texts. Building one string out of a Persian
-/// date, a middle dot and Persian digits let bidi reorder them.
-class _DateLabel extends StatelessWidget {
-  const _DateLabel({required this.review});
-
-  final DueReview review;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        );
-
-    if (review.isFirstReview) {
-      return Text(
-        'اولین مرور',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.right,
-        style: style,
-      );
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(
-            faDate(review.dueAt),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.right,
-            style: style,
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('·', style: style),
-        ),
-        Text(
-          'مرور ${faNum(review.reviewCount + 1)}',
-          style: style,
-        ),
-      ],
-    );
-  }
-}
-
-class _EmptyQueueMessage extends StatelessWidget {
-  const _EmptyQueueMessage();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
-      decoration: BoxDecoration(
-        color: colors.tertiaryContainer.withValues(alpha: .25),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-      ),
-      child: Text(
-        'هنوز برنامه‌ای برای مرور ثبت نشده است. درس را انتخاب کنید و اولین جلسه را شروع کنید.',
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyMedium,
       ),
     );
   }
@@ -1616,8 +1387,8 @@ class _ReviewIntervalSettings extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: colors.primaryContainer.withValues(alpha: .22),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1654,9 +1425,9 @@ class _ReviewIntervalSettings extends StatelessWidget {
                         suffixText: 'روز',
                         isDense: true,
                         filled: true,
-                        fillColor: colors.surface.withValues(alpha: .72),
+                        fillColor: colors.surface.withValues(alpha: 0.72),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                          borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide.none,
                         ),
                       ),
@@ -1685,6 +1456,38 @@ class _ReviewIntervalSettings extends StatelessWidget {
                     )
                   : const Icon(Icons.save_outlined),
               label: const Text('ذخیرهٔ فاصله‌ها'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyQueueMessage extends StatelessWidget {
+  const _EmptyQueueMessage();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 24, 8, 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.event_available_outlined,
+            size: 36,
+            color: colors.onSurfaceVariant.withValues(alpha: 0.6),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'هنوز برنامه‌ای برای مرور ثبت نشده است. '
+            'درس را انتخاب کنید و اولین جلسه را شروع کنید.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
           ),
         ],
