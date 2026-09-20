@@ -129,54 +129,29 @@ class _ReviewTabState extends State<ReviewTab> {
           builder: (context, constraints) {
             final desktopLayout = constraints.maxWidth >= 760;
             final verticalPadding = constraints.maxHeight < 560 ? 20.0 : 36.0;
+            final bottomPadding = desktopLayout ? verticalPadding : 156.0;
+            final available = constraints.hasBoundedHeight
+                ? constraints.maxHeight - verticalPadding - bottomPadding
+                : 0.0;
             return SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
                 desktopLayout ? 32 : 20,
                 verticalPadding,
                 desktopLayout ? 32 : 20,
-                desktopLayout ? 32 : 156,
+                bottomPadding,
               ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: desktopLayout ? 1040 : 480,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: EdgeInsets.all(desktopLayout ? 32 : 24),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(28),
-                          border: Border.all(
-                            color: accent.withValues(alpha: 0.16),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: accent.withValues(alpha: 0.08),
-                              blurRadius: 28,
-                              offset: const Offset(0, 12),
-                            ),
-                          ],
-                        ),
-                        child: desktopLayout
-                            ? _desktopBody(
-                                theme,
-                                viewModel,
-                                lesson,
-                                accent,
-                                today,
-                              )
-                            : _mobileBody(
-                                theme,
-                                viewModel,
-                                lesson,
-                                accent,
-                                today,
-                              ),
-                      ),
-                    ],
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: available > 0 ? available : 0,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: desktopLayout ? 960 : 480,
+                    ),
+                    child: desktopLayout
+                        ? _desktopBody(theme, viewModel, lesson, accent, today)
+                        : _mobileBody(theme, viewModel, lesson, accent, today),
                   ),
                 ),
               ),
@@ -332,9 +307,42 @@ class _ReviewTabState extends State<ReviewTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        TextField(
+          controller: _titleController,
+          textInputAction: TextInputAction.done,
+          maxLength: 80,
+          decoration: InputDecoration(
+            labelText: 'عنوان این مرور',
+            hintText: 'مثلاً مشتق — جلسهٔ ۲',
+            prefixIcon: Icon(Icons.drive_file_rename_outline_rounded),
+            counterText: '',
+            filled: false,
+            enabledBorder: _outline(
+              Theme.of(context).colorScheme.outline.withValues(alpha: 0.55),
+              1,
+            ),
+            focusedBorder: _outline(accent, 2),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Center(
+          child: FilterChip(
+            label: const Text('این جلسه در صف مرور محاسبه شود'),
+            selected: _countsAsReview,
+            onSelected: (value) => setState(() => _countsAsReview = value),
+            selectedColor: accent.withValues(alpha: 0.16),
+            checkmarkColor: accent,
+            side: BorderSide(
+              color: _countsAsReview
+                  ? accent
+                  : Theme.of(context).colorScheme.outlineVariant,
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
         FilledButton.icon(
           style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
+            minimumSize: const Size.fromHeight(52),
             backgroundColor: accent,
             foregroundColor:
                 ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
@@ -345,46 +353,23 @@ class _ReviewTabState extends State<ReviewTab> {
           icon: const Icon(Icons.play_arrow_rounded),
           label: const Text('شروع مرور'),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
+        Center(
+          child: TextButton.icon(
+            onPressed: widget.onManualEntry,
+            icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+            label: const Text('ثبت مرور دستی'),
+          ),
+        ),
+        Divider(
+          height: 32,
+          color: Theme.of(context).colorScheme.outlineVariant,
+        ),
         _DailyGoalCard(
           today: today,
           goalMinutes: widget.dailyGoalMinutes,
           accent: accent,
           onGoalChanged: widget.onDailyGoalChanged,
-        ),
-        const SizedBox(height: 20),
-        TextField(
-          controller: _titleController,
-          textInputAction: TextInputAction.done,
-          maxLength: 80,
-          decoration: const InputDecoration(
-            labelText: 'عنوان این مرور',
-            hintText: 'مثلاً مشتق — جلسهٔ ۲',
-            prefixIcon: Icon(Icons.drive_file_rename_outline_rounded),
-            counterText: '',
-          ),
-        ),
-        const SizedBox(height: 8),
-        Material(
-          color: Colors.transparent,
-          child: SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: const Text('این جلسه به‌عنوان مرور در نظر گرفته شود'),
-            // Matches the wording in manual_review_dialog.dart and
-            // history_tab.dart: this flag only controls the review queue, not
-            // any statistic. Every stat, the heatmap, and the trend chart
-            // already count every active session regardless of this switch.
-            subtitle: const Text('در صف مرور محاسبه شود'),
-            value: _countsAsReview,
-            onChanged: (value) => setState(() => _countsAsReview = value),
-          ),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: widget.onManualEntry,
-          icon: const Icon(Icons.edit_calendar_outlined),
-          label: const Text('ثبت مرور دستی'),
         ),
       ],
     );
@@ -473,6 +458,11 @@ class _ReviewTabState extends State<ReviewTab> {
     );
   }
 }
+
+OutlineInputBorder _outline(Color color, double width) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: color, width: width),
+    );
 
 class _ReviewPlanPanel extends StatefulWidget {
   const _ReviewPlanPanel({
@@ -922,6 +912,7 @@ class _ReviewPlanSectionState extends State<_ReviewPlanSection> {
             _ReviewPlanRow(
               review: review,
               color: widget.color,
+              overdue: widget.title == 'مرور عقب‌افتاده',
               onPressed: () => widget.onReviewSelected(review.lesson.lessonId!),
               onStart: () => widget.onReviewStarted(review),
               onDelete: review.sessionId == null
@@ -962,6 +953,7 @@ class _ReviewPlanRow extends StatelessWidget {
   const _ReviewPlanRow({
     required this.review,
     required this.color,
+    required this.overdue,
     required this.onPressed,
     required this.onStart,
     required this.onDelete,
@@ -969,6 +961,7 @@ class _ReviewPlanRow extends StatelessWidget {
 
   final DueReview review;
   final Color color;
+  final bool overdue;
   final VoidCallback onPressed;
   final VoidCallback onStart;
   final Future<String?> Function()? onDelete;
@@ -1008,18 +1001,10 @@ class _ReviewPlanRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dueText = review.isFirstReview
-        ? 'اولین مرور'
-        : '${faDate(review.dueAt)} · مرور ${faNum(review.reviewCount + 1)}';
-    final urgencyLabel = review.isOverdue
-        ? 'عقب‌افتاده'
-        : review.dueAt.isBefore(DateTime.now().add(const Duration(days: 1)))
-            ? 'امروز'
-            : 'بعدی';
-    final urgencyColor = review.isOverdue
-        ? colors.error
-        : review.dueAt.isBefore(DateTime.now().add(const Duration(days: 1)))
-            ? colors.onSurfaceVariant
-            : colors.onSurfaceVariant;
+      ? 'اولین مرور'
+      : '${faDate(review.dueAt)} · مرور ${faNum(review.reviewCount + 1)}';
+    final urgencyLabel = overdue ? 'عقب‌افتاده' : null;
+    final urgencyColor = overdue ? colors.error : colors.onSurfaceVariant;
     return Semantics(
       button: true,
       label: '${review.lesson.name}، $dueText',
@@ -1068,24 +1053,16 @@ class _ReviewPlanRow extends StatelessWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: urgencyColor.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
+                          if (urgencyLabel != null) ...[
+                            Text(
                               urgencyLabel,
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: urgencyColor,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 6),
+                            const SizedBox(width: 6),
+                          ],
                           Flexible(
                             child: Text(
                               dueText,
@@ -1362,10 +1339,7 @@ class _TimerSurface extends StatelessWidget {
     required this.running,
   });
 
-  /// The only thing that changes per tick. Subscribing here instead of letting
-  /// the view model's `notifyListeners()` drive the whole tab keeps this 232px
-  /// gradient circle, its spread shadow, the review-plan panel, the daily-goal
-  /// card, and the title field from rebuilding once a second.
+  /// The only thing that changes per tick. The rest of the tab does not rebuild.
   final ValueListenable<Duration> elapsed;
   final Color accent;
   final bool running;
@@ -1373,50 +1347,27 @@ class _TimerSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      width: 232,
-      height: 232,
+    final liveColor = running ? accent : accent.withValues(alpha: 0.30);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      width: 208,
+      height: 208,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [
-            accent.withValues(alpha: running ? 0.24 : 0.17),
-            accent.withValues(alpha: 0.04),
-          ],
-        ),
-        border: Border.all(color: accent.withValues(alpha: 0.38), width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: accent.withValues(alpha: running ? 0.22 : 0.12),
-            blurRadius: 30,
-            spreadRadius: 2,
-          ),
-        ],
+        border: Border.all(color: liveColor, width: running ? 4 : 2),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            running ? Icons.timer_rounded : Icons.play_circle_outline_rounded,
-            color: accent,
-            size: 28,
+      child: ValueListenableBuilder<Duration>(
+        valueListenable: elapsed,
+        builder: (context, value, _) => Text(
+          faStopwatch(value),
+          textDirection: TextDirection.ltr,
+          style: theme.textTheme.displaySmall?.copyWith(
+            color: running ? accent : Theme.of(context).colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w800,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
-          const SizedBox(height: 8),
-          ValueListenableBuilder<Duration>(
-            valueListenable: elapsed,
-            builder: (context, value, _) => Text(
-              faStopwatch(value),
-              textDirection: TextDirection.ltr,
-              style: theme.textTheme.displaySmall?.copyWith(
-                color: accent,
-                fontWeight: FontWeight.w800,
-                // Stops the readout jittering as digit widths change.
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1444,9 +1395,6 @@ class _DailyGoalCard extends StatelessWidget {
     final targetSeconds = goalMinutes * 60;
     final progress =
         studiedSeconds >= targetSeconds ? 1.0 : studiedSeconds / targetSeconds;
-    final percentage = studiedSeconds >= targetSeconds
-        ? 100
-        : ((studiedSeconds * 100) / targetSeconds).round();
     final remainingSeconds = (targetSeconds - studiedSeconds).clamp(
       0,
       targetSeconds,
@@ -1506,7 +1454,7 @@ class _DailyGoalCard extends StatelessWidget {
               Text(
                 isComplete
                     ? '${faNum(reviewCount)} مرور'
-                    : '${faPercent(percentage)} · ${faDurationPlain(remainingSeconds)} مانده',
+                    : '${faDurationPlain(remainingSeconds)} مانده',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
