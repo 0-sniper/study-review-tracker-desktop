@@ -17,7 +17,7 @@ import '../view_models/active_review_view_model.dart';
 //    the only nested surface, and it is a quiet one.
 //  * The lesson accent colour drives the timer glow, the primary button and
 //    the "today" tab. Red (colorScheme.error) is reserved for overdue.
-//  * The primary action ("شروع مرور") must stay visible without scrolling on
+//  * The primary action ("Ø´Ø±ÙˆØ¹ Ù…Ø±ÙˆØ±") must stay visible without scrolling on
 //    a ~720px-high window, so the stage card never grows taller than that.
 //  * Each fact appears once: the queue counts live in the tabs, and the list
 //    below shows only the selected tab's items.
@@ -128,7 +128,7 @@ class _ReviewTabState extends State<ReviewTab> {
         if (lesson == null) {
           return Center(
             child: Text(
-              'یک درس را برای شروع مرور انتخاب کنید.',
+              'ÛŒÚ© Ø¯Ø±Ø³ Ø±Ø§ Ø¨Ø±Ø§ÛŒ Ø´Ø±ÙˆØ¹ Ù…Ø±ÙˆØ± Ø§Ù†ØªØ®Ø§Ø¨ Ú©Ù†ÛŒØ¯.',
               style: theme.textTheme.bodyLarge,
             ),
           );
@@ -190,6 +190,7 @@ class _ReviewTabState extends State<ReviewTab> {
                 today,
                 timerSize: 216,
                 inlineControls: false,
+                showStartForm: false,
               ),
             ),
             const Padding(
@@ -247,6 +248,7 @@ class _ReviewTabState extends State<ReviewTab> {
             today,
             timerSize: 188,
             inlineControls: !_usesDesktopOverlay,
+            showStartForm: false,
           ),
           if (!viewModel.isRunning) ...[
             const SizedBox(height: 24),
@@ -276,6 +278,7 @@ class _ReviewTabState extends State<ReviewTab> {
     PeriodSummary? today, {
     required double timerSize,
     required bool inlineControls,
+    required bool showStartForm,
   }) {
     final running = viewModel.isRunning;
     return Column(
@@ -313,7 +316,7 @@ class _ReviewTabState extends State<ReviewTab> {
         const SizedBox(height: 22),
         if (running)
           ..._runningControls(theme, viewModel, inlineControls: inlineControls)
-        else
+        else if (showStartForm)
           ..._startControls(theme, viewModel, accent, today),
       ],
     );
@@ -334,12 +337,13 @@ class _ReviewTabState extends State<ReviewTab> {
 
     return [
       TextField(
+        key: const ValueKey('review_title_field'),
         controller: _titleController,
         textInputAction: TextInputAction.done,
         maxLength: 80,
         decoration: InputDecoration(
-          labelText: 'عنوان این مرور',
-          hintText: 'مثلاً مشتق — جلسهٔ ۲',
+          labelText: 'Ø¹Ù†ÙˆØ§Ù† Ø§ÛŒÙ† Ù…Ø±ÙˆØ±',
+          hintText: 'Ù…Ø«Ù„Ø§Ù‹ Ù…Ø´ØªÙ‚ â€” Ø¬Ù„Ø³Ù‡Ù” Û²',
           prefixIcon: const Icon(Icons.drive_file_rename_outline_rounded),
           counterText: '',
           filled: true,
@@ -354,7 +358,7 @@ class _ReviewTabState extends State<ReviewTab> {
         // flag only controls the review queue, not any statistic. Every stat,
         // the heatmap and the trend chart count every active session.
         child: FilterChip(
-          label: const Text('این جلسه در صف مرور محاسبه شود'),
+          label: const Text('Ø§ÛŒÙ† Ø¬Ù„Ø³Ù‡ Ø¯Ø± ØµÙ Ù…Ø±ÙˆØ± Ù…Ø­Ø§Ø³Ø¨Ù‡ Ø´ÙˆØ¯'),
           selected: _countsAsReview,
           onSelected: (value) => setState(() => _countsAsReview = value),
           selectedColor: accent.withValues(alpha: 0.16),
@@ -379,14 +383,14 @@ class _ReviewTabState extends State<ReviewTab> {
         ),
         onPressed: () => _startReview(viewModel),
         icon: const Icon(Icons.play_arrow_rounded),
-        label: const Text('شروع مرور'),
+        label: const Text('Ø´Ø±ÙˆØ¹ Ù…Ø±ÙˆØ±'),
       ),
       const SizedBox(height: 4),
       Center(
         child: TextButton.icon(
           onPressed: widget.onManualEntry,
           icon: const Icon(Icons.edit_calendar_outlined, size: 18),
-          label: const Text('ثبت مرور دستی'),
+          label: const Text('Ø«Ø¨Øª Ù…Ø±ÙˆØ± Ø¯Ø³ØªÛŒ'),
         ),
       ),
       Divider(height: 32, color: colors.outlineVariant),
@@ -418,7 +422,7 @@ class _ReviewTabState extends State<ReviewTab> {
                       ? Icons.play_arrow_rounded
                       : Icons.pause_rounded,
                 ),
-                label: Text(viewModel.isPaused ? 'ادامه' : 'توقف موقت'),
+                label: Text(viewModel.isPaused ? 'Ø§Ø¯Ø§Ù…Ù‡' : 'ØªÙˆÙ‚Ù Ù…ÙˆÙ‚Øª'),
               ),
             ),
             const SizedBox(width: 10),
@@ -430,7 +434,7 @@ class _ReviewTabState extends State<ReviewTab> {
                 ),
                 onPressed: () => _stopReview(viewModel),
                 icon: const Icon(Icons.stop_rounded),
-                label: const Text('پایان'),
+                label: const Text('Ù¾Ø§ÛŒØ§Ù†'),
               ),
             ),
           ],
@@ -457,8 +461,8 @@ class _ReviewTabState extends State<ReviewTab> {
               Flexible(
                 child: Text(
                   viewModel.isPaused
-                      ? 'مرور متوقف است؛ از کنترل شناور ادامه دهید.'
-                      : 'مرور در حال اجراست؛ کنترل‌ها پایینِ سمت راست هستند.',
+                      ? 'Ù…Ø±ÙˆØ± Ù…ØªÙˆÙ‚Ù Ø§Ø³ØªØ› Ø§Ø² Ú©Ù†ØªØ±Ù„ Ø´Ù†Ø§ÙˆØ± Ø§Ø¯Ø§Ù…Ù‡ Ø¯Ù‡ÛŒØ¯.'
+                      : 'Ù…Ø±ÙˆØ± Ø¯Ø± Ø­Ø§Ù„ Ø§Ø¬Ø±Ø§Ø³ØªØ› Ú©Ù†ØªØ±Ù„â€ŒÙ‡Ø§ Ù¾Ø§ÛŒÛŒÙ†Ù Ø³Ù…Øª Ø±Ø§Ø³Øª Ù‡Ø³ØªÙ†Ø¯.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
@@ -475,7 +479,7 @@ class _ReviewTabState extends State<ReviewTab> {
             _resetReviewFormState();
           },
           icon: const Icon(Icons.close_rounded, size: 18),
-          label: const Text('لغو بدون ذخیره'),
+          label: const Text('Ù„ØºÙˆ Ø¨Ø¯ÙˆÙ† Ø°Ø®ÛŒØ±Ù‡'),
         ),
       ),
     ];
@@ -627,7 +631,7 @@ class _LessonIdentityHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'جلسهٔ مطالعه',
+                'Ø¬Ù„Ø³Ù‡Ù” Ù…Ø·Ø§Ù„Ø¹Ù‡',
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: accent,
                   fontWeight: FontWeight.w800,
@@ -680,7 +684,7 @@ class _SessionStatusPill extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            running ? 'در حال مطالعه' : 'آمادهٔ شروع',
+            running ? 'Ø¯Ø± Ø­Ø§Ù„ Ù…Ø·Ø§Ù„Ø¹Ù‡' : 'Ø¢Ù…Ø§Ø¯Ù‡Ù” Ø´Ø±ÙˆØ¹',
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: color,
                   fontWeight: FontWeight.w700,
@@ -830,7 +834,7 @@ class _DailyGoalCard extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                isComplete ? 'هدف امروز تکمیل شد' : 'هدف روزانهٔ مطالعه',
+                isComplete ? 'Ù‡Ø¯Ù Ø§Ù…Ø±ÙˆØ² ØªÚ©Ù…ÛŒÙ„ Ø´Ø¯' : 'Ù‡Ø¯Ù Ø±ÙˆØ²Ø§Ù†Ù‡Ù” Ù…Ø·Ø§Ù„Ø¹Ù‡',
                 style: theme.textTheme.labelLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -840,7 +844,7 @@ class _DailyGoalCard extends StatelessWidget {
               style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
               onPressed: () => _chooseGoal(context),
               icon: const Icon(Icons.tune_rounded, size: 16),
-              label: const Text('تنظیم'),
+              label: const Text('ØªÙ†Ø¸ÛŒÙ…'),
             ),
           ],
         ),
@@ -856,11 +860,11 @@ class _DailyGoalCard extends StatelessWidget {
         Row(
           children: [
             // No forced LTR: this is a Persian sentence with Persian numerals
-            // in it. Pinning it left-to-right rendered "۰ث از ۴۸۰ دقیقه" as
-            // "ث از 480 دقیقه٠٠".
+            // in it. Pinning it left-to-right rendered "Û°Ø« Ø§Ø² Û´Û¸Û° Ø¯Ù‚ÛŒÙ‚Ù‡" as
+            // "Ø« Ø§Ø² 480 Ø¯Ù‚ÛŒÙ‚Ù‡Ù Ù ".
             Expanded(
               child: Text(
-                '${faDurationPlain(studiedSeconds)} از ${faNum(goalMinutes)} دقیقه',
+                '${faDurationPlain(studiedSeconds)} Ø§Ø² ${faNum(goalMinutes)} Ø¯Ù‚ÛŒÙ‚Ù‡',
                 style: quiet,
               ),
             ),
@@ -868,8 +872,8 @@ class _DailyGoalCard extends StatelessWidget {
             // separator dot (that mix is what scrambled the old line).
             Text(
               isComplete
-                  ? '${faNum(reviewCount)} مرور'
-                  : '${faDurationPlain(remainingSeconds)} مانده',
+                  ? '${faNum(reviewCount)} Ù…Ø±ÙˆØ±'
+                  : '${faDurationPlain(remainingSeconds)} Ù…Ø§Ù†Ø¯Ù‡',
               style: quiet,
             ),
           ],
@@ -883,12 +887,12 @@ class _DailyGoalCard extends StatelessWidget {
     final selected = await showDialog<int>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('تنظیم هدف روزانه'),
+        title: const Text('ØªÙ†Ø¸ÛŒÙ… Ù‡Ø¯Ù Ø±ÙˆØ²Ø§Ù†Ù‡'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('مدت هدف مطالعهٔ روزانه را انتخاب کنید.'),
+            const Text('Ù…Ø¯Øª Ù‡Ø¯Ù Ù…Ø·Ø§Ù„Ø¹Ù‡Ù” Ø±ÙˆØ²Ø§Ù†Ù‡ Ø±Ø§ Ø§Ù†ØªØ®Ø§Ø¨ Ú©Ù†ÛŒØ¯.'),
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
@@ -897,7 +901,7 @@ class _DailyGoalCard extends StatelessWidget {
               children: [
                 for (final minutes in options)
                   ChoiceChip(
-                    label: Text('${faNum(minutes)} دقیقه'),
+                    label: Text('${faNum(minutes)} Ø¯Ù‚ÛŒÙ‚Ù‡'),
                     selected: minutes == goalMinutes,
                     onSelected: (_) => Navigator.of(dialogContext).pop(minutes),
                   ),
@@ -908,7 +912,7 @@ class _DailyGoalCard extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('انصراف'),
+            child: const Text('Ø§Ù†ØµØ±Ø§Ù'),
           ),
         ],
       ),
@@ -1041,9 +1045,9 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   }
 
   String _emptyTextOf(_QueueBucket bucket) => switch (bucket) {
-        _QueueBucket.overdue => 'موردی عقب نیفتاده است',
-        _QueueBucket.today => 'برای امروز موردی ثبت نشده است',
-        _QueueBucket.upcoming => 'مرور آینده‌ای برنامه‌ریزی نشده است',
+        _QueueBucket.overdue => 'Ù…ÙˆØ±Ø¯ÛŒ Ø¹Ù‚Ø¨ Ù†ÛŒÙØªØ§Ø¯Ù‡ Ø§Ø³Øª',
+        _QueueBucket.today => 'Ø¨Ø±Ø§ÛŒ Ø§Ù…Ø±ÙˆØ² Ù…ÙˆØ±Ø¯ÛŒ Ø«Ø¨Øª Ù†Ø´Ø¯Ù‡ Ø§Ø³Øª',
+        _QueueBucket.upcoming => 'Ù…Ø±ÙˆØ± Ø¢ÛŒÙ†Ø¯Ù‡â€ŒØ§ÛŒ Ø¨Ø±Ù†Ø§Ù…Ù‡â€ŒØ±ÛŒØ²ÛŒ Ù†Ø´Ø¯Ù‡ Ø§Ø³Øª',
       };
 
   void _replaceControllers(List<int> intervals) {
@@ -1075,7 +1079,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
           value > ReviewSchedulePreferencesService.maximumDays,
     )) {
       setState(() {
-        _validationMessage = 'هر فاصله باید عددی بین ۱ تا ۳۶۵۰ روز باشد.';
+        _validationMessage = 'Ù‡Ø± ÙØ§ØµÙ„Ù‡ Ø¨Ø§ÛŒØ¯ Ø¹Ø¯Ø¯ÛŒ Ø¨ÛŒÙ† Û± ØªØ§ Û³Û¶ÛµÛ° Ø±ÙˆØ² Ø¨Ø§Ø´Ø¯.';
       });
       return;
     }
@@ -1088,7 +1092,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
       await widget.onReviewIntervalsChanged(values.cast<int>());
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('برنامهٔ مرور با موفقیت ذخیره شد.')),
+          const SnackBar(content: Text('Ø¨Ø±Ù†Ø§Ù…Ù‡Ù” Ù…Ø±ÙˆØ± Ø¨Ø§ Ù…ÙˆÙÙ‚ÛŒØª Ø°Ø®ÛŒØ±Ù‡ Ø´Ø¯.')),
         );
       }
     } finally {
@@ -1126,14 +1130,14 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
             Row(
               children: [
                 Text(
-                  'صف مرور',
+                  'ØµÙ Ù…Ø±ÙˆØ±',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '${faNum(total)} کارت',
+                  '${faNum(total)} Ú©Ø§Ø±Øª',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
@@ -1141,8 +1145,8 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                 const Spacer(),
                 IconButton(
                   tooltip: _settingsExpanded
-                      ? 'بستن تنظیمات مرور'
-                      : 'بازکردن تنظیمات مرور',
+                      ? 'Ø¨Ø³ØªÙ† ØªÙ†Ø¸ÛŒÙ…Ø§Øª Ù…Ø±ÙˆØ±'
+                      : 'Ø¨Ø§Ø²Ú©Ø±Ø¯Ù† ØªÙ†Ø¸ÛŒÙ…Ø§Øª Ù…Ø±ÙˆØ±',
                   onPressed: () =>
                       setState(() => _settingsExpanded = !_settingsExpanded),
                   icon: Icon(
@@ -1224,8 +1228,8 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                               setState(() => _showAll = !_showAll),
                           child: Text(
                             _showAll
-                                ? 'نمایش کمتر'
-                                : '${faNum(hidden)} مورد دیگر',
+                                ? 'Ù†Ù…Ø§ÛŒØ´ Ú©Ù…ØªØ±'
+                                : '${faNum(hidden)} Ù…ÙˆØ±Ø¯ Ø¯ÛŒÚ¯Ø±',
                           ),
                         ),
                       ),
@@ -1270,7 +1274,7 @@ class _QueueTabs extends StatelessWidget {
         children: [
           Expanded(
             child: _QueueTab(
-              label: 'عقب‌افتاده',
+              label: 'Ø¹Ù‚Ø¨â€ŒØ§ÙØªØ§Ø¯Ù‡',
               count: overdueCount,
               color: colors.error,
               selected: active == _QueueBucket.overdue,
@@ -1279,7 +1283,7 @@ class _QueueTabs extends StatelessWidget {
           ),
           Expanded(
             child: _QueueTab(
-              label: 'امروز',
+              label: 'Ø§Ù…Ø±ÙˆØ²',
               count: todayCount,
               color: accent,
               selected: active == _QueueBucket.today,
@@ -1288,7 +1292,7 @@ class _QueueTabs extends StatelessWidget {
           ),
           Expanded(
             child: _QueueTab(
-              label: 'بعدی',
+              label: 'Ø¨Ø¹Ø¯ÛŒ',
               count: upcomingCount,
               color: colors.onSurfaceVariant,
               selected: active == _QueueBucket.upcoming,
@@ -1339,7 +1343,7 @@ class _QueueTab extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                count > 99 ? '۹۹+' : faNum(count),
+                count > 99 ? 'Û¹Û¹+' : faNum(count),
                 textDirection: TextDirection.ltr,
                 style: theme.textTheme.titleLarge?.copyWith(
                   // Zero recedes; a non-zero count keeps its colour even when
@@ -1393,19 +1397,19 @@ class _QueueRow extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('خارج‌کردن از صف مرور'),
+        title: const Text('Ø®Ø§Ø±Ø¬â€ŒÚ©Ø±Ø¯Ù† Ø§Ø² ØµÙ Ù…Ø±ÙˆØ±'),
         content: Text(
-          'مرور «${review.title ?? review.lesson.name}» از صف خارج شود؟ '
-          'سابقهٔ ثبت‌شدهٔ آن حفظ می‌شود.',
+          'Ù…Ø±ÙˆØ± Â«${review.title ?? review.lesson.name}Â» Ø§Ø² ØµÙ Ø®Ø§Ø±Ø¬ Ø´ÙˆØ¯ØŸ '
+          'Ø³Ø§Ø¨Ù‚Ù‡Ù” Ø«Ø¨Øªâ€ŒØ´Ø¯Ù‡Ù” Ø¢Ù† Ø­ÙØ¸ Ù…ÛŒâ€ŒØ´ÙˆØ¯.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('انصراف'),
+            child: const Text('Ø§Ù†ØµØ±Ø§Ù'),
           ),
           FilledButton.tonal(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('حذف'),
+            child: const Text('Ø­Ø°Ù'),
           ),
         ],
       ),
@@ -1424,7 +1428,7 @@ class _QueueRow extends StatelessWidget {
     final colors = theme.colorScheme;
     return Semantics(
       button: true,
-      label: '${review.lesson.name}، ${_dateLabel()}',
+      label: '${review.lesson.name}ØŒ ${_dateLabel()}',
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -1465,7 +1469,7 @@ class _QueueRow extends StatelessWidget {
                         children: [
                           if (_isOverdue) ...[
                             Text(
-                              'عقب‌افتاده',
+                              'Ø¹Ù‚Ø¨â€ŒØ§ÙØªØ§Ø¯Ù‡',
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: colors.error,
                                 fontWeight: FontWeight.w700,
@@ -1483,14 +1487,14 @@ class _QueueRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 IconButton(
-                  tooltip: 'شروع این مرور',
+                  tooltip: 'Ø´Ø±ÙˆØ¹ Ø§ÛŒÙ† Ù…Ø±ÙˆØ±',
                   icon: const Icon(Icons.play_arrow_rounded, size: 20),
                   visualDensity: VisualDensity.compact,
                   color: _isOverdue ? colors.error : accent,
                   onPressed: onStart,
                 ),
                 PopupMenuButton<String>(
-                  tooltip: 'گزینه‌های این مرور',
+                  tooltip: 'Ú¯Ø²ÛŒÙ†Ù‡â€ŒÙ‡Ø§ÛŒ Ø§ÛŒÙ† Ù…Ø±ÙˆØ±',
                   icon: const Icon(Icons.more_vert_rounded, size: 18),
                   itemBuilder: (context) => [
                     PopupMenuItem<String>(
@@ -1500,7 +1504,7 @@ class _QueueRow extends StatelessWidget {
                         children: [
                           Icon(Icons.delete_outline_rounded, size: 18),
                           SizedBox(width: 8),
-                          Text('خارج‌کردن از صف مرور'),
+                          Text('Ø®Ø§Ø±Ø¬â€ŒÚ©Ø±Ø¯Ù† Ø§Ø² ØµÙ Ù…Ø±ÙˆØ±'),
                         ],
                       ),
                     ),
@@ -1518,8 +1522,8 @@ class _QueueRow extends StatelessWidget {
   }
 
   String _dateLabel() {
-    if (review.isFirstReview) return 'اولین مرور';
-    return '${faDate(review.dueAt)} · مرور ${faNum(review.reviewCount + 1)}';
+    if (review.isFirstReview) return 'Ø§ÙˆÙ„ÛŒÙ† Ù…Ø±ÙˆØ±';
+    return '${faDate(review.dueAt)} Â· Ù…Ø±ÙˆØ± ${faNum(review.reviewCount + 1)}';
   }
 }
 
@@ -1538,7 +1542,7 @@ class _DateLabel extends StatelessWidget {
 
     if (review.isFirstReview) {
       return Text(
-        'اولین مرور',
+        'Ø§ÙˆÙ„ÛŒÙ† Ù…Ø±ÙˆØ±',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.right,
@@ -1560,10 +1564,10 @@ class _DateLabel extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('·', style: style),
+          child: Text('Â·', style: style),
         ),
         Text(
-          'مرور ${faNum(review.reviewCount + 1)}',
+          'Ù…Ø±ÙˆØ± ${faNum(review.reviewCount + 1)}',
           style: style,
         ),
       ],
@@ -1584,7 +1588,7 @@ class _EmptyQueueMessage extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Text(
-        'هنوز برنامه‌ای برای مرور ثبت نشده است. درس را انتخاب کنید و اولین جلسه را شروع کنید.',
+        'Ù‡Ù†ÙˆØ² Ø¨Ø±Ù†Ø§Ù…Ù‡â€ŒØ§ÛŒ Ø¨Ø±Ø§ÛŒ Ù…Ø±ÙˆØ± Ø«Ø¨Øª Ù†Ø´Ø¯Ù‡ Ø§Ø³Øª. Ø¯Ø±Ø³ Ø±Ø§ Ø§Ù†ØªØ®Ø§Ø¨ Ú©Ù†ÛŒØ¯ Ùˆ Ø§ÙˆÙ„ÛŒÙ† Ø¬Ù„Ø³Ù‡ Ø±Ø§ Ø´Ø±ÙˆØ¹ Ú©Ù†ÛŒØ¯.',
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodyMedium,
       ),
@@ -1619,14 +1623,14 @@ class _ReviewIntervalSettings extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'تنظیمات مرور',
+            'ØªÙ†Ø¸ÛŒÙ…Ø§Øª Ù…Ø±ÙˆØ±',
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w800,
             ),
           ),
           const SizedBox(height: 2),
           Text(
-            'فاصلهٔ هر مرحله را برحسب روز تعیین کنید.',
+            'ÙØ§ØµÙ„Ù‡Ù” Ù‡Ø± Ù…Ø±Ø­Ù„Ù‡ Ø±Ø§ Ø¨Ø±Ø­Ø³Ø¨ Ø±ÙˆØ² ØªØ¹ÛŒÛŒÙ† Ú©Ù†ÛŒØ¯.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -1646,8 +1650,8 @@ class _ReviewIntervalSettings extends StatelessWidget {
                       keyboardType: TextInputType.number,
                       textAlign: TextAlign.center,
                       decoration: InputDecoration(
-                        labelText: 'مرور ${faNum(index + 1)}',
-                        suffixText: 'روز',
+                        labelText: 'Ù…Ø±ÙˆØ± ${faNum(index + 1)}',
+                        suffixText: 'Ø±ÙˆØ²',
                         isDense: true,
                         filled: true,
                         fillColor: colors.surface.withValues(alpha: .72),
@@ -1680,7 +1684,7 @@ class _ReviewIntervalSettings extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.save_outlined),
-              label: const Text('ذخیرهٔ فاصله‌ها'),
+              label: const Text('Ø°Ø®ÛŒØ±Ù‡Ù” ÙØ§ØµÙ„Ù‡â€ŒÙ‡Ø§'),
             ),
           ),
         ],
