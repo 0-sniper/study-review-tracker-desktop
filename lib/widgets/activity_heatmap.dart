@@ -56,22 +56,27 @@ class ActivityHeatmap extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Center(
-              child: SizedBox(
-                width: math.min(constraints.maxWidth, gridWidth),
-                height: gridHeight,
-                child: GridView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.zero,
-                  itemCount: _cellCount,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: _columns,
-                    crossAxisSpacing: gap,
-                    mainAxisSpacing: gap,
-                    childAspectRatio: 1,
-                  ),
-                  itemBuilder: (context, index) => _ActivityCell(
-                    day: cells[index],
-                    color: _cellColor(theme, cells[index]?.reviewCount ?? 0),
+              // 28 cells repaint as one isolated layer instead of with every
+              // ancestor rebuild.
+              child: RepaintBoundary(
+                child: SizedBox(
+                  width: math.min(constraints.maxWidth, gridWidth),
+                  height: gridHeight,
+                  child: GridView.builder(
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    itemCount: _cellCount,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: _columns,
+                      crossAxisSpacing: gap,
+                      mainAxisSpacing: gap,
+                      childAspectRatio: 1,
+                    ),
+                    itemBuilder: (context, index) => _ActivityCell(
+                      day: cells[index],
+                      color: _cellColor(theme, cells[index]?.reviewCount ?? 0),
+                    ),
                   ),
                 ),
               ),

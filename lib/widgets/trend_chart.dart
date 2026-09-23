@@ -38,134 +38,137 @@ class TrendChart extends StatelessWidget {
         const SizedBox(height: 16),
         SizedBox(
           height: 180,
-          // fl_chart positions numeric x-coordinates from left to right. Keep
-          // that coordinate system LTR even though the surrounding Persian UI
-          // is RTL, otherwise labels and spots can be visually paired with the
-          // adjacent calendar day.
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: LineChart(
-              LineChartData(
-                minX: 0,
-                maxX: (days.isEmpty ? 1 : days.length - 1).toDouble(),
-                minY: 0,
-                maxY: chartMaxY,
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: false,
-                  horizontalInterval: gridInterval,
-                ),
-                borderData: FlBorderData(show: false),
-                lineTouchData: LineTouchData(
-                  handleBuiltInTouches: true,
-                  touchTooltipData: LineTouchTooltipData(
-                    tooltipRoundedRadius: 12,
-                    tooltipPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 9,
-                    ),
-                    tooltipMargin: 14,
-                    fitInsideHorizontally: true,
-                    fitInsideVertically: true,
-                    tooltipBorder: BorderSide(
-                      color: theme.colorScheme.outlineVariant.withValues(
-                        alpha: 0.9,
+          // fl_chart paints an expensive layer; isolate it so ancestor
+          // rebuilds (theme, tab switches) do not repaint the chart.
+          // The coordinate system stays LTR even though the surrounding
+          // Persian UI is RTL, otherwise labels and spots can be visually
+          // paired with the adjacent calendar day.
+          child: RepaintBoundary(
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: LineChart(
+                LineChartData(
+                  minX: 0,
+                  maxX: (days.isEmpty ? 1 : days.length - 1).toDouble(),
+                  minY: 0,
+                  maxY: chartMaxY,
+                  gridData: FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                    horizontalInterval: gridInterval,
+                  ),
+                  borderData: FlBorderData(show: false),
+                  lineTouchData: LineTouchData(
+                    handleBuiltInTouches: true,
+                    touchTooltipData: LineTouchTooltipData(
+                      tooltipRoundedRadius: 12,
+                      tooltipPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
                       ),
-                    ),
-                    getTooltipColor: (_) => theme.colorScheme.inverseSurface,
-                    getTooltipItems: (spots) => spots.map((spot) {
-                      final index = spot.x.round();
-                      final day = index >= 0 && index < days.length
-                          ? days[index]
-                          : null;
-                      final date = day == null ? '' : faDatePlain(day.date);
-                      return LineTooltipItem(
-                        '${faNum(spot.y, fractionDigits: 1)} دقیقه\n',
-                        TextStyle(
-                          color: theme.colorScheme.onInverseSurface,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14,
+                      tooltipMargin: 14,
+                      fitInsideHorizontally: true,
+                      fitInsideVertically: true,
+                      tooltipBorder: BorderSide(
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.9,
                         ),
-                        children: [
-                          TextSpan(
-                            text: date,
-                            style: TextStyle(
-                              color: theme.colorScheme.onInverseSurface
-                                  .withValues(alpha: 0.76),
-                              fontWeight: FontWeight.w500,
-                              fontSize: 11,
+                      ),
+                      getTooltipColor: (_) => theme.colorScheme.inverseSurface,
+                      getTooltipItems: (spots) => spots.map((spot) {
+                        final index = spot.x.round();
+                        final day = index >= 0 && index < days.length
+                            ? days[index]
+                            : null;
+                        final date = day == null ? '' : faDatePlain(day.date);
+                        return LineTooltipItem(
+                          '${faNum(spot.y, fractionDigits: 1)} دقیقه\n',
+                          TextStyle(
+                            color: theme.colorScheme.onInverseSurface,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: date,
+                              style: TextStyle(
+                                color: theme.colorScheme.onInverseSurface
+                                    .withValues(alpha: 0.76),
+                                fontWeight: FontWeight.w500,
+                                fontSize: 11,
+                              ),
                             ),
-                          ),
-                        ],
-                      );
-                    }).toList(),
-                  ),
-                ),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 36,
-                      interval: gridInterval,
-                      getTitlesWidget: (value, meta) {
-                        return SideTitleWidget(
-                          axisSide: meta.axisSide,
-                          child: Text(
-                            '${faNum(value.round())} د',
-                            style: theme.textTheme.bodySmall,
-                          ),
+                          ],
                         );
-                      },
+                      }).toList(),
                     ),
                   ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 26,
-                      interval: 1,
-                      getTitlesWidget: (value, meta) {
-                        final index = value.round();
-                        if (index < 0 || index >= dayLabels.length) {
-                          return const SizedBox.shrink();
-                        }
-                        return SideTitleWidget(
-                          axisSide: meta.axisSide,
-                          child: Text(
-                            dayLabels[index],
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        );
-                      },
+                  titlesData: FlTitlesData(
+                    topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
                     ),
-                  ),
-                ),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: spots,
-                    isCurved: true,
-                    color: color,
-                    barWidth: 3,
-                    isStrokeCapRound: true,
-                    dotData: const FlDotData(show: true),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          color.withValues(alpha: 0.35),
-                          color.withValues(alpha: 0.0),
-                        ],
+                    rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    leftTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 36,
+                        interval: gridInterval,
+                        getTitlesWidget: (value, meta) {
+                          return SideTitleWidget(
+                            axisSide: meta.axisSide,
+                            child: Text(
+                              '${faNum(value.round())} د',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 26,
+                        interval: 1,
+                        getTitlesWidget: (value, meta) {
+                          final index = value.round();
+                          if (index < 0 || index >= dayLabels.length) {
+                            return const SizedBox.shrink();
+                          }
+                          return SideTitleWidget(
+                            axisSide: meta.axisSide,
+                            child: Text(
+                              dayLabels[index],
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),
-                ],
+                  lineBarsData: [
+                    LineChartBarData(
+                      spots: spots,
+                      isCurved: true,
+                      color: color,
+                      barWidth: 3,
+                      isStrokeCapRound: true,
+                      dotData: const FlDotData(show: true),
+                      belowBarData: BarAreaData(
+                        show: true,
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            color.withValues(alpha: 0.35),
+                            color.withValues(alpha: 0.0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

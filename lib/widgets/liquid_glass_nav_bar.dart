@@ -182,12 +182,16 @@ class _GlassPill extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        // sigma 18 blurs a much smaller kernel than 24 (cost grows with the
+        // radius) while the slightly more opaque fill keeps the same frosted
+        // look. The RepaintBoundary-style ClipRRect above already confines
+        // the blur to the pill instead of the whole screen.
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(28),
             color: theme.colorScheme.surface.withValues(
-              alpha: isDark ? 0.55 : 0.78,
+              alpha: isDark ? 0.62 : 0.84,
             ),
             border: Border.all(
               color: isDark
@@ -197,8 +201,8 @@ class _GlassPill extends StatelessWidget {
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.1),
-                blurRadius: 28,
-                offset: const Offset(0, 10),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
               ),
             ],
           ),

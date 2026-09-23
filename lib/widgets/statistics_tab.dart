@@ -304,10 +304,12 @@ class _DailyFocusCard extends StatelessWidget {
         ),
         border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
         boxShadow: [
+          // Kept shallow on purpose: a wide blur here is repainted with every
+          // ancestor rebuild, and 16px reads the same as 28px on this card.
           BoxShadow(
-            color: colors.primary.withValues(alpha: 0.22),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
+            color: colors.primary.withValues(alpha: 0.18),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
           ),
         ],
       ),

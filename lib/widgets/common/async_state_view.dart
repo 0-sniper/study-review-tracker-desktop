@@ -31,12 +31,25 @@ class EmptyStateView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 40,
-              color: colors.onSurfaceVariant.withValues(alpha: 0.6),
+            // A static tinted medallion instead of a bare glyph: same single
+            // paint pass, no animation, no blur.
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colors.primaryContainer.withValues(alpha: 0.45),
+                border: Border.all(
+                  color: colors.primary.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Icon(
+                icon,
+                size: 34,
+                color: colors.onPrimaryContainer,
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Text(
               title,
               style: theme.textTheme.titleSmall,

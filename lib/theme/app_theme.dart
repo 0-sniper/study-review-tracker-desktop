@@ -89,6 +89,12 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.md),
+        // A hairline outline reads as depth on flat desktop surfaces without
+        // the GPU cost of a shadow or blur. Borders are rasterized once with
+        // the card itself, unlike BoxShadows which need an extra blur pass.
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+        ),
       ),
       margin: EdgeInsets.zero,
     ),
@@ -187,6 +193,89 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     ),
     dividerTheme: DividerThemeData(color: colorScheme.outlineVariant, space: 1),
+    // All static theme entries: resolved once per theme, zero per-frame cost.
+    tooltipTheme: TooltipThemeData(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: colorScheme.inverseSurface,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      textStyle: textTheme.labelMedium?.copyWith(
+        color: colorScheme.onInverseSurface,
+      ),
+      waitDuration: const Duration(milliseconds: 400),
+    ),
+    scrollbarTheme: ScrollbarThemeData(
+      thickness: const WidgetStatePropertyAll(8),
+      radius: const Radius.circular(8),
+      minThumbLength: 48,
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        final base = colorScheme.primary;
+        if (states.contains(WidgetState.hovered)) {
+          return base.withValues(alpha: 0.55);
+        }
+        if (states.contains(WidgetState.dragged)) {
+          return base.withValues(alpha: 0.7);
+        }
+        return base.withValues(alpha: 0.38);
+      }),
+      trackColor: const WidgetStatePropertyAll(Colors.transparent),
+      trackBorderColor: const WidgetStatePropertyAll(Colors.transparent),
+      crossAxisMargin: 4,
+      mainAxisMargin: 4,
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return colorScheme.onPrimary;
+        }
+        return colorScheme.outline;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return colorScheme.primary;
+        }
+        return colorScheme.surfaceContainerHighest;
+      }),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return colorScheme.primary;
+        }
+        return Colors.transparent;
+      }),
+      checkColor: WidgetStatePropertyAll(colorScheme.onPrimary),
+      side: WidgetStateBorderSide.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return BorderSide.none;
+        }
+        return BorderSide(color: colorScheme.outline, width: 1.5);
+      }),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+    ),
+    radioTheme: RadioThemeData(
+      fillColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return colorScheme.primary;
+        }
+        return colorScheme.outline;
+      }),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: colorScheme.primary,
+      linearTrackColor: colorScheme.surfaceContainerHighest,
+      circularTrackColor: colorScheme.surfaceContainerHighest,
+      linearMinHeight: 6,
+      refreshBackgroundColor: colorScheme.surfaceContainer,
+    ),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: colorScheme.primary,
+      selectionColor: colorScheme.primaryContainer.withValues(alpha: 0.6),
+      selectionHandleColor: colorScheme.primary,
+    ),
     popupMenuTheme: PopupMenuThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       color: colorScheme.surfaceContainer,
