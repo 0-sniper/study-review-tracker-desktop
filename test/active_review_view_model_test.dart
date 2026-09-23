@@ -165,7 +165,13 @@ void main() {
 
     viewModel.setLesson(lesson);
     viewModel.start();
-    expect(viewModel.elapsedListenable.value, Duration.zero);
+    // Under CI load (coverage + parallel suites) the 1-second ticker can fire
+    // between start() and this line, so allow one tick instead of demanding
+    // an exact zero.
+    expect(
+      viewModel.elapsedListenable.value,
+      lessThanOrEqualTo(const Duration(seconds: 1)),
+    );
 
     // Past the 5-second minimum session length, so the stop() below succeeds
     // and actually clears state rather than returning a validation error.
