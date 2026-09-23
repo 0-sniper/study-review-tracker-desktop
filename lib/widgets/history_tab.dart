@@ -357,8 +357,7 @@ class HistoryTabState extends State<HistoryTab> {
                   SizedBox(
                     width: 44,
                     child: Checkbox(
-                      value:
-                          _selected.isNotEmpty &&
+                      value: _selected.isNotEmpty &&
                           sessions.every(
                             (s) => _selected.contains(s.sessionId),
                           ),
@@ -471,9 +470,8 @@ class HistoryTabState extends State<HistoryTab> {
             width: 44,
             child: Checkbox(
               value: isSelected,
-              onChanged: sessionId == null
-                  ? null
-                  : (_) => _toggleSelection(sessionId),
+              onChanged:
+                  sessionId == null ? null : (_) => _toggleSelection(sessionId),
             ),
           ),
           Expanded(
@@ -799,8 +797,7 @@ class _SessionEditDialogState extends State<_SessionEditDialog> {
     final hours = int.tryParse(_hoursController.text.trim());
     final minutes = int.tryParse(_minutesController.text.trim());
     final seconds = int.tryParse(_secondsController.text.trim());
-    final valid =
-        hours != null &&
+    final valid = hours != null &&
         minutes != null &&
         seconds != null &&
         hours >= 0 &&
@@ -808,12 +805,12 @@ class _SessionEditDialogState extends State<_SessionEditDialog> {
         minutes <= 59 &&
         seconds >= 0 &&
         seconds <= 59;
-    final durationSeconds = valid
-        ? hours * 3600 + minutes * 60 + seconds
-        : null;
+    final durationSeconds =
+        valid ? hours * 3600 + minutes * 60 + seconds : null;
     if (durationSeconds == null || durationSeconds < 5) {
       setState(
-        () => _error = 'مدت باید عدد معتبر و حداقل ۵ ثانیه باشد. دقیقه و ثانیه باید بین ۰ تا ۵۹ باشند.',
+        () => _error =
+            'مدت باید عدد معتبر و حداقل ۵ ثانیه باشد. دقیقه و ثانیه باید بین ۰ تا ۵۹ باشند.',
       );
       return;
     }

@@ -14,15 +14,15 @@ void main() {
   );
 
   Widget heatmapAt(double width) => MaterialApp(
-    home: Scaffold(
-      body: Center(
-        child: SizedBox(
-          width: width,
-          child: ActivityHeatmap(days: days),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: width,
+              child: ActivityHeatmap(days: days),
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 
   testWidgets('renders every activity cell in a wide desktop card', (
     tester,

@@ -174,8 +174,10 @@ void main() {
     );
 
     expect(plan, isEmpty);
-    expect(service.buildQueue(lessons: [topic], sessions: [orphan], now: now),
-        isEmpty);
+    expect(
+      service.buildQueue(lessons: [topic], sessions: [orphan], now: now),
+      isEmpty,
+    );
   });
 
   test('uses the final configured interval for later sessions', () {

@@ -52,8 +52,7 @@ class AutoImportService {
     final prefs = await SharedPreferences.getInstance();
     final lastPath = prefs.getString(_lastPathKey);
     final lastModifiedMs = prefs.getInt(_lastModifiedMsKey);
-    final alreadyImported =
-        lastPath == latest.path &&
+    final alreadyImported = lastPath == latest.path &&
         lastModifiedMs != null &&
         latestModified.millisecondsSinceEpoch <= lastModifiedMs;
 

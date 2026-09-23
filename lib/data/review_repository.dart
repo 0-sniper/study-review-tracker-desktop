@@ -171,9 +171,8 @@ class ReviewRepository {
       // limit (999 by default).
       const chunkSize = 400;
       for (var start = 0; start < ids.length; start += chunkSize) {
-        final end = start + chunkSize > ids.length
-            ? ids.length
-            : start + chunkSize;
+        final end =
+            start + chunkSize > ids.length ? ids.length : start + chunkSize;
         final chunk = ids.sublist(start, end);
         final placeholders = List.filled(chunk.length, '?').join(', ');
         updated += await txn.rawUpdate(
@@ -440,8 +439,8 @@ class ReviewRepository {
 
     final byDay = <String, _DayAggregate>{};
     for (final row in rows) {
-      final startedAt = DateTime.tryParse(row['start_time'] as String? ?? '')
-          ?.toLocal();
+      final startedAt =
+          DateTime.tryParse(row['start_time'] as String? ?? '')?.toLocal();
       if (startedAt == null) continue;
       final key = _dateKey(startedAt);
       final existing = byDay[key];

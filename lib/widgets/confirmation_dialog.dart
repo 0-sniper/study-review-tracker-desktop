@@ -16,9 +16,8 @@ Future<bool> showConfirmationDialog(
         isDestructive
             ? Icons.warning_amber_rounded
             : Icons.help_outline_rounded,
-        color: isDestructive
-            ? theme.colorScheme.error
-            : theme.colorScheme.primary,
+        color:
+            isDestructive ? theme.colorScheme.error : theme.colorScheme.primary,
       ),
       title: Text(title),
       content: Text(message),

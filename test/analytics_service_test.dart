@@ -169,7 +169,8 @@ void main() {
       expect(insights.recommendations, isEmpty);
     });
 
-    test('a lesson reviewed many times is flagged less urgently than one '
+    test(
+        'a lesson reviewed many times is flagged less urgently than one '
         'reviewed only once, given the identical idle gap', () {
       // Same 10-day gap since the last review; the only difference is prior
       // review count. This is the exact distinction the flat 7-day threshold
@@ -202,8 +203,7 @@ void main() {
       expect(
         byLesson[1]?.urgency,
         RetentionUrgency.moderate,
-        reason:
-            'reviewed 20 times - the same idle gap is a gentle nudge, '
+        reason: 'reviewed 20 times - the same idle gap is a gentle nudge, '
             'not urgent',
       );
       expect(
@@ -270,7 +270,8 @@ void main() {
       expect(insights.recommendations, isEmpty);
     });
 
-    test('flags the most-neglected lesson when recent attention is lopsided '
+    test(
+        'flags the most-neglected lesson when recent attention is lopsided '
         'across otherwise-healthy lessons', () {
       // Both lessons were reviewed today, so both have retention 1.0 (no
       // forgetting-based concern of their own) - the only difference is how
@@ -295,13 +296,13 @@ void main() {
       expect(
         balance.message,
         contains('ریاضی'),
-        reason:
-            'names the lesson that took most of the time too, not '
+        reason: 'names the lesson that took most of the time too, not '
             'just the neglected one',
       );
     });
 
-    test('does not flag balance when total recent activity is too small to '
+    test(
+        'does not flag balance when total recent activity is too small to '
         'judge fairly', () {
       final insights = service.calculateInsights(
         sessions: [
@@ -317,7 +318,8 @@ void main() {
       expect(insights.recommendations, isEmpty);
     });
 
-    test('never shows both a forgetting message and a balance message for '
+    test(
+        'never shows both a forgetting message and a balance message for '
         'the same lesson', () {
       // Lesson 2 is already critical on its own history; it also happens to
       // have zero time in the last 7 days (idle 20 days). It should show up
@@ -346,7 +348,8 @@ void main() {
       );
     });
 
-    test('reserves a slot for a balance insight instead of always filling '
+    test(
+        'reserves a slot for a balance insight instead of always filling '
         'all three with forgetting risks', () {
       // Three lessons idle long enough to all be critical on their own -
       // without a reservation, all three would fill the capped list. A
@@ -377,8 +380,7 @@ void main() {
       expect(
         reasons.where((r) => r == RecommendationReason.forgetting).length,
         2,
-        reason:
-            'only the 2 most urgent forgetting risks fit once a slot '
+        reason: 'only the 2 most urgent forgetting risks fit once a slot '
             'is reserved',
       );
       expect(reasons.where((r) => r == RecommendationReason.balance).length, 1);
@@ -459,7 +461,8 @@ void main() {
       expect(insights.weekOverWeekReviewChangePercent, isNull);
     });
 
-    test('is null (not a divide-by-zero) when the previous week had no '
+    test(
+        'is null (not a divide-by-zero) when the previous week had no '
         'reviews but this week does', () {
       final start = DateTime(2026, 8, 1);
       final activity = [

@@ -34,7 +34,8 @@ void main() {
       'ریاضی',
       null,
       null,
-    )).lessonId!;
+    ))
+        .lessonId!;
     final start = DateTime.now().subtract(const Duration(hours: 2));
     await viewModel.reviewRepository.create(
       lessonId,
@@ -90,12 +91,14 @@ void main() {
       'ریاضی',
       null,
       null,
-    )).lessonId!;
+    ))
+        .lessonId!;
     final physicsId = (await viewModel.lessonRepository.create(
       'فیزیک',
       null,
       null,
-    )).lessonId!;
+    ))
+        .lessonId!;
     final start = DateTime.now().subtract(const Duration(hours: 3));
     await viewModel.reviewRepository.create(
       mathId,
@@ -137,7 +140,8 @@ void main() {
       'الف',
       null,
       null,
-    )).lessonId!;
+    ))
+        .lessonId!;
     await viewModel.lessonRepository.create('ب', null, null);
     await viewModel.refresh();
     expect(viewModel.selectedLessonId, firstId);
@@ -174,7 +178,8 @@ void main() {
           'ریاضی',
           null,
           null,
-        )).lessonId!;
+        ))
+            .lessonId!;
         await viewModel.refreshAggregates();
         expect(viewModel.overallStats?.totalReviews, 0);
         expect(
@@ -209,7 +214,8 @@ void main() {
           'ریاضی',
           null,
           null,
-        )).lessonId!;
+        ))
+            .lessonId!;
         final start = DateTime.now().subtract(const Duration(minutes: 30));
         await viewModel.reviewRepository.create(
           lessonId,
@@ -237,7 +243,8 @@ void main() {
         'ریاضی',
         null,
         null,
-      )).lessonId!;
+      ))
+          .lessonId!;
       final start = DateTime.now().subtract(const Duration(hours: 1));
       await viewModel.reviewRepository.create(
         lessonId,
@@ -268,18 +275,21 @@ void main() {
       viewModel.dispose();
     });
 
-    test('setHistoryFilter narrows to one lesson and clearHistoryFilters '
+    test(
+        'setHistoryFilter narrows to one lesson and clearHistoryFilters '
         'restores the rest', () async {
       final mathId = (await viewModel.lessonRepository.create(
         'ریاضی',
         null,
         null,
-      )).lessonId!;
+      ))
+          .lessonId!;
       final physicsId = (await viewModel.lessonRepository.create(
         'فیزیک',
         null,
         null,
-      )).lessonId!;
+      ))
+          .lessonId!;
       final start = DateTime.now().subtract(const Duration(hours: 1));
       await viewModel.reviewRepository.create(
         mathId,
@@ -310,7 +320,8 @@ void main() {
         'ریاضی',
         null,
         null,
-      )).lessonId!;
+      ))
+          .lessonId!;
       final start = DateTime.now().subtract(const Duration(hours: 1));
       final created = await viewModel.reviewRepository.create(
         lessonId,
@@ -320,9 +331,12 @@ void main() {
       await viewModel.refresh();
       expect(viewModel.scheduledReviews, isEmpty);
 
-      final error = await viewModel.markSessionsAsReview([
-        created.sessionId!,
-      ], countsAsReview: true,);
+      final error = await viewModel.markSessionsAsReview(
+        [
+          created.sessionId!,
+        ],
+        countsAsReview: true,
+      );
 
       expect(error, isNull);
       expect(

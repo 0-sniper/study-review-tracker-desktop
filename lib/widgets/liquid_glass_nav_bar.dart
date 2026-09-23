@@ -82,9 +82,8 @@ class _NavTabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final color = selected
-        ? colors.onPrimaryContainer
-        : colors.onSurfaceVariant;
+    final color =
+        selected ? colors.onPrimaryContainer : colors.onSurfaceVariant;
 
     return InkWell(
       onTap: onTap,

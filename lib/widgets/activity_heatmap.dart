@@ -63,8 +63,7 @@ class ActivityHeatmap extends StatelessWidget {
                   physics: const NeverScrollableScrollPhysics(),
                   padding: EdgeInsets.zero,
                   itemCount: _cellCount,
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: _columns,
                     crossAxisSpacing: gap,
                     mainAxisSpacing: gap,

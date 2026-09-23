@@ -101,16 +101,16 @@ class DataActionsController {
   }
 
   Future<void> exportCsv() => _export(
-    build: _exportService.exportCsv,
-    successMessage: 'خروجی CSV ذخیره شد.',
-    logLabel: 'CSV export',
-  );
+        build: _exportService.exportCsv,
+        successMessage: 'خروجی CSV ذخیره شد.',
+        logLabel: 'CSV export',
+      );
 
   Future<void> exportExcel() => _export(
-    build: _exportService.exportExcel,
-    successMessage: 'خروجی Excel ذخیره شد.',
-    logLabel: 'Excel export',
-  );
+        build: _exportService.exportExcel,
+        successMessage: 'خروجی Excel ذخیره شد.',
+        logLabel: 'Excel export',
+      );
 
   Future<void> _export({
     required Future<bool> Function(List<ReviewSession> sessions) build,

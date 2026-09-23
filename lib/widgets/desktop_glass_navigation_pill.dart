@@ -85,10 +85,10 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final foreground = widget.selected
-      ? colors.onPrimary
-      : _hovered
-      ? colors.primary
-      : colors.onSurfaceVariant;
+        ? colors.onPrimary
+        : _hovered
+            ? colors.primary
+            : colors.onSurfaceVariant;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -113,12 +113,13 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   color: widget.selected
                       ? colors.primary
                       : _hovered
-                      ? colors.primary.withValues(alpha: isDark ? 0.18 : 0.08)
-                      : Colors.transparent,
+                          ? colors.primary
+                              .withValues(alpha: isDark ? 0.18 : 0.08)
+                          : Colors.transparent,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,

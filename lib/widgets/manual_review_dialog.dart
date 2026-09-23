@@ -60,8 +60,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
       now.subtract(const Duration(minutes: 30)),
     );
     _endTime = TimeOfDay.fromDateTime(now);
-    _lessonId =
-        widget.initialLessonId ??
+    _lessonId = widget.initialLessonId ??
         (widget.lessons.isNotEmpty ? widget.lessons.first.lessonId : null);
   }
 

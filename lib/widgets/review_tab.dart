@@ -460,8 +460,9 @@ class _ReviewTabState extends State<ReviewTab> {
                   ? Icons.pause_circle_outline_rounded
                   : Icons.timer_outlined,
               size: 18,
-              color:
-                  viewModel.isPaused ? colors.tertiary : colors.onSurfaceVariant,
+              color: viewModel.isPaused
+                  ? colors.tertiary
+                  : colors.onSurfaceVariant,
             ),
             const SizedBox(width: 8),
             Flexible(
@@ -1062,15 +1063,14 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                           onStart: () => widget.onReviewStarted(visible[i]),
                           onDelete: visible[i].sessionId == null
                               ? null
-                              : () => widget
-                                  .onReviewDeleted(visible[i].sessionId!),
+                              : () =>
+                                  widget.onReviewDeleted(visible[i].sessionId!),
                         ),
                       ],
                     if (reviews.length > _collapsedCount)
                       Center(
                         child: TextButton(
-                          onPressed: () =>
-                              setState(() => _showAll = !_showAll),
+                          onPressed: () => setState(() => _showAll = !_showAll),
                           child: Text(
                             _showAll
                                 ? 'نمایش کمتر'
@@ -1272,9 +1272,8 @@ class _QueueRow extends StatelessWidget {
     final title = review.title?.trim().isNotEmpty == true
         ? review.title!
         : review.lesson.name;
-    final subColor = bucket == _QueueBucket.overdue
-        ? colors.error
-        : colors.onSurfaceVariant;
+    final subColor =
+        bucket == _QueueBucket.overdue ? colors.error : colors.onSurfaceVariant;
     final subStyle = theme.textTheme.bodySmall?.copyWith(color: subColor);
     final semanticsDue = review.isFirstReview
         ? 'اولین مرور'

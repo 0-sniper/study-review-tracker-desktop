@@ -190,8 +190,8 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
         child: !signedIn
             ? _loginView(theme)
             : preview == null
-            ? _prepareView(theme)
-            : _previewView(theme, preview),
+                ? _prepareView(theme)
+                : _previewView(theme, preview),
       ),
       actions: [
         TextButton(
@@ -394,24 +394,24 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
                 value: receiving ? accepted : true,
                 onChanged: receiving
                     ? (value) => setState(() {
-                        if (value == true) {
-                          _acceptedRemoteIds.add(change.id);
-                        } else {
-                          _acceptedRemoteIds.remove(change.id);
-                        }
-                      })
+                          if (value == true) {
+                            _acceptedRemoteIds.add(change.id);
+                          } else {
+                            _acceptedRemoteIds.remove(change.id);
+                          }
+                        })
                     : null,
                 secondary: Icon(
                   change.requiresExplicitApproval
                       ? Icons.warning_amber_rounded
                       : receiving
-                      ? Icons.download_rounded
-                      : Icons.upload_rounded,
+                          ? Icons.download_rounded
+                          : Icons.upload_rounded,
                   color: change.requiresExplicitApproval
                       ? theme.colorScheme.error
                       : receiving
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.tertiary,
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.tertiary,
                 ),
                 title: Text(change.title),
                 subtitle: Text(

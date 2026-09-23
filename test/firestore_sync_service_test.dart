@@ -33,31 +33,33 @@ void main() {
     String? updatedAt = '2026-08-20T10:00:00.000Z',
     String? deletedAt,
     int isArchived = 0,
-  }) => {
-    'sync_id': syncId,
-    'name': name,
-    'category': null,
-    'description': null,
-    'is_archived': isArchived,
-    'created_at': '2026-08-01T10:00:00.000Z',
-    'updated_at': updatedAt,
-    'deleted_at': deletedAt,
-  };
+  }) =>
+      {
+        'sync_id': syncId,
+        'name': name,
+        'category': null,
+        'description': null,
+        'is_archived': isArchived,
+        'created_at': '2026-08-01T10:00:00.000Z',
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+      };
 
   Map<String, dynamic> remoteLesson({
     String name = 'ریاضی',
     String? updatedAt = '2026-08-20T10:00:00.000Z',
     String? deletedAt,
     bool isArchived = false,
-  }) => {
-    'name': name,
-    'category': null,
-    'description': null,
-    'isArchived': isArchived,
-    'createdAt': '2026-08-01T10:00:00.000Z',
-    'updatedAt': updatedAt,
-    'deletedAt': deletedAt,
-  };
+  }) =>
+      {
+        'name': name,
+        'category': null,
+        'description': null,
+        'isArchived': isArchived,
+        'createdAt': '2026-08-01T10:00:00.000Z',
+        'updatedAt': updatedAt,
+        'deletedAt': deletedAt,
+      };
 
   Map<String, Object?> localReview({
     String syncId = 'review-1',
@@ -65,34 +67,36 @@ void main() {
     int durationSeconds = 600,
     String? notes,
     String? deletedAt,
-  }) => {
-    'sync_id': syncId,
-    'start_time': '2026-08-20T09:00:00.000Z',
-    'end_time': '2026-08-20T09:10:00.000Z',
-    'duration_seconds': durationSeconds,
-    'counts_as_review': 1,
-    'notes': notes,
-    'created_at': '2026-08-20T09:10:00.000Z',
-    'updated_at': updatedAt,
-    'deleted_at': deletedAt,
-  };
+  }) =>
+      {
+        'sync_id': syncId,
+        'start_time': '2026-08-20T09:00:00.000Z',
+        'end_time': '2026-08-20T09:10:00.000Z',
+        'duration_seconds': durationSeconds,
+        'counts_as_review': 1,
+        'notes': notes,
+        'created_at': '2026-08-20T09:10:00.000Z',
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+      };
 
   Map<String, dynamic> remoteReview({
     String? updatedAt = '2026-08-20T10:00:00.000Z',
     int durationSeconds = 600,
     String? title,
     String? deletedAt,
-  }) => {
-    'lessonSyncId': 'lesson-1',
-    'startTime': '2026-08-20T09:00:00.000Z',
-    'endTime': '2026-08-20T09:10:00.000Z',
-    'durationSeconds': durationSeconds,
-    'countsAsReview': true,
-    'title': title,
-    'createdAt': '2026-08-20T09:10:00.000Z',
-    'updatedAt': updatedAt,
-    'deletedAt': deletedAt,
-  };
+  }) =>
+      {
+        'lessonSyncId': 'lesson-1',
+        'startTime': '2026-08-20T09:00:00.000Z',
+        'endTime': '2026-08-20T09:10:00.000Z',
+        'durationSeconds': durationSeconds,
+        'countsAsReview': true,
+        'title': title,
+        'createdAt': '2026-08-20T09:10:00.000Z',
+        'updatedAt': updatedAt,
+        'deletedAt': deletedAt,
+      };
 
   test('identical records produce no change', () {
     final changes = service.compareForTest(

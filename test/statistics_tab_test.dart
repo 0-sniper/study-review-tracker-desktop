@@ -82,12 +82,12 @@ void main() {
 
   testWidgets('shows a calm message when nothing needs review', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      const MaterialApp(
         home: Scaffold(
           body: StatisticsTab(
             stats: stats,
-            dailyActivity: const [],
-            insights: const AnalyticsInsights(
+            dailyActivity: [],
+            insights: AnalyticsInsights(
               learningVelocity: 1.0,
               consistencyScore: 80,
               peakStudyHour: 14,
@@ -114,8 +114,7 @@ void main() {
     tester,
   ) async {
     int? tappedLessonId;
-    const message =
-        '«زیست‌شناسی» فقط ۱ بار مرور شده و آخرین بار ۸ روز پیش '
+    const message = '«زیست‌شناسی» فقط ۱ بار مرور شده و آخرین بار ۸ روز پیش '
         'بوده - در آستانهٔ فراموشیه، همین حالا مرورش کن.';
 
     await tester.pumpWidget(
@@ -173,11 +172,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('renders a balance recommendation alongside its own icon '
+  testWidgets(
+      'renders a balance recommendation alongside its own icon '
       'without crashing', (tester) async {
     int? tappedLessonId;
-    const balanceMessage =
-        'این هفته بیشتر تمرکزت روی «ریاضی» بوده؛ به '
+    const balanceMessage = 'این هفته بیشتر تمرکزت روی «ریاضی» بوده؛ به '
         '«شیمی» کمتر از ۱۰٪ از وقتت رسیده - بد نیست امروز بهش سر بزنی.';
 
     await tester.pumpWidget(

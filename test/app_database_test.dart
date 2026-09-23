@@ -308,7 +308,8 @@ void main() {
       },
     );
 
-    test('opening still succeeds when the backend cannot honor WAL '
+    test(
+        'opening still succeeds when the backend cannot honor WAL '
         '(e.g. an in-memory database)', () async {
       // _onConfigure wraps the durability PRAGMAs in try/catch specifically so
       // that a backend which cannot honor them - like sqflite_common_ffi's

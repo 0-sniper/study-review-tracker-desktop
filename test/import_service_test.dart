@@ -154,7 +154,9 @@ void main() {
 
   test('a UTF-8 BOM at the start of the file is stripped', () async {
     final result = await importService.importCsv(
-      '\uFEFF${csv(['L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,'])}',
+      '\uFEFF${csv([
+            'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+          ])}',
     );
 
     expect(result.lessonsCreated, 1);
@@ -181,7 +183,8 @@ void main() {
     );
   });
 
-  test('a quoted field containing an embedded newline is parsed as one row', () async {
+  test('a quoted field containing an embedded newline is parsed as one row',
+      () async {
     // The old parser split the document on newlines before handling quotes,
     // so a quoted field spanning a line break - which the RFC4180 format (and
     // this parser's own doc comment) is supposed to support - was torn into
@@ -199,7 +202,8 @@ void main() {
   });
 
   group('countsAsReview', () {
-    test('imported sessions are not flagged for the review queue by default', () async {
+    test('imported sessions are not flagged for the review queue by default',
+        () async {
       await importService.importCsv(
         csv([
           'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',

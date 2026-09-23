@@ -152,10 +152,7 @@ class _SkeletonBlockState extends State<SkeletonBlock>
     // Respecting the platform's reduced-motion setting: a pulsing placeholder
     // is decoration, not information.
     if (!WidgetsBinding
-        .instance
-        .platformDispatcher
-        .accessibilityFeatures
-        .disableAnimations) {
+        .instance.platformDispatcher.accessibilityFeatures.disableAnimations) {
       _controller.repeat(reverse: true);
     }
   }
