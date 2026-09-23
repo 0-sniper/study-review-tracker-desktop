@@ -155,6 +155,43 @@ void main() {
     viewModel.dispose();
   });
 
+  test('deleting a session removes it from history instead of just unflagging',
+      () async {
+    // Regression: deleteReviewSession used to only clear counts_as_review,
+    // so the row stayed visible in history and "حذف" appeared to do nothing.
+    final lessonId = (await viewModel.lessonRepository.create(
+      'ریاضی',
+      null,
+      null,
+    ))
+        .lessonId!;
+    final start = DateTime.now().subtract(const Duration(hours: 2));
+    final sessionId = (await viewModel.reviewRepository.create(
+      lessonId,
+      start,
+      start.add(const Duration(minutes: 30)),
+      countsAsReview: true,
+    ))
+        .sessionId!;
+    await viewModel.refresh();
+    expect(viewModel.historySessions, hasLength(1));
+
+    final error = await viewModel.deleteReviewSession(sessionId);
+
+    expect(error, isNull);
+    expect(viewModel.historySessions, isEmpty);
+    expect(viewModel.historyTotal, 0);
+    expect(viewModel.overallStats?.totalReviews, 0);
+
+    // A second delete is idempotent: the soft-deleted row is matched again,
+    // so it succeeds quietly and history stays empty rather than throwing.
+    final missing = await viewModel.deleteReviewSession(sessionId);
+    expect(missing, isNull);
+    expect(viewModel.historySessions, isEmpty);
+
+    viewModel.dispose();
+  });
+
   test('an empty database leaves no selection and no error', () async {
     await viewModel.refresh();
 

@@ -404,10 +404,7 @@ class AppViewModel extends ChangeNotifier {
       });
 
   Future<String?> deleteReviewSession(int sessionId) => _guard(() async {
-        await reviewRepository.setCountsAsReview(
-          [sessionId],
-          countsAsReview: false,
-        );
+        await reviewRepository.delete(sessionId);
         await refresh();
       });
 
