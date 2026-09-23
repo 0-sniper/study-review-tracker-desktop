@@ -148,6 +148,36 @@ void main() {
     },
   );
 
+  test('ignores checklist rows that are not backed by a saved session', () {
+    final now = DateTime.utc(2026, 8, 28, 12);
+    final topic = lesson(
+      id: 1,
+      name: 'آمار',
+      createdAt: now.subtract(const Duration(days: 30)),
+    );
+    final orphan = ReviewSession(
+      sessionId: null,
+      lessonId: 1,
+      startTime: now.subtract(const Duration(minutes: 45)).toIso8601String(),
+      endTime: now.subtract(const Duration(minutes: 15)).toIso8601String(),
+      durationSeconds: 30 * 60,
+      countsAsReview: true,
+      notes: 'جلسهٔ نامشخص',
+      createdAt: now.subtract(const Duration(days: 1)).toIso8601String(),
+      deletedAt: null,
+    );
+
+    final plan = service.buildSchedule(
+      lessons: [topic],
+      sessions: [orphan],
+      intervalsDays: [1],
+    );
+
+    expect(plan, isEmpty);
+    expect(service.buildQueue(lessons: [topic], sessions: [orphan], now: now),
+        isEmpty);
+  });
+
   test('uses the final configured interval for later sessions', () {
     final now = DateTime.utc(2026, 8, 28, 12);
     final topic = lesson(

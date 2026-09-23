@@ -29,6 +29,7 @@ class ReviewScheduleService {
     final sessionsByLesson = <int, List<ReviewSession>>{};
     for (final session in sessions) {
       if (!session.countsAsReview) continue;
+      if (session.sessionId == null) continue;
       if (!lessonsById.containsKey(session.lessonId)) continue;
       sessionsByLesson.putIfAbsent(session.lessonId, () => []).add(session);
     }
