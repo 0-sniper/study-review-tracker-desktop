@@ -181,7 +181,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
                     onPressed: () => _pickTime(isStart: true),
                     icon: const Icon(Icons.schedule, size: 16),
                     label: Text(
-                      'شروع: ${_startTime.format(context)}',
+                      'شروع: ${faTime(_combine(_startTime))}',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -192,7 +192,7 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
                     onPressed: () => _pickTime(isStart: false),
                     icon: const Icon(Icons.schedule, size: 16),
                     label: Text(
-                      'پایان: ${_endTime.format(context)}',
+                      'پایان: ${faTime(_combine(_endTime))}',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),

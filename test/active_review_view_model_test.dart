@@ -230,10 +230,17 @@ void main() {
                 scheduledReviews: const [],
                 onDueReviewSelected: (_) {},
                 onDueReviewStarted: (_) {},
+                onReviewCompleted: (_) async =>
+                    (error: null, completedSessionId: null),
+                onReviewCompletionUndone: ({
+                  required completedSessionId,
+                  required sourceSessionId,
+                }) async =>
+                    null,
                 reviewIntervalsDays: const [1, 3, 7],
-                onReviewIntervalsChanged: (_) async {},
+                onReviewIntervalsChanged: (_) async => null,
                 dailyGoalMinutes: 30,
-                onDailyGoalChanged: (_) async {},
+                onDailyGoalChanged: (_) async => null,
                 overallStats: null,
                 onStopped: () async {},
                 onReviewDeleted: (_) async => null,
@@ -270,5 +277,20 @@ void main() {
       find.byKey(const ValueKey('review_title_field')),
     );
     expect(resetField.controller?.text ?? '', isEmpty);
+  });
+
+  test('calls after dispose do not throw', () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+
+    viewModel.setLesson(lesson);
+    viewModel.start();
+    viewModel.dispose();
+
+    expect(() => viewModel.pause(), returnsNormally);
+    expect(() => viewModel.resume(), returnsNormally);
+    expect(() => viewModel.cancel(), returnsNormally);
+    expect(() => viewModel.setLesson(lesson), returnsNormally);
+    await expectLater(viewModel.stop(), completes);
   });
 }

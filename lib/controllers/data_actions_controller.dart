@@ -117,7 +117,17 @@ class DataActionsController {
     required String successMessage,
     required String logLabel,
   }) async {
-    final sessions = await reviewRepository.getAll();
+    // The DB read used to sit outside the try: a locked or corrupt database
+    // escaped into fire-and-forget menu callers as an unhandled zone error
+    // with no snackbar. Everything user-visible is guarded now.
+    late final List<ReviewSession> sessions;
+    try {
+      sessions = await reviewRepository.getAll();
+    } catch (e) {
+      AppLogger.instance.warning('$logLabel failed reading sessions', error: e);
+      onMessage('خواندن سابقه برای خروجی ناموفق بود: $e');
+      return;
+    }
     if (sessions.isEmpty) {
       onMessage('هنوز سابقه‌ای از مرور ثبت نشده است.');
       return;

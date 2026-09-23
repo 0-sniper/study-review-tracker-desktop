@@ -345,4 +345,74 @@ void main() {
       },
     );
   });
+
+  group('malformed remote records', () {
+    test('a lesson with wrong-typed fields is stored with defaults', () async {
+      final applied = await appDatabase.db.transaction((txn) async {
+        return service.applyRemoteLessonForTest(txn, {
+          'syncId': 'remote-lesson-1',
+          'name': 42,
+          'category': 7,
+          'createdAt': 12345,
+          'updatedAt': '2026-08-20T10:00:00.000Z',
+        });
+      });
+
+      expect(applied, isTrue);
+      final rows = await appDatabase.db.query('lessons');
+      expect(rows, hasLength(1));
+      expect(rows.single['name'], 'درس بدون نام');
+      expect(rows.single['category'], isNull);
+    });
+
+    test('records without a usable sync id are skipped', () async {
+      final lessonSkipped = await appDatabase.db.transaction((txn) async {
+        return service.applyRemoteLessonForTest(txn, {
+          'syncId': 99,
+          'name': 'خراب',
+        });
+      });
+      final reviewSkipped = await appDatabase.db.transaction((txn) async {
+        return service.applyRemoteReviewForTest(txn, {
+          'syncId': null,
+          'lessonSyncId': 'lesson-1',
+        });
+      });
+
+      expect(lessonSkipped, isFalse);
+      expect(reviewSkipped, isFalse);
+      expect(await appDatabase.db.query('lessons'), isEmpty);
+      expect(await appDatabase.db.query('review_sessions'), isEmpty);
+    });
+
+    test('a review with wrong-typed fields is stored with defaults', () async {
+      await appDatabase.db.insert('lessons', {
+        'sync_id': 'lesson-1',
+        'name': 'ریاضی',
+        'created_at': '2026-08-01T10:00:00.000Z',
+        'updated_at': '2026-08-01T10:00:00.000Z',
+      });
+
+      final applied = await appDatabase.db.transaction((txn) async {
+        return service.applyRemoteReviewForTest(txn, {
+          'syncId': 'remote-review-1',
+          'lessonSyncId': 'lesson-1',
+          'startTime': '2026-08-20T09:00:00.000Z',
+          'endTime': '2026-08-20T09:10:00.000Z',
+          'durationSeconds': 'six hundred',
+          'countsAsReview': 'yes',
+          'title': 42,
+          'createdAt': '2026-08-20T09:10:00.000Z',
+          'updatedAt': '2026-08-20T10:00:00.000Z',
+        });
+      });
+
+      expect(applied, isTrue);
+      final rows = await appDatabase.db.query('review_sessions');
+      expect(rows, hasLength(1));
+      expect(rows.single['duration_seconds'], 0);
+      expect(rows.single['counts_as_review'], 0);
+      expect(rows.single['notes'], isNull);
+    });
+  });
 }

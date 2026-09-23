@@ -35,6 +35,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
   bool _countsAsReview = false;
   bool _saving = false;
   String _sessionTitle = '';
+  bool _disposed = false;
 
   Lesson? get lesson => _lesson;
   String get sessionTitle => _sessionTitle;
@@ -61,13 +62,13 @@ class ActiveReviewViewModel extends ChangeNotifier {
   /// The sidebar should disable lesson switching while a session exists, even
   /// when that session is paused.
   void setLesson(Lesson? lesson) {
-    if (isRunning) return;
+    if (_disposed || isRunning) return;
     _lesson = lesson;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void start({String? title, bool countsAsReview = false}) {
-    if (_lesson == null || isRunning) return;
+    if (_disposed || _lesson == null || isRunning) return;
     final now = DateTime.now();
     _sessionTitle = title?.trim() ?? '';
     _countsAsReview = countsAsReview;
@@ -78,27 +79,31 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _elapsedNotifier.value = Duration.zero;
     _interactionLocked.value = true;
     _startTicker();
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void pause() {
     final activeSegment = _activeSegmentStartedAt;
-    if (_saving || !isRunning || activeSegment == null) return;
-    _accumulated += DateTime.now().difference(activeSegment);
+    if (_disposed || _saving || !isRunning || activeSegment == null) return;
+    // A backward wall-clock jump (NTP/sleep) makes the difference negative;
+    // accumulated study time must never shrink below zero because of it.
+    final segment = DateTime.now().difference(activeSegment);
+    _accumulated += segment;
+    if (_accumulated < Duration.zero) _accumulated = Duration.zero;
     _activeSegmentStartedAt = null;
     _isPaused = true;
     _ticker?.cancel();
     _ticker = null;
     _elapsedNotifier.value = _accumulated;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void resume() {
-    if (_saving || !isPaused) return;
+    if (_disposed || _saving || !isPaused) return;
     _activeSegmentStartedAt = DateTime.now();
     _isPaused = false;
     _startTicker();
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   void _startTicker() {
@@ -155,7 +160,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _activeSegmentStartedAt = null;
     _isPaused = true;
     _elapsedNotifier.value = activeDuration;
-    notifyListeners();
+    _safeNotifyListeners();
 
     try {
       await reviewRepository.create(
@@ -192,9 +197,12 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _isPaused = false;
     _sessionTitle = '';
     _countsAsReview = false;
+    // Writing a disposed ValueNotifier throws, so after dispose only the
+    // plain fields reset and nobody is notified - nobody listens anymore.
+    if (_disposed) return;
     _elapsedNotifier.value = Duration.zero;
     _interactionLocked.value = false;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   /// Leaves the session on screen in a paused state so the user can retry the
@@ -202,14 +210,22 @@ class ActiveReviewViewModel extends ChangeNotifier {
   void _restoreAfterFailedSave() {
     _isPaused = true;
     _activeSegmentStartedAt = null;
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _ticker?.cancel();
     _elapsedNotifier.dispose();
     _interactionLocked.dispose();
     super.dispose();
+  }
+
+  /// `stop()` awaits the database while the screen can be torn down; notifying
+  /// a disposed ChangeNotifier throws, same class of race AppViewModel guards.
+  void _safeNotifyListeners() {
+    if (_disposed) return;
+    notifyListeners();
   }
 }

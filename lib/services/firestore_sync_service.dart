@@ -253,6 +253,24 @@ class FirestoreSyncService {
     return changes;
   }
 
+  /// Applies one remote record inside the caller's transaction, without
+  /// Firebase. Exposed so malformed payloads can be proven to skip (return
+  /// false) instead of throwing out of the shared apply transaction.
+  @visibleForTesting
+  Future<bool> applyRemoteLessonForTest(
+    DatabaseExecutor txn,
+    Map<String, dynamic> data,
+  ) =>
+      _applyRemoteLesson(txn, data);
+
+  /// Same as [applyRemoteLessonForTest] for review sessions.
+  @visibleForTesting
+  Future<bool> applyRemoteReviewForTest(
+    DatabaseExecutor txn,
+    Map<String, dynamic> data,
+  ) =>
+      _applyRemoteReview(txn, data);
+
   void _compareCollection({
     required List<Map<String, Object?>> localRows,
     required Map<String, Map<String, dynamic>> remoteRows,
@@ -618,12 +636,18 @@ class FirestoreSyncService {
   }
 
   /// Returns false when the record was recognised but could not be stored, so
-  /// the caller does not report it as received.
+  /// the caller does not report it as received. Malformed fields are skipped
+  /// per record: one bad remote row used to throw a TypeError out of the
+  /// shared apply transaction and roll back every other received row with it.
   Future<bool> _applyRemoteLesson(
     DatabaseExecutor txn,
     Map<String, dynamic> data,
   ) async {
-    final syncId = data['syncId'] as String;
+    final syncId = data['syncId'];
+    if (syncId is! String || syncId.isEmpty) {
+      debugPrint('Skipping remote lesson: missing syncId');
+      return false;
+    }
     final existing = await txn.query(
       'lessons',
       columns: ['lesson_id'],
@@ -631,12 +655,15 @@ class FirestoreSyncService {
       whereArgs: [syncId],
       limit: 1,
     );
-    final name = (data['name'] as String? ?? kUnnamedRemoteLesson).trim();
+    final rawName = data['name'];
+    final name = (rawName is String ? rawName : kUnnamedRemoteLesson).trim();
+    final rawCategory = data['category'];
+    final rawDescription = data['description'];
     final values = {
       'sync_id': syncId,
-      'name': name,
-      'category': data['category'] as String?,
-      'description': data['description'] as String?,
+      'name': name.isEmpty ? kUnnamedRemoteLesson : name,
+      'category': rawCategory is String ? rawCategory : null,
+      'description': rawDescription is String ? rawDescription : null,
       'is_archived': data['isArchived'] == true ? 1 : 0,
       'created_at': _iso(data['createdAt']),
       'updated_at': _iso(data['updatedAt']),
@@ -698,9 +725,13 @@ class FirestoreSyncService {
     DatabaseExecutor txn,
     Map<String, dynamic> data,
   ) async {
-    final syncId = data['syncId'] as String;
-    final lessonSyncId = data['lessonSyncId'] as String?;
-    if (lessonSyncId == null) {
+    final syncId = data['syncId'];
+    if (syncId is! String || syncId.isEmpty) {
+      debugPrint('Skipping remote review: missing syncId');
+      return false;
+    }
+    final lessonSyncId = data['lessonSyncId'];
+    if (lessonSyncId is! String || lessonSyncId.isEmpty) {
       debugPrint('Skipping remote review $syncId: no lessonSyncId');
       return false;
     }
@@ -723,14 +754,19 @@ class FirestoreSyncService {
       whereArgs: [syncId],
       limit: 1,
     );
+    final rawDuration = data['durationSeconds'];
+    final rawTitle = data['title'];
+    final rawNotes = data['notes'];
     final values = {
       'sync_id': syncId,
       'lesson_id': lesson.first['lesson_id'],
       'start_time': _iso(data['startTime']),
       'end_time': _iso(data['endTime']),
-      'duration_seconds': (data['durationSeconds'] as num?)?.toInt() ?? 0,
-      'counts_as_review': (data['countsAsReview'] as bool? ?? false) ? 1 : 0,
-      'notes': data['title'] as String?,
+      'duration_seconds': rawDuration is num ? rawDuration.toInt() : 0,
+      'counts_as_review': data['countsAsReview'] == true ? 1 : 0,
+      'notes': rawTitle is String
+          ? rawTitle
+          : (rawNotes is String ? rawNotes : null),
       'created_at': _iso(data['createdAt']),
       'updated_at': _iso(data['updatedAt']),
       'deleted_at': data['deletedAt'] == null ? null : _iso(data['deletedAt']),
@@ -824,16 +860,29 @@ class FirestoreSyncService {
     return DateTime.tryParse(value)?.toUtc();
   }
 
+  /// Never throws: unparseable values collapse to the epoch instead of
+  /// aborting the shared apply transaction around the record.
   String _iso(Object? value) {
     if (value is Timestamp) return value.toDate().toUtc().toIso8601String();
     if (value is DateTime) return value.toUtc().toIso8601String();
-    return value as String? ??
-        DateTime.fromMillisecondsSinceEpoch(0, isUtc: true).toIso8601String();
+    if (value is String) {
+      return DateTime.tryParse(value)?.toUtc().toIso8601String() ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true).toIso8601String();
+    }
+    return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)
+        .toIso8601String();
   }
 
   String _titleFor(SyncEntity entity, Map<Object?, Object?> data) {
-    if (entity == SyncEntity.lesson) return data['name'] as String? ?? 'درس';
-    return data['notes'] as String? ?? data['title'] as String? ?? 'جلسهٔ مرور';
+    if (entity == SyncEntity.lesson) {
+      final name = data['name'];
+      return name is String ? name : 'درس';
+    }
+    final notes = data['notes'];
+    if (notes is String) return notes;
+    final title = data['title'];
+    if (title is String) return title;
+    return 'جلسهٔ مرور';
   }
 
   String _authMessage(FirebaseAuthException exception) {

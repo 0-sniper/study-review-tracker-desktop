@@ -91,11 +91,12 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
       final result = await widget.service.apply(preview, _acceptedRemoteIds);
       if (!mounted) return;
       final message = StringBuffer(
-        '${result.received} تغییر دریافت و ${result.uploaded} تغییر ارسال شد.',
+        '${faNum(result.received)} تغییر دریافت و '
+        '${faNum(result.uploaded)} تغییر ارسال شد.',
       );
       if (result.skipped > 0) {
         message.write(
-          ' ${result.skipped} مورد اعمال نشد؛ در همگام‌سازی بعدی دوباره بررسی می‌شود.',
+          ' ${faNum(result.skipped)} مورد اعمال نشد؛ در همگام‌سازی بعدی دوباره بررسی می‌شود.',
         );
       }
       ScaffoldMessenger.of(context)
@@ -130,7 +131,8 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
           title: const Text('بازگردانی پشتیبان'),
           content: Text(
             'درس‌ها و مرورهای فعلی با نسخهٔ ${faDate(selected.createdAt)} '
-            '(${selected.lessonCount} درس، ${selected.reviewCount} مرور) جایگزین می‌شوند. '
+            '(${faNum(selected.lessonCount)} درس، '
+            '${faNum(selected.reviewCount)} مرور) جایگزین می‌شوند. '
             'این کار قابل بازگشت نیست.',
           ),
           actions: [
@@ -370,7 +372,7 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '${preview.conflictCount} تعارض هم‌زمان یافت شد؛ این موردها به‌صورت پیش‌فرض انتخاب نشده‌اند.',
+                    '${faNum(preview.conflictCount)} تعارض هم‌زمان یافت شد؛ این موردها به‌صورت پیش‌فرض انتخاب نشده‌اند.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onErrorContainer,
                     ),
@@ -472,7 +474,8 @@ class _BackupPickerDialog extends StatelessWidget {
                         '${faDate(backup.createdAt)} · ${faTime(backup.createdAt)}',
                       ),
                       subtitle: Text(
-                        '${backup.lessonCount} درس · ${backup.reviewCount} مرور',
+                        '${faNum(backup.lessonCount)} درس · '
+                        '${faNum(backup.reviewCount)} مرور',
                       ),
                       onTap: () => Navigator.of(context).pop(backup),
                     );
@@ -512,7 +515,7 @@ class _SyncMetric extends StatelessWidget {
         Icon(icon, color: color, size: 20),
         const SizedBox(height: 3),
         Text(
-          '$value',
+          faNum(value),
           textDirection: TextDirection.ltr,
           style: theme.textTheme.titleMedium?.copyWith(
             color: color,
