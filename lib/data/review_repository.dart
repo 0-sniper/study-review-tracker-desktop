@@ -362,6 +362,12 @@ class ReviewRepository {
           l.name AS name,
           COUNT(r.session_id) AS review_count,
           COALESCE(SUM(r.duration_seconds), 0) AS total_seconds,
+          COALESCE(
+            SUM(
+              CASE WHEN r.counts_as_review = 1 THEN r.duration_seconds ELSE 0 END
+            ),
+            0
+          ) AS review_seconds,
           COALESCE(AVG(r.duration_seconds), 0.0) AS average_seconds,
           MAX(r.end_time) AS last_reviewed
       FROM lessons l
@@ -380,6 +386,7 @@ class ReviewRepository {
             name: row['name'] as String,
             reviewCount: row['review_count'] as int,
             totalSeconds: row['total_seconds'] as int,
+            reviewSeconds: row['review_seconds'] as int,
             averageSeconds: (row['average_seconds'] as num).toDouble(),
             lastReviewed: row['last_reviewed'] as String?,
           ),
@@ -394,7 +401,15 @@ class ReviewRepository {
   ) async {
     final rows = await db.rawQuery(
       '''
-      SELECT COUNT(*) AS cnt, COALESCE(SUM(r.duration_seconds), 0) AS total
+      SELECT COUNT(*) AS cnt,
+             COALESCE(SUM(r.duration_seconds), 0) AS total,
+             COALESCE(
+               SUM(
+                 CASE WHEN r.counts_as_review = 1
+                   THEN r.duration_seconds ELSE 0 END
+               ),
+               0
+             ) AS review_total
       $_activeSessions
         AND r.start_time >= ? AND r.start_time < ?
       ''',
@@ -405,6 +420,7 @@ class ReviewRepository {
       label: label,
       reviewCount: row['cnt'] as int,
       totalSeconds: row['total'] as int,
+      reviewSeconds: row['review_total'] as int,
     );
   }
 

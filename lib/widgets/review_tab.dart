@@ -34,6 +34,8 @@ class ReviewTab extends StatefulWidget {
     required this.scheduledReviews,
     required this.onDueReviewSelected,
     required this.onDueReviewStarted,
+    required this.onReviewCompleted,
+    required this.onReviewCompletionUndone,
     required this.reviewIntervalsDays,
     required this.onReviewIntervalsChanged,
     required this.dailyGoalMinutes,
@@ -49,10 +51,17 @@ class ReviewTab extends StatefulWidget {
   final List<DueReview> scheduledReviews;
   final ValueChanged<int> onDueReviewSelected;
   final ValueChanged<DueReview> onDueReviewStarted;
+  final Future<({String? error, int? completedSessionId})> Function(
+    DueReview review,
+  ) onReviewCompleted;
+  final Future<String?> Function({
+    required int completedSessionId,
+    required int? sourceSessionId,
+  }) onReviewCompletionUndone;
   final List<int> reviewIntervalsDays;
-  final Future<void> Function(List<int>) onReviewIntervalsChanged;
+  final Future<String?> Function(List<int>) onReviewIntervalsChanged;
   final int dailyGoalMinutes;
-  final Future<void> Function(int minutes) onDailyGoalChanged;
+  final Future<String?> Function(int minutes) onDailyGoalChanged;
   final OverallStats? overallStats;
   final Future<void> Function() onStopped;
   final Future<String?> Function(int sessionId) onReviewDeleted;
@@ -272,6 +281,8 @@ class _ReviewTabState extends State<ReviewTab> {
       reviewIntervalsDays: widget.reviewIntervalsDays,
       onReviewSelected: widget.onDueReviewSelected,
       onReviewStarted: widget.onDueReviewStarted,
+      onReviewCompleted: widget.onReviewCompleted,
+      onReviewCompletionUndone: widget.onReviewCompletionUndone,
       onReviewIntervalsChanged: widget.onReviewIntervalsChanged,
       onReviewDeleted: widget.onReviewDeleted,
     );
@@ -639,7 +650,7 @@ class _DailyGoal extends StatelessWidget {
   final PeriodSummary? today;
   final int goalMinutes;
   final Color accent;
-  final Future<void> Function(int minutes) onGoalChanged;
+  final Future<String?> Function(int minutes) onGoalChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -763,7 +774,14 @@ class _DailyGoal extends StatelessWidget {
         ],
       ),
     );
-    if (selected != null) await onGoalChanged(selected);
+    if (selected != null) {
+      final error = await onGoalChanged(selected);
+      if (error != null && context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error)));
+      }
+    }
   }
 }
 
@@ -781,6 +799,8 @@ class _ReviewPlanPanel extends StatefulWidget {
     required this.reviewIntervalsDays,
     required this.onReviewSelected,
     required this.onReviewStarted,
+    required this.onReviewCompleted,
+    required this.onReviewCompletionUndone,
     required this.onReviewIntervalsChanged,
     required this.onReviewDeleted,
   });
@@ -791,7 +811,14 @@ class _ReviewPlanPanel extends StatefulWidget {
   final List<int> reviewIntervalsDays;
   final ValueChanged<int> onReviewSelected;
   final ValueChanged<DueReview> onReviewStarted;
-  final Future<void> Function(List<int>) onReviewIntervalsChanged;
+  final Future<({String? error, int? completedSessionId})> Function(
+    DueReview review,
+  ) onReviewCompleted;
+  final Future<String?> Function({
+    required int completedSessionId,
+    required int? sourceSessionId,
+  }) onReviewCompletionUndone;
+  final Future<String?> Function(List<int>) onReviewIntervalsChanged;
   final Future<String?> Function(int sessionId) onReviewDeleted;
 
   @override
@@ -935,12 +962,15 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
       _isSaving = true;
     });
     try {
-      await widget.onReviewIntervalsChanged(values.cast<int>());
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('برنامهٔ مرور با موفقیت ذخیره شد.')),
-        );
-      }
+      final error = await widget.onReviewIntervalsChanged(values.cast<int>());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error ?? 'برنامهٔ مرور با موفقیت ذخیره شد.',
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -1061,6 +1091,9 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                           onPressed: () => widget
                               .onReviewSelected(visible[i].lesson.lessonId!),
                           onStart: () => widget.onReviewStarted(visible[i]),
+                          onCompleted: () =>
+                              widget.onReviewCompleted(visible[i]),
+                          onCompletionUndone: widget.onReviewCompletionUndone,
                           onDelete: visible[i].sessionId == null
                               ? null
                               : () =>
@@ -1218,13 +1251,15 @@ class _QueueTab extends StatelessWidget {
 /// row is listed under, not from `review.isOverdue`: the two disagreed (a
 /// review due earlier today sits in "today" but `isOverdue` was already true),
 /// which produced a red "overdue" badge on a row under a tab showing 0 overdue.
-class _QueueRow extends StatelessWidget {
+class _QueueRow extends StatefulWidget {
   const _QueueRow({
     required this.review,
     required this.bucket,
     required this.accent,
     required this.onPressed,
     required this.onStart,
+    required this.onCompleted,
+    required this.onCompletionUndone,
     required this.onDelete,
   });
 
@@ -1233,16 +1268,31 @@ class _QueueRow extends StatelessWidget {
   final Color accent;
   final VoidCallback onPressed;
   final VoidCallback onStart;
+  final Future<({String? error, int? completedSessionId})> Function()
+      onCompleted;
+  final Future<String?> Function({
+    required int completedSessionId,
+    required int? sourceSessionId,
+  }) onCompletionUndone;
   final Future<String?> Function()? onDelete;
 
+  @override
+  State<_QueueRow> createState() => _QueueRowState();
+}
+
+class _QueueRowState extends State<_QueueRow> {
+  bool _completing = false;
+
+  DueReview get _review => widget.review;
+
   Future<void> _confirmDelete(BuildContext context) async {
-    if (onDelete == null) return;
+    if (widget.onDelete == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('خارج‌کردن از صف مرور'),
         content: Text(
-          'مرور «${review.title ?? review.lesson.name}» از صف خارج شود؟ '
+          'مرور «${_review.title ?? _review.lesson.name}» از صف خارج شود؟ '
           'سابقهٔ ثبت‌شدهٔ آن حفظ می‌شود.',
         ),
         actions: [
@@ -1258,10 +1308,60 @@ class _QueueRow extends StatelessWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    final error = await onDelete!();
+    final error = await widget.onDelete!();
     if (error != null && context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  Future<void> _complete(BuildContext context) async {
+    if (_completing) return;
+    setState(() => _completing = true);
+    try {
+      final result = await widget.onCompleted();
+      if (!context.mounted) return;
+      if (result.error != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(result.error!)));
+        return;
+      }
+      final completedId = result.completedSessionId;
+      final sourceId = _review.sessionId;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('مرور ثبت شد و مرور بعدی زمان‌بندی شد.'),
+          action: completedId == null
+              ? null
+              : SnackBarAction(
+                  label: 'بازگردانی',
+                  onPressed: () async {
+                    final error = await widget.onCompletionUndone(
+                      completedSessionId: completedId,
+                      sourceSessionId: sourceId,
+                    );
+                    if (error != null && context.mounted) {
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text(error)));
+                    }
+                  },
+                ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _completing = false);
+    }
+  }
+
+  void _onMenuSelected(BuildContext context, String value) {
+    switch (value) {
+      case 'start':
+        widget.onStart();
+      case 'remove':
+        _confirmDelete(context);
     }
   }
 
@@ -1269,11 +1369,13 @@ class _QueueRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final review = _review;
     final title = review.title?.trim().isNotEmpty == true
         ? review.title!
         : review.lesson.name;
-    final subColor =
-        bucket == _QueueBucket.overdue ? colors.error : colors.onSurfaceVariant;
+    final subColor = widget.bucket == _QueueBucket.overdue
+        ? colors.error
+        : colors.onSurfaceVariant;
     final subStyle = theme.textTheme.bodySmall?.copyWith(color: subColor);
     final semanticsDue = review.isFirstReview
         ? 'اولین مرور'
@@ -1283,7 +1385,7 @@ class _QueueRow extends StatelessWidget {
       button: true,
       label: '${review.lesson.name}، $semanticsDue',
       child: InkWell(
-        onTap: onPressed,
+        onTap: widget.onPressed,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(
@@ -1329,19 +1431,25 @@ class _QueueRow extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton.filledTonal(
-                tooltip: 'شروع این مرور',
-                onPressed: onStart,
-                icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                visualDensity: VisualDensity.compact,
-                style: IconButton.styleFrom(
-                  foregroundColor: accent,
-                  backgroundColor: accent.withValues(alpha: 0.12),
+              // Ticking records the review as done right away: the item
+              // leaves this queue and the next review is scheduled from the
+              // configured intervals. Timed start lives in the menu so it
+              // can't be hit by mistake next to the checkbox.
+              Tooltip(
+                message: 'انجام شد',
+                child: Checkbox(
+                  value: false,
+                  visualDensity: VisualDensity.compact,
+                  fillColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.disabled)) {
+                      return colors.surfaceContainerHighest;
+                    }
+                    return widget.accent;
+                  }),
+                  onChanged: _completing ? null : (_) => _complete(context),
                 ),
               ),
-              // Removing lives in a menu so it can't be hit by mistake next to
-              // the play button.
-              if (onDelete != null)
+              if (widget.onDelete != null)
                 PopupMenuButton<String>(
                   tooltip: 'گزینه‌ها',
                   padding: EdgeInsets.zero,
@@ -1350,8 +1458,12 @@ class _QueueRow extends StatelessWidget {
                     size: 20,
                     color: colors.onSurfaceVariant,
                   ),
-                  onSelected: (_) => _confirmDelete(context),
+                  onSelected: (value) => _onMenuSelected(context, value),
                   itemBuilder: (context) => const [
+                    PopupMenuItem<String>(
+                      value: 'start',
+                      child: Text('شروع زمان‌دار'),
+                    ),
                     PopupMenuItem<String>(
                       value: 'remove',
                       child: Text('خارج‌کردن از صف مرور'),

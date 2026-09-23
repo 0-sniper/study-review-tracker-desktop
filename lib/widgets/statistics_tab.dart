@@ -97,6 +97,7 @@ class StatisticsTab extends StatelessWidget {
               icon: Icons.schedule_outlined,
               label: 'کل زمان مطالعه',
               value: faDuration(s.totalSeconds),
+              subtitle: _studyReviewSplit(s.studySeconds, s.reviewSeconds),
             ),
             _StatCard(
               icon: Icons.fact_check_outlined,
@@ -125,6 +126,10 @@ class StatisticsTab extends StatelessWidget {
                 totalSeconds: s.today.totalSeconds,
                 reviewCount: s.today.reviewCount,
               ),
+              subtitle: _studyReviewSplit(
+                s.today.studySeconds,
+                s.today.reviewSeconds,
+              ),
             ),
             _StatCard(
               icon: Icons.calendar_view_week_outlined,
@@ -133,6 +138,10 @@ class StatisticsTab extends StatelessWidget {
                 totalSeconds: s.thisWeek.totalSeconds,
                 reviewCount: s.thisWeek.reviewCount,
               ),
+              subtitle: _studyReviewSplit(
+                s.thisWeek.studySeconds,
+                s.thisWeek.reviewSeconds,
+              ),
             ),
             _StatCard(
               icon: Icons.calendar_month_outlined,
@@ -140,6 +149,10 @@ class StatisticsTab extends StatelessWidget {
               value: faStudySummary(
                 totalSeconds: s.thisMonth.totalSeconds,
                 reviewCount: s.thisMonth.reviewCount,
+              ),
+              subtitle: _studyReviewSplit(
+                s.thisMonth.studySeconds,
+                s.thisMonth.reviewSeconds,
               ),
             ),
           ],
@@ -241,6 +254,15 @@ class StatisticsTab extends StatelessWidget {
   String _formatPeakHour(int? hour) {
     if (hour == null) return 'در حال شکل‌گیری';
     return ltr(toPersianDigits('${hour.toString().padLeft(2, '0')}:00'));
+  }
+
+  /// "مطالعه X • مرور Y" for the total/period cards. One rtl-pinned string so
+  /// the Persian digits inside each duration can't reorder around the bullet.
+  String _studyReviewSplit(int studySeconds, int reviewSeconds) {
+    return rtl(
+      'مطالعه ${faDurationPlain(studySeconds)} • '
+      'مرور ${faDurationPlain(reviewSeconds)}',
+    );
   }
 
   IconData _trendIcon(EfficiencyTrend trend) {
@@ -805,11 +827,15 @@ class _StatCard extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.subtitle,
   });
 
   final IconData icon;
   final String label;
   final String value;
+
+  /// Optional second line (e.g. the study/review split). Static text only.
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -858,6 +884,17 @@ class _StatCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (subtitle != null && subtitle!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ],
               ),
             ),

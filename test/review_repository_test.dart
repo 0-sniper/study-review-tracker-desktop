@@ -364,6 +364,41 @@ void main() {
     );
   });
 
+  group('study/review split', () {
+    test(
+      'flagged sessions land in reviewSeconds, the rest in studySeconds',
+      () async {
+        final lessonId = await createLesson();
+        final start = DateTime.now().subtract(const Duration(hours: 2));
+        await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+          countsAsReview: true,
+        );
+        await reviews.create(
+          lessonId,
+          start.add(const Duration(minutes: 30)),
+          start.add(const Duration(minutes: 50)),
+        );
+
+        final perLesson = await reviews.getPerLessonStats();
+        expect(perLesson.single.totalSeconds, 30 * 60);
+        expect(perLesson.single.reviewSeconds, 10 * 60);
+        expect(perLesson.single.studySeconds, 20 * 60);
+
+        final summary = await reviews.getPeriodSummary(
+          'today',
+          localMidnight(DateTime.now()).subtract(const Duration(days: 1)),
+          addLocalDays(localMidnight(DateTime.now()), 1),
+        );
+        expect(summary.totalSeconds, 30 * 60);
+        expect(summary.reviewSeconds, 10 * 60);
+        expect(summary.studySeconds, 20 * 60);
+      },
+    );
+  });
+
   group('setCountsAsReview', () {
     test(
       'flags several sessions at once and reports how many changed',

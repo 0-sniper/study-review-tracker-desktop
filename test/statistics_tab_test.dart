@@ -117,6 +117,12 @@ void main() {
     const message = '«زیست‌شناسی» فقط ۱ بار مرور شده و آخرین بار ۸ روز پیش '
         'بوده - در آستانهٔ فراموشیه، همین حالا مرورش کن.';
 
+    // Tall surface: the page is long and the framework unmounts rows far
+    // outside the scroll cache, so a tap-after-scroll needs everything
+    // mounted at once.
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -178,6 +184,10 @@ void main() {
     int? tappedLessonId;
     const balanceMessage = 'این هفته بیشتر تمرکزت روی «ریاضی» بوده؛ به '
         '«شیمی» کمتر از ۱۰٪ از وقتت رسیده - بد نیست امروز بهش سر بزنی.';
+
+    // Tall surface, same reason as the test above.
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
       MaterialApp(

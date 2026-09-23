@@ -192,6 +192,66 @@ void main() {
     viewModel.dispose();
   });
 
+  test(
+    'checking off a due review records 15 minutes and schedules the next',
+    () async {
+      final lessonId = (await viewModel.lessonRepository.create(
+        'ریاضی',
+        null,
+        null,
+      ))
+          .lessonId!;
+      // 8 days ago with default intervals [7, 14, 45]: due since yesterday.
+      final start = DateTime.now().subtract(const Duration(days: 8));
+      await viewModel.reviewRepository.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 20)),
+        countsAsReview: true,
+      );
+      await viewModel.refresh();
+      expect(viewModel.dueReviews, hasLength(1));
+      final due = viewModel.dueReviews.single;
+
+      final result = await viewModel.completeQueuedReview(due);
+
+      expect(result.error, isNull);
+      expect(result.completedSessionId, isNotNull);
+      // The checked item left the due queue ...
+      expect(viewModel.dueReviews, isEmpty);
+      // ... and the next review is scheduled from the configured intervals.
+      // The chain restarts at the still-flagged sessions, so the new item
+      // has reviewCount 1 (shown as «مرور ۲») and is due in ~7 days.
+      expect(viewModel.scheduledReviews, hasLength(1));
+      final next = viewModel.scheduledReviews.single;
+      expect(next.reviewCount, 1);
+      expect(
+        next.dueAt.isAfter(DateTime.now().add(const Duration(days: 6))),
+        isTrue,
+      );
+      // History keeps both rows. The split follows the flag: the recorded
+      // 15 minutes count as review, the unflagged source as study.
+      expect(viewModel.historyTotal, 2);
+      expect(viewModel.overallStats?.totalSeconds, 35 * 60);
+      expect(
+        viewModel.overallStats?.reviewSeconds,
+        AppViewModel.quickReviewMinutes * 60,
+      );
+      expect(viewModel.overallStats?.studySeconds, 20 * 60);
+
+      // Undo deletes the recorded session and brings the item back.
+      final undoError = await viewModel.undoCompleteQueuedReview(
+        completedSessionId: result.completedSessionId!,
+        sourceSessionId: due.sessionId,
+      );
+      expect(undoError, isNull);
+      expect(viewModel.dueReviews, hasLength(1));
+      expect(viewModel.historyTotal, 1);
+
+      viewModel.dispose();
+    },
+  );
+
   test('an empty database leaves no selection and no error', () async {
     await viewModel.refresh();
 

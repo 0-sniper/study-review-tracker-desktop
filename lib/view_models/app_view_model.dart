@@ -34,6 +34,12 @@ class AppViewModel extends ChangeNotifier {
   /// small enough that the table stays cheap to build.
   static const int historyPageSize = 100;
 
+  /// Wall-clock minutes credited for one queue check-off ("انجام شد").
+  /// The tick records a real flagged session so the next review is scheduled
+  /// from the configured intervals; 15 minutes keeps it visible in the
+  /// study/review split without dwarfing timed sessions.
+  static const int quickReviewMinutes = 15;
+
   final LessonRepository lessonRepository;
   final ReviewRepository reviewRepository;
   final StatisticsService statisticsService;
@@ -258,23 +264,36 @@ class AppViewModel extends ChangeNotifier {
     _safeNotifyListeners();
   }
 
-  Future<void> setReviewIntervals(List<int> intervalsDays) async {
-    final safeIntervals = reviewSchedulePreferencesService.sanitize(
-      intervalsDays,
-    );
-    await reviewSchedulePreferencesService.saveIntervals(safeIntervals);
-    reviewIntervalsDays = safeIntervals;
-    _rebuildSchedule(await reviewRepository.getFlaggedSessions());
-    _safeNotifyListeners();
+  /// Returns null on success so preference IO failures (SharedPreferences)
+  /// surface as a message instead of an unhandled dialog future.
+  Future<String?> setReviewIntervals(List<int> intervalsDays) async {
+    try {
+      final safeIntervals = reviewSchedulePreferencesService.sanitize(
+        intervalsDays,
+      );
+      await reviewSchedulePreferencesService.saveIntervals(safeIntervals);
+      reviewIntervalsDays = safeIntervals;
+      _rebuildSchedule(await reviewRepository.getFlaggedSessions());
+      _safeNotifyListeners();
+      return null;
+    } catch (e) {
+      return 'ذخیرهٔ برنامهٔ مرور ناموفق بود: $e';
+    }
   }
 
-  Future<void> setDailyGoalMinutes(int minutes) async {
-    await dailyGoalService.saveMinutes(minutes);
-    dailyGoalMinutes = minutes.clamp(
-      DailyGoalService.minimumMinutes,
-      DailyGoalService.maximumMinutes,
-    );
-    _safeNotifyListeners();
+  /// Same contract as [setReviewIntervals].
+  Future<String?> setDailyGoalMinutes(int minutes) async {
+    try {
+      await dailyGoalService.saveMinutes(minutes);
+      dailyGoalMinutes = minutes.clamp(
+        DailyGoalService.minimumMinutes,
+        DailyGoalService.maximumMinutes,
+      );
+      _safeNotifyListeners();
+      return null;
+    } catch (e) {
+      return 'ذخیرهٔ هدف روزانه ناموفق بود: $e';
+    }
   }
 
   // --- History controls. Each resets to the first page, because staying on
@@ -438,6 +457,69 @@ class AppViewModel extends ChangeNotifier {
           sessionIds,
           countsAsReview: countsAsReview,
         );
+        await refresh();
+      });
+
+  /// Checks off one due queue item ("انجام شد"): records a flagged
+  /// [quickReviewMinutes]-minute session ending now, then unflags the item's
+  /// source session so the item leaves the due queue while its history row
+  /// stays. The rebuilt plan schedules the next review (2nd, 3rd, ...)
+  /// from the configured intervals.
+  ///
+  /// Returns the new session id for undo; [undoCompleteQueuedReview] deletes
+  /// it again and re-flags the source session.
+  Future<({String? error, int? completedSessionId})> completeQueuedReview(
+    DueReview review,
+  ) async {
+    final lessonId = review.lesson.lessonId;
+    if (lessonId == null) {
+      return (error: 'درس این مرور مشخص نیست.', completedSessionId: null);
+    }
+    try {
+      final end = DateTime.now().toUtc();
+      final created = await reviewRepository.create(
+        lessonId,
+        end.subtract(const Duration(minutes: quickReviewMinutes)),
+        end,
+        countsAsReview: true,
+        notes:
+            review.title?.trim().isEmpty ?? true ? null : review.title!.trim(),
+      );
+      final sourceId = review.sessionId;
+      if (sourceId != null) {
+        await reviewRepository.setCountsAsReview(
+          [sourceId],
+          countsAsReview: false,
+        );
+      }
+      await refresh();
+      return (error: null, completedSessionId: created.sessionId);
+    } on ValidationException catch (e) {
+      return (error: e.message, completedSessionId: null);
+    } on RepositoryException catch (e) {
+      return (error: e.message, completedSessionId: null);
+    } catch (e) {
+      return (
+        error: 'انجام این کار با خطای غیرمنتظره روبه‌رو شد: $e',
+        completedSessionId: null,
+      );
+    }
+  }
+
+  /// Reverts [completeQueuedReview]: deletes the recorded session and
+  /// re-flags the source session so its queue item returns.
+  Future<String?> undoCompleteQueuedReview({
+    required int completedSessionId,
+    required int? sourceSessionId,
+  }) =>
+      _guard(() async {
+        await reviewRepository.delete(completedSessionId);
+        if (sourceSessionId != null) {
+          await reviewRepository.setCountsAsReview(
+            [sourceSessionId],
+            countsAsReview: true,
+          );
+        }
         await refresh();
       });
 

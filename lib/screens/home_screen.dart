@@ -613,6 +613,8 @@ class _HomeScreenState extends State<HomeScreen>
           scheduledReviews: _appViewModel.scheduledReviews,
           onDueReviewSelected: _appViewModel.selectLesson,
           onDueReviewStarted: _startQueuedReview,
+          onReviewCompleted: _appViewModel.completeQueuedReview,
+          onReviewCompletionUndone: _appViewModel.undoCompleteQueuedReview,
           reviewIntervalsDays: _appViewModel.reviewIntervalsDays,
           onReviewIntervalsChanged: _appViewModel.setReviewIntervals,
           dailyGoalMinutes: _appViewModel.dailyGoalMinutes,

@@ -25,10 +25,12 @@ class StatisticsService {
 
     var totalReviews = 0;
     var totalSeconds = 0;
+    var reviewSeconds = 0;
     LessonStats? mostReviewed;
     for (final s in resolvedPerLesson) {
       totalReviews += s.reviewCount;
       totalSeconds += s.totalSeconds;
+      reviewSeconds += s.reviewSeconds;
       if (s.reviewCount > 0 && (mostReviewed == null)) {
         // perLesson is already sorted by review_count DESC, so the first
         // entry with reviews > 0 is the most-reviewed lesson.
@@ -58,6 +60,7 @@ class StatisticsService {
       totalLessons: resolvedLessons.length,
       totalReviews: totalReviews,
       totalSeconds: totalSeconds,
+      reviewSeconds: reviewSeconds,
       mostReviewed: mostReviewed,
       perLesson: resolvedPerLesson,
       today: results[0],
