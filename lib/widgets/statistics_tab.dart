@@ -744,18 +744,24 @@ class _FocusMetrics extends StatelessWidget {
             },
           ),
           const SizedBox(height: 12),
+          // Zero-value chips carry no information (e.g. "مطالعه ۰ث" on an
+          // untouched day), so they are hidden instead of stating the
+          // obvious. The review-count chip always stays - "۰ مرور" is the
+          // actual news of an empty day.
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _FocusLegendChip(
-                dot: _studyFill,
-                label: 'مطالعه ${faDurationPlain(today.studySeconds)}',
-              ),
-              _FocusLegendChip(
-                dot: _reviewFill,
-                label: 'مرور ${faDurationPlain(today.reviewSeconds)}',
-              ),
+              if (today.studySeconds > 0)
+                _FocusLegendChip(
+                  dot: _studyFill,
+                  label: 'مطالعه ${faDurationPlain(today.studySeconds)}',
+                ),
+              if (today.reviewSeconds > 0)
+                _FocusLegendChip(
+                  dot: _reviewFill,
+                  label: 'مرور ${faDurationPlain(today.reviewSeconds)}',
+                ),
               _FocusLegendChip(
                 icon: Icons.fact_check_outlined,
                 label: '${faNum(today.reviewCount)} مرور',
@@ -1134,7 +1140,10 @@ class _StatCard extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: Padding(
+              // A whisper of the accent across the body keeps wide tiles
+              // from feeling empty while the text stays fully legible.
+              child: Container(
+                color: accent.withValues(alpha: 0.05),
                 padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
