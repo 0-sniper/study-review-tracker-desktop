@@ -32,12 +32,6 @@ shipped in a release build.
   lesson table sorts risk-first with urgency dots and tappable rows; the
   trend chart marks today's point in amber and recommendation rank pills use
   the lesson's own color.
-- **"Study lamp" theme** - the seed moves from teal to amber while surfaces
-  stay in the ink-teal family (light and dark), so brand elements lift off
-  the background; new `StatAccents` (jade/plum/sienna/steel/review) own the
-  tile semantics, `LampColors` own the dark-hero artwork, and the focus hero
-  uses the ink-into-amber `AppGradients.dailyFocus`. Trend line, heatmap,
-  scrollbar, and pulse icons follow `colorScheme.primary` automatically.
 
 Rebuild against `study-review-tracker-audit-v1.5.14.md`, the full desktop
 audit of v1.5.14. Nothing in this entry has been compiled or run - there is

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';
 import '../models/statistics.dart';
-import '../theme/app_theme.dart';
 
 class TrendChart extends StatelessWidget {
   const TrendChart({super.key, required this.days});
@@ -204,7 +203,7 @@ class TrendChart extends StatelessWidget {
                           if (isToday) {
                             return FlDotCirclePainter(
                               radius: 5.5,
-                              color: StatAccents.review,
+                              color: const Color(0xFFDE8A2E),
                               strokeWidth: 2.5,
                               strokeColor: theme.colorScheme.surface,
                             );

@@ -9,60 +9,17 @@ class AppRadius {
   static const double lg = 24;
 }
 
-/// The "study lamp" palette: a warm amber primary floating over deep
-/// ink-teal neutrals, so the brand color always lifts off the background
-/// instead of blending into it.
 class AppGradients {
   const AppGradients._();
 
-  /// Hero wash for the daily-focus card: dark ink where the text sits
-  /// (inline-start), melting into a muted amber glow at the far corner.
   static const LinearGradient dailyFocus = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF0B2422), Color(0xFF1C2A20), Color(0xFF6E4F1C)],
+    colors: [Color(0xFF142422), Color(0xFF5E4D26), Color(0xFF936125)],
   );
 }
 
-/// Fixed lamp tokens for artwork painted on dark surfaces (hero gauge,
-/// glows, CTA). These never come from the scheme - they are the lamp
-/// itself, identical in light and dark mode.
-class LampColors {
-  const LampColors._();
-
-  /// Deep ink-teal night behind the lamp light.
-  static const Color ink = Color(0xFF0B2422);
-
-  /// The lamp's bright amber: progress arcs, lit ticks, CTA fill.
-  static const Color glow = Color(0xFFFFC65C);
-
-  /// Warm off-white for the "study" segment next to amber "review".
-  static const Color cream = Color(0xFFFFF3E0);
-}
-
-/// Semantic accent mapping for statistic tiles: which meaning owns which
-/// color, fixed once so tiles never drift into decorative rainbow mode.
-class StatAccents {
-  const StatAccents._();
-
-  /// Time / duration.
-  static const Color jade = Color(0xFF0E8A83);
-
-  /// Streaks / records.
-  static const Color plum = Color(0xFF7C65C7);
-
-  /// Warnings / at-risk lessons. A warm sienna, deliberately not pure red -
-  /// this is a nudge, not an alarm.
-  static const Color sienna = Color(0xFFB5462A);
-
-  /// Neutral lesson counts.
-  static const Color steel = Color(0xFF3C79AA);
-
-  /// Review counts and review-adjacent metrics.
-  static const Color review = Color(0xFFDE8A2E);
-}
-
-const Color _seedColor = Color(0xFF9A6A00);
+const Color _seedColor = Color(0xFF0E6E63);
 
 const List<Color> lessonPalette = [
   Color(0xFF247A73),
@@ -90,36 +47,10 @@ String lessonInitial(String name) {
 }
 
 ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
-  final seedScheme = ColorScheme.fromSeed(
+  final colorScheme = ColorScheme.fromSeed(
     seedColor: _seedColor,
     brightness: brightness,
   );
-  // Ink-teal neutrals replace the seed's warm-gray surfaces: primary and
-  // neutrals live in two different color families, so brand elements
-  // (amber) always stand off the background (ink) instead of sinking in.
-  final colorScheme = brightness == Brightness.light
-      ? seedScheme.copyWith(
-          surface: const Color(0xFFF2F5F3),
-          surfaceDim: const Color(0xFFDCE3DD),
-          surfaceBright: const Color(0xFFF8FAF8),
-          surfaceContainerLowest: const Color(0xFFFFFFFF),
-          surfaceContainerLow: const Color(0xFFE9EFEB),
-          surfaceContainer: const Color(0xFFE2E9E4),
-          surfaceContainerHigh: const Color(0xFFD9E1DB),
-          surfaceContainerHighest: const Color(0xFFCDD6D0),
-          outlineVariant: const Color(0xFFB7C4BC),
-        )
-      : seedScheme.copyWith(
-          surface: const Color(0xFF0D1A18),
-          surfaceDim: const Color(0xFF090F0E),
-          surfaceBright: const Color(0xFF223331),
-          surfaceContainerLowest: const Color(0xFF090F0E),
-          surfaceContainerLow: const Color(0xFF121F1D),
-          surfaceContainer: const Color(0xFF162523),
-          surfaceContainerHigh: const Color(0xFF1C2D2A),
-          surfaceContainerHighest: const Color(0xFF223331),
-          outlineVariant: const Color(0xFF33443F),
-        );
   final textTheme = _buildTextTheme(colorScheme);
 
   return ThemeData(
