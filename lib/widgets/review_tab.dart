@@ -78,6 +78,7 @@ class ReviewTab extends StatefulWidget {
 
 class _ReviewTabState extends State<ReviewTab> {
   final _titleController = TextEditingController();
+  final _scrollController = ScrollController();
   bool _countsAsReview = false;
   bool _wasRunning = false;
 
@@ -97,6 +98,7 @@ class _ReviewTabState extends State<ReviewTab> {
   @override
   void dispose() {
     _titleController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -169,30 +171,43 @@ class _ReviewTabState extends State<ReviewTab> {
                 : 0.0;
 
             // Centred vertically when there is room, scrolls when there isn't.
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                verticalPadding,
-                horizontalPadding,
-                bottomPadding,
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: available > 0 ? available : 0,
+            // Wrapped in an explicit Scrollbar so the thumb is draggable
+            // with the mouse, not just the wheel.
+            return Scrollbar(
+              controller: _scrollController,
+              thumbVisibility: true,
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  verticalPadding,
+                  horizontalPadding,
+                  bottomPadding,
                 ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: wide ? 960 : 480),
-                    child: wide
-                        ? _desktopBody(
-                            theme,
-                            viewModel,
-                            lesson,
-                            accent,
-                            today,
-                            compact: compact,
-                          )
-                        : _mobileBody(theme, viewModel, lesson, accent, today),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: available > 0 ? available : 0,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: wide ? 960 : 480),
+                      child: wide
+                          ? _desktopBody(
+                              theme,
+                              viewModel,
+                              lesson,
+                              accent,
+                              today,
+                              compact: compact,
+                            )
+                          : _mobileBody(
+                              theme,
+                              viewModel,
+                              lesson,
+                              accent,
+                              today,
+                            ),
+                    ),
                   ),
                 ),
               ),

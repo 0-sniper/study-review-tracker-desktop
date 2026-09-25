@@ -243,4 +243,31 @@ void main() {
     expect(tappedLessonId, 2);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('exposes a draggable scrollbar thumb on desktop', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: StatisticsTab(
+            stats: stats,
+            dailyActivity: [],
+            insights: null,
+            dailyGoalMinutes: 60,
+          ),
+        ),
+      ),
+    );
+
+    // Without an explicit Scrollbar+controller pair the page only moves with
+    // the wheel; the thumb must be visible and share the list's controller.
+    final scrollbar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+    expect(scrollbar.thumbVisibility, isTrue);
+    expect(scrollbar.controller, isNotNull);
+    final list = tester.widget<ListView>(find.byType(ListView));
+    expect(list.controller, same(scrollbar.controller));
+    expect(tester.takeException(), isNull);
+  });
 }

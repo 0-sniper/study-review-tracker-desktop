@@ -6,6 +6,22 @@ shipped in a release build.
 
 ## [1.5.14+34] - Unreleased
 
+### Added
+
+- **Statistics tab redesign ("instrument" look)** - the stats page gets a
+  distinct identity instead of generic cards: the "تمرکز امروز" hero has a
+  dot-grid + glow backdrop, an instrument gauge with light-up tick marks, and
+  a two-segment goal bar that separates study time from review time; stat
+  tiles carry a gradient accent spine; section headers use a fading hairline
+  rule; recommendation rows show an urgency rank pill; the trend chart gains
+  an average line and a haloed peak marker; the heatmap gains a less→more
+  legend and a ring around the latest day; lesson table rows carry a
+  share-of-time wash in the lesson's own color.
+- **Draggable scrollbar thumbs** - the Statistics and Review tabs and the
+  lesson sidebar now wrap their scrollables in an explicit `Scrollbar` with a
+  dedicated controller, so pages can be dragged with the mouse instead of
+  wheel-only scrolling.
+
 Rebuild against `study-review-tracker-audit-v1.5.14.md`, the full desktop
 audit of v1.5.14. Nothing in this entry has been compiled or run - there is
 no Flutter toolchain in the environment that made these changes. Run

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/statistics.dart';
@@ -8,7 +10,7 @@ import 'activity_heatmap.dart';
 import 'common/async_state_view.dart';
 import 'trend_chart.dart';
 
-class StatisticsTab extends StatelessWidget {
+class StatisticsTab extends StatefulWidget {
   const StatisticsTab({
     super.key,
     required this.stats,
@@ -30,9 +32,21 @@ class StatisticsTab extends StatelessWidget {
   final ValueChanged<int>? onLessonSelected;
 
   @override
+  State<StatisticsTab> createState() => _StatisticsTabState();
+}
+
+class _StatisticsTabState extends State<StatisticsTab> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final s = stats;
+    final s = widget.stats;
 
     if (s == null) {
       return const SkeletonList(count: 5, itemHeight: 96);
@@ -48,243 +62,315 @@ class StatisticsTab extends StatelessWidget {
     }
 
     final isNarrow = MediaQuery.sizeOf(context).width < 700;
+    final dailyActivity = widget.dailyActivity;
+    final insights = widget.insights;
     final trailingWeek = dailyActivity.length >= 7
         ? dailyActivity.sublist(dailyActivity.length - 7)
         : dailyActivity;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
-      children: [
-        _DailyFocusCard(today: s.today, goalMinutes: dailyGoalMinutes),
-        const SizedBox(height: 16),
-        if (insights != null) ...[
-          _RecommendationsCard(
-            recommendations: insights!.recommendations,
-            onLessonTap: onLessonSelected,
-          ),
+    // Explicit Scrollbar + controller pair: without it there is no draggable
+    // thumb on desktop and the page only moves with the wheel.
+    return Scrollbar(
+      controller: _scrollController,
+      thumbVisibility: true,
+      child: ListView(
+        controller: _scrollController,
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
+        children: [
+          _DailyFocusCard(today: s.today, goalMinutes: widget.dailyGoalMinutes),
           const SizedBox(height: 16),
-        ],
-        if (dailyActivity.isNotEmpty) ...[
-          isNarrow
-              ? Column(
-                  children: [
-                    _cardPadded(ActivityHeatmap(days: dailyActivity)),
-                    const SizedBox(height: 12),
-                    _cardPadded(TrendChart(days: trailingWeek)),
-                  ],
-                )
-              : IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+          if (insights != null) ...[
+            _RecommendationsCard(
+              recommendations: insights.recommendations,
+              onLessonTap: widget.onLessonSelected,
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (dailyActivity.isNotEmpty) ...[
+            isNarrow
+                ? Column(
                     children: [
-                      Expanded(
-                        child: _cardPadded(
-                          ActivityHeatmap(days: dailyActivity),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _cardPadded(TrendChart(days: trailingWeek)),
-                      ),
+                      _cardPadded(ActivityHeatmap(days: dailyActivity)),
+                      const SizedBox(height: 12),
+                      _cardPadded(TrendChart(days: trailingWeek)),
                     ],
+                  )
+                : IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _cardPadded(
+                            ActivityHeatmap(days: dailyActivity),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _cardPadded(TrendChart(days: trailingWeek)),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-          const SizedBox(height: 24),
-        ],
-        _ResponsiveStatGrid(
-          children: [
-            _StatCard(
-              icon: Icons.schedule_outlined,
-              label: 'کل زمان مطالعه',
-              value: faDuration(s.totalSeconds),
-              subtitle: _studyReviewSplit(s.studySeconds, s.reviewSeconds),
-            ),
-            _StatCard(
-              icon: Icons.fact_check_outlined,
-              label: 'کل مرورها',
-              value: faNum(s.totalReviews),
-            ),
-            _StatCard(
-              icon: Icons.emoji_events_outlined,
-              label: 'پرمراجعه‌ترین درس',
-              value: s.mostReviewed?.name ?? '\u2014',
-            ),
-            _StatCard(
-              icon: Icons.speed_outlined,
-              label: 'میانگین هر جلسه',
-              value: faDuration(s.averageSessionSeconds),
-            ),
+            const SizedBox(height: 24),
           ],
-        ),
-        const SizedBox(height: 12),
-        _ResponsiveStatGrid(
-          children: [
-            _StatCard(
-              icon: Icons.today_outlined,
-              label: s.today.label,
-              value: faStudySummary(
-                totalSeconds: s.today.totalSeconds,
-                reviewCount: s.today.reviewCount,
-              ),
-              subtitle: _studyReviewSplit(
-                s.today.studySeconds,
-                s.today.reviewSeconds,
-              ),
-            ),
-            _StatCard(
-              icon: Icons.calendar_view_week_outlined,
-              label: s.thisWeek.label,
-              value: faStudySummary(
-                totalSeconds: s.thisWeek.totalSeconds,
-                reviewCount: s.thisWeek.reviewCount,
-              ),
-              subtitle: _studyReviewSplit(
-                s.thisWeek.studySeconds,
-                s.thisWeek.reviewSeconds,
-              ),
-            ),
-            _StatCard(
-              icon: Icons.calendar_month_outlined,
-              label: s.thisMonth.label,
-              value: faStudySummary(
-                totalSeconds: s.thisMonth.totalSeconds,
-                reviewCount: s.thisMonth.reviewCount,
-              ),
-              subtitle: _studyReviewSplit(
-                s.thisMonth.studySeconds,
-                s.thisMonth.reviewSeconds,
-              ),
-            ),
-          ],
-        ),
-        if (insights != null) ...[
-          const SizedBox(height: 24),
-          Text('بینش‌های مطالعه', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
           _ResponsiveStatGrid(
             children: [
               _StatCard(
-                icon: Icons.local_fire_department_outlined,
-                label: 'تداوم مطالعه',
-                value: _formatStreak(insights!.studyStreakDays),
+                icon: Icons.schedule_outlined,
+                label: 'کل زمان مطالعه',
+                value: faDuration(s.totalSeconds),
+                subtitle: _studyReviewSplit(s.studySeconds, s.reviewSeconds),
+              ),
+              _StatCard(
+                icon: Icons.fact_check_outlined,
+                label: 'کل مرورها',
+                value: faNum(s.totalReviews),
               ),
               _StatCard(
                 icon: Icons.emoji_events_outlined,
-                label: 'رکورد تداوم',
-                value: _formatLongestStreak(insights!.longestStreakDays),
+                label: 'پرمراجعه‌ترین درس',
+                value: s.mostReviewed?.name ?? '\u2014',
               ),
               _StatCard(
-                icon: Icons.equalizer_outlined,
-                label: 'تداوم ۲۸روزه',
-                value: faPercent(insights!.consistencyScore),
-              ),
-              _StatCard(
-                icon: Icons.schedule_outlined,
-                label: 'بهترین زمان مرور',
-                value: _formatPeakHour(insights!.peakStudyHour),
-              ),
-              _StatCard(
-                icon: _trendIcon(insights!.efficiencyTrend),
-                label: 'روند مرور',
-                value: _trendLabel(insights!.efficiencyTrend),
-              ),
-              _StatCard(
-                icon: _weekOverWeekIcon(
-                  insights!.weekOverWeekReviewChangePercent,
-                ),
-                label: 'نسبت به هفتهٔ قبل',
-                value: _formatWeekOverWeek(
-                  insights!.weekOverWeekReviewChangePercent,
-                ),
-              ),
-              _StatCard(
-                icon: Icons.psychology_alt_outlined,
-                label: 'درس‌های در خطر فراموشی',
-                value: faNum(insights!.forgettingRiskLessons),
+                icon: Icons.speed_outlined,
+                label: 'میانگین هر جلسه',
+                value: faDuration(s.averageSessionSeconds),
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          _ResponsiveStatGrid(
+            children: [
+              _StatCard(
+                icon: Icons.today_outlined,
+                label: s.today.label,
+                value: faStudySummary(
+                  totalSeconds: s.today.totalSeconds,
+                  reviewCount: s.today.reviewCount,
+                ),
+                subtitle: _studyReviewSplit(
+                  s.today.studySeconds,
+                  s.today.reviewSeconds,
+                ),
+              ),
+              _StatCard(
+                icon: Icons.calendar_view_week_outlined,
+                label: s.thisWeek.label,
+                value: faStudySummary(
+                  totalSeconds: s.thisWeek.totalSeconds,
+                  reviewCount: s.thisWeek.reviewCount,
+                ),
+                subtitle: _studyReviewSplit(
+                  s.thisWeek.studySeconds,
+                  s.thisWeek.reviewSeconds,
+                ),
+              ),
+              _StatCard(
+                icon: Icons.calendar_month_outlined,
+                label: s.thisMonth.label,
+                value: faStudySummary(
+                  totalSeconds: s.thisMonth.totalSeconds,
+                  reviewCount: s.thisMonth.reviewCount,
+                ),
+                subtitle: _studyReviewSplit(
+                  s.thisMonth.studySeconds,
+                  s.thisMonth.reviewSeconds,
+                ),
+              ),
+            ],
+          ),
+          if (insights != null) ...[
+            const SizedBox(height: 24),
+            const _SectionHeader(
+              icon: Icons.insights_outlined,
+              title: 'بینش‌های مطالعه',
+            ),
+            const SizedBox(height: 10),
+            _ResponsiveStatGrid(
+              children: [
+                _StatCard(
+                  icon: Icons.local_fire_department_outlined,
+                  label: 'تداوم مطالعه',
+                  value: _formatStreak(insights.studyStreakDays),
+                ),
+                _StatCard(
+                  icon: Icons.emoji_events_outlined,
+                  label: 'رکورد تداوم',
+                  value: _formatLongestStreak(insights.longestStreakDays),
+                ),
+                _StatCard(
+                  icon: Icons.equalizer_outlined,
+                  label: 'تداوم ۲۸روزه',
+                  value: faPercent(insights.consistencyScore),
+                ),
+                _StatCard(
+                  icon: Icons.schedule_outlined,
+                  label: 'بهترین زمان مرور',
+                  value: _formatPeakHour(insights.peakStudyHour),
+                ),
+                _StatCard(
+                  icon: _trendIcon(insights.efficiencyTrend),
+                  label: 'روند مرور',
+                  value: _trendLabel(insights.efficiencyTrend),
+                ),
+                _StatCard(
+                  icon: _weekOverWeekIcon(
+                    insights.weekOverWeekReviewChangePercent,
+                  ),
+                  label: 'نسبت به هفتهٔ قبل',
+                  value: _formatWeekOverWeek(
+                    insights.weekOverWeekReviewChangePercent,
+                  ),
+                ),
+                _StatCard(
+                  icon: Icons.psychology_alt_outlined,
+                  label: 'درس‌های در خطر فراموشی',
+                  value: faNum(insights.forgettingRiskLessons),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 24),
+          const _SectionHeader(
+            icon: Icons.table_chart_outlined,
+            title: 'جزئیات هر درس',
+          ),
+          const SizedBox(height: 10),
+          _LessonBreakdownCard(lessons: s.perLesson),
         ],
-        const SizedBox(height: 24),
-        Text('جزئیات هر درس', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 8),
-        _LessonBreakdownCard(lessons: s.perLesson),
+      ),
+    );
+  }
+}
+
+Widget _cardPadded(Widget child) {
+  return Card(
+    child: Padding(padding: const EdgeInsets.all(16), child: child),
+  );
+}
+
+String _formatStreak(int days) {
+  if (days == 0) return 'از امروز شروع کنید';
+  return '${faNum(days)} روز';
+}
+
+/// The best run anywhere in the window, distinct from [_formatStreak]
+/// (the run still going today) - a personal record worth keeping visible
+/// even on a day the current streak has reset to zero.
+String _formatLongestStreak(int days) {
+  if (days == 0) return '—';
+  return '${faNum(days)} روز';
+}
+
+IconData _weekOverWeekIcon(int? percent) {
+  if (percent == null || percent == 0) return Icons.trending_flat_outlined;
+  return percent > 0
+      ? Icons.trending_up_outlined
+      : Icons.trending_down_outlined;
+}
+
+/// Percent change in reviews between the most recent 7 days and the 7
+/// before - a precise complement to [_trendLabel]'s coarser whole-window
+/// read. The direction is carried by [_weekOverWeekIcon]'s icon rather than
+/// an arrow glyph in the text, since a directional symbol mixed with
+/// Persian digits in an RTL string is exactly the kind of pairing that
+/// reorders unpredictably without a bidi wrapper.
+String _formatWeekOverWeek(int? percent) {
+  if (percent == null) return 'داده کافی نیست';
+  if (percent == 0) return 'بدون تغییر';
+  return rtl(faPercent(percent));
+}
+
+String _formatPeakHour(int? hour) {
+  if (hour == null) return 'در حال شکل‌گیری';
+  return ltr(toPersianDigits('${hour.toString().padLeft(2, '0')}:00'));
+}
+
+/// "مطالعه X • مرور Y" for the total/period cards. One rtl-pinned string so
+/// the Persian digits inside each duration can't reorder around the bullet.
+String _studyReviewSplit(int studySeconds, int reviewSeconds) {
+  return rtl(
+    'مطالعه ${faDurationPlain(studySeconds)} • '
+    'مرور ${faDurationPlain(reviewSeconds)}',
+  );
+}
+
+IconData _trendIcon(EfficiencyTrend trend) {
+  switch (trend) {
+    case EfficiencyTrend.improving:
+      return Icons.trending_up_outlined;
+    case EfficiencyTrend.declining:
+      return Icons.trending_down_outlined;
+    case EfficiencyTrend.stable:
+      return Icons.trending_flat_outlined;
+  }
+}
+
+String _trendLabel(EfficiencyTrend trend) {
+  switch (trend) {
+    case EfficiencyTrend.improving:
+      return 'رو به رشد';
+    case EfficiencyTrend.declining:
+      return 'نیازمند توجه';
+    case EfficiencyTrend.stable:
+      return 'پایدار';
+  }
+}
+
+/// Editorial section header: a small gradient icon medallion, the title, and
+/// a hairline that fades out toward the inline-end - a magazine-style rule
+/// that separates the page's chapters without a heavy divider.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.icon, required this.title});
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [
+                colors.primary,
+                colors.primary.withValues(alpha: 0.65),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, color: colors.onPrimary, size: 17),
+        ),
+        const SizedBox(width: 9),
+        Text(
+          title,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Container(
+            height: 1.5,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  colors.outlineVariant.withValues(alpha: 0.9),
+                  colors.outlineVariant.withValues(alpha: 0.0),
+                ],
+              ),
+            ),
+          ),
+        ),
       ],
     );
-  }
-
-  Widget _cardPadded(Widget child) {
-    return Card(
-      child: Padding(padding: const EdgeInsets.all(16), child: child),
-    );
-  }
-
-  String _formatStreak(int days) {
-    if (days == 0) return 'از امروز شروع کنید';
-    return '${faNum(days)} روز';
-  }
-
-  /// The best run anywhere in the window, distinct from [_formatStreak]
-  /// (the run still going today) - a personal record worth keeping visible
-  /// even on a day the current streak has reset to zero.
-  String _formatLongestStreak(int days) {
-    if (days == 0) return '—';
-    return '${faNum(days)} روز';
-  }
-
-  IconData _weekOverWeekIcon(int? percent) {
-    if (percent == null || percent == 0) return Icons.trending_flat_outlined;
-    return percent > 0
-        ? Icons.trending_up_outlined
-        : Icons.trending_down_outlined;
-  }
-
-  /// Percent change in reviews between the most recent 7 days and the 7
-  /// before - a precise complement to [_trendLabel]'s coarser whole-window
-  /// read. The direction is carried by [_weekOverWeekIcon]'s icon rather than
-  /// an arrow glyph in the text, since a directional symbol mixed with
-  /// Persian digits in an RTL string is exactly the kind of pairing that
-  /// reorders unpredictably without a bidi wrapper.
-  String _formatWeekOverWeek(int? percent) {
-    if (percent == null) return 'داده کافی نیست';
-    if (percent == 0) return 'بدون تغییر';
-    return rtl(faPercent(percent));
-  }
-
-  String _formatPeakHour(int? hour) {
-    if (hour == null) return 'در حال شکل‌گیری';
-    return ltr(toPersianDigits('${hour.toString().padLeft(2, '0')}:00'));
-  }
-
-  /// "مطالعه X • مرور Y" for the total/period cards. One rtl-pinned string so
-  /// the Persian digits inside each duration can't reorder around the bullet.
-  String _studyReviewSplit(int studySeconds, int reviewSeconds) {
-    return rtl(
-      'مطالعه ${faDurationPlain(studySeconds)} • '
-      'مرور ${faDurationPlain(reviewSeconds)}',
-    );
-  }
-
-  IconData _trendIcon(EfficiencyTrend trend) {
-    switch (trend) {
-      case EfficiencyTrend.improving:
-        return Icons.trending_up_outlined;
-      case EfficiencyTrend.declining:
-        return Icons.trending_down_outlined;
-      case EfficiencyTrend.stable:
-        return Icons.trending_flat_outlined;
-    }
-  }
-
-  String _trendLabel(EfficiencyTrend trend) {
-    switch (trend) {
-      case EfficiencyTrend.improving:
-        return 'رو به رشد';
-      case EfficiencyTrend.declining:
-        return 'نیازمند توجه';
-      case EfficiencyTrend.stable:
-        return 'پایدار';
-    }
   }
 }
 
@@ -312,18 +398,9 @@ class _DailyFocusCard extends StatelessWidget {
             : '${faDurationPlain(remaining)} تا هدف شخصی امروزتان باقی مانده است.';
 
     return Container(
-      padding: const EdgeInsets.all(22),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        gradient: const LinearGradient(
-          begin: Alignment.centerRight,
-          end: Alignment.centerLeft,
-          colors: [
-            Color(0xFF0B3F3A),
-            Color(0xFF146D65),
-            Color(0xFF234F5B),
-          ],
-        ),
         border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
         boxShadow: [
           // Kept shallow on purpose: a wide blur here is repainted with every
@@ -335,69 +412,136 @@ class _DailyFocusCard extends StatelessWidget {
           ),
         ],
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < 720;
-          final progressRing = _FocusProgressRing(
-            progress: progress,
-            percentage: percentage,
-            targetMinutes: goalMinutes,
-          );
-          final metrics = _FocusMetrics(
-            studiedSeconds: studiedSeconds,
-            reviewCount: today.reviewCount,
-            goalMinutes: goalMinutes,
-            progress: progress,
-          );
-          final personalPanel = _PersonalProgressPanel(
-            complete: complete,
-            summary: personalSummary,
-          );
-
-          if (compact) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  textDirection: TextDirection.rtl,
-                  children: [
-                    progressRing,
-                    const SizedBox(width: 18),
-                    Expanded(child: metrics),
+      child: Stack(
+        children: [
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerRight,
+                  end: Alignment.centerLeft,
+                  colors: [
+                    Color(0xFF0B3F3A),
+                    Color(0xFF146D65),
+                    Color(0xFF234F5B),
                   ],
                 ),
-                const SizedBox(height: 16),
-                Divider(color: Colors.white.withValues(alpha: 0.2), height: 1),
-                const SizedBox(height: 14),
-                personalPanel,
-              ],
-            );
-          }
-
-          return Row(
-            textDirection: TextDirection.ltr,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              SizedBox(width: 210, child: personalPanel),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: SizedBox(
-                  height: 88,
-                  child: VerticalDivider(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    width: 1,
-                  ),
-                ),
               ),
-              Expanded(child: metrics),
-              const SizedBox(width: 22),
-              progressRing,
-            ],
-          );
-        },
+            ),
+          ),
+          // Static dot-grid + glow texture. Pure decoration, painted once.
+          const Positioned.fill(child: _FocusBackdrop()),
+          Padding(
+            padding: const EdgeInsets.all(22),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 720;
+                final progressRing = _FocusProgressRing(
+                  progress: progress,
+                  percentage: percentage,
+                  targetMinutes: goalMinutes,
+                );
+                final metrics = _FocusMetrics(
+                  today: today,
+                  goalMinutes: goalMinutes,
+                  progress: progress,
+                );
+                final personalPanel = _PersonalProgressPanel(
+                  complete: complete,
+                  summary: personalSummary,
+                );
+
+                if (compact) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        textDirection: TextDirection.rtl,
+                        children: [
+                          progressRing,
+                          const SizedBox(width: 18),
+                          Expanded(child: metrics),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Divider(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        height: 1,
+                      ),
+                      const SizedBox(height: 14),
+                      personalPanel,
+                    ],
+                  );
+                }
+
+                return Row(
+                  textDirection: TextDirection.ltr,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    SizedBox(width: 210, child: personalPanel),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      child: SizedBox(
+                        height: 88,
+                        child: VerticalDivider(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          width: 1,
+                        ),
+                      ),
+                    ),
+                    Expanded(child: metrics),
+                    const SizedBox(width: 22),
+                    progressRing,
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+/// Static backdrop for the focus hero: a soft mint glow bleeding in from the
+/// top-start corner over a faint dot grid. Decorative only - no data, no
+/// animation, painted once inside its own repaint boundary.
+class _FocusBackdrop extends StatelessWidget {
+  const _FocusBackdrop();
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: CustomPaint(painter: _FocusBackdropPainter()),
+    );
+  }
+}
+
+class _FocusBackdropPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final glowRect = Rect.fromCircle(
+      center: Offset(size.width * 0.12, -size.height * 0.25),
+      radius: size.width * 0.42,
+    );
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Color(0x33A0F1D7), Color(0x00A0F1D7)],
+        ).createShader(glowRect),
+    );
+    final dot = Paint()..color = const Color(0x1AFFFFFF);
+    const step = 20.0;
+    for (var y = step / 2; y < size.height; y += step) {
+      for (var x = step / 2; x < size.width; x += step) {
+        canvas.drawCircle(Offset(x, y), 1.1, dot);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _FocusProgressRing extends StatelessWidget {
@@ -415,20 +559,18 @@ class _FocusProgressRing extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return SizedBox(
-      height: 102,
-      width: 102,
+      height: 116,
+      width: 116,
       child: Stack(
         alignment: Alignment.center,
         children: [
-          SizedBox(
-            height: 102,
-            width: 102,
-            child: CircularProgressIndicator(
-              value: progress,
-              strokeWidth: 8,
-              strokeCap: StrokeCap.round,
-              color: const Color(0xFFA0F1D7),
-              backgroundColor: Colors.white.withValues(alpha: 0.2),
+          // The gauge repaints only when progress changes; the percentage
+          // label above it is a separate widget so text never repaints with
+          // the canvas.
+          RepaintBoundary(
+            child: CustomPaint(
+              size: const Size(116, 116),
+              painter: _GaugePainter(progress: progress),
             ),
           ),
           Column(
@@ -455,22 +597,87 @@ class _FocusProgressRing extends StatelessWidget {
   }
 }
 
+/// An instrument-style gauge: hairline track, rounded mint progress arc, and
+/// a ring of tick marks that light up as the goal fills. Symmetric, so it is
+/// direction-neutral in the RTL layout.
+class _GaugePainter extends CustomPainter {
+  _GaugePainter({required this.progress});
+
+  final double progress;
+
+  static const _tickCount = 48;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    const gaugeRadius = 47.0;
+    final track = Paint()
+      ..color = const Color(0x33FFFFFF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8;
+    canvas.drawCircle(center, gaugeRadius, track);
+
+    final litTicks = (progress.clamp(0.0, 1.0) * _tickCount).round();
+    for (var i = 0; i < _tickCount; i++) {
+      final angle = (i / _tickCount) * math.pi * 2 - math.pi / 2;
+      final lit = i < litTicks;
+      final tick = Paint()
+        ..color = lit ? const Color(0xFFA0F1D7) : const Color(0x2EFFFFFF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = lit ? 2.4 : 1.6
+        ..strokeCap = StrokeCap.round;
+      final inner = gaugeRadius + 8;
+      final outer = gaugeRadius + (lit ? 14 : 12);
+      canvas.drawLine(
+        center + Offset(math.cos(angle), math.sin(angle)) * inner,
+        center + Offset(math.cos(angle), math.sin(angle)) * outer,
+        tick,
+      );
+    }
+
+    if (progress > 0) {
+      final arc = Paint()
+        ..color = const Color(0xFFA0F1D7)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 8
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: gaugeRadius),
+        -math.pi / 2,
+        progress.clamp(0.0, 1.0) * math.pi * 2,
+        false,
+        arc,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _GaugePainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
+
 class _FocusMetrics extends StatelessWidget {
   const _FocusMetrics({
-    required this.studiedSeconds,
-    required this.reviewCount,
+    required this.today,
     required this.goalMinutes,
     required this.progress,
   });
 
-  final int studiedSeconds;
-  final int reviewCount;
+  final PeriodSummary today;
   final int goalMinutes;
   final double progress;
+
+  static const _studyFill = Color(0xFFA0F1D7);
+  static const _reviewFill = Color(0xFFFFD477);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final studiedSeconds = today.totalSeconds;
+    // Width share of each segment inside the filled part of the goal bar.
+    final studyShare = studiedSeconds <= 0
+        ? 0.0
+        : (today.studySeconds / studiedSeconds).clamp(0.0, 1.0);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Column(
@@ -485,50 +692,73 @@ class _FocusMetrics extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                faDurationPlain(studiedSeconds),
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                ),
+          // One RichText instead of a baseline Row: the two spans share the
+          // text baseline by construction, and a single Text wraps instead
+          // of overflowing when the hero is squeezed (e.g. an 800px window
+          // where the wider gauge leaves the headline ~1px short).
+          Text.rich(
+            TextSpan(
+              text: '${faDurationPlain(studiedSeconds)} ',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
               ),
-              const SizedBox(width: 6),
-              Text(
-                'از ${faNum(goalMinutes)} دقیقه هدف',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.76),
+              children: [
+                TextSpan(
+                  text: 'از ${faNum(goalMinutes)} دقیقه هدف',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.76),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 9),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 7,
-              color: const Color(0xFFA0F1D7),
-              backgroundColor: Colors.white.withValues(alpha: 0.16),
-            ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final fillWidth = constraints.maxWidth * progress.clamp(0.0, 1.0);
+              final studyWidth = fillWidth * studyShare;
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: Container(
+                  height: 9,
+                  color: Colors.white.withValues(alpha: 0.16),
+                  alignment: Alignment.centerRight,
+                  child: SizedBox(
+                    width: fillWidth,
+                    child: Row(
+                      textDirection: TextDirection.rtl,
+                      children: [
+                        SizedBox(
+                          width: studyWidth,
+                          child: const ColoredBox(color: _studyFill),
+                        ),
+                        const Expanded(
+                          child: ColoredBox(color: _reviewFill),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 12),
           Wrap(
-            spacing: 20,
-            runSpacing: 10,
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              _FocusMetric(
-                icon: Icons.schedule_outlined,
-                label: 'زمان مطالعه',
-                value: faDurationPlain(studiedSeconds),
+              _FocusLegendChip(
+                dot: _studyFill,
+                label: 'مطالعه ${faDurationPlain(today.studySeconds)}',
               ),
-              _FocusMetric(
+              _FocusLegendChip(
+                dot: _reviewFill,
+                label: 'مرور ${faDurationPlain(today.reviewSeconds)}',
+              ),
+              _FocusLegendChip(
                 icon: Icons.fact_check_outlined,
-                label: 'مرورهای امروز',
-                value: faNum(reviewCount),
+                label: '${faNum(today.reviewCount)} مرور',
               ),
             ],
           ),
@@ -538,45 +768,49 @@ class _FocusMetrics extends StatelessWidget {
   }
 }
 
-class _FocusMetric extends StatelessWidget {
-  const _FocusMetric({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+/// A small pill for the hero legend: a color dot (or icon) plus a short
+/// label, readable on the dark gradient without another metric row.
+class _FocusLegendChip extends StatelessWidget {
+  const _FocusLegendChip({this.dot, this.icon, required this.label});
 
-  final IconData icon;
+  final Color? dot;
+  final IconData? icon;
   final String label;
-  final String value;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 18, color: const Color(0xFFA0F1D7)),
-        const SizedBox(width: 7),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: Colors.white.withValues(alpha: 0.72),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (dot != null)
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: dot,
+                shape: BoxShape.circle,
               ),
+            )
+          else if (icon != null)
+            Icon(icon, size: 14, color: const Color(0xFFA0F1D7)),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: Colors.white.withValues(alpha: 0.9),
+              fontWeight: FontWeight.w700,
             ),
-            Text(
-              value,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -709,6 +943,7 @@ class _RecommendationsCard extends StatelessWidget {
                   text: recommendations[i].message,
                   lessonId: recommendations[i].lessonId,
                   onTap: onLessonTap,
+                  rank: i + 1,
                 ),
               ],
           ],
@@ -746,6 +981,7 @@ class _RecommendationRow extends StatelessWidget {
     required this.text,
     required this.onTap,
     this.lessonId,
+    this.rank,
   });
 
   final IconData icon;
@@ -753,6 +989,10 @@ class _RecommendationRow extends StatelessWidget {
   final String text;
   final int? lessonId;
   final ValueChanged<int>? onTap;
+
+  /// 1-based urgency rank shown as a small pill when the row points at a
+  /// lesson. Null for the calm "nothing to do" state.
+  final int? rank;
 
   @override
   Widget build(BuildContext context) {
@@ -766,11 +1006,41 @@ class _RecommendationRow extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: tappable ? () => onTap!(lessonId!) : null,
-        child: Padding(
+        child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border(
+              right: BorderSide(
+                color: rank == null
+                    ? Colors.transparent
+                    : iconColor.withValues(alpha: 0.75),
+                width: 3,
+              ),
+            ),
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (rank != null) ...[
+                Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: iconColor.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    faNum(rank!),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: iconColor,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
               Icon(icon, color: iconColor, size: 20),
               const SizedBox(width: 10),
               Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
@@ -845,57 +1115,76 @@ class _StatCard extends StatelessWidget {
 
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-        decoration: BoxDecoration(
-          border: Border.all(color: accent.withValues(alpha: 0.15)),
-          borderRadius: BorderRadius.circular(20),
-        ),
+      child: IntrinsicHeight(
         child: Row(
           textDirection: TextDirection.rtl,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Signature accent spine: a 4px gradient bar on the inline-start
+            // edge that gives every tile a colored identity without tinting
+            // the whole surface.
             Container(
-              width: 46,
-              height: 46,
+              width: 4,
               decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(15),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [accent, accent.withValues(alpha: 0.25)],
+                ),
               ),
-              child: Icon(icon, color: accent, size: 23),
             ),
-            const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.13),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(icon, color: accent, size: 19),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    value,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 9),
                     Text(
-                      subtitle!,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                      value,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ],
@@ -925,6 +1214,10 @@ class _LessonBreakdownCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final maxTotal = lessons.fold<int>(
+      0,
+      (max, lesson) => lesson.totalSeconds > max ? lesson.totalSeconds : max,
+    );
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -959,6 +1252,9 @@ class _LessonBreakdownCard extends StatelessWidget {
             _LessonBreakdownRow(
               lesson: lessons[index],
               showDivider: index < lessons.length - 1,
+              timeShare: maxTotal <= 0
+                  ? 0.0
+                  : (lessons[index].totalSeconds / maxTotal).clamp(0.0, 1.0),
             ),
         ],
       ),
@@ -967,10 +1263,19 @@ class _LessonBreakdownCard extends StatelessWidget {
 }
 
 class _LessonBreakdownRow extends StatefulWidget {
-  const _LessonBreakdownRow({required this.lesson, required this.showDivider});
+  const _LessonBreakdownRow({
+    required this.lesson,
+    required this.showDivider,
+    required this.timeShare,
+  });
 
   final LessonStats lesson;
   final bool showDivider;
+
+  /// This lesson's share of the longest total time in the table (0..1),
+  /// rendered as a faint wash behind the row so the eye can compare lessons
+  /// without reading every number.
+  final double timeShare;
 
   @override
   State<_LessonBreakdownRow> createState() => _LessonBreakdownRowState();
@@ -988,82 +1293,110 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-        decoration: BoxDecoration(
-          color: _hovered
-              ? colors.primaryContainer.withValues(alpha: 0.34)
-              : Colors.transparent,
-          border: widget.showDivider
-              ? Border(
-                  bottom: BorderSide(
-                    color: colors.outlineVariant.withValues(alpha: 0.6),
-                  ),
-                )
-              : null,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              flex: 4,
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 16,
-                    backgroundColor: lessonColor(lesson.lessonId),
-                    foregroundColor: Colors.white,
-                    child: Text(
-                      lessonInitial(lesson.name),
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+      child: Stack(
+        children: [
+          // Share-of-time wash: grows from the inline-start edge in the
+          // lesson's own color, so rows are comparable at a glance.
+          Positioned.fill(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FractionallySizedBox(
+                widthFactor: widget.timeShare,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerRight,
+                      end: Alignment.centerLeft,
+                      colors: [
+                        lessonColor(lesson.lessonId).withValues(alpha: 0.16),
+                        lessonColor(
+                          lesson.lessonId,
+                        ).withValues(alpha: 0.0),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      lesson.name,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              flex: 2,
-              child: _TableMetric(
-                value: faNum(lesson.reviewCount),
-                label: 'جلسه',
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: _TableMetric(value: faDuration(lesson.totalSeconds)),
-            ),
-            Expanded(
-              flex: 3,
-              child: _TableMetric(
-                value: lesson.reviewCount > 0
-                    ? faDuration(lesson.averageSeconds)
-                    : '—',
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(
-                lesson.lastReviewed == null
-                    ? '—'
-                    : faDate(DateTime.parse(lesson.lastReviewed!)),
-                textAlign: TextAlign.end,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? colors.primaryContainer.withValues(alpha: 0.34)
+                  : Colors.transparent,
+              border: widget.showDivider
+                  ? Border(
+                      bottom: BorderSide(
+                        color: colors.outlineVariant.withValues(alpha: 0.6),
+                      ),
+                    )
+                  : null,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 4,
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 16,
+                        backgroundColor: lessonColor(lesson.lessonId),
+                        foregroundColor: Colors.white,
+                        child: Text(
+                          lessonInitial(lesson.name),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          lesson.name,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: _TableMetric(
+                    value: faNum(lesson.reviewCount),
+                    label: 'جلسه',
+                  ),
+                ),
+                Expanded(
+                  flex: 3,
+                  child: _TableMetric(value: faDuration(lesson.totalSeconds)),
+                ),
+                Expanded(
+                  flex: 3,
+                  child: _TableMetric(
+                    value: lesson.reviewCount > 0
+                        ? faDuration(lesson.averageSeconds)
+                        : '—',
+                  ),
+                ),
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    lesson.lastReviewed == null
+                        ? '—'
+                        : faDate(DateTime.parse(lesson.lastReviewed!)),
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -76,11 +76,17 @@ class ActivityHeatmap extends StatelessWidget {
                     itemBuilder: (context, index) => _ActivityCell(
                       day: cells[index],
                       color: _cellColor(theme, cells[index]?.reviewCount ?? 0),
+                      // Cells fill oldest-first, so the last filled cell is
+                      // the most recent day - ringed as "today".
+                      isLatest: cells[index] != null &&
+                          index == offset + recentDays.length - 1,
                     ),
                   ),
                 ),
               ),
             ),
+            const SizedBox(height: 10),
+            const _IntensityLegend(),
           ],
         );
       },
@@ -95,6 +101,53 @@ class ActivityHeatmap extends StatelessWidget {
     if (count == 1) return primary.withValues(alpha: 0.30);
     if (count <= 3) return primary.withValues(alpha: 0.60);
     return primary.withValues(alpha: 0.92);
+  }
+}
+
+/// "Less → more" intensity key, GitHub-style but in the app's own palette.
+class _IntensityLegend extends StatelessWidget {
+  const _IntensityLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    final swatches = [
+      theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.58),
+      primary.withValues(alpha: 0.30),
+      primary.withValues(alpha: 0.60),
+      primary.withValues(alpha: 0.92),
+    ];
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        Text(
+          'کمتر',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(width: 6),
+        for (var i = 0; i < swatches.length; i++) ...[
+          if (i > 0) const SizedBox(width: 3),
+          Container(
+            width: 11,
+            height: 11,
+            decoration: BoxDecoration(
+              color: swatches[i],
+              borderRadius: BorderRadius.circular(3.5),
+            ),
+          ),
+        ],
+        const SizedBox(width: 6),
+        Text(
+          'بیشتر',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -171,10 +224,18 @@ class _HeatmapHeader extends StatelessWidget {
 }
 
 class _ActivityCell extends StatefulWidget {
-  const _ActivityCell({required this.day, required this.color});
+  const _ActivityCell({
+    required this.day,
+    required this.color,
+    this.isLatest = false,
+  });
 
   final DailyActivity? day;
   final Color color;
+
+  /// The most recent day in the grid - ringed so the eye lands on "today"
+  /// instead of scanning all 28 cells.
+  final bool isLatest;
 
   @override
   State<_ActivityCell> createState() => _ActivityCellState();
@@ -205,11 +266,16 @@ class _ActivityCellState extends State<_ActivityCell> {
             duration: const Duration(milliseconds: 150),
             decoration: BoxDecoration(
               color: widget.color,
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: day != null && day.reviewCount > 0
-                    ? theme.colorScheme.primary.withValues(alpha: 0.26)
-                    : theme.colorScheme.outlineVariant.withValues(alpha: 0.30),
+                color: widget.isLatest
+                    ? theme.colorScheme.primary
+                    : day != null && day.reviewCount > 0
+                        ? theme.colorScheme.primary.withValues(alpha: 0.26)
+                        : theme.colorScheme.outlineVariant.withValues(
+                            alpha: 0.30,
+                          ),
+                width: widget.isLatest ? 2 : 1,
               ),
               boxShadow: day != null && day.reviewCount >= 4
                   ? [

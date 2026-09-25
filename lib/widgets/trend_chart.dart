@@ -26,6 +26,10 @@ class TrendChart extends StatelessWidget {
     }
     final chartMaxY = maxMinutes <= 0 ? 30.0 : maxMinutes * 1.3;
     final gridInterval = chartMaxY / 4;
+    final averageMinutes = days.isEmpty
+        ? 0.0
+        : days.fold<double>(0, (sum, d) => sum + d.totalSeconds / 60.0) /
+            days.length;
 
     final dayLabels = [for (final d in days) faWeekdayLetter(d.date)];
 
@@ -58,6 +62,30 @@ class TrendChart extends StatelessWidget {
                     horizontalInterval: gridInterval,
                   ),
                   borderData: FlBorderData(show: false),
+                  extraLinesData: ExtraLinesData(
+                    horizontalLines: [
+                      if (averageMinutes > 0)
+                        HorizontalLine(
+                          y: averageMinutes,
+                          color: theme.colorScheme.tertiary.withValues(
+                            alpha: 0.75,
+                          ),
+                          strokeWidth: 1.4,
+                          dashArray: [6, 5],
+                          label: HorizontalLineLabel(
+                            show: true,
+                            alignment: Alignment.topRight,
+                            padding: const EdgeInsets.only(right: 4, bottom: 3),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.tertiary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            labelResolver: (_) =>
+                                'میانگین ${faNum(averageMinutes, fractionDigits: 1)} د',
+                          ),
+                        ),
+                    ],
+                  ),
                   lineTouchData: LineTouchData(
                     handleBuiltInTouches: true,
                     touchTooltipData: LineTouchTooltipData(
@@ -151,10 +179,31 @@ class TrendChart extends StatelessWidget {
                     LineChartBarData(
                       spots: spots,
                       isCurved: true,
-                      color: color,
-                      barWidth: 3,
+                      gradient: LinearGradient(
+                        colors: [
+                          color,
+                          theme.colorScheme.tertiary,
+                        ],
+                      ),
+                      barWidth: 3.5,
                       isStrokeCapRound: true,
-                      dotData: const FlDotData(show: true),
+                      dotData: FlDotData(
+                        show: true,
+                        getDotPainter: (spot, _, bar, index) {
+                          // The week's peak day gets a haloed marker; every
+                          // other dot stays a small ring so the line keeps a
+                          // single visual hero.
+                          final isPeak = maxMinutes > 0 &&
+                              (spot.y - maxMinutes).abs() < 1e-9;
+                          return FlDotCirclePainter(
+                            radius: isPeak ? 6 : 3.2,
+                            color: isPeak ? color : theme.colorScheme.surface,
+                            strokeWidth: isPeak ? 2.5 : 2,
+                            strokeColor:
+                                isPeak ? theme.colorScheme.surface : color,
+                          );
+                        },
+                      ),
                       belowBarData: BarAreaData(
                         show: true,
                         gradient: LinearGradient(

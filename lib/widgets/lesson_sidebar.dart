@@ -9,7 +9,7 @@ import '../core/formatting/fa_format.dart';
 /// border - the caller decides that, since this same widget is reused
 /// inside a fixed-width panel on wide screens and inside a Drawer on
 /// narrow ones, which have different natural widths.
-class LessonSidebar extends StatelessWidget {
+class LessonSidebar extends StatefulWidget {
   const LessonSidebar({
     super.key,
     required this.lessons,
@@ -28,8 +28,27 @@ class LessonSidebar extends StatelessWidget {
   final VoidCallback onAdd;
 
   @override
+  State<LessonSidebar> createState() => _LessonSidebarState();
+}
+
+class _LessonSidebarState extends State<LessonSidebar> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final lessons = widget.lessons;
+    final statsByLessonId = widget.statsByLessonId;
+    final selectedLessonId = widget.selectedLessonId;
+    final enabled = widget.enabled;
+    final onSelect = widget.onSelect;
+    final onAdd = widget.onAdd;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -100,69 +119,75 @@ class LessonSidebar extends StatelessWidget {
                     ],
                   ),
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  itemCount: lessons.length,
-                  itemBuilder: (context, index) {
-                    final lesson = lessons[index];
-                    final stats = statsByLessonId[lesson.lessonId];
-                    final isSelected = lesson.lessonId == selectedLessonId;
-                    final color = lessonColor(lesson.lessonId);
+              : Scrollbar(
+                  controller: _scrollController,
+                  thumbVisibility: true,
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    itemCount: lessons.length,
+                    itemBuilder: (context, index) {
+                      final lesson = lessons[index];
+                      final stats = statsByLessonId[lesson.lessonId];
+                      final isSelected = lesson.lessonId == selectedLessonId;
+                      final color = lessonColor(lesson.lessonId);
 
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 170),
-                      curve: Curves.easeOut,
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? color.withValues(alpha: 0.15)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(16),
-                        border: BorderDirectional(
-                          start: BorderSide(
-                            color: isSelected ? color : Colors.transparent,
-                            width: 4,
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 170),
+                        curve: Curves.easeOut,
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? color.withValues(alpha: 0.15)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                          border: BorderDirectional(
+                            start: BorderSide(
+                              color: isSelected ? color : Colors.transparent,
+                              width: 4,
+                            ),
                           ),
                         ),
-                      ),
-                      child: ListTile(
-                        selected: false,
-                        enabled: enabled,
-                        leading: CircleAvatar(
-                          backgroundColor: color,
-                          foregroundColor: Colors.white,
-                          child: Text(
-                            lessonInitial(lesson.name),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                        child: ListTile(
+                          selected: false,
+                          enabled: enabled,
+                          leading: CircleAvatar(
+                            backgroundColor: color,
+                            foregroundColor: Colors.white,
+                            child: Text(
+                              lessonInitial(lesson.name),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
+                            ),
                           ),
-                        ),
-                        title: Text(
-                          lesson.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: isSelected ? color : null,
-                            fontWeight: FontWeight.w700,
+                          title: Text(
+                            lesson.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: isSelected ? color : null,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                        subtitle: Text(
-                          faStudySummary(
-                            totalSeconds: stats?.totalSeconds ?? 0,
-                            reviewCount: stats?.reviewCount ?? 0,
+                          subtitle: Text(
+                            faStudySummary(
+                              totalSeconds: stats?.totalSeconds ?? 0,
+                              reviewCount: stats?.reviewCount ?? 0,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          onTap: () => onSelect(lesson.lessonId!),
                         ),
-                        onTap: () => onSelect(lesson.lessonId!),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
         ),
       ],
