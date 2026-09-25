@@ -239,6 +239,8 @@ void main() {
                     null,
                 reviewIntervalsDays: const [1, 3, 7],
                 onReviewIntervalsChanged: (_) async => null,
+                useAdaptiveIntervals: false,
+                onUseAdaptiveIntervalsChanged: (_) async => null,
                 dailyGoalMinutes: 30,
                 onDailyGoalChanged: (_) async => null,
                 overallStats: null,

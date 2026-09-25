@@ -27,4 +27,31 @@ void main() {
       '3650',
     ]);
   });
+
+  group('adaptive intervals preference', () {
+    test('defaults to off when nothing is stored', () async {
+      SharedPreferences.setMockInitialValues({});
+
+      expect(await service.loadAdaptiveEnabled(), isFalse);
+    });
+
+    test('persists and reloads an enabled value', () async {
+      SharedPreferences.setMockInitialValues({});
+
+      await service.saveAdaptiveEnabled(true);
+
+      expect(await service.loadAdaptiveEnabled(), isTrue);
+    });
+
+    test('persists a disabled value after having been enabled', () async {
+      SharedPreferences.setMockInitialValues({
+        'review_schedule_adaptive_enabled': true,
+      });
+      expect(await service.loadAdaptiveEnabled(), isTrue);
+
+      await service.saveAdaptiveEnabled(false);
+
+      expect(await service.loadAdaptiveEnabled(), isFalse);
+    });
+  });
 }

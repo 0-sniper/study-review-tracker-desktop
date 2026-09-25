@@ -207,4 +207,145 @@ void main() {
     expect(plan.last.sessionId, 311);
     expect(plan.last.dueAt, now.add(const Duration(days: 1)));
   });
+
+  group('adaptive intervals', () {
+    test('doubles the interval with each successive review of a lesson', () {
+      final now = DateTime.utc(2026, 8, 28, 12);
+      final topic = lesson(
+        id: 1,
+        name: 'زیست‌شناسی',
+        createdAt: now.subtract(const Duration(days: 60)),
+      );
+      // Four checked sessions, 3/2/1/0 days before "now".
+      final completedAtByIndex = [
+        for (var i = 0; i < 4; i++) now.subtract(Duration(days: 3 - i)),
+      ];
+      final sessions = [
+        for (var i = 0; i < 4; i++)
+          session(
+            id: 400 + i,
+            lessonId: 1,
+            completedAt: completedAtByIndex[i],
+            title: 'جلسه $i',
+          ),
+      ];
+
+      // The fixed intervalsDays list is passed too, to prove it is ignored
+      // entirely in adaptive mode, not merely overridden after the fact.
+      final plan = service.buildSchedule(
+        lessons: [topic],
+        sessions: sessions,
+        intervalsDays: [999],
+        useAdaptiveIntervals: true,
+      );
+
+      expect(plan, hasLength(4));
+      // Review 1 -> +7d, review 2 -> +14d, review 3 -> +28d, review 4 -> +56d.
+      // buildSchedule sorts by dueAt, and these four are already ascending in
+      // that order, so plan[i] lines up with completedAtByIndex[i].
+      expect(
+        plan[0].dueAt,
+        completedAtByIndex[0].add(const Duration(days: 7)),
+      );
+      expect(
+        plan[1].dueAt,
+        completedAtByIndex[1].add(const Duration(days: 14)),
+      );
+      expect(
+        plan[2].dueAt,
+        completedAtByIndex[2].add(const Duration(days: 28)),
+      );
+      expect(
+        plan[3].dueAt,
+        completedAtByIndex[3].add(const Duration(days: 56)),
+      );
+    });
+
+    test('caps the adaptive interval instead of growing without bound', () {
+      final now = DateTime.utc(2026, 8, 28, 12);
+      final topic = lesson(
+        id: 1,
+        name: 'ریاضی',
+        createdAt: now.subtract(const Duration(days: 400)),
+      );
+      final completedAtByIndex = [
+        for (var i = 0; i < 8; i++) now.subtract(Duration(days: 200 - i * 20)),
+      ];
+      final sessions = [
+        for (var i = 0; i < 8; i++)
+          session(
+            id: 500 + i,
+            lessonId: 1,
+            completedAt: completedAtByIndex[i],
+            title: 'جلسه $i',
+          ),
+      ];
+
+      final plan = service.buildSchedule(
+        lessons: [topic],
+        sessions: sessions,
+        intervalsDays: [7, 14, 45],
+        useAdaptiveIntervals: true,
+      );
+
+      expect(plan, hasLength(8));
+      // Review 6 would be 7*2^5=224 days uncapped; the cap holds it at 180,
+      // same as every later review.
+      expect(
+        plan[5].dueAt,
+        completedAtByIndex[5].add(const Duration(days: 180)),
+      );
+      expect(
+        plan[6].dueAt,
+        completedAtByIndex[6].add(const Duration(days: 180)),
+      );
+      expect(
+        plan[7].dueAt,
+        completedAtByIndex[7].add(const Duration(days: 180)),
+      );
+    });
+
+    test(
+      'previewAdaptiveIntervals matches what buildSchedule actually uses',
+      () {
+        expect(service.previewAdaptiveIntervals(count: 5), [
+          7,
+          14,
+          28,
+          56,
+          112,
+        ]);
+      },
+    );
+
+    test('still skips checklist rows with no saved session in adaptive mode',
+        () {
+      final now = DateTime.utc(2026, 8, 28, 12);
+      final topic = lesson(
+        id: 1,
+        name: 'آمار',
+        createdAt: now.subtract(const Duration(days: 30)),
+      );
+      final orphan = ReviewSession(
+        sessionId: null,
+        lessonId: 1,
+        startTime: now.subtract(const Duration(minutes: 45)).toIso8601String(),
+        endTime: now.subtract(const Duration(minutes: 15)).toIso8601String(),
+        durationSeconds: 30 * 60,
+        countsAsReview: true,
+        notes: 'جلسهٔ نامشخص',
+        createdAt: now.subtract(const Duration(days: 1)).toIso8601String(),
+        deletedAt: null,
+      );
+
+      final plan = service.buildSchedule(
+        lessons: [topic],
+        sessions: [orphan],
+        intervalsDays: [1],
+        useAdaptiveIntervals: true,
+      );
+
+      expect(plan, isEmpty);
+    });
+  });
 }

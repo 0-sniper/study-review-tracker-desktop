@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
 import 'package:study_review_tracker/data/lesson_repository.dart';
@@ -251,6 +252,52 @@ void main() {
       viewModel.dispose();
     },
   );
+
+  test('toggling adaptive intervals rebuilds the plan geometrically', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+
+    final lessonId = (await viewModel.lessonRepository.create(
+      'ریاضی',
+      null,
+      null,
+    ))
+        .lessonId!;
+    final thirdEnd = DateTime.now().subtract(const Duration(days: 2));
+    for (var i = 0; i < 3; i++) {
+      final start = thirdEnd.subtract(Duration(days: (2 - i) * 10));
+      await viewModel.reviewRepository.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+        countsAsReview: true,
+      );
+    }
+    await viewModel.refresh();
+    expect(viewModel.useAdaptiveIntervals, isFalse);
+    final fixedDue = viewModel.scheduledReviews
+        .singleWhere((review) => review.reviewCount == 3)
+        .dueAt;
+
+    final error = await viewModel.setUseAdaptiveIntervals(true);
+
+    expect(error, isNull);
+    expect(viewModel.useAdaptiveIntervals, isTrue);
+    // Fixed [7, 14, 45] puts the 3rd review 45 days out; adaptive 7*2^2=28.
+    final adaptiveDue = viewModel.scheduledReviews
+        .singleWhere((review) => review.reviewCount == 3)
+        .dueAt;
+    expect(
+      adaptiveDue.difference(fixedDue),
+      const Duration(days: -17),
+    );
+    expect(
+      adaptiveDue.difference(thirdEnd).inDays,
+      28,
+    );
+
+    viewModel.dispose();
+  });
 
   test('an empty database leaves no selection and no error', () async {
     await viewModel.refresh();

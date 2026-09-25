@@ -70,6 +70,7 @@ class AppViewModel extends ChangeNotifier {
   List<int> reviewIntervalsDays = List<int>.from(
     ReviewSchedulePreferencesService.defaultIntervalsDays,
   );
+  bool useAdaptiveIntervals = false;
   int dailyGoalMinutes = DailyGoalService.defaultMinutes;
 
   // --- History (paged, filtered, sorted in SQL) ---
@@ -149,6 +150,7 @@ class AppViewModel extends ChangeNotifier {
         reviewRepository.getSessionDigests(),
         dailyGoalService.loadMinutes(),
         reviewSchedulePreferencesService.loadIntervals(),
+        reviewSchedulePreferencesService.loadAdaptiveEnabled(),
       ]);
       if (_disposed || token != _aggregateToken) return;
 
@@ -180,6 +182,7 @@ class AppViewModel extends ChangeNotifier {
       reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(
         results[6] as List<int>,
       );
+      useAdaptiveIntervals = results[7] as bool;
       _rebuildSchedule(flaggedSessions);
 
       if (selectedLessonId == null && lessons.isNotEmpty) {
@@ -253,6 +256,7 @@ class AppViewModel extends ChangeNotifier {
       lessons: lessons,
       sessions: flaggedSessions,
       intervalsDays: reviewIntervalsDays,
+      useAdaptiveIntervals: useAdaptiveIntervals,
     );
     final now = DateTime.now();
     dueReviews =
@@ -278,6 +282,19 @@ class AppViewModel extends ChangeNotifier {
       return null;
     } catch (e) {
       return 'ذخیرهٔ برنامهٔ مرور ناموفق بود: $e';
+    }
+  }
+
+  /// Same contract as [setReviewIntervals].
+  Future<String?> setUseAdaptiveIntervals(bool enabled) async {
+    try {
+      await reviewSchedulePreferencesService.saveAdaptiveEnabled(enabled);
+      useAdaptiveIntervals = enabled;
+      _rebuildSchedule(await reviewRepository.getFlaggedSessions());
+      _safeNotifyListeners();
+      return null;
+    } catch (e) {
+      return 'ذخیرهٔ نوع بازه‌بندی ناموفق بود: $e';
     }
   }
 

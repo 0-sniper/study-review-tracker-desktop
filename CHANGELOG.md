@@ -73,6 +73,31 @@ no Flutter toolchain in the environment that made these changes. Run
     (rather than shown as some artificial spike) when the previous week had
     zero reviews and this week has more than zero, since a percent change
     from zero is not a meaningful number.
+- **An adaptive-interval option for the review schedule** ("بازه‌های
+  تطبیقی" toggle, next to the existing fixed interval fields in the review
+  tab's settings panel) - opt-in and off by default, so nothing changes for
+  anyone who does not turn it on. Instead of the same fixed day-list for
+  every lesson, each lesson's next interval grows from its own review count:
+  `interval(n) = 7 * 2^(n-1)` days, capped at 180.
+  - This was checked against actual spacing/retrieval-practice research
+    (an Australian Education Research Organisation practice guide, and a
+    health-professions-education systematic review of 56 studies) rather
+    than invented from scratch. The clearest finding across sources: the
+    exact number of days between reviews matters far less than the fact
+    that a growing gap exists at all. That is the reason the model stays a
+    plain geometric sequence instead of a "days until X% retention" curve -
+    dressing it up as more precise than that would misrepresent what the
+    research actually supports, and a separate paper on learning-analytics
+    tools specifically flags overclaiming precision as a pitfall to avoid.
+    The toggle's in-app copy says this directly rather than implying a
+    scientific guarantee.
+  - The first few intervals are shown right on the toggle (e.g. "۷، ۱۴،
+    ۲۸، ۵۶ روز و به همین ترتیب ادامه") so "grows automatically" is
+    something the user can check, not just a claim to take on faith.
+  - `ReviewScheduleService.buildSchedule`/`buildQueue` take a
+    `useAdaptiveIntervals` flag; `ReviewSchedulePreferencesService` persists
+    it (`review_schedule_adaptive_enabled`, default `false`) the same way
+    the fixed interval list already was.
 
 ### Fixed
 

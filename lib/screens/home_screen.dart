@@ -617,6 +617,8 @@ class _HomeScreenState extends State<HomeScreen>
           onReviewCompletionUndone: _appViewModel.undoCompleteQueuedReview,
           reviewIntervalsDays: _appViewModel.reviewIntervalsDays,
           onReviewIntervalsChanged: _appViewModel.setReviewIntervals,
+          useAdaptiveIntervals: _appViewModel.useAdaptiveIntervals,
+          onUseAdaptiveIntervalsChanged: _appViewModel.setUseAdaptiveIntervals,
           dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
           onDailyGoalChanged: _appViewModel.setDailyGoalMinutes,
           overallStats: _appViewModel.overallStats,
