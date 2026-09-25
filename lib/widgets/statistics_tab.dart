@@ -543,17 +543,7 @@ class _DailyFocusCard extends StatelessWidget {
         children: [
           const Positioned.fill(
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerRight,
-                  end: Alignment.centerLeft,
-                  colors: [
-                    Color(0xFF0B3F3A),
-                    Color(0xFF146D65),
-                    Color(0xFF234F5B),
-                  ],
-                ),
-              ),
+              decoration: BoxDecoration(gradient: AppGradients.dailyFocus),
             ),
           ),
           // Static dot-grid + glow texture. Pure decoration, painted once.
@@ -648,15 +638,20 @@ class _FocusBackdrop extends StatelessWidget {
 class _FocusBackdropPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
+    // Amber lamplight pooling in the far (bottom-start) corner, matching
+    // the gradient's glow end.
     final glowRect = Rect.fromCircle(
-      center: Offset(size.width * 0.12, -size.height * 0.25),
-      radius: size.width * 0.42,
+      center: Offset(size.width * 0.15, size.height * 1.15),
+      radius: size.width * 0.5,
     );
     canvas.drawRect(
       Offset.zero & size,
       Paint()
         ..shader = const RadialGradient(
-          colors: [Color(0x33A0F1D7), Color(0x00A0F1D7)],
+          colors: [
+            Color(0x40FFC65C),
+            Color(0x00FFC65C),
+          ],
         ).createShader(glowRect),
     );
     final dot = Paint()..color = const Color(0x1AFFFFFF);
@@ -750,7 +745,7 @@ class _GaugePainter extends CustomPainter {
       final angle = (i / _tickCount) * math.pi * 2 - math.pi / 2;
       final lit = i < litTicks;
       final tick = Paint()
-        ..color = lit ? const Color(0xFFA0F1D7) : const Color(0x2EFFFFFF)
+        ..color = lit ? LampColors.glow : const Color(0x2EFFFFFF)
         ..style = PaintingStyle.stroke
         ..strokeWidth = lit ? 2.4 : 1.6
         ..strokeCap = StrokeCap.round;
@@ -765,7 +760,7 @@ class _GaugePainter extends CustomPainter {
 
     if (progress > 0) {
       final arc = Paint()
-        ..color = const Color(0xFFA0F1D7)
+        ..color = LampColors.glow
         ..style = PaintingStyle.stroke
         ..strokeWidth = 8
         ..strokeCap = StrokeCap.round;
@@ -797,8 +792,8 @@ class _FocusMetrics extends StatelessWidget {
   final double progress;
   final VoidCallback? onStartToday;
 
-  static const _studyFill = Color(0xFFA0F1D7);
-  static const _reviewFill = Color(0xFFFFD477);
+  static const _studyFill = LampColors.cream;
+  static const _reviewFill = LampColors.glow;
 
   @override
   Widget build(BuildContext context) {
@@ -907,8 +902,8 @@ class _FocusMetrics extends StatelessWidget {
               icon: const Icon(Icons.play_arrow_rounded, size: 19),
               label: const Text('شروع اولین مرور امروز'),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFA0F1D7),
-                foregroundColor: const Color(0xFF0B3F3A),
+                backgroundColor: LampColors.glow,
+                foregroundColor: LampColors.ink,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 18,
                   vertical: 12,
@@ -954,7 +949,7 @@ class _FocusLegendChip extends StatelessWidget {
               ),
             )
           else if (icon != null)
-            Icon(icon, size: 14, color: const Color(0xFFA0F1D7)),
+            Icon(icon, size: 14, color: LampColors.glow),
           const SizedBox(width: 6),
           Text(
             label,
@@ -995,7 +990,7 @@ class _PersonalProgressPanel extends StatelessWidget {
               complete
                   ? Icons.workspace_premium_outlined
                   : Icons.auto_graph_rounded,
-              color: const Color(0xFFFFD477),
+              color: LampColors.glow,
               size: 24,
             ),
           ),
@@ -1381,13 +1376,13 @@ class _StatCard extends StatelessWidget {
   }
 
   Color _accentColor(ColorScheme colors) {
-    if (label.contains('زمان')) return const Color(0xFF0E8A83);
+    if (label.contains('زمان')) return StatAccents.jade;
     if (label.contains('مرور') || label.contains('قبل')) {
-      return const Color(0xFFDE8A2E);
+      return StatAccents.review;
     }
-    if (label.contains('تداوم')) return const Color(0xFF7C65C7);
-    if (label.contains('خطر')) return const Color(0xFFC25767);
-    if (label.contains('درس')) return const Color(0xFF4C7D3B);
+    if (label.contains('تداوم')) return StatAccents.plum;
+    if (label.contains('خطر')) return StatAccents.sienna;
+    if (label.contains('درس')) return StatAccents.steel;
     return colors.primary;
   }
 }
@@ -1590,7 +1585,7 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
                                 color:
                                     widget.urgency == RetentionUrgency.critical
                                         ? colors.error
-                                        : const Color(0xFFDE8A2E),
+                                        : StatAccents.review,
                                 shape: BoxShape.circle,
                               ),
                             ),
