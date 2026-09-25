@@ -32,6 +32,11 @@ shipped in a release build.
   lesson table sorts risk-first with urgency dots and tappable rows; the
   trend chart marks today's point in amber and recommendation rank pills use
   the lesson's own color.
+- **Indigo theme with pinned chart teal** - the seed moves to indigo while
+  light/dark surfaces go near-neutral (the amber attempt proved tinted
+  surfaces muddy the page); trend line, heatmap, and average line are pinned
+  to the classic `ChartColors` teal so data visuals never follow the brand
+  color again. Only the latest-day ring uses the brand primary.
 
 Rebuild against `study-review-tracker-audit-v1.5.14.md`, the full desktop
 audit of v1.5.14. Nothing in this entry has been compiled or run - there is

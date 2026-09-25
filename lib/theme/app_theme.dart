@@ -19,7 +19,20 @@ class AppGradients {
   );
 }
 
-const Color _seedColor = Color(0xFF0E6E63);
+/// Chart + heatmap keep their classic teal no matter what the app theme
+/// does. They are pinned here (instead of reading `colorScheme.primary`)
+/// so a theme change can never muddy the data visuals again.
+class ChartColors {
+  const ChartColors._();
+
+  /// Trend line, heatmap cells, area fill.
+  static const Color teal = Color(0xFF0F766E);
+
+  /// Average reference line - lighter so it sits behind the data.
+  static const Color tealBright = Color(0xFF4B9A8F);
+}
+
+const Color _seedColor = Color(0xFF3F5AC2);
 
 const List<Color> lessonPalette = [
   Color(0xFF247A73),
@@ -47,10 +60,37 @@ String lessonInitial(String name) {
 }
 
 ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
-  final colorScheme = ColorScheme.fromSeed(
+  final seedScheme = ColorScheme.fromSeed(
     seedColor: _seedColor,
     brightness: brightness,
   );
+  // Surfaces stay near-neutral on purpose: the amber experiment proved a
+  // strongly tinted surface family muddies the whole page. Neutrals carry
+  // the layout, the indigo primary carries the brand, teal stays reserved
+  // for charts (see ChartColors).
+  final colorScheme = brightness == Brightness.light
+      ? seedScheme.copyWith(
+          surface: const Color(0xFFF6F7F6),
+          surfaceDim: const Color(0xFFDCE0DC),
+          surfaceBright: const Color(0xFFF9FAF9),
+          surfaceContainerLowest: const Color(0xFFFFFFFF),
+          surfaceContainerLow: const Color(0xFFECEEEC),
+          surfaceContainer: const Color(0xFFE3E7E3),
+          surfaceContainerHigh: const Color(0xFFDBE0DB),
+          surfaceContainerHighest: const Color(0xFFCFD5D0),
+          outlineVariant: const Color(0xFFBEC6BF),
+        )
+      : seedScheme.copyWith(
+          surface: const Color(0xFF101418),
+          surfaceDim: const Color(0xFF0B0E11),
+          surfaceBright: const Color(0xFF28303A),
+          surfaceContainerLowest: const Color(0xFF0B0E11),
+          surfaceContainerLow: const Color(0xFF141920),
+          surfaceContainer: const Color(0xFF1A212A),
+          surfaceContainerHigh: const Color(0xFF212932),
+          surfaceContainerHighest: const Color(0xFF28303A),
+          outlineVariant: const Color(0xFF3B4450),
+        );
   final textTheme = _buildTextTheme(colorScheme);
 
   return ThemeData(

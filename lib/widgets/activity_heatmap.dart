@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/statistics.dart';
 import '../core/formatting/fa_format.dart';
+import '../theme/app_theme.dart';
 
 /// A four-week activity overview rendered as a stable 7×4 desktop grid.
 class ActivityHeatmap extends StatelessWidget {
@@ -94,13 +95,15 @@ class ActivityHeatmap extends StatelessWidget {
   }
 
   Color _cellColor(ThemeData theme, int count) {
-    final primary = theme.colorScheme.primary;
+    // Pinned teal (see ChartColors): heatmap intensity keeps its classic
+    // scale while the app primary is free to be something else.
+    const base = ChartColors.teal;
     if (count == 0) {
       return theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.58);
     }
-    if (count == 1) return primary.withValues(alpha: 0.30);
-    if (count <= 3) return primary.withValues(alpha: 0.60);
-    return primary.withValues(alpha: 0.92);
+    if (count == 1) return base.withValues(alpha: 0.30);
+    if (count <= 3) return base.withValues(alpha: 0.60);
+    return base.withValues(alpha: 0.92);
   }
 }
 
@@ -111,12 +114,12 @@ class _IntensityLegend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final primary = theme.colorScheme.primary;
+    const base = ChartColors.teal;
     final swatches = [
       theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.58),
-      primary.withValues(alpha: 0.30),
-      primary.withValues(alpha: 0.60),
-      primary.withValues(alpha: 0.92),
+      base.withValues(alpha: 0.30),
+      base.withValues(alpha: 0.60),
+      base.withValues(alpha: 0.92),
     ];
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
@@ -268,10 +271,13 @@ class _ActivityCellState extends State<_ActivityCell> {
               color: widget.color,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
+                // The latest-day ring uses the brand primary so "today"
+                // stands apart from the teal intensity scale; everything
+                // else stays pinned teal.
                 color: widget.isLatest
                     ? theme.colorScheme.primary
                     : day != null && day.reviewCount > 0
-                        ? theme.colorScheme.primary.withValues(alpha: 0.26)
+                        ? ChartColors.teal.withValues(alpha: 0.30)
                         : theme.colorScheme.outlineVariant.withValues(
                             alpha: 0.30,
                           ),
@@ -280,7 +286,7 @@ class _ActivityCellState extends State<_ActivityCell> {
               boxShadow: day != null && day.reviewCount >= 4
                   ? [
                       BoxShadow(
-                        color: theme.colorScheme.primary.withValues(
+                        color: ChartColors.teal.withValues(
                           alpha: 0.22,
                         ),
                         blurRadius: _hovered ? 14 : 9,

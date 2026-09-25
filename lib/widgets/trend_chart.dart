@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';
 import '../models/statistics.dart';
+import '../theme/app_theme.dart';
 
 class TrendChart extends StatelessWidget {
   const TrendChart({super.key, required this.days});
@@ -12,7 +13,9 @@ class TrendChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = theme.colorScheme.primary;
+    // Pinned teal (see ChartColors): the data visual keeps its classic
+    // color while the app primary is free to be something else.
+    const color = ChartColors.teal;
 
     final spots = <FlSpot>[
       for (var i = 0; i < days.length; i++)
@@ -67,8 +70,8 @@ class TrendChart extends StatelessWidget {
                       if (averageMinutes > 0)
                         HorizontalLine(
                           y: averageMinutes,
-                          color: theme.colorScheme.tertiary.withValues(
-                            alpha: 0.75,
+                          color: ChartColors.tealBright.withValues(
+                            alpha: 0.85,
                           ),
                           strokeWidth: 1.4,
                           dashArray: [6, 5],
@@ -77,7 +80,7 @@ class TrendChart extends StatelessWidget {
                             alignment: Alignment.topRight,
                             padding: const EdgeInsets.only(right: 4, bottom: 3),
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.tertiary,
+                              color: ChartColors.tealBright,
                               fontWeight: FontWeight.w700,
                             ),
                             labelResolver: (_) =>
@@ -179,10 +182,10 @@ class TrendChart extends StatelessWidget {
                     LineChartBarData(
                       spots: spots,
                       isCurved: true,
-                      gradient: LinearGradient(
+                      gradient: const LinearGradient(
                         colors: [
-                          color,
-                          theme.colorScheme.tertiary,
+                          ChartColors.teal,
+                          ChartColors.tealBright,
                         ],
                       ),
                       barWidth: 3.5,
