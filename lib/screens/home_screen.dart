@@ -640,6 +640,7 @@ class _HomeScreenState extends State<HomeScreen>
             _appViewModel.selectLesson(lessonId);
             _selectTab(0);
           },
+          onStartToday: () => _selectTab(0),
         ),
       ],
     );
@@ -685,13 +686,6 @@ class _HomeScreenState extends State<HomeScreen>
         onPressed: widget.onCycleThemeMode,
         icon: Icon(_themeModeIcon(), size: 20),
         tooltip: 'پوستهٔ ${_themeModeLabel()} — برای تغییر کلیک کنید',
-        style: subtleButtonStyle,
-      ),
-      const SizedBox(width: 6),
-      IconButton(
-        onPressed: () => _selectTab(2),
-        icon: const Icon(Icons.auto_awesome_outlined, size: 20),
-        tooltip: 'بینش‌های شخصی',
         style: subtleButtonStyle,
       ),
       const SizedBox(width: 6),

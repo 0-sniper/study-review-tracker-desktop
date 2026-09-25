@@ -21,6 +21,17 @@ shipped in a release build.
   lesson sidebar now wrap their scrollables in an explicit `Scrollbar` with a
   dedicated controller, so pages can be dragged with the mouse instead of
   wheel-only scrolling.
+- **Statistics review pass** - removes the duplicate ✨ button (same
+  destination as the آمار tab); adds a glanceable pulse strip (today, best
+  streak, critical-risk count) under the hero; an untouched day gets a
+  "شروع اولین مرور امروز" CTA jumping to the Review tab; trend labels name
+  their windows ("روند مرور (بلندمدت)", "نسبت به هفتهٔ قبل (۷ روز اخیر)");
+  the risk card counts only critical lessons and says so ("درس‌های در خطر
+  بحرانی", "همهٔ درس‌ها امن‌اند" at zero); insight tiles are visually
+  distinct from raw-total tiles and secondary numbers step down a size; the
+  lesson table sorts risk-first with urgency dots and tappable rows; the
+  trend chart marks today's point in amber and recommendation rank pills use
+  the lesson's own color.
 
 Rebuild against `study-review-tracker-audit-v1.5.14.md`, the full desktop
 audit of v1.5.14. Nothing in this entry has been compiled or run - there is

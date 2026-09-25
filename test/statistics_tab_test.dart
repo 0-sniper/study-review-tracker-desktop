@@ -160,12 +160,12 @@ void main() {
 
     expect(find.text(message), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('درس‌های در خطر فراموشی'),
+      find.text('درس‌های در خطر بحرانی'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
     // The label text now reflects the retention model, not a flat day count.
-    expect(find.text('درس‌های در خطر فراموشی'), findsOneWidget);
+    expect(find.text('درس‌های در خطر بحرانی'), findsOneWidget);
     // Longest-streak and week-over-week cards, added alongside the
     // recommendation engine.
     expect(find.text('۹ روز'), findsOneWidget);
@@ -268,6 +268,99 @@ void main() {
     expect(scrollbar.controller, isNotNull);
     final list = tester.widget<ListView>(find.byType(ListView));
     expect(list.controller, same(scrollbar.controller));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('empty day hero offers a start CTA instead of just 0%', (
+    tester,
+  ) async {
+    const zeroStats = OverallStats(
+      totalLessons: 1,
+      totalReviews: 59,
+      totalSeconds: 85986,
+      mostReviewed: null,
+      perLesson: [
+        LessonStats(
+          lessonId: 1,
+          name: 'زیست‌شناسی',
+          reviewCount: 59,
+          totalSeconds: 85986,
+          averageSeconds: 1457.39,
+          lastReviewed: '2026-08-28T10:00:00.000',
+        ),
+      ],
+      today: PeriodSummary(label: 'امروز', reviewCount: 0, totalSeconds: 0),
+      thisWeek: PeriodSummary(
+        label: 'این هفته',
+        reviewCount: 2,
+        totalSeconds: 786,
+      ),
+      thisMonth: PeriodSummary(
+        label: 'این ماه',
+        reviewCount: 57,
+        totalSeconds: 85200,
+      ),
+    );
+    var started = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatisticsTab(
+            stats: zeroStats,
+            dailyActivity: const [],
+            insights: null,
+            dailyGoalMinutes: 60,
+            onStartToday: () => started = true,
+          ),
+        ),
+      ),
+    );
+
+    // The zero-study chips stay hidden while the count chip remains.
+    expect(find.text('شروع اولین مرور امروز'), findsOneWidget);
+    expect(find.text('۰ مرور'), findsOneWidget);
+
+    await tester.tap(find.text('شروع اولین مرور امروز'));
+    await tester.pump();
+
+    expect(started, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('zero critical risk reads as good news, not a bare 0', (
+    tester,
+  ) async {
+    // Tall surface: the risk card sits low on the page and ListView
+    // unmounts rows far outside the scroll cache.
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: StatisticsTab(
+            stats: stats,
+            dailyActivity: [],
+            insights: AnalyticsInsights(
+              learningVelocity: 1.0,
+              consistencyScore: 80,
+              peakStudyHour: 14,
+              forgettingRiskLessons: 0,
+              efficiencyTrend: EfficiencyTrend.stable,
+              averageSessionMinutes: 20,
+              studyStreakDays: 3,
+              longestStreakDays: 9,
+              weekOverWeekReviewChangePercent: 15,
+              recommendations: [],
+            ),
+            dailyGoalMinutes: 60,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('درس‌های در خطر بحرانی'), findsOneWidget);
+    expect(find.text('همهٔ درس‌ها امن‌اند'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

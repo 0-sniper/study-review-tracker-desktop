@@ -18,6 +18,7 @@ class StatisticsTab extends StatefulWidget {
     required this.insights,
     required this.dailyGoalMinutes,
     this.onLessonSelected,
+    this.onStartToday,
   });
 
   final OverallStats? stats;
@@ -30,6 +31,11 @@ class StatisticsTab extends StatefulWidget {
   /// Review tab, so a recommendation is something the user can act on
   /// immediately rather than just information to read.
   final ValueChanged<int>? onLessonSelected;
+
+  /// Called when the empty-day hero CTA ("start today's first review") is
+  /// tapped. Same destination as [onLessonSelected] (the Review tab) but
+  /// without a lesson - the point is starting, not picking.
+  final VoidCallback? onStartToday;
 
   @override
   State<StatisticsTab> createState() => _StatisticsTabState();
@@ -77,7 +83,13 @@ class _StatisticsTabState extends State<StatisticsTab> {
         controller: _scrollController,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
         children: [
-          _DailyFocusCard(today: s.today, goalMinutes: widget.dailyGoalMinutes),
+          _DailyFocusCard(
+            today: s.today,
+            goalMinutes: widget.dailyGoalMinutes,
+            onStartToday: widget.onStartToday,
+          ),
+          const SizedBox(height: 12),
+          _PulseStrip(stats: s, insights: insights),
           const SizedBox(height: 16),
           if (insights != null) ...[
             _RecommendationsCard(
@@ -130,11 +142,13 @@ class _StatisticsTabState extends State<StatisticsTab> {
                 icon: Icons.emoji_events_outlined,
                 label: 'پرمراجعه‌ترین درس',
                 value: s.mostReviewed?.name ?? '\u2014',
+                largeValue: false,
               ),
               _StatCard(
                 icon: Icons.speed_outlined,
                 label: 'میانگین هر جلسه',
                 value: faDuration(s.averageSessionSeconds),
+                largeValue: false,
               ),
             ],
           ),
@@ -192,40 +206,51 @@ class _StatisticsTabState extends State<StatisticsTab> {
                   icon: Icons.local_fire_department_outlined,
                   label: 'تداوم مطالعه',
                   value: _formatStreak(insights.studyStreakDays),
+                  insight: true,
                 ),
                 _StatCard(
                   icon: Icons.emoji_events_outlined,
                   label: 'رکورد تداوم',
                   value: _formatLongestStreak(insights.longestStreakDays),
+                  insight: true,
                 ),
                 _StatCard(
                   icon: Icons.equalizer_outlined,
                   label: 'تداوم ۲۸روزه',
                   value: faPercent(insights.consistencyScore),
+                  insight: true,
                 ),
                 _StatCard(
                   icon: Icons.schedule_outlined,
                   label: 'بهترین زمان مرور',
                   value: _formatPeakHour(insights.peakStudyHour),
+                  insight: true,
+                  largeValue: false,
                 ),
                 _StatCard(
                   icon: _trendIcon(insights.efficiencyTrend),
-                  label: 'روند مرور',
+                  label: 'روند مرور (بلندمدت)',
                   value: _trendLabel(insights.efficiencyTrend),
+                  insight: true,
+                  largeValue: false,
                 ),
                 _StatCard(
                   icon: _weekOverWeekIcon(
                     insights.weekOverWeekReviewChangePercent,
                   ),
-                  label: 'نسبت به هفتهٔ قبل',
+                  label: 'نسبت به هفتهٔ قبل (۷ روز اخیر)',
                   value: _formatWeekOverWeek(
                     insights.weekOverWeekReviewChangePercent,
                   ),
+                  insight: true,
+                  largeValue: false,
                 ),
                 _StatCard(
                   icon: Icons.psychology_alt_outlined,
-                  label: 'درس‌های در خطر فراموشی',
-                  value: faNum(insights.forgettingRiskLessons),
+                  label: 'درس‌های در خطر بحرانی',
+                  value: _formatRiskCount(insights.forgettingRiskLessons),
+                  insight: true,
+                  largeValue: false,
                 ),
               ],
             ),
@@ -236,7 +261,15 @@ class _StatisticsTabState extends State<StatisticsTab> {
             title: 'جزئیات هر درس',
           ),
           const SizedBox(height: 10),
-          _LessonBreakdownCard(lessons: s.perLesson),
+          _LessonBreakdownCard(
+            lessons: s.perLesson,
+            riskByLessonId: {
+              for (final rec in insights?.recommendations ??
+                  const <LessonRecommendation>[])
+                rec.lessonId: rec.urgency,
+            },
+            onLessonTap: widget.onLessonSelected,
+          ),
         ],
       ),
     );
@@ -252,6 +285,15 @@ Widget _cardPadded(Widget child) {
 String _formatStreak(int days) {
   if (days == 0) return 'از امروز شروع کنید';
   return '${faNum(days)} روز';
+}
+
+/// Zero critical-risk lessons is good news, not an empty widget - it gets
+/// the same welcoming-copy pattern [_formatStreak] uses for a zero streak,
+///
+/// instead of a bare «۰» that reads like a broken tile.
+String _formatRiskCount(int count) {
+  if (count == 0) return 'همهٔ درس‌ها امن‌اند';
+  return '${faNum(count)} درس';
 }
 
 /// The best run anywhere in the window, distinct from [_formatStreak]
@@ -317,6 +359,86 @@ String _trendLabel(EfficiencyTrend trend) {
   }
 }
 
+/// A one-line glanceable strip answering "what should I worry about right
+/// now" without scrolling: today's time, the personal-best streak, and the
+/// critical-risk count. It summarizes cards that live further down the page
+/// rather than replacing them.
+class _PulseStrip extends StatelessWidget {
+  const _PulseStrip({required this.stats, required this.insights});
+
+  final OverallStats stats;
+  final AnalyticsInsights? insights;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final risk = insights?.forgettingRiskLessons ?? 0;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Wrap(
+            spacing: 22,
+            runSpacing: 8,
+            children: [
+              _PulseFact(
+                icon: Icons.today_outlined,
+                text: 'امروز ${faDurationPlain(stats.today.totalSeconds)} · '
+                    '${faNum(stats.today.reviewCount)} مرور',
+              ),
+              _PulseFact(
+                icon: Icons.local_fire_department_outlined,
+                text:
+                    'رکورد ${_formatLongestStreak(insights?.longestStreakDays ?? 0)}',
+              ),
+              _PulseFact(
+                icon: risk > 0
+                    ? Icons.warning_amber_rounded
+                    : Icons.check_circle_outline_rounded,
+                iconColor: risk > 0 ? colors.error : colors.primary,
+                text: risk > 0 ? '${faNum(risk)} درس بحرانی' : 'هیچ درس بحرانی',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PulseFact extends StatelessWidget {
+  const _PulseFact({required this.icon, required this.text, this.iconColor});
+
+  final IconData icon;
+  final String text;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          icon,
+          size: 16,
+          color: iconColor ?? theme.colorScheme.primary,
+        ),
+        const SizedBox(width: 6),
+        Text(
+          text,
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Editorial section header: a small gradient icon medallion, the title, and
 /// a hairline that fades out toward the inline-end - a magazine-style rule
 /// that separates the page's chapters without a heavy divider.
@@ -375,10 +497,15 @@ class _SectionHeader extends StatelessWidget {
 }
 
 class _DailyFocusCard extends StatelessWidget {
-  const _DailyFocusCard({required this.today, required this.goalMinutes});
+  const _DailyFocusCard({
+    required this.today,
+    required this.goalMinutes,
+    this.onStartToday,
+  });
 
   final PeriodSummary today;
   final int goalMinutes;
+  final VoidCallback? onStartToday;
 
   @override
   Widget build(BuildContext context) {
@@ -445,6 +572,7 @@ class _DailyFocusCard extends StatelessWidget {
                   today: today,
                   goalMinutes: goalMinutes,
                   progress: progress,
+                  onStartToday: onStartToday,
                 );
                 final personalPanel = _PersonalProgressPanel(
                   complete: complete,
@@ -661,11 +789,13 @@ class _FocusMetrics extends StatelessWidget {
     required this.today,
     required this.goalMinutes,
     required this.progress,
+    this.onStartToday,
   });
 
   final PeriodSummary today;
   final int goalMinutes;
   final double progress;
+  final VoidCallback? onStartToday;
 
   static const _studyFill = Color(0xFFA0F1D7);
   static const _reviewFill = Color(0xFFFFD477);
@@ -768,6 +898,24 @@ class _FocusMetrics extends StatelessWidget {
               ),
             ],
           ),
+          // An untouched day gets an action, not just a 0%: one tap starts
+          // the day in the Review tab.
+          if (studiedSeconds == 0 && onStartToday != null) ...[
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: onStartToday,
+              icon: const Icon(Icons.play_arrow_rounded, size: 19),
+              label: const Text('شروع اولین مرور امروز'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFA0F1D7),
+                foregroundColor: const Color(0xFF0B3F3A),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1005,6 +1153,10 @@ class _RecommendationRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tappable = onTap != null && lessonId != null;
+    // The rank pill carries the lesson's own color (same mapping as the
+    // sidebar avatars and the breakdown table); urgency stays on the edge
+    // bar so the two signals never fight.
+    final lessonTint = lessonId == null ? iconColor : lessonColor(lessonId);
 
     return Material(
       color: colors.surfaceContainerHighest.withValues(alpha: 0.4),
@@ -1034,13 +1186,13 @@ class _RecommendationRow extends StatelessWidget {
                   height: 24,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: iconColor.withValues(alpha: 0.14),
+                    color: lessonTint.withValues(alpha: 0.16),
                     shape: BoxShape.circle,
                   ),
                   child: Text(
                     faNum(rank!),
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: iconColor,
+                      color: lessonTint,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -1104,6 +1256,8 @@ class _StatCard extends StatelessWidget {
     required this.label,
     required this.value,
     this.subtitle,
+    this.insight = false,
+    this.largeValue = true,
   });
 
   final IconData icon;
@@ -1112,6 +1266,16 @@ class _StatCard extends StatelessWidget {
 
   /// Optional second line (e.g. the study/review split). Static text only.
   final String? subtitle;
+
+  /// True for derived analyses (the insights grid) as opposed to raw totals.
+  /// Insight tiles get a stronger tint and an accent hairline so the two
+  /// grids read as different chapters, not one long uniform block.
+  final bool insight;
+
+  /// Key numbers (totals, streaks) render large; secondary ones (peak hour,
+  /// trend words, lesson names) step down a size so the eye knows what
+  /// matters.
+  final bool largeValue;
 
   @override
   Widget build(BuildContext context) {
@@ -1142,57 +1306,71 @@ class _StatCard extends StatelessWidget {
             Expanded(
               // A whisper of the accent across the body keeps wide tiles
               // from feeling empty while the text stays fully legible.
-              child: Container(
-                color: accent.withValues(alpha: 0.05),
-                padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.13),
-                            borderRadius: BorderRadius.circular(11),
+              // Insight tiles get a deeper tint plus an accent hairline so
+              // the two grids are visually distinct chapters.
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: insight ? 0.09 : 0.05),
+                  border: insight
+                      ? Border.all(
+                          color: accent.withValues(alpha: 0.30),
+                        )
+                      : null,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.13),
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: Icon(icon, color: accent, size: 19),
                           ),
-                          child: Icon(icon, color: accent, size: 19),
-                        ),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            label,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              label,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 9),
-                    Text(
-                      value,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
+                        ],
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (subtitle != null && subtitle!.isNotEmpty) ...[
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 9),
                       Text(
-                        subtitle!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
+                        value,
+                        style: (largeValue
+                                ? theme.textTheme.titleLarge
+                                : theme.textTheme.titleMedium)
+                            ?.copyWith(
+                          fontWeight: FontWeight.w800,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitle!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1215,15 +1393,48 @@ class _StatCard extends StatelessWidget {
 }
 
 class _LessonBreakdownCard extends StatelessWidget {
-  const _LessonBreakdownCard({required this.lessons});
+  const _LessonBreakdownCard({
+    required this.lessons,
+    required this.riskByLessonId,
+    this.onLessonTap,
+  });
 
   final List<LessonStats> lessons;
+
+  /// Retention urgency per lesson, from the same recommendations behind
+  /// «چیکار کنم؟». Lessons missing from the map have no active concern.
+  final Map<int, RetentionUrgency> riskByLessonId;
+
+  /// Tapping a row selects that lesson and jumps to the Review tab - the
+  /// same action as tapping a recommendation, which is what makes the table
+  /// actionable instead of just a report.
+  final ValueChanged<int>? onLessonTap;
+
+  /// Risk-first ordering: critical lessons surface at the top, then
+  /// moderate ones, then everything else in the service's own order (most
+  /// reviewed first). The table answers "who needs me today", not just
+  /// "what happened".
+  List<LessonStats> _orderedLessons() {
+    int rank(LessonStats lesson) {
+      return switch (riskByLessonId[lesson.lessonId]) {
+        RetentionUrgency.critical => 0,
+        RetentionUrgency.moderate => 1,
+        null => 2,
+      };
+    }
+
+    final ordered = List<LessonStats>.of(lessons);
+    // Dart's sort is stable, so equal ranks keep the incoming order.
+    ordered.sort((a, b) => rank(a).compareTo(rank(b)));
+    return ordered;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final maxTotal = lessons.fold<int>(
+    final ordered = _orderedLessons();
+    final maxTotal = ordered.fold<int>(
       0,
       (max, lesson) => lesson.totalSeconds > max ? lesson.totalSeconds : max,
     );
@@ -1257,13 +1468,15 @@ class _LessonBreakdownCard extends StatelessWidget {
               ],
             ),
           ),
-          for (var index = 0; index < lessons.length; index++)
+          for (var index = 0; index < ordered.length; index++)
             _LessonBreakdownRow(
-              lesson: lessons[index],
-              showDivider: index < lessons.length - 1,
+              lesson: ordered[index],
+              showDivider: index < ordered.length - 1,
               timeShare: maxTotal <= 0
                   ? 0.0
-                  : (lessons[index].totalSeconds / maxTotal).clamp(0.0, 1.0),
+                  : (ordered[index].totalSeconds / maxTotal).clamp(0.0, 1.0),
+              urgency: riskByLessonId[ordered[index].lessonId],
+              onTap: onLessonTap,
             ),
         ],
       ),
@@ -1276,6 +1489,8 @@ class _LessonBreakdownRow extends StatefulWidget {
     required this.lesson,
     required this.showDivider,
     required this.timeShare,
+    this.urgency,
+    this.onTap,
   });
 
   final LessonStats lesson;
@@ -1285,6 +1500,14 @@ class _LessonBreakdownRow extends StatefulWidget {
   /// rendered as a faint wash behind the row so the eye can compare lessons
   /// without reading every number.
   final double timeShare;
+
+  /// Retention urgency from the recommendations engine, if any. Shown as a
+  /// small dot by the avatar so at-risk lessons stand out in the list.
+  final RetentionUrgency? urgency;
+
+  /// Row tap jumps to the lesson (see [_LessonBreakdownCard.onLessonTap]).
+  /// Null in contexts without navigation (e.g. widget tests).
+  final ValueChanged<int>? onTap;
 
   @override
   State<_LessonBreakdownRow> createState() => _LessonBreakdownRowState();
@@ -1298,114 +1521,139 @@ class _LessonBreakdownRowState extends State<_LessonBreakdownRow> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final lesson = widget.lesson;
+    final onTap = widget.onTap;
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Stack(
-        children: [
-          // Share-of-time wash: grows from the inline-start edge in the
-          // lesson's own color, so rows are comparable at a glance.
-          Positioned.fill(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FractionallySizedBox(
-                widthFactor: widget.timeShare,
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerRight,
-                      end: Alignment.centerLeft,
-                      colors: [
-                        lessonColor(lesson.lessonId).withValues(alpha: 0.16),
-                        lessonColor(
-                          lesson.lessonId,
-                        ).withValues(alpha: 0.0),
-                      ],
+    // Card is a Material ancestor, so InkWell ripple works here. Rows only
+    // navigate when a handler is wired (the app); without one they are
+    // plain report rows (widget tests).
+    return InkWell(
+      onTap: onTap == null ? null : () => onTap(lesson.lessonId),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Stack(
+          children: [
+            // Share-of-time wash: grows from the inline-start edge in the
+            // lesson's own color, so rows are comparable at a glance.
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FractionallySizedBox(
+                  widthFactor: widget.timeShare,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerRight,
+                        end: Alignment.centerLeft,
+                        colors: [
+                          lessonColor(lesson.lessonId).withValues(alpha: 0.16),
+                          lessonColor(
+                            lesson.lessonId,
+                          ).withValues(alpha: 0.0),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-            decoration: BoxDecoration(
-              color: _hovered
-                  ? colors.primaryContainer.withValues(alpha: 0.34)
-                  : Colors.transparent,
-              border: widget.showDivider
-                  ? Border(
-                      bottom: BorderSide(
-                        color: colors.outlineVariant.withValues(alpha: 0.6),
-                      ),
-                    )
-                  : null,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 4,
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 16,
-                        backgroundColor: lessonColor(lesson.lessonId),
-                        foregroundColor: Colors.white,
-                        child: Text(
-                          lessonInitial(lesson.name),
-                          style: const TextStyle(fontWeight: FontWeight.w800),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+              decoration: BoxDecoration(
+                color: _hovered
+                    ? colors.primaryContainer.withValues(alpha: 0.34)
+                    : Colors.transparent,
+                border: widget.showDivider
+                    ? Border(
+                        bottom: BorderSide(
+                          color: colors.outlineVariant.withValues(alpha: 0.6),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          lesson.name,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                      )
+                    : null,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 4,
+                    child: Row(
+                      children: [
+                        if (widget.urgency != null)
+                          Tooltip(
+                            message: widget.urgency == RetentionUrgency.critical
+                                ? 'در خطر بحرانی فراموشی - برای مرور ضربه بزنید'
+                                : 'مرورش نزدیک است - برای مرور ضربه بزنید',
+                            child: Container(
+                              width: 9,
+                              height: 9,
+                              decoration: BoxDecoration(
+                                color:
+                                    widget.urgency == RetentionUrgency.critical
+                                        ? colors.error
+                                        : const Color(0xFFDE8A2E),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        if (widget.urgency != null) const SizedBox(width: 8),
+                        CircleAvatar(
+                          radius: 16,
+                          backgroundColor: lessonColor(lesson.lessonId),
+                          foregroundColor: Colors.white,
+                          child: Text(
+                            lessonInitial(lesson.name),
+                            style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: _TableMetric(
-                    value: faNum(lesson.reviewCount),
-                    label: 'جلسه',
-                  ),
-                ),
-                Expanded(
-                  flex: 3,
-                  child: _TableMetric(value: faDuration(lesson.totalSeconds)),
-                ),
-                Expanded(
-                  flex: 3,
-                  child: _TableMetric(
-                    value: lesson.reviewCount > 0
-                        ? faDuration(lesson.averageSeconds)
-                        : '—',
-                  ),
-                ),
-                Expanded(
-                  flex: 3,
-                  child: Text(
-                    lesson.lastReviewed == null
-                        ? '—'
-                        : faDate(DateTime.parse(lesson.lastReviewed!)),
-                    textAlign: TextAlign.end,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            lesson.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    flex: 2,
+                    child: _TableMetric(
+                      value: faNum(lesson.reviewCount),
+                      label: 'جلسه',
+                    ),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: _TableMetric(value: faDuration(lesson.totalSeconds)),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: _TableMetric(
+                      value: lesson.reviewCount > 0
+                          ? faDuration(lesson.averageSeconds)
+                          : '—',
+                    ),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      lesson.lastReviewed == null
+                          ? '—'
+                          : faDate(DateTime.parse(lesson.lastReviewed!)),
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

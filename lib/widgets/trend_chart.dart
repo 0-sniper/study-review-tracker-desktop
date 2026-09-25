@@ -195,6 +195,19 @@ class TrendChart extends StatelessWidget {
                           // single visual hero.
                           final isPeak = maxMinutes > 0 &&
                               (spot.y - maxMinutes).abs() < 1e-9;
+                          // "Today" is the last point - the one the user must
+                          // find instantly. It gets its own amber ring, even
+                          // when it is not the peak (mirrors the heatmap's
+                          // latest-day ring).
+                          final isToday = index == days.length - 1;
+                          if (isToday) {
+                            return FlDotCirclePainter(
+                              radius: 5.5,
+                              color: const Color(0xFFDE8A2E),
+                              strokeWidth: 2.5,
+                              strokeColor: theme.colorScheme.surface,
+                            );
+                          }
                           return FlDotCirclePainter(
                             radius: isPeak ? 6 : 3.2,
                             color: isPeak ? color : theme.colorScheme.surface,
