@@ -86,8 +86,6 @@ class ActivityHeatmap extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
-            const _IntensityLegend(),
           ],
         );
       },
@@ -104,53 +102,6 @@ class ActivityHeatmap extends StatelessWidget {
     if (count == 1) return base.withValues(alpha: 0.30);
     if (count <= 3) return base.withValues(alpha: 0.60);
     return base.withValues(alpha: 0.92);
-  }
-}
-
-/// "Less → more" intensity key, GitHub-style but in the app's own palette.
-class _IntensityLegend extends StatelessWidget {
-  const _IntensityLegend();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    const base = ChartColors.teal;
-    final swatches = [
-      theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.58),
-      base.withValues(alpha: 0.30),
-      base.withValues(alpha: 0.60),
-      base.withValues(alpha: 0.92),
-    ];
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Text(
-          'کمتر',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(width: 6),
-        for (var i = 0; i < swatches.length; i++) ...[
-          if (i > 0) const SizedBox(width: 3),
-          Container(
-            width: 11,
-            height: 11,
-            decoration: BoxDecoration(
-              color: swatches[i],
-              borderRadius: BorderRadius.circular(3.5),
-            ),
-          ),
-        ],
-        const SizedBox(width: 6),
-        Text(
-          'بیشتر',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
   }
 }
 

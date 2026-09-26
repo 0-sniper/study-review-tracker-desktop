@@ -64,33 +64,24 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
     seedColor: _seedColor,
     brightness: brightness,
   );
-  // Surfaces stay near-neutral on purpose: the amber experiment proved a
-  // strongly tinted surface family muddies the whole page. Neutrals carry
-  // the layout, the indigo primary carries the brand, teal stays reserved
-  // for charts (see ChartColors).
+  // Light surfaces stay near-neutral on purpose: the amber experiment
+  // proved a strongly tinted surface family muddies the page. Dark mode
+  // keeps the seed's own tinted surfaces - that teal-on-dark-teal harmony
+  // is exactly what gave the old theme its luminous night feel, and the
+  // indigo seed glows the same way on its own tinted night surfaces.
   final colorScheme = brightness == Brightness.light
       ? seedScheme.copyWith(
-          surface: const Color(0xFFF6F7F6),
-          surfaceDim: const Color(0xFFDCE0DC),
-          surfaceBright: const Color(0xFFF9FAF9),
+          surface: const Color(0xFFFAFBFA),
+          surfaceDim: const Color(0xFFE2E6E2),
+          surfaceBright: const Color(0xFFFFFFFF),
           surfaceContainerLowest: const Color(0xFFFFFFFF),
-          surfaceContainerLow: const Color(0xFFECEEEC),
-          surfaceContainer: const Color(0xFFE3E7E3),
-          surfaceContainerHigh: const Color(0xFFDBE0DB),
-          surfaceContainerHighest: const Color(0xFFCFD5D0),
-          outlineVariant: const Color(0xFFBEC6BF),
+          surfaceContainerLow: const Color(0xFFF1F4F1),
+          surfaceContainer: const Color(0xFFECEFEC),
+          surfaceContainerHigh: const Color(0xFFE3E8E4),
+          surfaceContainerHighest: const Color(0xFFD8DED9),
+          outlineVariant: const Color(0xFFC3CAC4),
         )
-      : seedScheme.copyWith(
-          surface: const Color(0xFF101418),
-          surfaceDim: const Color(0xFF0B0E11),
-          surfaceBright: const Color(0xFF28303A),
-          surfaceContainerLowest: const Color(0xFF0B0E11),
-          surfaceContainerLow: const Color(0xFF141920),
-          surfaceContainer: const Color(0xFF1A212A),
-          surfaceContainerHigh: const Color(0xFF212932),
-          surfaceContainerHighest: const Color(0xFF28303A),
-          outlineVariant: const Color(0xFF3B4450),
-        );
+      : seedScheme;
   final textTheme = _buildTextTheme(colorScheme);
 
   return ThemeData(
