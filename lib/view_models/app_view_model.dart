@@ -70,7 +70,6 @@ class AppViewModel extends ChangeNotifier {
   List<int> reviewIntervalsDays = List<int>.from(
     ReviewSchedulePreferencesService.defaultIntervalsDays,
   );
-  bool useAdaptiveIntervals = false;
   int dailyGoalMinutes = DailyGoalService.defaultMinutes;
 
   // --- History (paged, filtered, sorted in SQL) ---
@@ -150,7 +149,6 @@ class AppViewModel extends ChangeNotifier {
         reviewRepository.getSessionDigests(),
         dailyGoalService.loadMinutes(),
         reviewSchedulePreferencesService.loadIntervals(),
-        reviewSchedulePreferencesService.loadAdaptiveEnabled(),
       ]);
       if (_disposed || token != _aggregateToken) return;
 
@@ -182,7 +180,6 @@ class AppViewModel extends ChangeNotifier {
       reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(
         results[6] as List<int>,
       );
-      useAdaptiveIntervals = results[7] as bool;
       _rebuildSchedule(flaggedSessions);
 
       if (selectedLessonId == null && lessons.isNotEmpty) {
@@ -256,7 +253,6 @@ class AppViewModel extends ChangeNotifier {
       lessons: lessons,
       sessions: flaggedSessions,
       intervalsDays: reviewIntervalsDays,
-      useAdaptiveIntervals: useAdaptiveIntervals,
     );
     final now = DateTime.now();
     dueReviews =
@@ -282,19 +278,6 @@ class AppViewModel extends ChangeNotifier {
       return null;
     } catch (e) {
       return 'ذخیرهٔ برنامهٔ مرور ناموفق بود: $e';
-    }
-  }
-
-  /// Same contract as [setReviewIntervals].
-  Future<String?> setUseAdaptiveIntervals(bool enabled) async {
-    try {
-      await reviewSchedulePreferencesService.saveAdaptiveEnabled(enabled);
-      useAdaptiveIntervals = enabled;
-      _rebuildSchedule(await reviewRepository.getFlaggedSessions());
-      _safeNotifyListeners();
-      return null;
-    } catch (e) {
-      return 'ذخیرهٔ نوع بازه‌بندی ناموفق بود: $e';
     }
   }
 
@@ -386,6 +369,13 @@ class AppViewModel extends ChangeNotifier {
   // Each mutation below returns null on success or a user-presentable error
   // message on failure, so widgets can show it directly with no try/catch.
 
+  /// Records or clears the post-session self-rating and rebuilds the review
+  /// plan so the lesson's next interval reflects it immediately.
+  Future<String?> rateReview(int sessionId, int? quality) => _guard(() async {
+        await reviewRepository.setQuality(sessionId, quality);
+        await refreshAggregates();
+      });
+
   Future<String?> addLesson(
     String name,
     String? category,
@@ -444,6 +434,18 @@ class AppViewModel extends ChangeNotifier {
         await refresh();
       });
 
+  /// Removes one lesson's row from the review queue WITHOUT deleting its
+  /// history: unflags the anchor session so the plan drops the item while
+  /// the row stays in history and statistics. This is what the queue's
+  /// "remove" menu means - unlike [deleteReviewSession], which erases.
+  Future<String?> removeQueuedReview(int sessionId) => _guard(() async {
+        await reviewRepository.setCountsAsReview(
+          [sessionId],
+          countsAsReview: false,
+        );
+        await refresh();
+      });
+
   Future<String?> addManualReview(
     int lessonId,
     DateTime start,
@@ -478,13 +480,14 @@ class AppViewModel extends ChangeNotifier {
       });
 
   /// Checks off one due queue item ("انجام شد"): records a flagged
-  /// [quickReviewMinutes]-minute session ending now, then unflags the item's
-  /// source session so the item leaves the due queue while its history row
-  /// stays. The rebuilt plan schedules the next review (2nd, 3rd, ...)
-  /// from the configured intervals.
+  /// [quickReviewMinutes]-minute session ending now. Under the per-lesson
+  /// replacement model the new session simply becomes the lesson's latest
+  /// flagged row, so the old queue item is replaced by the next due date -
+  /// no flag juggling, and the interval always advances instead of sticking
+  /// at step one.
   ///
   /// Returns the new session id for undo; [undoCompleteQueuedReview] deletes
-  /// it again and re-flags the source session.
+  /// it again, which restores the previous latest row as the queue anchor.
   Future<({String? error, int? completedSessionId})> completeQueuedReview(
     DueReview review,
   ) async {
@@ -502,13 +505,6 @@ class AppViewModel extends ChangeNotifier {
         notes:
             review.title?.trim().isEmpty ?? true ? null : review.title!.trim(),
       );
-      final sourceId = review.sessionId;
-      if (sourceId != null) {
-        await reviewRepository.setCountsAsReview(
-          [sourceId],
-          countsAsReview: false,
-        );
-      }
       await refresh();
       return (error: null, completedSessionId: created.sessionId);
     } on ValidationException catch (e) {
@@ -523,20 +519,16 @@ class AppViewModel extends ChangeNotifier {
     }
   }
 
-  /// Reverts [completeQueuedReview]: deletes the recorded session and
-  /// re-flags the source session so its queue item returns.
+  /// Reverts [completeQueuedReview]: deletes the recorded session, which
+  /// hands the queue anchor back to the lesson's previous latest row.
+  /// [sourceSessionId] is accepted but intentionally ignored - there is no
+  /// flag left to restore - and kept only so call sites stay unchanged.
   Future<String?> undoCompleteQueuedReview({
     required int completedSessionId,
     required int? sourceSessionId,
   }) =>
       _guard(() async {
         await reviewRepository.delete(completedSessionId);
-        if (sourceSessionId != null) {
-          await reviewRepository.setCountsAsReview(
-            [sourceSessionId],
-            countsAsReview: true,
-          );
-        }
         await refresh();
       });
 

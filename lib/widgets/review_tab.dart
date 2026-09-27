@@ -8,7 +8,7 @@ import '../models/due_review.dart';
 import '../models/lesson.dart';
 import '../models/statistics.dart';
 import '../services/review_schedule_preferences_service.dart';
-import '../services/review_schedule_service.dart';
+import '../services/adaptive_memory_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
 import '../view_models/active_review_view_model.dart';
@@ -39,8 +39,6 @@ class ReviewTab extends StatefulWidget {
     required this.onReviewCompletionUndone,
     required this.reviewIntervalsDays,
     required this.onReviewIntervalsChanged,
-    required this.useAdaptiveIntervals,
-    required this.onUseAdaptiveIntervalsChanged,
     required this.dailyGoalMinutes,
     required this.onDailyGoalChanged,
     required this.overallStats,
@@ -63,8 +61,6 @@ class ReviewTab extends StatefulWidget {
   }) onReviewCompletionUndone;
   final List<int> reviewIntervalsDays;
   final Future<String?> Function(List<int>) onReviewIntervalsChanged;
-  final bool useAdaptiveIntervals;
-  final Future<String?> Function(bool) onUseAdaptiveIntervalsChanged;
   final int dailyGoalMinutes;
   final Future<String?> Function(int minutes) onDailyGoalChanged;
   final OverallStats? overallStats;
@@ -304,8 +300,6 @@ class _ReviewTabState extends State<ReviewTab> {
       onReviewCompleted: widget.onReviewCompleted,
       onReviewCompletionUndone: widget.onReviewCompletionUndone,
       onReviewIntervalsChanged: widget.onReviewIntervalsChanged,
-      useAdaptiveIntervals: widget.useAdaptiveIntervals,
-      onUseAdaptiveIntervalsChanged: widget.onUseAdaptiveIntervalsChanged,
       onReviewDeleted: widget.onReviewDeleted,
     );
   }
@@ -824,8 +818,6 @@ class _ReviewPlanPanel extends StatefulWidget {
     required this.onReviewCompleted,
     required this.onReviewCompletionUndone,
     required this.onReviewIntervalsChanged,
-    required this.useAdaptiveIntervals,
-    required this.onUseAdaptiveIntervalsChanged,
     required this.onReviewDeleted,
   });
 
@@ -843,8 +835,6 @@ class _ReviewPlanPanel extends StatefulWidget {
     required int? sourceSessionId,
   }) onReviewCompletionUndone;
   final Future<String?> Function(List<int>) onReviewIntervalsChanged;
-  final bool useAdaptiveIntervals;
-  final Future<String?> Function(bool) onUseAdaptiveIntervalsChanged;
   final Future<String?> Function(int sessionId) onReviewDeleted;
 
   @override
@@ -859,7 +849,6 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   bool _settingsExpanded = false;
   String? _validationMessage;
   bool _isSaving = false;
-  bool _isTogglingAdaptive = false;
 
   /// The tab the user picked. While null, the panel shows the most urgent
   /// non-empty bucket (overdue, then today, then upcoming).
@@ -950,6 +939,31 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
         _QueueBucket.upcoming => 'مرور آینده‌ای برنامه‌ریزی نشده است',
       };
 
+  /// One honest line under the list explaining where the interval came
+  /// from, shown only when the active bucket has adaptive items. A single
+  /// sentence covers the bucket because mixing per-row sources would read
+  /// like a settings page, not a queue.
+  String? _intervalSourceLine(_QueueBucket bucket, List<DueReview> reviews) {
+    if (reviews.isEmpty) return null;
+    final sources = reviews
+        .map((review) => review.intervalSource)
+        .whereType<AdaptiveIntervalSource>()
+        .toSet();
+    if (sources.isEmpty) return null;
+    if (sources.length == 1) {
+      return switch (sources.single) {
+        AdaptiveIntervalSource.rated =>
+          'فاصله‌ها بر اساس بازخورد مرورهای قبلی تنظیم شده‌اند.',
+        AdaptiveIntervalSource.implied =>
+          'فاصله‌ها بر اساس فاصلهٔ واقعی مرورهای قبلی تنظیم شده‌اند.',
+        AdaptiveIntervalSource.firstReview ||
+        AdaptiveIntervalSource.baseInterval =>
+          'فاصله‌ها مطابق فاصله‌های پایهٔ شما هستند.',
+      };
+    }
+    return 'فاصلهٔ هر درس بر اساس سابقهٔ خودش تنظیم شده است.';
+  }
+
   void _replaceControllers(List<int> intervals) {
     for (final controller in _intervalControllers) {
       controller.dispose();
@@ -958,6 +972,31 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
       for (final interval in intervals)
         TextEditingController(text: interval.toString()),
     ];
+  }
+
+  /// Steps are user-shaped, not fixed at three: add one (seeded from the
+  /// last step so the list stays ascending) or drop the last one. The
+  /// first step always stays - a schedule with no steps is meaningless.
+  static const _maxIntervalSteps = 12;
+
+  void _addIntervalStep() {
+    if (_intervalControllers.length >= _maxIntervalSteps) return;
+    final last =
+        int.tryParse(_intervalControllers.lastOrNull?.text.trim() ?? '') ?? 7;
+    setState(() {
+      _intervalControllers.add(
+        TextEditingController(text: last.toString()),
+      );
+      _validationMessage = null;
+    });
+  }
+
+  void _removeIntervalStep() {
+    if (_intervalControllers.length <= 1) return;
+    setState(() {
+      _intervalControllers.removeLast().dispose();
+      _validationMessage = null;
+    });
   }
 
   @override
@@ -1003,26 +1042,6 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
     }
   }
 
-  Future<void> _toggleAdaptive(bool enabled) async {
-    setState(() => _isTogglingAdaptive = true);
-    try {
-      final error = await widget.onUseAdaptiveIntervalsChanged(enabled);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error ??
-                (enabled
-                    ? 'بازه‌های تطبیقی فعال شد.'
-                    : 'بازه‌های ثابت دوباره فعال شد.'),
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _isTogglingAdaptive = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1034,6 +1053,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
     final reviews = _reviewsOf(active);
     final visible = _showAll ? reviews : reviews.take(_collapsedCount).toList();
     final hidden = reviews.length - visible.length;
+    final sourceLine = _intervalSourceLine(active, visible);
 
     // Material (not Container) so the InkWells inside paint their splash on
     // top of this surface instead of underneath it.
@@ -1089,11 +1109,11 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                 isSaving: _isSaving,
                 validationMessage: _validationMessage,
                 onSave: _saveIntervals,
-                useAdaptiveIntervals: widget.useAdaptiveIntervals,
-                isTogglingAdaptive: _isTogglingAdaptive,
-                onToggleAdaptive: _toggleAdaptive,
-                adaptivePreviewDays:
-                    const ReviewScheduleService().previewAdaptiveIntervals(),
+                onAddStep: _addIntervalStep,
+                onRemoveStep: _removeIntervalStep,
+                canAddStep: _intervalControllers.length <
+                    _ReviewPlanPanelState._maxIntervalSteps,
+                canRemoveStep: _intervalControllers.length > 1,
               ),
               const SizedBox(height: 8),
             ],
@@ -1160,6 +1180,16 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                             _showAll
                                 ? 'نمایش کمتر'
                                 : '${faNum(hidden)} مورد دیگر',
+                          ),
+                        ),
+                      ),
+                    if (sourceLine != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
+                        child: Text(
+                          sourceLine,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -1300,9 +1330,8 @@ class _QueueTab extends StatelessWidget {
 }
 
 /// One review: flat row, no box of its own. Urgency comes from the tab the
-/// row is listed under, not from `review.isOverdue`: the two disagreed (a
-/// review due earlier today sits in "today" but `isOverdue` was already true),
-/// which produced a red "overdue" badge on a row under a tab showing 0 overdue.
+/// row is listed under (overdue rows render in the error color) - a single
+/// owner for urgency, so a row can never disagree with its own tab.
 class _QueueRow extends StatefulWidget {
   const _QueueRow({
     required this.review,
@@ -1354,7 +1383,7 @@ class _QueueRowState extends State<_QueueRow> {
           ),
           FilledButton.tonal(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('حذف'),
+            child: const Text('خارج کردن'),
           ),
         ],
       ),
@@ -1429,9 +1458,9 @@ class _QueueRowState extends State<_QueueRow> {
         ? colors.error
         : colors.onSurfaceVariant;
     final subStyle = theme.textTheme.bodySmall?.copyWith(color: subColor);
-    final semanticsDue = review.isFirstReview
-        ? 'اولین مرور'
-        : '${faDate(review.dueAt)}، مرور ${faNum(review.reviewCount + 1)}';
+    final semanticsDue =
+        '${faDate(review.dueAt)}، مرور ${faNum(review.reviewCount + 1)}'
+        '${review.intervalDays == null ? '' : '، فاصلهٔ ${faNum(review.intervalDays!)} روز'}';
 
     return Semantics(
       button: true,
@@ -1458,13 +1487,24 @@ class _QueueRowState extends State<_QueueRow> {
                     const SizedBox(height: 2),
                     // Each piece in its own Text so the date, the separator
                     // and the Persian word can't be reordered by bidi.
-                    if (review.isFirstReview)
-                      Text('اولین مرور', style: subStyle)
-                    else
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(faDate(review.dueAt), style: subStyle),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(faDate(review.dueAt), style: subStyle),
+                        Container(
+                          width: 3,
+                          height: 3,
+                          margin: const EdgeInsets.symmetric(horizontal: 7),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: subColor.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        Text(
+                          'مرور ${faNum(review.reviewCount + 1)}',
+                          style: subStyle,
+                        ),
+                        if (review.intervalDays != null) ...[
                           Container(
                             width: 3,
                             height: 3,
@@ -1475,10 +1515,31 @@ class _QueueRowState extends State<_QueueRow> {
                             ),
                           ),
                           Text(
-                            'مرور ${faNum(review.reviewCount + 1)}',
+                            'فاصلهٔ ${faNum(review.intervalDays!)} روز',
                             style: subStyle,
                           ),
                         ],
+                      ],
+                    ),
+                    // Overdue compression: the stale row's own age, so a
+                    // long-forgotten lesson says how far back it slipped.
+                    if (widget.bucket == _QueueBucket.overdue)
+                      Builder(
+                        builder: (context) {
+                          final overdueDays =
+                              DateTime.now().difference(review.dueAt).inDays;
+                          if (overdueDays < 1) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              '${faNum(overdueDays)} روز تأخیر',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.error,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                   ],
                 ),
@@ -1536,27 +1597,20 @@ class _ReviewIntervalSettings extends StatelessWidget {
     required this.isSaving,
     required this.validationMessage,
     required this.onSave,
-    required this.useAdaptiveIntervals,
-    required this.isTogglingAdaptive,
-    required this.onToggleAdaptive,
-    required this.adaptivePreviewDays,
+    required this.onAddStep,
+    required this.onRemoveStep,
+    required this.canAddStep,
+    required this.canRemoveStep,
   });
 
   final List<TextEditingController> controllers;
   final bool isSaving;
   final String? validationMessage;
   final VoidCallback onSave;
-
-  /// Whether every lesson's next interval is computed from its own review
-  /// count instead of looked up in [controllers]' fixed list.
-  final bool useAdaptiveIntervals;
-  final bool isTogglingAdaptive;
-  final Future<void> Function(bool) onToggleAdaptive;
-
-  /// The first few adaptive intervals, e.g. [7, 14, 28, 56] - shown so
-  /// "calculated automatically" is something the user can actually see
-  /// rather than take on faith.
-  final List<int> adaptivePreviewDays;
+  final VoidCallback onAddStep;
+  final VoidCallback onRemoveStep;
+  final bool canAddStep;
+  final bool canRemoveStep;
 
   @override
   Widget build(BuildContext context) {
@@ -1578,156 +1632,86 @@ class _ReviewIntervalSettings extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          _AdaptiveIntervalsToggle(
-            enabled: useAdaptiveIntervals,
-            isSaving: isTogglingAdaptive,
-            onChanged: onToggleAdaptive,
-            previewDays: adaptivePreviewDays,
-          ),
-          const SizedBox(height: 10),
-          if (useAdaptiveIntervals)
-            Text(
-              'چون بازه‌های تطبیقی فعاله، فهرست فاصله‌های ثابت زیر استفاده '
-              'نمی‌شه - هر وقت خاموشش کنی دوباره برمی‌گرده.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            )
-          else ...[
-            Text(
-              'فاصلهٔ هر مرحله را برحسب روز تعیین کنید.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
+          Text(
+            'فاصلهٔ هر مرحله را برحسب روز تعیین کنید. این‌ها فاصله‌های '
+            'پایه‌اند؛ بازخورد هر مرور فاصلهٔ بعدی همان درس را تنظیم می‌کند.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (var index = 0; index < controllers.length; index++)
-                  SizedBox(
-                    width: 94,
-                    child: Directionality(
-                      textDirection: TextDirection.rtl,
-                      child: TextField(
-                        controller: controllers[index],
-                        keyboardType: TextInputType.number,
-                        textAlign: TextAlign.center,
-                        decoration: InputDecoration(
-                          labelText: 'مرور ${faNum(index + 1)}',
-                          suffixText: 'روز',
-                          isDense: true,
-                          filled: true,
-                          fillColor: colors.surface.withValues(alpha: 0.72),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,
-                          ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (var index = 0; index < controllers.length; index++)
+                SizedBox(
+                  width: 94,
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: TextField(
+                      controller: controllers[index],
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      decoration: InputDecoration(
+                        labelText: 'مرور ${faNum(index + 1)}',
+                        suffixText: 'روز',
+                        isDense: true,
+                        filled: true,
+                        fillColor: colors.surface.withValues(alpha: 0.72),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
                         ),
                       ),
                     ),
                   ),
-              ],
-            ),
-            if (validationMessage != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                validationMessage!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.error,
                 ),
-              ),
             ],
+          ),
+          if (validationMessage != null) ...[
             const SizedBox(height: 8),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.tonalIcon(
-                onPressed: isSaving ? null : onSave,
-                icon: isSaving
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_outlined),
-                label: const Text('ذخیرهٔ فاصله‌ها'),
+            Text(
+              validationMessage!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.error,
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _AdaptiveIntervalsToggle extends StatelessWidget {
-  const _AdaptiveIntervalsToggle({
-    required this.enabled,
-    required this.isSaving,
-    required this.onChanged,
-    required this.previewDays,
-  });
-
-  final bool enabled;
-  final bool isSaving;
-  final Future<void> Function(bool) onChanged;
-
-  /// The first few adaptive intervals in days, e.g. [7, 14, 28, 56].
-  final List<int> previewDays;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final previewNumbers = previewDays.map(faNum).join('، ');
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: colors.surface.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'بازه‌های تطبیقی',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilledButton.tonalIcon(
+                    onPressed: isSaving ? null : onSave,
+                    icon: isSaving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined),
+                    label: const Text('ذخیرهٔ فاصله‌ها'),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'به‌جای فهرست ثابت زیر، فاصلهٔ هر مرور بر اساس تعداد '
-                  'مرورهای قبلیِ همون درس بزرگ‌تر می‌شه: '
-                  '$previewNumbers روز و به همین ترتیب ادامه. عدد دقیق '
-                  'روزها کمتر از اصل «فاصله‌دار بودن مرورها» اهمیت داره.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
+              ),
+              IconButton.outlined(
+                tooltip: 'افزودن مرحله',
+                onPressed: canAddStep ? onAddStep : null,
+                icon: const Icon(Icons.add_rounded, size: 19),
+                visualDensity: VisualDensity.compact,
+              ),
+              const SizedBox(width: 6),
+              IconButton.outlined(
+                tooltip: 'حذف آخرین مرحله',
+                onPressed: canRemoveStep ? onRemoveStep : null,
+                icon: const Icon(Icons.remove_rounded, size: 19),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          isSaving
-              ? const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                )
-              : Switch(
-                  value: enabled,
-                  onChanged: (value) => onChanged(value),
-                ),
         ],
       ),
     );

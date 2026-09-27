@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
 import 'package:study_review_tracker/data/lesson_repository.dart';
@@ -202,8 +201,10 @@ void main() {
         null,
       ))
           .lessonId!;
-      // 8 days ago with default intervals [7, 14, 45]: due since yesterday.
-      final start = DateTime.now().subtract(const Duration(days: 8));
+      // 15 days ago with default intervals [7, 14, 45]: the single flagged
+      // session is round 1, so the seed is the second entry (14 days) and
+      // the item is due since yesterday.
+      final start = DateTime.now().subtract(const Duration(days: 15));
       await viewModel.reviewRepository.create(
         lessonId,
         start,
@@ -220,27 +221,29 @@ void main() {
       expect(result.completedSessionId, isNotNull);
       // The checked item left the due queue ...
       expect(viewModel.dueReviews, isEmpty);
-      // ... and the next review is scheduled from the configured intervals.
-      // The chain restarts at the still-flagged sessions, so the new item
-      // has reviewCount 1 (shown as «مرور ۲») and is due in ~7 days.
+      // ... and the lesson's row was REPLACED by the next review: still one
+      // plan item, now anchored to the just-recorded session with
+      // reviewCount 2 (shown as «مرور ۳»), due ~45+ days out.
       expect(viewModel.scheduledReviews, hasLength(1));
       final next = viewModel.scheduledReviews.single;
-      expect(next.reviewCount, 1);
+      expect(next.reviewCount, 2);
+      expect(next.sessionId, result.completedSessionId);
       expect(
         next.dueAt.isAfter(DateTime.now().add(const Duration(days: 6))),
         isTrue,
       );
-      // History keeps both rows. The split follows the flag: the recorded
-      // 15 minutes count as review, the unflagged source as study.
+      // History keeps both rows, both still flagged: the recorded 15 minutes
+      // and the 20-minute source both count as review.
       expect(viewModel.historyTotal, 2);
       expect(viewModel.overallStats?.totalSeconds, 35 * 60);
       expect(
         viewModel.overallStats?.reviewSeconds,
-        AppViewModel.quickReviewMinutes * 60,
+        35 * 60,
       );
-      expect(viewModel.overallStats?.studySeconds, 20 * 60);
+      expect(viewModel.overallStats?.studySeconds, 0);
 
-      // Undo deletes the recorded session and brings the item back.
+      // Undo deletes the recorded session and hands the anchor back to the
+      // source row.
       final undoError = await viewModel.undoCompleteQueuedReview(
         completedSessionId: result.completedSessionId!,
         sourceSessionId: due.sessionId,
@@ -253,48 +256,62 @@ void main() {
     },
   );
 
-  test('toggling adaptive intervals rebuilds the plan geometrically', () async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    SharedPreferences.setMockInitialValues({});
+  test('rateReview records the rating and rebuilds the plan', () async {    final lessonId = (await viewModel.lessonRepository.create(
+      'ریاضی',
+      null,
+      null,
+    ))
+        .lessonId!;
+    final start = DateTime.now().subtract(const Duration(days: 8));
+    final session = await viewModel.reviewRepository.create(
+      lessonId,
+      start,
+      start.add(const Duration(minutes: 20)),
+      countsAsReview: true,
+    );
+    await viewModel.refresh();
+    expect(viewModel.scheduledReviews, hasLength(1));
 
+    final error = await viewModel.rateReview(session.sessionId!, 2);
+
+    expect(error, isNull);
+    // Still one item per lesson; the rating feeds the next rebuild.
+    expect(viewModel.scheduledReviews, hasLength(1));
+    expect(
+      viewModel.scheduledReviews.single.intervalSource,
+      isNotNull,
+    );
+
+    final missing = await viewModel.rateReview(999999, 1);
+    expect(missing, isNotNull);
+
+    viewModel.dispose();
+  });
+
+  test('removeQueuedReview unflags the anchor but keeps history', () async {
     final lessonId = (await viewModel.lessonRepository.create(
       'ریاضی',
       null,
       null,
     ))
         .lessonId!;
-    final thirdEnd = DateTime.now().subtract(const Duration(days: 2));
-    for (var i = 0; i < 3; i++) {
-      final start = thirdEnd.subtract(Duration(days: (2 - i) * 10));
-      await viewModel.reviewRepository.create(
-        lessonId,
-        start,
-        start.add(const Duration(minutes: 10)),
-        countsAsReview: true,
-      );
-    }
+    final start = DateTime.now().subtract(const Duration(days: 20));
+    final session = await viewModel.reviewRepository.create(
+      lessonId,
+      start,
+      start.add(const Duration(minutes: 20)),
+      countsAsReview: true,
+    );
     await viewModel.refresh();
-    expect(viewModel.useAdaptiveIntervals, isFalse);
-    final fixedDue = viewModel.scheduledReviews
-        .singleWhere((review) => review.reviewCount == 3)
-        .dueAt;
+    expect(viewModel.scheduledReviews, hasLength(1));
 
-    final error = await viewModel.setUseAdaptiveIntervals(true);
+    final error = await viewModel.removeQueuedReview(session.sessionId!);
 
     expect(error, isNull);
-    expect(viewModel.useAdaptiveIntervals, isTrue);
-    // Fixed [7, 14, 45] puts the 3rd review 45 days out; adaptive 7*2^2=28.
-    final adaptiveDue = viewModel.scheduledReviews
-        .singleWhere((review) => review.reviewCount == 3)
-        .dueAt;
-    expect(
-      adaptiveDue.difference(fixedDue),
-      const Duration(days: -17),
-    );
-    expect(
-      adaptiveDue.difference(thirdEnd).inDays,
-      28,
-    );
+    // The queue item is gone, but unlike deleteReviewSession the row stays
+    // in history and statistics.
+    expect(viewModel.scheduledReviews, isEmpty);
+    expect(viewModel.historyTotal, 1);
 
     viewModel.dispose();
   });

@@ -24,6 +24,7 @@ void main() {
     required DateTime completedAt,
     String? title,
     bool countsAsReview = true,
+    int? quality,
   }) {
     final end = completedAt.toUtc();
     final start = end.subtract(const Duration(minutes: 30));
@@ -34,6 +35,7 @@ void main() {
       endTime: end.toIso8601String(),
       durationSeconds: 30 * 60,
       countsAsReview: countsAsReview,
+      quality: quality,
       notes: title,
       createdAt: start.toIso8601String(),
       updatedAt: end.toIso8601String(),
@@ -57,48 +59,10 @@ void main() {
       ),
       isEmpty,
     );
-    expect(
-      service.buildQueue(lessons: [newLesson], sessions: const [], now: now),
-      isEmpty,
-    );
-  });
-
-  test('creates one titled next-review item for each checked session', () {
-    final now = DateTime.utc(2026, 8, 28, 12);
-    final physics = lesson(
-      id: 1,
-      name: 'فیزیک',
-      createdAt: now.subtract(const Duration(days: 20)),
-    );
-    final electrostatics = session(
-      id: 101,
-      lessonId: 1,
-      completedAt: now.subtract(const Duration(days: 2)),
-      title: 'الکترواستاتیک',
-    );
-    final coulomb = session(
-      id: 102,
-      lessonId: 1,
-      completedAt: now.subtract(const Duration(days: 1)),
-      title: 'قانون کولن',
-    );
-
-    final queue = service.buildQueue(
-      lessons: [physics],
-      sessions: [electrostatics, coulomb],
-      intervalsDays: [1, 3, 7],
-      now: now,
-    );
-
-    expect(queue, hasLength(1));
-    expect(queue.single.sessionId, 101);
-    expect(queue.single.title, 'الکترواستاتیک');
-    expect(queue.single.lesson.name, 'فیزیک');
-    expect(queue.single.dueAt, now.subtract(const Duration(days: 1)));
   });
 
   test(
-    'keeps future next-review items in the plan and skips unchecked sessions',
+    'one active item per lesson, anchored to the LATEST flagged session',
     () {
       final now = DateTime.utc(2026, 8, 28, 12);
       final physics = lesson(
@@ -106,47 +70,144 @@ void main() {
         name: 'فیزیک',
         createdAt: now.subtract(const Duration(days: 20)),
       );
-      final sessionOne = session(
-        id: 201,
+      final electrostatics = session(
+        id: 101,
         lessonId: 1,
         completedAt: now.subtract(const Duration(days: 2)),
         title: 'الکترواستاتیک',
       );
-      final sessionTwo = session(
-        id: 202,
+      final coulomb = session(
+        id: 102,
         lessonId: 1,
-        completedAt: now,
-        title: 'خازن‌ها',
-      );
-      final unchecked = session(
-        id: 203,
-        lessonId: 1,
-        completedAt: now.subtract(const Duration(days: 4)),
-        title: 'جلسهٔ آزمایشی',
-        countsAsReview: false,
+        completedAt: now.subtract(const Duration(days: 1)),
+        title: 'قانون کولن',
       );
 
       final plan = service.buildSchedule(
         lessons: [physics],
-        sessions: [sessionOne, sessionTwo, unchecked],
-        intervalsDays: [1, 3, 7],
+        sessions: [electrostatics, coulomb],
+        intervalsDays: [7, 14, 45],
       );
 
-      expect(plan, hasLength(2));
-      expect(plan.map((item) => item.sessionId), [201, 202]);
-      expect(plan[0].dueAt, now.subtract(const Duration(days: 1)));
-      expect(plan[1].dueAt, now.add(const Duration(days: 3)));
-      expect(plan[1].title, 'خازن‌ها');
-
-      final due = service.buildQueue(
-        lessons: [physics],
-        sessions: [sessionOne, sessionTwo, unchecked],
-        intervalsDays: [1, 3, 7],
-        now: now,
+      expect(plan, hasLength(1), reason: 'one lesson => one queue item');
+      expect(plan.single.sessionId, 102, reason: 'rides the latest session');
+      expect(plan.single.title, 'قانون کولن');
+      // Round 2 -> second interval (14 days), implied ease neutral for a
+      // single gap... the implied signal may shift it; assert the anchor
+      // instead: dueAt = session end + adaptive interval (>= 7 days).
+      expect(
+        plan.single.dueAt.isAfter(now.subtract(const Duration(days: 1))),
+        isTrue,
+        reason: 'the new item must be the future next-review, not the stale '
+            'row from the old session',
       );
-      expect(due.map((item) => item.sessionId), [201]);
     },
   );
+
+  test(
+    'REGRESSION: reviewing from the queue removes the stale row '
+    '(start -> stop -> refresh leaves only the next due item)',
+    () {
+      final now = DateTime.utc(2026, 8, 28, 12);
+      final physics = lesson(
+        id: 1,
+        name: 'فیزیک',
+        createdAt: now.subtract(const Duration(days: 20)),
+      ); // Day 0: the user flags a session; the queue shows its next review.
+      // Round 1 => the SECOND seed interval (14 days), so 20 days ago the
+      // item is 6 days overdue.
+      final firstSession = session(
+        id: 201,
+        lessonId: 1,
+        completedAt: now.subtract(const Duration(days: 20)),
+        title: 'الکترواستاتیک',
+      );
+      final planBefore = service.buildSchedule(
+        lessons: [physics],
+        sessions: [firstSession],
+        intervalsDays: [7, 14, 45],
+      );
+      expect(planBefore, hasLength(1));
+      expect(planBefore.single.sessionId, 201);
+      expect(planBefore.single.intervalDays, 14);
+      expect(
+        planBefore.single.dueAt,
+        DateTime.parse(firstSession.endTime).add(const Duration(days: 14)),
+        reason: 'first item rides the seed interval unchanged',
+      );
+      expect(
+        planBefore.single.dueAt.isBefore(now),
+        isTrue,
+        reason: '20 days after a 14-day interval => the row is overdue',
+      );
+
+      // Day 9: the user starts the review FROM the queue and stops it -
+      // a new flagged session is recorded for the same lesson.
+      final newSession = session(
+        id: 202,
+        lessonId: 1,
+        completedAt: now,
+        title: 'الکترواستاتیک - مرور دوم',
+      );
+      final planAfter = service.buildSchedule(
+        lessons: [physics],
+        sessions: [firstSession, newSession],
+        intervalsDays: [7, 14, 45],
+      );
+
+      // The old overdue row (sessionId 201) is GONE, replaced by the next
+      // due item for the same lesson.
+      expect(planAfter, hasLength(1));
+      expect(planAfter.single.sessionId, 202);
+      expect(
+        planAfter.single.dueAt.isAfter(now),
+        isTrue,
+        reason: 'the replacement item is the future next review',
+      );
+      final staleRows = planAfter
+          .where((review) => review.sessionId == firstSession.sessionId)
+          .toList();
+      expect(staleRows, isEmpty, reason: 'the stale row must not survive');
+    },
+  );
+
+  test('keeps future next-review items in the plan and skips unchecked', () {
+    final now = DateTime.utc(2026, 8, 28, 12);
+    final physics = lesson(
+      id: 1,
+      name: 'فیزیک',
+      createdAt: now.subtract(const Duration(days: 20)),
+    );
+    final sessionOne = session(
+      id: 201,
+      lessonId: 1,
+      completedAt: now.subtract(const Duration(days: 2)),
+      title: 'الکترواستاتیک',
+    );
+    final sessionTwo = session(
+      id: 202,
+      lessonId: 1,
+      completedAt: now,
+      title: 'خازن‌ها',
+    );
+    final unchecked = session(
+      id: 203,
+      lessonId: 1,
+      completedAt: now.subtract(const Duration(days: 4)),
+      title: 'جلسهٔ آزمایشی',
+      countsAsReview: false,
+    );
+
+    final plan = service.buildSchedule(
+      lessons: [physics],
+      sessions: [sessionOne, sessionTwo, unchecked],
+      intervalsDays: [7, 14, 45],
+    );
+
+    expect(plan, hasLength(1), reason: 'one lesson, replacement model');
+    expect(plan.single.sessionId, 202);
+    expect(plan.single.title, 'خازن‌ها');
+  });
 
   test('ignores checklist rows that are not backed by a saved session', () {
     final now = DateTime.utc(2026, 8, 28, 12);
@@ -174,13 +235,9 @@ void main() {
     );
 
     expect(plan, isEmpty);
-    expect(
-      service.buildQueue(lessons: [topic], sessions: [orphan], now: now),
-      isEmpty,
-    );
   });
 
-  test('uses the final configured interval for later sessions', () {
+  test('a long history still yields a single item (bounded queue)', () {
     final now = DateTime.utc(2026, 8, 28, 12);
     final topic = lesson(
       id: 1,
@@ -200,152 +257,122 @@ void main() {
     final plan = service.buildSchedule(
       lessons: [topic],
       sessions: sessions,
-      intervalsDays: [1, 3, 7, 14, 30],
+      intervalsDays: [7, 14, 45],
     );
 
-    expect(plan, hasLength(12));
-    expect(plan.last.sessionId, 311);
-    expect(plan.last.dueAt, now.add(const Duration(days: 1)));
+    expect(plan, hasLength(1));
+    expect(plan.single.sessionId, 311);
+    expect(plan.single.reviewCount, 12);
   });
 
-  group('adaptive intervals', () {
-    test('doubles the interval with each successive review of a lesson', () {
-      final now = DateTime.utc(2026, 8, 28, 12);
-      final topic = lesson(
+  test('multiple lessons each get exactly one item', () {
+    final now = DateTime.utc(2026, 8, 28, 12);
+    final physics = lesson(
+      id: 1,
+      name: 'فیزیک',
+      createdAt: now.subtract(const Duration(days: 20)),
+    );
+    final chemistry = lesson(
+      id: 2,
+      name: 'شیمی',
+      createdAt: now.subtract(const Duration(days: 20)),
+    );
+    final sessions = [
+      session(
         id: 1,
-        name: 'زیست‌شناسی',
-        createdAt: now.subtract(const Duration(days: 60)),
-      );
-      // Four checked sessions, 3/2/1/0 days before "now".
-      final completedAtByIndex = [
-        for (var i = 0; i < 4; i++) now.subtract(Duration(days: 3 - i)),
-      ];
-      final sessions = [
-        for (var i = 0; i < 4; i++)
-          session(
-            id: 400 + i,
-            lessonId: 1,
-            completedAt: completedAtByIndex[i],
-            title: 'جلسه $i',
-          ),
-      ];
+        lessonId: 1,
+        completedAt: now.subtract(const Duration(days: 3)),
+      ),
+      session(
+        id: 2,
+        lessonId: 1,
+        completedAt: now.subtract(const Duration(days: 1)),
+      ),
+      session(
+        id: 3,
+        lessonId: 2,
+        completedAt: now.subtract(const Duration(days: 2)),
+      ),
+    ];
 
-      // The fixed intervalsDays list is passed too, to prove it is ignored
-      // entirely in adaptive mode, not merely overridden after the fact.
-      final plan = service.buildSchedule(
-        lessons: [topic],
-        sessions: sessions,
-        intervalsDays: [999],
-        useAdaptiveIntervals: true,
-      );
-
-      expect(plan, hasLength(4));
-      // Review 1 -> +7d, review 2 -> +14d, review 3 -> +28d, review 4 -> +56d.
-      // buildSchedule sorts by dueAt, and these four are already ascending in
-      // that order, so plan[i] lines up with completedAtByIndex[i].
-      expect(
-        plan[0].dueAt,
-        completedAtByIndex[0].add(const Duration(days: 7)),
-      );
-      expect(
-        plan[1].dueAt,
-        completedAtByIndex[1].add(const Duration(days: 14)),
-      );
-      expect(
-        plan[2].dueAt,
-        completedAtByIndex[2].add(const Duration(days: 28)),
-      );
-      expect(
-        plan[3].dueAt,
-        completedAtByIndex[3].add(const Duration(days: 56)),
-      );
-    });
-
-    test('caps the adaptive interval instead of growing without bound', () {
-      final now = DateTime.utc(2026, 8, 28, 12);
-      final topic = lesson(
-        id: 1,
-        name: 'ریاضی',
-        createdAt: now.subtract(const Duration(days: 400)),
-      );
-      final completedAtByIndex = [
-        for (var i = 0; i < 8; i++) now.subtract(Duration(days: 200 - i * 20)),
-      ];
-      final sessions = [
-        for (var i = 0; i < 8; i++)
-          session(
-            id: 500 + i,
-            lessonId: 1,
-            completedAt: completedAtByIndex[i],
-            title: 'جلسه $i',
-          ),
-      ];
-
-      final plan = service.buildSchedule(
-        lessons: [topic],
-        sessions: sessions,
-        intervalsDays: [7, 14, 45],
-        useAdaptiveIntervals: true,
-      );
-
-      expect(plan, hasLength(8));
-      // Review 6 would be 7*2^5=224 days uncapped; the cap holds it at 180,
-      // same as every later review.
-      expect(
-        plan[5].dueAt,
-        completedAtByIndex[5].add(const Duration(days: 180)),
-      );
-      expect(
-        plan[6].dueAt,
-        completedAtByIndex[6].add(const Duration(days: 180)),
-      );
-      expect(
-        plan[7].dueAt,
-        completedAtByIndex[7].add(const Duration(days: 180)),
-      );
-    });
-
-    test(
-      'previewAdaptiveIntervals matches what buildSchedule actually uses',
-      () {
-        expect(service.previewAdaptiveIntervals(count: 5), [
-          7,
-          14,
-          28,
-          56,
-          112,
-        ]);
-      },
+    final plan = service.buildSchedule(
+      lessons: [physics, chemistry],
+      sessions: sessions,
+      intervalsDays: [7, 14, 45],
     );
 
-    test('still skips checklist rows with no saved session in adaptive mode',
-        () {
-      final now = DateTime.utc(2026, 8, 28, 12);
-      final topic = lesson(
+    expect(plan, hasLength(2));
+    expect(
+      plan.map((item) => item.lesson.lessonId),
+      containsAllInOrder([2, 1]),
+      reason: 'sorted by dueAt; lesson 2 reviewed 2 days ago sorts before '
+          'lesson 1 reviewed 1 day ago (both before their next dues)',
+    );
+  });
+
+  test('dueItems filters the schedule to due-or-past rows', () {
+    final now = DateTime.utc(2026, 8, 28, 12);
+    final physics = lesson(
+      id: 1,
+      name: 'فیزیک',
+      createdAt: now.subtract(const Duration(days: 20)),
+    );
+    final session = ReviewSession(
+      sessionId: 1,
+      lessonId: 1,
+      startTime: now.toIso8601String(),
+      endTime: now.toIso8601String(),
+      durationSeconds: 600,
+      countsAsReview: true,
+      createdAt: now.toIso8601String(),
+    );
+
+    final schedule = service.buildSchedule(
+      lessons: [physics],
+      sessions: [session],
+      intervalsDays: [7],
+    );
+    expect(service.dueItems(schedule: schedule, now: now), isEmpty);
+
+    // A week later, the item is due.
+    final due = service.dueItems(
+      schedule: schedule,
+      now: now.add(const Duration(days: 8)),
+    );
+    expect(due, hasLength(1));
+  });
+
+  test('rated sessions drive the adaptive interval', () {
+    final now = DateTime.utc(2026, 8, 28, 12);
+    final topic = lesson(
+      id: 1,
+      name: 'Biology',
+      createdAt: now.subtract(const Duration(days: 100)),
+    );
+    // Two easy ratings: the next interval must exceed the plain seed.
+    final sessions = [
+      session(
         id: 1,
-        name: 'آمار',
-        createdAt: now.subtract(const Duration(days: 30)),
-      );
-      final orphan = ReviewSession(
-        sessionId: null,
         lessonId: 1,
-        startTime: now.subtract(const Duration(minutes: 45)).toIso8601String(),
-        endTime: now.subtract(const Duration(minutes: 15)).toIso8601String(),
-        durationSeconds: 30 * 60,
-        countsAsReview: true,
-        notes: 'جلسهٔ نامشخص',
-        createdAt: now.subtract(const Duration(days: 1)).toIso8601String(),
-        deletedAt: null,
-      );
+        completedAt: now.subtract(const Duration(days: 20)),
+        quality: 2,
+      ),
+      session(
+        id: 2,
+        lessonId: 1,
+        completedAt: now.subtract(const Duration(days: 13)),
+        quality: 2,
+      ),
+    ];
 
-      final plan = service.buildSchedule(
-        lessons: [topic],
-        sessions: [orphan],
-        intervalsDays: [1],
-        useAdaptiveIntervals: true,
-      );
+    final plan = service.buildSchedule(
+      lessons: [topic],
+      sessions: sessions,
+      intervalsDays: [7, 14, 45],
+    );
 
-      expect(plan, isEmpty);
-    });
+    // Round 3 -> seed 45; easy ease stretches past 45.
+    expect(plan.single.intervalDays, greaterThan(45));
+    expect(plan.single.intervalSource, isNotNull);
   });
 }

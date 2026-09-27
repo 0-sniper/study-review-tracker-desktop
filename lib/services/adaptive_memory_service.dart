@@ -1,0 +1,236 @@
+import 'dart:math' as math;
+
+import '../models/review_session.dart';
+
+/// The result of the adaptive model for one lesson: the interval to use for
+/// the next review, plus enough context for the UI to explain where it came
+/// from. The interval is always expressed in whole days, like the user's own
+/// configured intervals.
+class AdaptiveInterval {
+  const AdaptiveInterval({
+    required this.intervalDays,
+    required this.easeFactor,
+    required this.source,
+  });
+
+  final int intervalDays;
+
+  /// The model's current stability multiplier for this lesson (1.0 = neutral,
+  /// >1 = retention is strong, <1 = retention is shaky). A ranking signal,
+  /// not a percentage to quote back to the user.
+  final double easeFactor;
+
+  /// Where the interval came from, so the UI can show an honest one-liner.
+  final AdaptiveIntervalSource source;
+
+  /// A short Persian explanation of why this interval was chosen.
+  String get explanation => switch (source) {
+        AdaptiveIntervalSource.firstReview => 'نوبت اول: فاصلهٔ پایهٔ شما',
+        AdaptiveIntervalSource.rated => 'بر اساس بازخورد مرورهای قبلی',
+        AdaptiveIntervalSource.implied => 'بر اساس فاصلهٔ واقعی مرورهای قبلی',
+        AdaptiveIntervalSource.baseInterval => 'فاصلهٔ پایهٔ شما',
+      };
+}
+
+/// How the model arrived at the interval.
+enum AdaptiveIntervalSource {
+  /// No prior flagged session - the first seed interval applies.
+  firstReview,
+
+  /// Enough quality ratings exist to drive the interval.
+  rated,
+
+  /// No usable ratings yet, but real gaps between past reviews are usable.
+  implied,
+
+  /// Too little history to adapt anything - the matching base interval.
+  baseInterval,
+}
+
+/// Adapts the next review interval per lesson, seeded by the user's own
+/// configured intervals (the "base" intervals).
+///
+/// A deliberately small, explainable pseudo-SM-2. The contract that keeps the
+/// user in control: the chosen interval is always the matching base interval
+/// scaled by an ease factor clamped to [minEase]/[maxEase] - the model never
+/// invents a six-month gap the user did not configure.
+///
+/// Without quality ratings the model falls back to an implied signal from the
+/// real gaps between past reviews: a gap roughly matching what the schedule
+/// aimed at leaves the ease neutral; consistently early reviewing nudges the
+/// ease down (the user needed it sooner than planned); consistently late
+/// reviewing nudges it up (the lesson survived longer than planned).
+///
+/// Pure and synchronous: no DB, no clock, no platform.
+class AdaptiveMemoryService {
+  const AdaptiveMemoryService();
+
+  // Quality ratings (what the post-session dialog records).
+  static const int qualityForgot = 0;
+  static const int qualityNormal = 1;
+  static const int qualityEasy = 2;
+
+  static const double _easeEasyMultiplier = 1.15;
+  static const double _easeNormalMultiplier = 1.0;
+  static const double _easeForgotMultiplier = 0.7;
+
+  static const double minEase = 0.4;
+  static const double maxEase = 2.0;
+
+  /// How far the model may push the base interval in either direction.
+  /// 0.25x keeps a user-configured 45-day interval from collapsing toward
+  /// nothing; 4x keeps one hard session from stretching it absurdly.
+  static const double minIntervalScale = 0.25;
+  static const double maxIntervalScale = 4.0;
+
+  /// How many of the most recent ratings feed the ease factor.
+  static const int _recentRatingsWindow = 6;
+
+  /// How many past gaps the implied fallback considers. One gap is noise.
+  static const int _recentGapsWindow = 4;
+
+  /// The next interval for one lesson, given its flagged sessions.
+  ///
+  /// [flaggedSessions] must be only this lesson's non-deleted flagged
+  /// sessions, oldest first (the ordering [ReviewScheduleService] already
+  /// works with). [baseIntervalsDays] is the user's configured schedule.
+  /// [nextIndex] is the round the *next* session would be (0-based over all
+  /// flagged sessions of this lesson) - it picks which base interval to
+  /// scale, the same index rule the fixed schedule uses.
+  AdaptiveInterval nextInterval({
+    required List<ReviewSession> flaggedSessions,
+    required List<int> baseIntervalsDays,
+    required int nextIndex,
+  }) {
+    if (baseIntervalsDays.isEmpty) {
+      // The preference service never allows an empty list; a defensive
+      // default keeps this safe for tests and future callers.
+      baseIntervalsDays = const [1];
+    }
+    final safeIndex = nextIndex.clamp(0, baseIntervalsDays.length - 1);
+    final seed = baseIntervalsDays[safeIndex];
+
+    if (flaggedSessions.isEmpty) {
+      return AdaptiveInterval(
+        intervalDays: seed,
+        easeFactor: 1.0,
+        source: AdaptiveIntervalSource.firstReview,
+      );
+    }
+
+    final ease = _easeFor(flaggedSessions, baseIntervalsDays);
+    final scaled = seed * ease;
+    final floor = math.max(1.0, seed * minIntervalScale);
+    final ceiling = math.max(floor, seed * maxIntervalScale);
+    final clamped = scaled.clamp(floor, ceiling).roundToDouble();
+
+    return AdaptiveInterval(
+      intervalDays: math.max(1, clamped.round()),
+      easeFactor: ease,
+      source: _sourceFor(flaggedSessions, baseIntervalsDays),
+    );
+  }
+
+  double _easeFor(List<ReviewSession> sessions, List<int> seeds) {
+    final ratedCount = sessions.where((s) => s.quality != null).length;
+    if (ratedCount >= 2) return _easeFromRatings(sessions);
+    final implied = _easeFromGaps(sessions, seeds);
+    if (implied != null) return implied;
+    return 1.0;
+  }
+
+  AdaptiveIntervalSource _sourceFor(
+    List<ReviewSession> sessions,
+    List<int> seeds,
+  ) {
+    final ratedCount = sessions.where((s) => s.quality != null).length;
+    if (ratedCount >= 2) return AdaptiveIntervalSource.rated;
+    if (_usableGaps(sessions, seeds).isNotEmpty) {
+      return AdaptiveIntervalSource.implied;
+    }
+    return AdaptiveIntervalSource.baseInterval;
+  }
+
+  /// Geometric-mean multiplier over the most recent ratings, clamped. With
+  /// fewer than two ratings the caller never reaches this method - a single
+  /// rating is too noisy to move the interval on its own.
+  double _easeFromRatings(List<ReviewSession> sessions) {
+    final rated =
+        sessions.where((s) => s.quality != null).toList(growable: false);
+    final window = rated.length > _recentRatingsWindow
+        ? rated.sublist(rated.length - _recentRatingsWindow)
+        : rated;
+    var product = 1.0;
+    for (final session in window) {
+      product *= switch (session.quality) {
+        qualityEasy => _easeEasyMultiplier,
+        qualityForgot => _easeForgotMultiplier,
+        _ => _easeNormalMultiplier,
+      };
+    }
+    final factor = math.pow(product, 1.0 / window.length).toDouble();
+    return factor.clamp(minEase, maxEase);
+  }
+
+  /// Implied ease from the real gaps between consecutive reviews versus the
+  /// base interval each gap was aiming at (the interval indexed by the
+  /// earlier session's round). Returns null when there is no usable gap.
+  ///
+  /// [baseIntervalsDays] anchors each gap: gap i sits between round i-1 and
+  /// round i, and round i-1's interval is what the schedule promised for it.
+  double? _easeFromGaps(
+    List<ReviewSession> sessions,
+    List<int> baseIntervalsDays,
+  ) {
+    final gaps = _usableGaps(sessions, baseIntervalsDays);
+    if (gaps.isEmpty) return null;
+
+    final window = gaps.length > _recentGapsWindow
+        ? gaps.sublist(gaps.length - _recentGapsWindow)
+        : gaps;
+    var product = 1.0;
+    for (final gap in window) {
+      product *= gap.ratio;
+    }
+    final meanRatio = math.pow(product, 1.0 / window.length).toDouble();
+    // Dampen: half the deviation from 1.0. Real behaviour drifts for reasons
+    // the model cannot see (exam weeks, holidays); a full-strength reaction
+    // overcorrects.
+    final factor = 1.0 + ((meanRatio - 1.0) * 0.5);
+    return factor.clamp(minEase, maxEase);
+  }
+
+  /// Real day gaps between consecutive flagged sessions, each paired with the
+  /// base interval that was in force (indexed by the earlier session's
+  /// round). Gaps of 0 days (two sessions the same day) say nothing about
+  /// retention and are skipped; sessions with unparseable end times too.
+  List<_Gap> _usableGaps(List<ReviewSession> sessions, List<int> seeds) {
+    final gaps = <_Gap>[];
+    for (var i = 1; i < sessions.length; i++) {
+      final previousEnd = DateTime.tryParse(sessions[i - 1].endTime);
+      final currentEnd = DateTime.tryParse(sessions[i].endTime);
+      if (previousEnd == null || currentEnd == null) continue;
+      final days = currentEnd.difference(previousEnd).inDays;
+      if (days <= 0) continue;
+      // Gap i joins round i-1 to round i; round i-1's interval is the target
+      // the schedule promised for surviving that gap.
+      final targetIndex = (i - 1).clamp(0, seeds.length - 1);
+      gaps.add(_Gap(days: days, targetDays: seeds[targetIndex]));
+    }
+    return gaps;
+  }
+}
+
+/// One observed gap between consecutive reviews, judged against the interval
+/// the schedule would have aimed at for that round.
+class _Gap {
+  const _Gap({required this.days, required this.targetDays});
+
+  final int days;
+  final int targetDays;
+
+  /// Ratio of the observed gap to the target interval. A non-positive target
+  /// (a malformed seed list) is treated as a neutral 1.0 instead of dividing
+  /// by zero.
+  double get ratio => targetDays <= 0 ? 1.0 : days / targetDays;
+}

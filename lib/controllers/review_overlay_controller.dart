@@ -18,6 +18,7 @@ class ReviewOverlayController {
     required this.viewModel,
     required this.onSessionSaved,
     required this.onError,
+    this.onSessionRated,
   });
 
   static const String overlayArgument = 'review-overlay';
@@ -27,6 +28,10 @@ class ReviewOverlayController {
   /// Called after the overlay's stop command persists a session, so the screen
   /// can refresh.
   final Future<void> Function() onSessionSaved;
+
+  /// Optional hook so the main window can offer the post-session quality
+  /// rating after the overlay's stop, exactly like its own stop button does.
+  final Future<void> Function()? onSessionRated;
 
   /// Called with a user-presentable Persian message when a stop fails.
   final void Function(String message) onError;
@@ -92,7 +97,13 @@ class ReviewOverlayController {
           if (_detached) return null;
           if (error == null) await _hideAll();
           await onSessionSaved();
-          if (error != null) onError(error);
+          if (error != null) {
+            onError(error);
+          } else if (onSessionRated != null) {
+            // Same single-consume marker as the in-page stop: whichever
+            // path saved the session offers the rating exactly once.
+            await onSessionRated!();
+          }
           break;
       }
       return null;

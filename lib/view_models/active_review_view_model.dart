@@ -37,6 +37,12 @@ class ActiveReviewViewModel extends ChangeNotifier {
   String _sessionTitle = '';
   bool _disposed = false;
 
+  // Identity of the most recently saved session. Deliberately NOT reset by
+  // [_clearSession]: the caller shows the optional quality dialog after the
+  // session is gone from the UI, and needs to know which row to rate.
+  int? _lastSavedSessionId;
+  bool _lastSavedCountsAsReview = false;
+
   Lesson? get lesson => _lesson;
   String get sessionTitle => _sessionTitle;
   bool get countsAsReview => _countsAsReview;
@@ -44,6 +50,25 @@ class ActiveReviewViewModel extends ChangeNotifier {
   bool get isRunning =>
       _lesson != null && (_activeSegmentStartedAt != null || _isPaused);
   bool get isPaused => isRunning && _isPaused;
+
+  /// The row saved by the most recent successful [stop], so the caller can
+  /// attach the optional post-session rating to the right session.
+  int? get lastSavedSessionId => _lastSavedSessionId;
+
+  /// Whether that row was flagged for the review queue - only flagged rows
+  /// feed the plan, so only those are worth asking about.
+  bool get lastSavedCountsAsReview => _lastSavedCountsAsReview;
+
+  /// Reads and clears the last-saved marker, so exactly one stop (per save)
+  /// can trigger the rating prompt and a later failed stop can never re-rate
+  /// the previous session.
+  (int?, bool) takeLastSavedSession() {
+    final id = _lastSavedSessionId;
+    final flagged = _lastSavedCountsAsReview;
+    _lastSavedSessionId = null;
+    _lastSavedCountsAsReview = false;
+    return (id, flagged);
+  }
 
   /// Changes only when lesson switching should be locked or unlocked, unlike
   /// the per-second timer notifications used by the active-review display.
@@ -163,7 +188,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _safeNotifyListeners();
 
     try {
-      await reviewRepository.create(
+      final saved = await reviewRepository.create(
         lessonId,
         startedAt,
         endedAt,
@@ -171,6 +196,8 @@ class ActiveReviewViewModel extends ChangeNotifier {
         countsAsReview: countsAsReview,
         notes: sessionTitle.isEmpty ? null : sessionTitle,
       );
+      _lastSavedSessionId = saved.sessionId;
+      _lastSavedCountsAsReview = countsAsReview;
       _clearSession();
       return null;
     } on ValidationException catch (e) {

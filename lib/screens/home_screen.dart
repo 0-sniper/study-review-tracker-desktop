@@ -22,6 +22,7 @@ import '../widgets/lesson_dialog.dart';
 import '../widgets/lesson_sidebar.dart';
 import '../widgets/liquid_glass_nav_bar.dart';
 import '../widgets/manual_review_dialog.dart';
+import '../widgets/quality_rating_dialog.dart';
 import '../widgets/review_tab.dart';
 import '../widgets/statistics_tab.dart';
 import '../widgets/sync_center_dialog.dart';
@@ -131,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen>
       viewModel: _activeReviewViewModel,
       onSessionSaved: _appViewModel.refresh,
       onError: _showInfo,
+      onSessionRated: _maybeAskQuality,
     );
     _appViewModel.refresh();
     unawaited(_overlayController.attach());
@@ -223,7 +225,39 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _stopSession() async {
     final error = await _activeReviewViewModel.stop();
     await _appViewModel.refresh();
+    if (!mounted) return;
+    if (error != null) {
+      _showInfo(error);
+      return;
+    }
+    // The overlay path offers the rating through onSessionRated instead -
+    // the take-once marker below guarantees exactly one prompt no matter
+    // which stop path saved the session.
+    await _maybeAskQuality();
+  }
+
+  /// The optional post-session self-rating. Only after a session flagged
+  /// for the queue - that is the plan the adaptive intervals read - and
+  /// skipped entirely when the saved row cannot be identified.
+  ///
+  /// The marker is consumed once, and a still-running session (a failed
+  /// save restores the timer) never prompts - so the same session can never
+  /// be rated twice and an unrelated one never gets rated by mistake.
+  Future<void> _maybeAskQuality() async {
+    if (_activeReviewViewModel.isRunning) return;
+    final (sessionId, flagged) = _activeReviewViewModel.takeLastSavedSession();
+    if (!flagged || sessionId == null || !mounted) return;
+    final quality = await showQualityRatingDialog(context);
+    if (quality == null || !mounted) return;
+    final error = await _appViewModel.rateReview(sessionId, quality);
     if (error != null) _showInfo(error);
+  }
+
+  /// Refresh after the review tab's own stop button, then offer the rating
+  /// for the session just saved.
+  Future<void> _onReviewTabStopped() async {
+    await _appViewModel.refresh();
+    await _maybeAskQuality();
   }
 
   void _focusSearch() {
@@ -617,13 +651,11 @@ class _HomeScreenState extends State<HomeScreen>
           onReviewCompletionUndone: _appViewModel.undoCompleteQueuedReview,
           reviewIntervalsDays: _appViewModel.reviewIntervalsDays,
           onReviewIntervalsChanged: _appViewModel.setReviewIntervals,
-          useAdaptiveIntervals: _appViewModel.useAdaptiveIntervals,
-          onUseAdaptiveIntervalsChanged: _appViewModel.setUseAdaptiveIntervals,
           dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
           onDailyGoalChanged: _appViewModel.setDailyGoalMinutes,
           overallStats: _appViewModel.overallStats,
-          onStopped: _appViewModel.refresh,
-          onReviewDeleted: _appViewModel.deleteReviewSession,
+          onStopped: _onReviewTabStopped,
+          onReviewDeleted: _appViewModel.removeQueuedReview,
           onManualEntry: _manualEntry,
         ),
         HistoryTab(

@@ -230,6 +230,7 @@ void main() {
           'updated_at',
           'deleted_at',
           'counts_as_review',
+          'quality',
         ]),
       );
       expect(
@@ -253,6 +254,10 @@ void main() {
         0,
         reason: 'legacy sessions must not be guessed as reviews',
       );
+      // v8 adds the nullable rating with no backfill: pre-v8 rows are
+      // "unrated" by definition, never "bad".
+      expect(review.containsKey('quality'), isTrue);
+      expect(review['quality'], isNull);
     });
 
     test('is idempotent when the indexes already exist', () async {

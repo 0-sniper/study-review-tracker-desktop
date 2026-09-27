@@ -109,6 +109,7 @@ class AppDatabase {
           end_time          TEXT NOT NULL,
           duration_seconds  INTEGER NOT NULL,
           counts_as_review  INTEGER NOT NULL DEFAULT 0,
+          quality           INTEGER,
           notes             TEXT,
           created_at        TEXT NOT NULL,
           updated_at        TEXT,
@@ -193,6 +194,18 @@ class AppDatabase {
           'counts_as_review': 0,
         },
         where: 'deleted_at IS NULL',
+      );
+    }
+    if (oldVersion < 8) {
+      // v8 introduces the optional post-session self-rating (0 = forgot,
+      // 1 = normal, 2 = easy) that the adaptive review plan reads. Nullable,
+      // no backfill: every pre-v8 row is "unrated" by definition, and the
+      // model treats null as "no signal" rather than "bad".
+      await _addColumnIfMissing(
+        db,
+        'review_sessions',
+        'quality',
+        'INTEGER',
       );
     }
     // Version 4 adds no columns, only the composite indexes below.

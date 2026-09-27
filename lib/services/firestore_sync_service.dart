@@ -409,6 +409,7 @@ class FirestoreSyncService {
             ((remote['durationSeconds'] as num?)?.toInt() ?? 0) ||
         ((local['counts_as_review'] as int? ?? 0) != 0) !=
             (remote['countsAsReview'] as bool? ?? false) ||
+        local['quality'] != ((remote['quality'] as num?)?.toInt()) ||
         local['notes'] != remote['title'] ||
         local['deleted_at'] != remote['deletedAt'];
   }
@@ -764,6 +765,9 @@ class FirestoreSyncService {
       'end_time': _iso(data['endTime']),
       'duration_seconds': rawDuration is num ? rawDuration.toInt() : 0,
       'counts_as_review': data['countsAsReview'] == true ? 1 : 0,
+      // Nullable and additive: rows written by older clients simply carry
+      // null here, which every read path already treats as "unrated".
+      'quality': (data['quality'] as num?)?.toInt(),
       'notes': rawTitle is String
           ? rawTitle
           : (rawNotes is String ? rawNotes : null),
@@ -815,6 +819,7 @@ class FirestoreSyncService {
         'endTime': row['end_time'],
         'durationSeconds': row['duration_seconds'],
         'countsAsReview': (row['counts_as_review'] as int? ?? 0) != 0,
+        'quality': row['quality'],
         'title': row['notes'],
         'createdAt': row['created_at'],
         'updatedAt': row['updated_at'],

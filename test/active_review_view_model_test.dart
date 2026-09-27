@@ -23,6 +23,7 @@ class _FailingReviewRepository extends ReviewRepository {
     DateTime endTime, {
     Duration? activeDuration,
     bool countsAsReview = true,
+    int? quality,
     String? notes,
   }) async {
     createCalls++;
@@ -72,6 +73,25 @@ void main() {
     expect(stored, hasLength(1));
     expect(stored.single.notes, 'مرور فصل ۲');
     expect(stored.single.durationSeconds, greaterThanOrEqualTo(5));
+  });
+
+  test('stop marks the saved row once for the quality prompt', () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    viewModel.start(countsAsReview: true);
+    await Future<void>.delayed(const Duration(seconds: 6));
+
+    expect(await viewModel.stop(), isNull);
+
+    final (sessionId, flagged) = viewModel.takeLastSavedSession();
+    expect(sessionId, isNotNull);
+    expect(flagged, isTrue);
+    // Single-consume: a second take finds nothing, so a later failed stop
+    // can never re-rate this session.
+    expect(viewModel.takeLastSavedSession(), (null, false));
   });
 
   test('a failed save keeps the session recoverable instead of losing it',
@@ -239,8 +259,6 @@ void main() {
                     null,
                 reviewIntervalsDays: const [1, 3, 7],
                 onReviewIntervalsChanged: (_) async => null,
-                useAdaptiveIntervals: false,
-                onUseAdaptiveIntervalsChanged: (_) async => null,
                 dailyGoalMinutes: 30,
                 onDailyGoalChanged: (_) async => null,
                 overallStats: null,

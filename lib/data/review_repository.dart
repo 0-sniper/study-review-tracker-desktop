@@ -38,6 +38,7 @@ class ReviewRepository {
     DateTime endTime, {
     Duration? activeDuration,
     bool countsAsReview = false,
+    int? quality,
     String? notes,
   }) async {
     if (!endTime.isAfter(startTime)) {
@@ -61,6 +62,7 @@ class ReviewRepository {
         'end_time': endTime.toUtc().toIso8601String(),
         'duration_seconds': duration,
         'counts_as_review': countsAsReview ? 1 : 0,
+        'quality': quality,
         'notes': notes,
         'created_at': now,
         'updated_at': now,
@@ -73,6 +75,7 @@ class ReviewRepository {
         endTime: endTime.toUtc().toIso8601String(),
         durationSeconds: duration,
         countsAsReview: countsAsReview,
+        quality: quality,
         notes: notes,
         createdAt: now,
         updatedAt: now,
@@ -100,6 +103,8 @@ class ReviewRepository {
     String? notes,
     int? durationSeconds,
     bool? countsAsReview,
+    int? quality,
+    bool setQuality = false,
   }) async {
     if (!endTime.isAfter(startTime)) {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
@@ -138,6 +143,11 @@ class ReviewRepository {
           'notes': notes,
           if (countsAsReview != null)
             'counts_as_review': countsAsReview ? 1 : 0,
+          // Same "omit unless managed" contract as [countsAsReview]: a
+          // caller that does not deal with ratings must not be able to wipe
+          // one by accident. [setQuality] makes a deliberate null (clear the
+          // rating) expressible.
+          if (setQuality) 'quality': quality,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         },
         where: 'session_id = ?',
@@ -148,6 +158,31 @@ class ReviewRepository {
       }
     } on DatabaseException catch (e) {
       throw RepositoryException('به‌روزرسانی مرور ناموفق بود: $e');
+    }
+  }
+
+  /// Records or clears the post-session self-rating for one session.
+  ///
+  /// Separate from [update] because the rating dialog touches exactly one
+  /// column after the session is already saved - bumping [updated_at] is
+  /// enough for sync; rewriting start/end times again would only risk
+  /// drift.
+  Future<void> setQuality(int sessionId, int? quality) async {
+    try {
+      final count = await db.update(
+        'review_sessions',
+        {
+          'quality': quality,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        where: 'session_id = ?',
+        whereArgs: [sessionId],
+      );
+      if (count == 0) {
+        throw const ValidationException('مرور موردنظر پیدا نشد.');
+      }
+    } on DatabaseException catch (e) {
+      throw RepositoryException('ثبت بازخورد ناموفق بود: $e');
     }
   }
 

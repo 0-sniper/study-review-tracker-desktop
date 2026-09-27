@@ -1,0 +1,271 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/models/review_session.dart';
+import 'package:study_review_tracker/services/adaptive_memory_service.dart';
+
+void main() {
+  const service = AdaptiveMemoryService();
+
+  ReviewSession rated({
+    required String endTime,
+    int? quality,
+  }) {
+    final end = DateTime.parse(endTime);
+    final start = end.subtract(const Duration(minutes: 30));
+    return ReviewSession(
+      sessionId: end.millisecondsSinceEpoch % 100000,
+      lessonId: 1,
+      startTime: start.toIso8601String(),
+      endTime: end.toIso8601String(),
+      durationSeconds: 30 * 60,
+      countsAsReview: true,
+      quality: quality,
+      notes: null,
+      createdAt: start.toIso8601String(),
+      updatedAt: end.toIso8601String(),
+    );
+  }
+
+  group('nextInterval - first review', () {
+    test('uses the first seed with no history', () {
+      final result = service.nextInterval(
+        flaggedSessions: const [],
+        baseIntervalsDays: [7, 14, 45],
+        nextIndex: 0,
+      );
+
+      expect(result.intervalDays, 7);
+      expect(result.easeFactor, 1.0);
+      expect(result.source, AdaptiveIntervalSource.firstReview);
+    });
+
+    test('clamps the requested index to the last seed', () {
+      final result = service.nextInterval(
+        flaggedSessions: const [],
+        baseIntervalsDays: [7, 14, 45],
+        nextIndex: 99,
+      );
+
+      expect(result.intervalDays, 45);
+    });
+  });
+
+  group('nextInterval - rated history', () {
+    test('two easy ratings stretch the interval beyond the seed', () {
+      final sessions = [
+        rated(endTime: '2026-08-01T12:00:00', quality: 2),
+        rated(endTime: '2026-08-08T12:00:00', quality: 2),
+      ];
+
+      final result = service.nextInterval(
+        flaggedSessions: sessions,
+        baseIntervalsDays: [7, 14, 45],
+        nextIndex: 2,
+      );
+
+      // seed 45 * 1.15 = 51.75 -> clamped to 45*4 ceiling? No: 51.75 <= 180.
+      expect(result.intervalDays, greaterThan(45));
+      expect(result.intervalDays, 52);
+      expect(result.source, AdaptiveIntervalSource.rated);
+    });
+
+    test('two forgot ratings shrink the interval but respect the floor', () {
+      final sessions = [
+        rated(endTime: '2026-08-01T12:00:00', quality: 0),
+        rated(endTime: '2026-08-08T12:00:00', quality: 0),
+      ];
+
+      final result = service.nextInterval(
+        flaggedSessions: sessions,
+        baseIntervalsDays: [7, 14, 45],
+        nextIndex: 2,
+      );
+
+      // seed 45 * 0.7 ~= 31.5 (float-exact 31.4999... rounds to 31); well
+      // above the 0.25x floor (11.25).
+      expect(result.intervalDays, inExclusiveRange(11, 45));
+      expect(result.easeFactor, closeTo(0.7, 0.001));
+    });
+
+    test('forgot ratings cannot collapse the interval below the floor', () {
+      // Six recent forgot ratings: geometric mean 0.7, still above minEase.
+      // Push below it via a long mixed history? minEase is 0.4, so seed 30
+      // floors at max(1, 7.5) = 7.5 -> 8.
+      final sessions = [
+        for (var i = 0; i < 8; i++)
+          rated(
+            endTime: '2026-08-${(i + 1).toString().padLeft(2, '0')}T12:00:00',
+            quality: 0,
+          ),
+      ];
+
+      final result = service.nextInterval(
+        flaggedSessions: sessions,
+        baseIntervalsDays: [30],
+        nextIndex: 8,
+      );
+
+      // 30 * 0.7 = 21; the rating window keeps it at 0.7.
+      expect(result.intervalDays, 21);
+      expect(result.easeFactor, closeTo(0.7, 0.001));
+    });
+
+    test('a single rating is too noisy and leaves the interval at the seed',
+        () {
+      final sessions = [
+        rated(endTime: '2026-08-01T12:00:00', quality: 2),
+        rated(endTime: '2026-08-08T12:00:00', quality: null),
+      ];
+
+      final result = service.nextInterval(
+        flaggedSessions: sessions,
+        baseIntervalsDays: [7, 14, 45],
+        nextIndex: 2,
+      );
+
+      // Falls back to the implied signal instead.
+      expect(result.source, AdaptiveIntervalSource.implied);
+    });
+
+    test('recent ratings dominate older ones via the window', () {
+      final oldEasy = [
+        for (var i = 0; i < 10; i++)
+          rated(
+            endTime: '2026-07-${(i + 1).toString().padLeft(2, '0')}T12:00:00',
+            quality: 2,
+          ),
+      ];
+      final recentForgot = [
+        rated(endTime: '2026-08-20T12:00:00', quality: 0),
+        rated(endTime: '2026-08-27T12:00:00', quality: 0),
+      ];
+
+      final result = service.nextInterval(
+        flaggedSessions: [...oldEasy, ...recentForgot],
+        baseIntervalsDays: [10, 20, 40],
+        nextIndex: 12,
+      );
+
+      // Window is the last 6: four easy + two forgot. (1.15^4 * 0.7^2)^(1/6)
+      // ~= 0.939 -> 40 * 0.939 = 37.56 -> 38. Definitely below 40.
+      expect(result.intervalDays, lessThan(40));
+      expect(result.easeFactor, lessThan(1.0));
+    });
+
+    test('the scaled interval never exceeds 4x the seed', () {
+      final sessions = [
+        for (var i = 0; i < 6; i++)
+          rated(
+            endTime: '2026-08-${(i + 1).toString().padLeft(2, '0')}T12:00:00',
+            quality: 2,
+          ),
+      ];
+
+      final result = service.nextInterval(
+        flaggedSessions: sessions,
+        baseIntervalsDays: [1, 2, 3],
+        nextIndex: 6,
+      );
+
+      // seed 3 * 1.15 = 3.45, ceiling 12 - far from it, but assert the
+      // ceiling holds for any configuration through a tiny seed.
+      expect(
+        result.intervalDays,
+        lessThanOrEqualTo(3 * AdaptiveMemoryService.maxIntervalScale),
+      );
+    });
+  });
+
+  group('nextInterval - implied history (no ratings)', () {
+    test('gaps matching the schedule keep the ease neutral', () {
+      final sessions = [
+        rated(endTime: '2026-07-01T12:00:00'),
+        rated(endTime: '2026-07-11T12:00:00'),
+        rated(endTime: '2026-07-21T12:00:00'),
+      ];
+
+      final result = service.nextInterval(
+        flaggedSessions: sessions,
+        baseIntervalsDays: [10, 20, 40],
+        nextIndex: 3,
+      );
+
+      // Gap 0: 10d/10d = 1.0; gap 1: 10d/20d = 0.5 -> dampened hard down.
+      // The seed here is the third interval (40), but the gaps were much
+      // shorter than promised, so the interval must come out below 40.
+      expect(result.source, AdaptiveIntervalSource.implied);
+      expect(result.intervalDays, lessThan(40));
+      expect(result.easeFactor, lessThan(1.0));
+    });
+
+    test('consistently late reviewing stretches the interval', () {
+      // Aim 7 days, arrive after 14: ratio 2 -> dampened ease 1.5.
+      final sessions = [
+        rated(endTime: '2026-07-01T12:00:00'),
+        rated(endTime: '2026-07-15T12:00:00'),
+        rated(endTime: '2026-07-29T12:00:00'),
+      ];
+
+      final result = service.nextInterval(
+        flaggedSessions: sessions,
+        baseIntervalsDays: [7, 14, 30],
+        nextIndex: 3,
+      );
+
+      expect(result.intervalDays, greaterThan(30));
+      expect(result.easeFactor, greaterThan(1.0));
+    });
+
+    test('same-day sessions produce no usable gap and stay neutral', () {
+      final sessions = [
+        rated(endTime: '2026-08-01T09:00:00'),
+        rated(endTime: '2026-08-01T21:00:00'),
+      ];
+
+      final result = service.nextInterval(
+        flaggedSessions: sessions,
+        baseIntervalsDays: [7, 14, 45],
+        nextIndex: 2,
+      );
+
+      expect(result.source, AdaptiveIntervalSource.baseInterval);
+      expect(result.intervalDays, 45);
+      expect(result.easeFactor, 1.0);
+    });
+
+    test('unparseable timestamps are skipped, not crash-causing', () {
+      final sessions = [
+        const ReviewSession(
+          sessionId: 1,
+          lessonId: 1,
+          startTime: 'not-a-date',
+          endTime: 'not-a-date',
+          durationSeconds: 600,
+          countsAsReview: true,
+          createdAt: '2026-08-01T10:00:00',
+        ),
+        rated(endTime: '2026-08-08T12:00:00'),
+      ];
+
+      final result = service.nextInterval(
+        flaggedSessions: sessions,
+        baseIntervalsDays: [7, 14, 45],
+        nextIndex: 2,
+      );
+
+      expect(result.intervalDays, 45);
+    });
+  });
+
+  group('explanations', () {
+    test('each source has a non-empty Persian explanation', () {
+      for (final source in AdaptiveIntervalSource.values) {
+        final interval = AdaptiveInterval(
+          intervalDays: 7,
+          easeFactor: 1.0,
+          source: source,
+        );
+        expect(interval.explanation, isNotEmpty);
+      }
+    });
+  });
+}

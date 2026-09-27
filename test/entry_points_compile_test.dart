@@ -8,8 +8,8 @@ import 'package:study_review_tracker/core/platform/window_service.dart';
 import 'package:study_review_tracker/main.dart';
 import 'package:study_review_tracker/screens/home_screen.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
+import 'package:study_review_tracker/services/adaptive_memory_service.dart';
 import 'package:study_review_tracker/services/export_service.dart';
-import 'package:study_review_tracker/services/review_schedule_service.dart';
 import 'package:study_review_tracker/widgets/common/async_state_view.dart';
 import 'package:study_review_tracker/widgets/history_tab.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
@@ -53,13 +53,9 @@ void main() {
     // section was upgraded - same resolve-everything reasoning as above.
     expect(AnalyticsService, isNotNull);
     expect(RetentionUrgency.critical, isNotNull);
-    // The adaptive-interval scheduling option, added alongside it - same
+    // The adaptive-memory engine behind the review plan - same
     // resolve-everything reasoning as above.
-    expect(const ReviewScheduleService().previewAdaptiveIntervals(), [
-      7,
-      14,
-      28,
-      56,
-    ]);
+    expect(AdaptiveMemoryService, isNotNull);
+    expect(AdaptiveIntervalSource.rated, isNotNull);
   });
 }

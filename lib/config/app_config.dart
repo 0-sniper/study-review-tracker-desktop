@@ -10,7 +10,7 @@ class AppConfig {
   static const String creatorName = 'علیرضا هنرور';
   static const String creatorNameEnglish = 'Alireza Honarvar';
   static const String dbFileName = 'study_tracker.db';
-  static const int dbVersion = 7;
+  static const int dbVersion = 8;
 
   /// Manual review entries are restricted to a single calendar day for
   /// simplicity - see ManualReviewDialog.

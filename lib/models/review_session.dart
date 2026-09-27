@@ -7,6 +7,12 @@ class ReviewSession {
   final String endTime;
   final int durationSeconds;
   final bool countsAsReview;
+
+  /// Optional post-session self-rating recorded by the review queue's
+  /// quality dialog: 0 = forgot, 1 = normal, 2 = easy. Null for unrated
+  /// sessions - including every row recorded before this field existed, so
+  /// the column can be added without a data backfill.
+  final int? quality;
   final String? notes;
   final String createdAt;
   final String? updatedAt;
@@ -21,6 +27,7 @@ class ReviewSession {
     required this.endTime,
     required this.durationSeconds,
     this.countsAsReview = false,
+    this.quality,
     this.notes,
     required this.createdAt,
     this.updatedAt,
@@ -37,6 +44,7 @@ class ReviewSession {
       endTime: map['end_time'] as String,
       durationSeconds: map['duration_seconds'] as int,
       countsAsReview: (map['counts_as_review'] as int? ?? 0) != 0,
+      quality: map['quality'] as int?,
       notes: map['notes'] as String?,
       createdAt: map['created_at'] as String,
       updatedAt: map['updated_at'] as String?,
