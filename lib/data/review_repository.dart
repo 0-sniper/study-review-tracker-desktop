@@ -39,6 +39,7 @@ class ReviewRepository {
     Duration? activeDuration,
     bool countsAsReview = false,
     int? quality,
+    int? reviewRound,
     String? notes,
   }) async {
     if (!endTime.isAfter(startTime)) {
@@ -54,6 +55,10 @@ class ReviewRepository {
 
     final now = DateTime.now().toUtc().toIso8601String();
     final syncId = newSyncId();
+    // A flagged session without an explicit round continues its lesson's
+    // chain, so no caller can strand a queue item at "round null".
+    final round = reviewRound ??
+        (countsAsReview ? await maxReviewRound(lessonId) + 1 : null);
     try {
       final id = await db.insert('review_sessions', {
         'sync_id': syncId,
@@ -63,6 +68,7 @@ class ReviewRepository {
         'duration_seconds': duration,
         'counts_as_review': countsAsReview ? 1 : 0,
         'quality': quality,
+        'review_round': round,
         'notes': notes,
         'created_at': now,
         'updated_at': now,
@@ -76,6 +82,7 @@ class ReviewRepository {
         durationSeconds: duration,
         countsAsReview: countsAsReview,
         quality: quality,
+        reviewRound: round,
         notes: notes,
         createdAt: now,
         updatedAt: now,
@@ -105,6 +112,8 @@ class ReviewRepository {
     bool? countsAsReview,
     int? quality,
     bool setQuality = false,
+    int? reviewRound,
+    bool setReviewRound = false,
   }) async {
     if (!endTime.isAfter(startTime)) {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
@@ -148,6 +157,9 @@ class ReviewRepository {
           // one by accident. [setQuality] makes a deliberate null (clear the
           // rating) expressible.
           if (setQuality) 'quality': quality,
+          // Same contract for the chain link: rounds are assigned, never
+          // guessed by editors.
+          if (setReviewRound) 'review_round': reviewRound,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         },
         where: 'session_id = ?',
@@ -186,6 +198,19 @@ class ReviewRepository {
     }
   }
 
+  /// Highest chain round among a lesson's live flagged sessions, 0 when the
+  /// lesson has no chain yet. Every new flagged row continues from here.
+  Future<int> maxReviewRound(int lessonId) async {
+    final rows = await db.rawQuery(
+      '''
+      SELECT MAX(review_round) AS max_round FROM review_sessions
+       WHERE lesson_id = ? AND deleted_at IS NULL AND counts_as_review = 1
+      ''',
+      [lessonId],
+    );
+    return (rows.first['max_round'] as int?) ?? 0;
+  }
+
   /// Flags or unflags many sessions at once.
   ///
   /// Without this the review queue was only reachable through one switch on the
@@ -219,6 +244,49 @@ class ReviewRepository {
           [countsAsReview ? 1 : 0, now, ...chunk],
         );
       }
+      if (countsAsReview) {
+        // Newly flagged rows join their lesson's chain instead of queuing
+        // at "round null". Rows that already carry a round (an undo
+        // re-flag, a previous bulk flag) keep it - the chain is stable.
+        final flagged = await txn.rawQuery(
+          '''
+          SELECT session_id, lesson_id, end_time FROM review_sessions
+           WHERE counts_as_review = 1 AND deleted_at IS NULL
+             AND review_round IS NULL
+        ''',
+        );
+        final byLesson = <int, List<Map<String, Object?>>>{};
+        for (final row in flagged) {
+          final lessonId = row['lesson_id'] as int?;
+          if (lessonId == null) continue;
+          byLesson.putIfAbsent(lessonId, () => []).add(row);
+        }
+        for (final entry in byLesson.entries) {
+          final maxRows = await txn.rawQuery(
+            '''
+            SELECT MAX(review_round) AS max_round FROM review_sessions
+             WHERE lesson_id = ? AND deleted_at IS NULL
+               AND counts_as_review = 1
+            ''',
+            [entry.key],
+          );
+          var round = (maxRows.first['max_round'] as int?) ?? 0;
+          final ordered = [...entry.value]..sort(
+              (a, b) => (a['end_time'] as String? ?? '').compareTo(
+                b['end_time'] as String? ?? '',
+              ),
+            );
+          for (final row in ordered) {
+            round += 1;
+            await txn.update(
+              'review_sessions',
+              {'review_round': round, 'updated_at': now},
+              where: 'session_id = ?',
+              whereArgs: [row['session_id']],
+            );
+          }
+        }
+      }
     });
     return updated;
   }
@@ -235,6 +303,86 @@ class ReviewRepository {
     if (count == 0) {
       throw const ValidationException('مرور موردنظر پیدا نشد.');
     }
+  }
+
+  /// Records a queue completion as ONE atomic step: the new flagged session
+  /// at [nextRound] plus unflagging the settled [sourceSessionId]. Split
+  /// across two calls these could interleave into duplicates (both flagged)
+  /// or a lost item; inside one transaction the queue moves exactly one
+  /// chain link per tap.
+  Future<ReviewSession> recordCompletion({
+    required int lessonId,
+    required DateTime startTime,
+    required DateTime endTime,
+    required int durationSeconds,
+    required int nextRound,
+    required int sourceSessionId,
+    String? notes,
+  }) async {
+    if (!endTime.isAfter(startTime)) {
+      throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
+    }
+    final now = DateTime.now().toUtc().toIso8601String();
+    final syncId = newSyncId();
+    return db.transaction((txn) async {
+      final id = await txn.insert('review_sessions', {
+        'sync_id': syncId,
+        'lesson_id': lessonId,
+        'start_time': startTime.toUtc().toIso8601String(),
+        'end_time': endTime.toUtc().toIso8601String(),
+        'duration_seconds': durationSeconds,
+        'counts_as_review': 1,
+        'review_round': nextRound,
+        'notes': notes,
+        'created_at': now,
+        'updated_at': now,
+      });
+      await txn.update(
+        'review_sessions',
+        {'counts_as_review': 0, 'updated_at': now},
+        where: 'session_id = ? AND deleted_at IS NULL',
+        whereArgs: [sourceSessionId],
+      );
+      return ReviewSession(
+        sessionId: id,
+        syncId: syncId,
+        lessonId: lessonId,
+        startTime: startTime.toUtc().toIso8601String(),
+        endTime: endTime.toUtc().toIso8601String(),
+        durationSeconds: durationSeconds,
+        countsAsReview: true,
+        reviewRound: nextRound,
+        notes: notes,
+        createdAt: now,
+        updatedAt: now,
+      );
+    });
+  }
+
+  /// Reverts [recordCompletion] atomically: tombstones the recorded session
+  /// and re-flags the source, restoring the exact pre-tap chain state.
+  Future<void> revertCompletion({
+    required int completedSessionId,
+    required int sourceSessionId,
+  }) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.transaction((txn) async {
+      final deleted = await txn.update(
+        'review_sessions',
+        {'counts_as_review': 0, 'deleted_at': now, 'updated_at': now},
+        where: 'session_id = ? AND deleted_at IS NULL',
+        whereArgs: [completedSessionId],
+      );
+      if (deleted == 0) {
+        throw const ValidationException('مرور موردنظر پیدا نشد.');
+      }
+      await txn.update(
+        'review_sessions',
+        {'counts_as_review': 1, 'updated_at': now},
+        where: 'session_id = ? AND deleted_at IS NULL',
+        whereArgs: [sourceSessionId],
+      );
+    });
   }
 
   /// Every active session, newest first. Used by export, which genuinely needs

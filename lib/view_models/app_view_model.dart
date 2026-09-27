@@ -479,15 +479,18 @@ class AppViewModel extends ChangeNotifier {
         await refresh();
       });
 
-  /// Checks off one due queue item ("انجام شد"): records a flagged
-  /// [quickReviewMinutes]-minute session ending now. Under the per-lesson
-  /// replacement model the new session simply becomes the lesson's latest
-  /// flagged row, so the old queue item is replaced by the next due date -
-  /// no flag juggling, and the interval always advances instead of sticking
-  /// at step one.
+  /// Checks off one due queue item ("انجام شد"): settles that exact debt and
+  /// opens the next chain link. The new flagged session carries round
+  /// r+1 - never a positional guess - so the next item always follows the
+  /// configured schedule (a round-1 review checked off schedules round 2,
+  /// not whatever the lesson's total count happens to be).
+  ///
+  /// Both writes happen in one repository transaction: create-then-unflag
+  /// can neither duplicate (both flagged) nor lose (neither flagged) the
+  /// item, no matter how the taps interleave.
   ///
   /// Returns the new session id for undo; [undoCompleteQueuedReview] deletes
-  /// it again, which restores the previous latest row as the queue anchor.
+  /// it again and re-flags the source session.
   Future<({String? error, int? completedSessionId})> completeQueuedReview(
     DueReview review,
   ) async {
@@ -495,13 +498,21 @@ class AppViewModel extends ChangeNotifier {
     if (lessonId == null) {
       return (error: 'درس این مرور مشخص نیست.', completedSessionId: null);
     }
+    final sourceId = review.sessionId;
+    if (sourceId == null) {
+      return (error: 'مرور موردنظر پیدا نشد.', completedSessionId: null);
+    }
     try {
       final end = DateTime.now().toUtc();
-      final created = await reviewRepository.create(
-        lessonId,
-        end.subtract(const Duration(minutes: quickReviewMinutes)),
-        end,
-        countsAsReview: true,
+      final created = await reviewRepository.recordCompletion(
+        lessonId: lessonId,
+        startTime: end.subtract(
+          const Duration(minutes: quickReviewMinutes),
+        ),
+        endTime: end,
+        durationSeconds: quickReviewMinutes * 60,
+        nextRound: review.reviewCount + 1,
+        sourceSessionId: sourceId,
         notes:
             review.title?.trim().isEmpty ?? true ? null : review.title!.trim(),
       );
@@ -519,16 +530,23 @@ class AppViewModel extends ChangeNotifier {
     }
   }
 
-  /// Reverts [completeQueuedReview]: deletes the recorded session, which
-  /// hands the queue anchor back to the lesson's previous latest row.
-  /// [sourceSessionId] is accepted but intentionally ignored - there is no
-  /// flag left to restore - and kept only so call sites stay unchanged.
+  /// Reverts [completeQueuedReview] atomically: tombstones the recorded
+  /// session and re-flags the source, restoring the exact pre-tap chain
+  /// state (same round, same due date). Without a source (a row recorded
+  /// outside the queue) it simply deletes the recorded session.
   Future<String?> undoCompleteQueuedReview({
     required int completedSessionId,
     required int? sourceSessionId,
   }) =>
       _guard(() async {
-        await reviewRepository.delete(completedSessionId);
+        if (sourceSessionId == null) {
+          await reviewRepository.delete(completedSessionId);
+        } else {
+          await reviewRepository.revertCompletion(
+            completedSessionId: completedSessionId,
+            sourceSessionId: sourceSessionId,
+          );
+        }
         await refresh();
       });
 

@@ -410,6 +410,7 @@ class FirestoreSyncService {
         ((local['counts_as_review'] as int? ?? 0) != 0) !=
             (remote['countsAsReview'] as bool? ?? false) ||
         local['quality'] != ((remote['quality'] as num?)?.toInt()) ||
+        local['review_round'] != ((remote['reviewRound'] as num?)?.toInt()) ||
         local['notes'] != remote['title'] ||
         local['deleted_at'] != remote['deletedAt'];
   }
@@ -768,6 +769,9 @@ class FirestoreSyncService {
       // Nullable and additive: rows written by older clients simply carry
       // null here, which every read path already treats as "unrated".
       'quality': (data['quality'] as num?)?.toInt(),
+      // Same additive contract: older rows have no chain link yet and get
+      // one from the backfill/assign rules on read.
+      'review_round': (data['reviewRound'] as num?)?.toInt(),
       'notes': rawTitle is String
           ? rawTitle
           : (rawNotes is String ? rawNotes : null),
@@ -820,6 +824,7 @@ class FirestoreSyncService {
         'durationSeconds': row['duration_seconds'],
         'countsAsReview': (row['counts_as_review'] as int? ?? 0) != 0,
         'quality': row['quality'],
+        'reviewRound': row['review_round'],
         'title': row['notes'],
         'createdAt': row['created_at'],
         'updatedAt': row['updated_at'],

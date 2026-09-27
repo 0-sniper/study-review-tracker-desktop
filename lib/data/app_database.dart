@@ -110,6 +110,7 @@ class AppDatabase {
           duration_seconds  INTEGER NOT NULL,
           counts_as_review  INTEGER NOT NULL DEFAULT 0,
           quality           INTEGER,
+          review_round      INTEGER,
           notes             TEXT,
           created_at        TEXT NOT NULL,
           updated_at        TEXT,
@@ -195,6 +196,44 @@ class AppDatabase {
         },
         where: 'deleted_at IS NULL',
       );
+    }
+    if (oldVersion < 9) {
+      // v9 introduces the explicit review round: each flagged session knows
+      // its own chain link, so completing round k always schedules round
+      // k+1 from the configured intervals instead of jumping positionally.
+      // Backfill flagged rows per lesson ordered by end time (1..n);
+      // unflagged rows stay NULL - they are outside the chain.
+      await _addColumnIfMissing(
+        db,
+        'review_sessions',
+        'review_round',
+        'INTEGER',
+      );
+      final lessons = await db.query(
+        'lessons',
+        columns: ['lesson_id'],
+        where: 'deleted_at IS NULL',
+      );
+      for (final lesson in lessons) {
+        final lessonId = lesson['lesson_id'] as int?;
+        if (lessonId == null) continue;
+        final flagged = await db.query(
+          'review_sessions',
+          columns: ['session_id'],
+          where: 'lesson_id = ? AND deleted_at IS NULL '
+              'AND counts_as_review = 1',
+          whereArgs: [lessonId],
+          orderBy: 'end_time ASC, session_id ASC',
+        );
+        for (var i = 0; i < flagged.length; i++) {
+          await db.update(
+            'review_sessions',
+            {'review_round': i + 1},
+            where: 'session_id = ?',
+            whereArgs: [flagged[i]['session_id']],
+          );
+        }
+      }
     }
     if (oldVersion < 8) {
       // v8 introduces the optional post-session self-rating (0 = forgot,

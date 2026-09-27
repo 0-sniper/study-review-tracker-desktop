@@ -94,9 +94,9 @@ class AdaptiveMemoryService {
   /// [flaggedSessions] must be only this lesson's non-deleted flagged
   /// sessions, oldest first (the ordering [ReviewScheduleService] already
   /// works with). [baseIntervalsDays] is the user's configured schedule.
-  /// [nextIndex] is the round the *next* session would be (0-based over all
-  /// flagged sessions of this lesson) - it picks which base interval to
-  /// scale, the same index rule the fixed schedule uses.
+  /// [nextIndex] is 0-based into [baseIntervalsDays]: for a session already
+  /// carrying round r pass r-1; for the lesson's *next* review pass the
+  /// latest round R (which selects seed[R], clamped).
   AdaptiveInterval nextInterval({
     required List<ReviewSession> flaggedSessions,
     required List<int> baseIntervalsDays,
@@ -202,8 +202,9 @@ class AdaptiveMemoryService {
 
   /// Real day gaps between consecutive flagged sessions, each paired with the
   /// base interval that was in force (indexed by the earlier session's
-  /// round). Gaps of 0 days (two sessions the same day) say nothing about
-  /// retention and are skipped; sessions with unparseable end times too.
+  /// explicit round, falling back to its position when the round is missing
+  /// on legacy rows). Gaps of 0 days (two sessions the same day) say nothing
+  /// about retention and are skipped; sessions with unparseable end times too.
   List<_Gap> _usableGaps(List<ReviewSession> sessions, List<int> seeds) {
     final gaps = <_Gap>[];
     for (var i = 1; i < sessions.length; i++) {
@@ -212,9 +213,10 @@ class AdaptiveMemoryService {
       if (previousEnd == null || currentEnd == null) continue;
       final days = currentEnd.difference(previousEnd).inDays;
       if (days <= 0) continue;
-      // Gap i joins round i-1 to round i; round i-1's interval is the target
-      // the schedule promised for surviving that gap.
-      final targetIndex = (i - 1).clamp(0, seeds.length - 1);
+      // The earlier session's own chain link is the target the schedule
+      // promised for surviving that gap - not its position in the list.
+      final targetIndex =
+          ((sessions[i - 1].reviewRound ?? i) - 1).clamp(0, seeds.length - 1);
       gaps.add(_Gap(days: days, targetDays: seeds[targetIndex]));
     }
     return gaps;

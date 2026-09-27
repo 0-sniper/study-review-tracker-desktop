@@ -5,17 +5,19 @@ import 'adaptive_memory_service.dart';
 
 /// Builds an inspectable spaced-review plan from recorded sessions.
 ///
-/// The plan is **per lesson, not per session**: each lesson contributes at
-/// most ONE active item, anchored to its most recent flagged session. That is
-/// the replacement model - reviewing a lesson replaces its old queue item
-/// with the next due date instead of stacking a new row beside the stale one.
-/// (The previous per-session plan kept an item for every flagged session
-/// forever, so the row the user just reviewed from stayed behind as an
-/// "overdue" entry and the queue grew without bound as history grew.)
+/// The plan is **per session, chained by round**: every flagged session
+/// carries its own explicit chain link ([ReviewSession.reviewRound]), and
+/// each link produces exactly one queue item - due at the session's end
+/// plus the adaptive interval for its round. An overdue debt is therefore
+/// never swallowed by newer reviews of the same lesson: it stays in the
+/// queue until it is checked off (which unflags it) or removed, and checking
+/// it off records round r+1, so the next item always follows the configured
+/// schedule instead of jumping positionally.
 ///
-/// Session identity is still preserved on the item ([DueReview.sessionId] is
-/// the lesson's latest flagged session), so the queue can open or remove the
-/// exact row behind it.
+/// Sessions without a round (synced from older clients) continue their
+/// lesson's chain after the highest explicit round, oldest first - old
+/// unreviewed material surfaces as overdue rather than queuing at "round
+/// null".
 class ReviewScheduleService {
   const ReviewScheduleService({AdaptiveMemoryService? adaptiveMemoryService})
       : adaptiveMemoryService =
@@ -26,12 +28,14 @@ class ReviewScheduleService {
   /// handoff; callers never need to touch it.
   final AdaptiveMemoryService adaptiveMemoryService;
 
-  /// Builds one next-review item per lesson from its latest flagged session.
+  /// Builds one queue item per flagged session, each on its own chain link.
   ///
   /// A lesson with no flagged sessions produces no item (an unchecked
   /// session must not create a queue entry). Each item's due date is the
-  /// end of the lesson's latest flagged session plus the adaptive interval
-  /// for the round that next review would be.
+  /// session's end plus the adaptive interval for its round; the ease model
+  /// only ever sees the history up to and including that session, so an
+  /// old debt is judged by what was known when it came due - never by
+  /// reviews recorded after it.
   List<DueReview> buildSchedule({
     required List<Lesson> lessons,
     required List<ReviewSession> sessions,
@@ -56,37 +60,39 @@ class ReviewScheduleService {
       final ordered = [...entry.value]
         ..sort((a, b) => a.endTime.compareTo(b.endTime));
 
-      // The plan item rides on the LATEST flagged session. Everything older
-      // is history that has already been reviewed - it must not resurrect a
-      // stale queue row.
-      var latest = ordered.last;
-      var latestEnd = DateTime.tryParse(latest.endTime);
-      for (final session in ordered.reversed) {
-        final end = DateTime.tryParse(session.endTime);
-        if (end == null) continue;
-        latest = session;
-        latestEnd = end;
-        break;
+      // Explicit rounds stand; round-less rows (older sync payloads)
+      // continue the chain after the highest explicit round, oldest first.
+      var autoRound = ordered
+          .map((session) => session.reviewRound ?? 0)
+          .fold(0, (a, b) => a > b ? a : b);
+      final rounds = <int>[];
+      for (final session in ordered) {
+        final round = session.reviewRound ?? ++autoRound;
+        rounds.add(round);
       }
-      if (latestEnd == null) continue;
 
-      final interval = adaptiveMemoryService.nextInterval(
-        flaggedSessions: ordered,
-        baseIntervalsDays: safeIntervals,
-        nextIndex: ordered.length,
-      );
-      plan.add(
-        DueReview(
-          lesson: lesson,
-          dueAt: latestEnd.add(Duration(days: interval.intervalDays)),
-          sessionId: latest.sessionId,
-          title: latest.notes,
-          lastReviewed: latestEnd,
-          reviewCount: ordered.length,
-          intervalDays: interval.intervalDays,
-          intervalSource: interval.source,
-        ),
-      );
+      for (var index = 0; index < ordered.length; index++) {
+        final session = ordered[index];
+        final completedAt = DateTime.tryParse(session.endTime);
+        if (completedAt == null) continue;
+        final interval = adaptiveMemoryService.nextInterval(
+          flaggedSessions: ordered.sublist(0, index + 1),
+          baseIntervalsDays: safeIntervals,
+          nextIndex: rounds[index] - 1,
+        );
+        plan.add(
+          DueReview(
+            lesson: lesson,
+            dueAt: completedAt.add(Duration(days: interval.intervalDays)),
+            sessionId: session.sessionId,
+            title: session.notes,
+            lastReviewed: completedAt,
+            reviewCount: rounds[index],
+            intervalDays: interval.intervalDays,
+            intervalSource: interval.source,
+          ),
+        );
+      }
     }
 
     plan.sort((a, b) => a.dueAt.compareTo(b.dueAt));

@@ -37,14 +37,16 @@ shipped in a release build.
   surfaces muddy the page); trend line, heatmap, and average line are pinned
   to the classic `ChartColors` teal so data visuals never follow the brand
   color again. Only the latest-day ring uses the brand primary.
-- **Adaptive memory (SM-2-lite) + per-lesson queue** - sessions carry an
+- **Adaptive memory (SM-2-lite) + chained queue** - sessions carry an
   optional self-rating (0 = forgot, 1 = normal, 2 = easy, asked once after
-  each flagged save, DB v8); `AdaptiveMemoryService` scales the lesson's
-  base intervals by an ease factor from ratings (or real review gaps when
-  unrated), replacing the geometric toggle. The plan is one item per lesson
-  anchored to its latest flagged session, so checking off a row replaces it
-  with the next due date instead of stacking stale rows; the queue shows
-  each item's interval and its source, plus an overdue-age line.
+  each flagged save, DB v8) and an explicit chain round (DB v9, backfilled).
+  `AdaptiveMemoryService` scales the lesson's base intervals by an ease
+  factor from ratings (or real review gaps when unrated). The plan is one
+  item per flagged session on its own round: an overdue debt is never
+  swallowed by newer reviews - it stays until checked off, and checking off
+  round k records round k+1, so the next item always follows the configured
+  schedule. Complete/undo run in single transactions; the queue shows each
+  item's interval and its source, plus an overdue-age line.
 
 Rebuild against `study-review-tracker-audit-v1.5.14.md`, the full desktop
 audit of v1.5.14. Nothing in this entry has been compiled or run - there is

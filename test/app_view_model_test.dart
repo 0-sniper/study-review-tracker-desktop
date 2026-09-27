@@ -221,9 +221,8 @@ void main() {
       expect(result.completedSessionId, isNotNull);
       // The checked item left the due queue ...
       expect(viewModel.dueReviews, isEmpty);
-      // ... and the lesson's row was REPLACED by the next review: still one
-      // plan item, now anchored to the just-recorded session with
-      // reviewCount 2 (shown as «مرور ۳»), due ~45+ days out.
+      // ... and the chain advanced exactly one link: the settled round-1
+      // row is unflagged, the new round-2 row quotes seed[1] (14 days).
       expect(viewModel.scheduledReviews, hasLength(1));
       final next = viewModel.scheduledReviews.single;
       expect(next.reviewCount, 2);
@@ -232,15 +231,15 @@ void main() {
         next.dueAt.isAfter(DateTime.now().add(const Duration(days: 6))),
         isTrue,
       );
-      // History keeps both rows, both still flagged: the recorded 15 minutes
-      // and the 20-minute source both count as review.
+      // History keeps both rows. The split follows the flag: the recorded
+      // 15 minutes count as review, the unflagged source as study.
       expect(viewModel.historyTotal, 2);
       expect(viewModel.overallStats?.totalSeconds, 35 * 60);
       expect(
         viewModel.overallStats?.reviewSeconds,
-        35 * 60,
+        AppViewModel.quickReviewMinutes * 60,
       );
-      expect(viewModel.overallStats?.studySeconds, 0);
+      expect(viewModel.overallStats?.studySeconds, 20 * 60);
 
       // Undo deletes the recorded session and hands the anchor back to the
       // source row.
@@ -256,7 +255,8 @@ void main() {
     },
   );
 
-  test('rateReview records the rating and rebuilds the plan', () async {    final lessonId = (await viewModel.lessonRepository.create(
+  test('rateReview records the rating and rebuilds the plan', () async {
+    final lessonId = (await viewModel.lessonRepository.create(
       'ریاضی',
       null,
       null,

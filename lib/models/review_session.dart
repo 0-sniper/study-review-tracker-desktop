@@ -13,6 +13,14 @@ class ReviewSession {
   /// sessions - including every row recorded before this field existed, so
   /// the column can be added without a data backfill.
   final int? quality;
+
+  /// The review round of this session within its lesson (1-based). Only
+  /// flagged sessions carry a round: it is the chain link - completing a
+  /// round-k item records round k+1, so the next interval always follows
+  /// the configured schedule instead of jumping positionally. Null for
+  /// plain study sessions and rows predating the column (backfilled for
+  /// flagged rows on upgrade).
+  final int? reviewRound;
   final String? notes;
   final String createdAt;
   final String? updatedAt;
@@ -28,6 +36,7 @@ class ReviewSession {
     required this.durationSeconds,
     this.countsAsReview = false,
     this.quality,
+    this.reviewRound,
     this.notes,
     required this.createdAt,
     this.updatedAt,
@@ -45,6 +54,7 @@ class ReviewSession {
       durationSeconds: map['duration_seconds'] as int,
       countsAsReview: (map['counts_as_review'] as int? ?? 0) != 0,
       quality: map['quality'] as int?,
+      reviewRound: map['review_round'] as int?,
       notes: map['notes'] as String?,
       createdAt: map['created_at'] as String,
       updatedAt: map['updated_at'] as String?,

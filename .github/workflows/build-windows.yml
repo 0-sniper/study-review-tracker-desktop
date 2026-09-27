@@ -80,12 +80,25 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath StudyReviewTracker-Windows-x64.zip -Force
 
-      - name: Create draft release
+      # Every manual build gets its own KEPT, published release:
+      # tag = pubspec version + short SHA, unique per commit, so builds
+      # accumulate instead of overwriting each other. Created via the API,
+      # which - unlike pushing a tag - does not re-trigger this workflow.
+      - name: Resolve build tag
+        id: build_tag
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*(.+)$').Matches[0].Groups[1].Value.Trim()
+          $sha = '${{ github.sha }}'.Substring(0, 7)
+          $tag = "v$version-$sha".Replace('+', '-')
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Create kept release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Study Review Tracker ${{ github.ref_name }}
-          draft: true
+          tag_name: ${{ steps.build_tag.outputs.tag }}
+          name: Study Review Tracker ${{ steps.build_tag.outputs.tag }}
+          draft: false
           files: StudyReviewTracker-Windows-x64.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -121,12 +134,21 @@ jobs:
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk StudyReviewTracker-Android-arm64-v8a.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk StudyReviewTracker-Android-armeabi-v7a.apk
 
-      - name: Add Android assets to draft release
+      - name: Resolve build tag
+        id: build_tag
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*(.+)$').Matches[0].Groups[1].Value.Trim()
+          $sha = '${{ github.sha }}'.Substring(0, 7)
+          $tag = "v$version-$sha".Replace('+', '-')
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Add Android assets to kept release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Study Review Tracker ${{ github.ref_name }}
-          draft: true
+          tag_name: ${{ steps.build_tag.outputs.tag }}
+          name: Study Review Tracker ${{ steps.build_tag.outputs.tag }}
+          draft: false
           files: |
             StudyReviewTracker-Android-arm64-v8a.apk
             StudyReviewTracker-Android-armeabi-v7a.apk

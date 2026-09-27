@@ -24,6 +24,7 @@ class _FailingReviewRepository extends ReviewRepository {
     Duration? activeDuration,
     bool countsAsReview = true,
     int? quality,
+    int? reviewRound,
     String? notes,
   }) async {
     createCalls++;
