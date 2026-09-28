@@ -4,6 +4,52 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
+## [Unreleased] - deep review hardening (phases 0-4)
+
+### Added
+
+- **Full-fidelity JSON backup** - menu entries «پشتیبان کامل (JSON)» and
+  «بازیابی پشتیبان»: exports every lesson/session column CSV drops (sync
+  ids, flags, ratings, chain rounds, tombstones) to a user-chosen file, and
+  restores with a preview-then-confirm merge (sync-id keyed, newer
+  `updated_at` wins, same-named lessons suffixed). The only copy that
+  survives a lost database file.
+- **Queue widget coverage** - the overdue debt renders with its interval and
+  overdue age beside the upcoming item; check-off hands the exact row to the
+  callback and undo pairs recorded + source ids.
+- **Theme/nav coverage** - both brightnesses assert their surfaces; the
+  narrow nav bar asserts Persian labels, callbacks, and screen-reader
+  semantics.
+
+### Fixed
+
+- **Chain fork via timed start** - a timed session launched from a queue item
+  settles that exact debt on save (cancel leaves it); the marker is
+  single-consume.
+- **Double-tap completion** - `recordCompletion` refuses an already-settled
+  source and rolls its insert back instead of recording a duplicate link.
+- **v9 backfill renumbering** - only NULL rounds are filled, so a
+  downgrade-upgrade cycle never renumbers stable chains; v8 migrates first.
+- **Sync blind spots** - `prepare` mints missing sync ids (pre-sync rows
+  become syncable), review conflicts include lesson moves, unparseable remote
+  dates skip the record instead of storing epoch 1970.
+- **Queue sub-row overflow** - the detail line wraps instead of striping on
+  narrow panels.
+- **Version display** - UI shows 1.5.31 matching pubspec (was 1.5.30).
+
+### Changed
+
+- Single `assignChainRounds` rule shared by schedule builder and gap model;
+  single overdue predicate (`dueItems`); single `AppBreakpoints`;
+  `GlassNavTab` + semantics shared by both nav bars (`nav_pill.dart`);
+  shortcuts/diagnostics/queue-remove share dialog shells; CSV/Excel gain
+  queue/rating/round columns; overlay follows the saved theme; picker,
+  drawer, bottom-sheet, and focus themes added; dead Roboto asset removed.
+- `create()` validates quality/round and assigns `max+1` atomically;
+  `update`/`setQuality` validate; lesson delete documents tombstone-by-join.
+- Injectable clocks in both view models: timing tests advance fake time
+  (~40s of real sleeps removed) and history tests freeze a Wednesday noon.
+
 ## [1.5.14+34] - Unreleased
 
 ### Added
