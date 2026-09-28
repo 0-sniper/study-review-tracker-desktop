@@ -1,13 +1,17 @@
 import 'dart:io' show Platform;
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/formatting/fa_format.dart';
 import '../core/logging/app_logger.dart';
+import '../data/exceptions.dart';
 import '../data/review_repository.dart';
+import '../models/lesson.dart';
 import '../models/review_session.dart';
 import '../services/auto_import_service.dart';
+import '../services/backup_service.dart';
 import '../services/export_service.dart';
 import '../services/import_service.dart';
 import '../view_models/app_view_model.dart';
@@ -32,6 +36,7 @@ class DataActionsController {
   final void Function(String message) onMessage;
 
   final ExportService _exportService = const ExportService();
+  final BackupService _backupService = const BackupService();
   bool _autoImportInFlight = false;
 
   /// Asks whether imported sessions should enter the review plan, then runs the
@@ -111,6 +116,138 @@ class DataActionsController {
         successMessage: 'خروجی Excel ذخیره شد.',
         logLabel: 'Excel export',
       );
+
+  /// Full-fidelity backup to a user-chosen JSON file: the only copy that
+  /// survives a lost database, and a device-migration path.
+  Future<void> exportBackup() async {
+    late final List<ReviewSession> sessions;
+    try {
+      sessions = await reviewRepository.getAll();
+    } catch (e) {
+      AppLogger.instance
+          .warning('Backup export failed reading sessions', error: e);
+      onMessage('خواندن سابقه برای پشتیبان ناموفق بود: $e');
+      return;
+    }
+    final lessons = viewModel.lessons;
+    if (lessons.isEmpty && sessions.isEmpty) {
+      onMessage('هنوز داده‌ای برای پشتیبان‌گیری ثبت نشده است.');
+      return;
+    }
+    try {
+      final saved = await _backupService.exportBackupFile(
+        lessons: lessons,
+        sessions: sessions,
+        lessonSyncIdByLessonId: {
+          for (final Lesson lesson in lessons)
+            if (lesson.lessonId != null && lesson.syncId != null)
+              lesson.lessonId!: lesson.syncId!,
+        },
+      );
+      if (saved) onMessage('فایل پشتیبان ذخیره شد.');
+    } catch (e) {
+      AppLogger.instance.warning('Backup export failed', error: e);
+      onMessage('ساخت پشتیبان ناموفق بود: $e');
+    }
+  }
+
+  /// Restores a JSON backup file: pick, preview counts, confirm, merge.
+  /// Merge is by sync id with newer `updated_at` winning, so importing twice
+  /// or importing your own export is safe.
+  Future<void> importBackup(BuildContext context) async {
+    final XFile file;
+    try {
+      final picked = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'پشتیبان JSON', extensions: ['json']),
+        ],
+      );
+      if (picked == null) return; // user cancelled
+      file = picked;
+    } catch (e) {
+      onMessage('انتخاب فایل ناموفق بود: $e');
+      return;
+    }
+    final BackupContents contents;
+    try {
+      contents = await _backupService.decodeBackupText(
+        await file.readAsString(),
+      );
+    } catch (e) {
+      AppLogger.instance.warning('Backup decode failed', error: e);
+      onMessage(
+        e is ValidationException
+            ? e.message
+            : 'خواندن پشتیبان ناموفق بود: $e',
+      );
+      return;
+    }
+    final BackupApplyResult preview;
+    try {
+      preview = await _backupService.previewBackup(
+        reviewRepository.db,
+        contents,
+      );
+    } catch (e) {
+      AppLogger.instance.warning('Backup preview failed', error: e);
+      onMessage('بررسی پشتیبان ناموفق بود: $e');
+      return;
+    }
+    if (!context.mounted) return;
+    final confirmed = await _askBackupConfirm(context, preview);
+    if (confirmed != true || !context.mounted) return;
+    try {
+      final result = await _backupService.applyBackup(
+        reviewRepository.db,
+        contents,
+      );
+      await viewModel.refresh();
+      onMessage(summarizeBackup(result));
+    } catch (e) {
+      AppLogger.instance.warning('Backup import failed', error: e);
+      onMessage('بازیابی پشتیبان ناموفق بود: $e');
+    }
+  }
+
+  Future<bool?> _askBackupConfirm(
+    BuildContext context,
+    BackupApplyResult preview,
+  ) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('بازیابی پشتیبان'),
+        content: Text(summarizeBackup(preview, preview: true)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('بازیابی'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String summarizeBackup(BackupApplyResult result, {bool preview = false}) {
+    if (result.isEmpty && result.skipped == 0) {
+      return 'پشتیبان با داده‌های فعلی یکسان است؛ چیزی تغییر نکرد.';
+    }
+    final verb = preview ? 'خواهد شد' : 'شد';
+    final parts = <String>[
+      '${faNum(result.lessonsAdded)} درس افزوده $verb',
+      '${faNum(result.lessonsUpdated)} درس به‌روز $verb',
+      '${faNum(result.sessionsAdded)} مرور افزوده $verb',
+      '${faNum(result.sessionsUpdated)} مرور به‌روز $verb',
+    ];
+    if (result.skipped > 0) {
+      parts.add('${faNum(result.skipped)} ردیف نادیده گرفته $verb');
+    }
+    return parts.join(' \u00b7 ');
+  }
 
   Future<void> _export({
     required Future<bool> Function(List<ReviewSession> sessions) build,

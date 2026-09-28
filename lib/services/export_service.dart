@@ -24,7 +24,18 @@ const List<String> _headers = [
   'زمان پایان',
   'مدت (دقیقه)',
   'یادداشت',
+  'در صف مرور',
+  'بازخورد',
+  'راند',
 ];
+
+/// Persian labels for the post-session self-rating, shared by CSV and Excel.
+String _qualityLabel(int? quality) => switch (quality) {
+      0 => 'فراموش شد',
+      1 => 'عادی',
+      2 => 'آسان',
+      _ => '—',
+    };
 
 /// One export row, already formatted. Only primitives cross the isolate
 /// boundary, so the heavy CSV/XLSX assembly can run off the UI thread.
@@ -36,6 +47,9 @@ class _ExportRow {
     required this.endTime,
     required this.minutes,
     required this.notes,
+    required this.inQueue,
+    required this.quality,
+    required this.round,
   });
 
   final String lessonName;
@@ -44,6 +58,9 @@ class _ExportRow {
   final String endTime;
   final double minutes;
   final String notes;
+  final bool inQueue;
+  final int? quality;
+  final int? round;
 
   List<String> get cells => [
         lessonName,
@@ -52,6 +69,9 @@ class _ExportRow {
         endTime,
         minutes.toStringAsFixed(1),
         notes,
+        inQueue ? 'بله' : 'خیر',
+        _qualityLabel(quality),
+        round?.toString() ?? '—',
       ];
 }
 
@@ -67,6 +87,9 @@ List<_ExportRow> _toExportRows(List<ReviewSession> sessions) {
             endTime: faTimePlain(end),
             minutes: double.parse((s.durationSeconds / 60).toStringAsFixed(1)),
             notes: s.notes ?? '',
+            inQueue: s.countsAsReview,
+            quality: s.quality,
+            round: s.reviewRound,
           ),
   ];
 }
@@ -169,6 +192,9 @@ Uint8List _buildExcelBytes(List<_ExportRow> rows) {
       xls.TextCellValue(row.endTime),
       xls.DoubleCellValue(row.minutes),
       xls.TextCellValue(row.notes),
+      xls.TextCellValue(row.inQueue ? 'بله' : 'خیر'),
+      xls.TextCellValue(_qualityLabel(row.quality)),
+      xls.TextCellValue(row.round?.toString() ?? '—'),
     ]);
   }
 

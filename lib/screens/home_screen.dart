@@ -37,6 +37,8 @@ enum _MenuAction {
   importCsv,
   exportCsv,
   exportExcel,
+  exportBackup,
+  importBackup,
   enableAutoSync,
   reviewCloudSync,
   cycleTheme,
@@ -497,6 +499,16 @@ class _HomeScreenState extends State<HomeScreen>
       label: 'خروجی Excel',
     ),
     _MenuEntry(
+      action: _MenuAction.exportBackup,
+      icon: Icons.save_outlined,
+      label: 'پشتیبان کامل (JSON)',
+    ),
+    _MenuEntry(
+      action: _MenuAction.importBackup,
+      icon: Icons.restore_outlined,
+      label: 'بازیابی پشتیبان',
+    ),
+    _MenuEntry(
       action: _MenuAction.enableAutoSync,
       icon: Icons.sync,
       label: 'فعال‌سازی همگام‌سازی خودکار از Downloads',
@@ -540,6 +552,12 @@ class _HomeScreenState extends State<HomeScreen>
         break;
       case _MenuAction.exportExcel:
         _dataActions.exportExcel();
+        break;
+      case _MenuAction.exportBackup:
+        _dataActions.exportBackup();
+        break;
+      case _MenuAction.importBackup:
+        _dataActions.importBackup(context);
         break;
       case _MenuAction.enableAutoSync:
         _dataActions.enableAutoSync();

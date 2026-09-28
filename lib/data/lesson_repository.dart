@@ -123,6 +123,14 @@ class LessonRepository {
   }
 
   /// A soft delete keeps a tombstone so another device can synchronize it.
+  ///
+  /// Only the lesson row is tombstoned - its sessions stay untouched. Every
+  /// read path joins lessons with `deleted_at IS NULL` (see
+  /// [ReviewRepository]'s `_activeSessions`), so the sessions vanish from
+  /// history, statistics, and the queue together with their lesson, and sync
+  /// carries the same lesson tombstone to other devices where the same join
+  /// hides them. Deleting the sessions too would destroy restorable history
+  /// for no visible difference.
   Future<void> delete(int lessonId) async {
     final now = DateTime.now().toUtc().toIso8601String();
     final count = await db.update(

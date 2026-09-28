@@ -1,0 +1,257 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:study_review_tracker/data/app_database.dart';
+import 'package:study_review_tracker/data/exceptions.dart';
+import 'package:study_review_tracker/models/lesson.dart';
+import 'package:study_review_tracker/models/review_session.dart';
+import 'package:study_review_tracker/services/backup_service.dart';
+
+/// The JSON backup is the only copy that survives a lost database file, so
+/// its round-trip fidelity (flags, ratings, rounds, tombstones) and its
+/// merge rules (newer wins, never duplicating by sync id) are tested here.
+void main() {
+  sqfliteFfiInit();
+  const service = BackupService();
+
+  late AppDatabase appDatabase;
+
+  setUp(() async {
+    appDatabase = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+  });
+
+  tearDown(() async {
+    await appDatabase.close();
+  });
+
+  Map<String, Object?> lesson({
+    String syncId = 'lesson-1',
+    String name = 'فیزیک',
+    String updatedAt = '2026-08-20T10:00:00.000Z',
+  }) =>
+      {
+        'syncId': syncId,
+        'name': name,
+        'category': null,
+        'description': null,
+        'isArchived': false,
+        'createdAt': '2026-08-01T10:00:00.000Z',
+        'updatedAt': updatedAt,
+        'deletedAt': null,
+      };
+
+  Map<String, Object?> review({
+    String syncId = 'review-1',
+    String? lessonSyncId = 'lesson-1',
+    String startTime = '2026-08-20T09:00:00.000Z',
+    String endTime = '2026-08-20T09:20:00.000Z',
+    bool countsAsReview = true,
+    int? quality = 2,
+    int? reviewRound = 3,
+    String updatedAt = '2026-08-20T10:00:00.000Z',
+  }) =>
+      {
+        'syncId': syncId,
+        'lessonSyncId': lessonSyncId,
+        'startTime': startTime,
+        'endTime': endTime,
+        'durationSeconds': 1200,
+        'countsAsReview': countsAsReview,
+        'quality': quality,
+        'reviewRound': reviewRound,
+        'title': 'فصل ۲',
+        'createdAt': '2026-08-20T09:20:00.000Z',
+        'updatedAt': updatedAt,
+        'deletedAt': null,
+      };
+
+  BackupContents contents({
+    List<Map<String, Object?>> lessons = const [],
+    List<Map<String, Object?>> reviews = const [],
+  }) =>
+      BackupContents(lessons: lessons, reviews: reviews, skippedEntries: 0);
+
+  test('model maps carry every fidelity column', () {
+    const lessonModel = Lesson(
+      syncId: 'lesson-1',
+      name: 'فیزیک',
+      createdAt: '2026-08-01T10:00:00.000Z',
+    );
+    const sessionModel = ReviewSession(
+      syncId: 'review-1',
+      lessonId: 1,
+      startTime: '2026-08-20T09:00:00.000Z',
+      endTime: '2026-08-20T09:20:00.000Z',
+      durationSeconds: 1200,
+      countsAsReview: true,
+      quality: 2,
+      reviewRound: 3,
+      createdAt: '2026-08-20T09:20:00.000Z',
+    );
+
+    final lessonMap = BackupService.lessonBackupMapForTest(lessonModel);
+    final reviewMap =
+        BackupService.reviewBackupMapForTest(sessionModel, 'lesson-1');
+
+    expect(lessonMap['syncId'], 'lesson-1');
+    expect(reviewMap['countsAsReview'], isTrue);
+    expect(reviewMap['quality'], 2);
+    expect(reviewMap['reviewRound'], 3);
+    expect(reviewMap['lessonSyncId'], 'lesson-1');
+  });
+
+  test('apply inserts lessons and sessions with full fidelity', () async {
+    final result = await service.applyBackup(
+      appDatabase.db,
+      contents(
+        lessons: [lesson()],
+        reviews: [review()],
+      ),
+    );
+
+    expect(result.lessonsAdded, 1);
+    expect(result.sessionsAdded, 1);
+
+    final stored = await appDatabase.db.query('review_sessions');
+    expect(stored, hasLength(1));
+    expect(stored.single['counts_as_review'], 1);
+    expect(stored.single['quality'], 2);
+    expect(stored.single['review_round'], 3);
+    expect(stored.single['duration_seconds'], 1200);
+  });
+
+  test('re-applying the same backup changes nothing', () async {
+    final data = contents(
+      lessons: [lesson()],
+      reviews: [review()],
+    );
+    await service.applyBackup(appDatabase.db, data);
+    final second = await service.applyBackup(appDatabase.db, data);
+
+    expect(second.isEmpty, isTrue);
+    expect(await appDatabase.db.query('lessons'), hasLength(1));
+    expect(await appDatabase.db.query('review_sessions'), hasLength(1));
+  });
+
+  test('newer incoming rows update, older ones do not', () async {
+    await service.applyBackup(
+      appDatabase.db,
+      contents(
+        lessons: [lesson()],
+        reviews: [review()],
+      ),
+    );
+
+    final newer = await service.applyBackup(
+      appDatabase.db,
+      contents(
+        lessons: [
+          lesson(name: 'فیزیک ۲', updatedAt: '2026-08-25T10:00:00.000Z'),
+        ],
+        reviews: [
+          review(quality: 0, updatedAt: '2026-08-25T10:00:00.000Z'),
+        ],
+      ),
+    );
+    expect(newer.lessonsUpdated, 1);
+    expect(newer.sessionsUpdated, 1);
+
+    final stale = await service.applyBackup(
+      appDatabase.db,
+      contents(
+        lessons: [lesson(name: 'قدیمی')],
+        reviews: [review(quality: 1)],
+      ),
+    );
+    expect(stale.isEmpty, isTrue);
+
+    final lessons = await appDatabase.db.query('lessons');
+    expect(lessons.single['name'], 'فیزیک ۲');
+    final reviews = await appDatabase.db.query('review_sessions');
+    expect(reviews.single['quality'], 0);
+  });
+
+  test('reviews without a known lesson or valid dates are skipped', () async {
+    final result = await service.applyBackup(
+      appDatabase.db,
+      contents(
+        lessons: [lesson()],
+        reviews: [
+          review(syncId: 'orphan', lessonSyncId: 'missing'),
+          review(
+            syncId: 'bad-date',
+            startTime: 'not-a-date',
+            endTime: 'not-a-date-either',
+          ),
+        ],
+      ),
+    );
+
+    expect(result.sessionsAdded, 0);
+    expect(result.skipped, 2);
+    expect(await appDatabase.db.query('review_sessions'), isEmpty);
+  });
+
+  test('a same-named live lesson is suffixed instead of failing', () async {
+    await appDatabase.db.insert('lessons', {
+      'sync_id': 'local-lesson',
+      'name': 'فیزیک',
+      'created_at': '2026-08-01T10:00:00.000Z',
+      'updated_at': '2026-08-01T10:00:00.000Z',
+    });
+
+    final result = await service.applyBackup(
+      appDatabase.db,
+      contents(lessons: [lesson()]),
+    );
+
+    expect(result.lessonsAdded, 1);
+    final names = await appDatabase.db.query(
+      'lessons',
+      columns: ['name'],
+      orderBy: 'lesson_id ASC',
+    );
+    expect(
+      names.map((row) => row['name']).toList(),
+      ['فیزیک', 'فیزیک (2)'],
+    );
+  });
+
+  test('preview counts without writing anything', () async {
+    final preview = await service.previewBackup(
+      appDatabase.db,
+      contents(
+        lessons: [lesson()],
+        reviews: [review()],
+      ),
+    );
+
+    expect(preview.lessonsAdded, 1);
+    expect(preview.sessionsAdded, 1);
+    expect(await appDatabase.db.query('lessons'), isEmpty);
+    expect(await appDatabase.db.query('review_sessions'), isEmpty);
+  });
+
+  test('decode rejects garbage, foreign files, and wrong versions', () async {
+    await expectLater(
+      service.decodeBackupText('not json at all'),
+      throwsA(isA<ValidationException>()),
+    );
+    await expectLater(
+      service.decodeBackupText(
+        jsonEncode({'format': 'something-else', 'version': 1}),
+      ),
+      throwsA(isA<ValidationException>()),
+    );
+    await expectLater(
+      service.decodeBackupText(
+        jsonEncode({'format': backupFormatTag, 'version': 99}),
+      ),
+      throwsA(isA<ValidationException>()),
+    );
+  });
+}

@@ -185,6 +185,10 @@ class FirestoreSyncService {
 
     final backupId = newSyncId();
     final now = DateTime.now().toUtc();
+    // Rows written before sync ids existed (or by very old clients) would
+    // otherwise be ignored forever - compare and upload both key on sync_id.
+    // Minting ids here makes them first-class syncable rows.
+    await _repairMissingSyncIds(now.toIso8601String());
     final lessons = await database.query('lessons');
     final reviews = await database.query('review_sessions');
     final payload = await compute(_encodeBackupPayload, <String, Object?>{
@@ -225,12 +229,61 @@ class FirestoreSyncService {
       changes: changes,
     );
     _compareCollection(
-      localRows: reviews,
+      // Conflict detection compares the lesson link too (a moved review used
+      // to be invisible), so resolve local ids to sync ids first.
+      localRows: _withLessonSyncIds(lessons, reviews),
       remoteRows: remoteReviews,
       entity: SyncEntity.review,
       changes: changes,
     );
     return SyncPreview(backupId: backupId, changes: changes, createdAt: now);
+  }
+
+  /// Copies of [reviews] with the lesson's sync id attached under
+  /// `lessonSyncId`, matching the shape [_reviewPayload] uploads.
+  List<Map<String, Object?>> _withLessonSyncIds(
+    List<Map<String, Object?>> lessons,
+    List<Map<String, Object?>> reviews,
+  ) {
+    final lessonSyncIdByLessonId = <int, String>{
+      for (final row in lessons)
+        if (row['lesson_id'] is int && row['sync_id'] is String)
+          row['lesson_id'] as int: row['sync_id'] as String,
+    };
+    return [
+      for (final row in reviews)
+        {
+          ...row,
+          'lessonSyncId': lessonSyncIdByLessonId[row['lesson_id']],
+        },
+    ];
+  }
+
+  /// Mints sync ids for rows that lack one, so pre-sync-era data is uploaded
+  /// instead of silently skipped. Returns the number of repaired rows.
+  Future<int> _repairMissingSyncIds(String nowIso) async {
+    var repaired = 0;
+    const targets = {
+      'lessons': 'lesson_id',
+      'review_sessions': 'session_id',
+    };
+    for (final entry in targets.entries) {
+      final missing = await database.query(
+        entry.key,
+        columns: [entry.value],
+        where: 'sync_id IS NULL',
+      );
+      for (final row in missing) {
+        await database.update(
+          entry.key,
+          {'sync_id': newSyncId(), 'updated_at': nowIso},
+          where: '${entry.value} = ?',
+          whereArgs: [row[entry.value]],
+        );
+        repaired++;
+      }
+    }
+    return repaired;
   }
 
   /// The pure comparison step of [prepare], without Firebase or SQLite.
@@ -403,7 +456,8 @@ class FirestoreSyncService {
     Map<String, Object?> local,
     Map<String, dynamic> remote,
   ) {
-    return local['start_time'] != remote['startTime'] ||
+    return local['lessonSyncId'] != remote['lessonSyncId'] ||
+        local['start_time'] != remote['startTime'] ||
         local['end_time'] != remote['endTime'] ||
         (local['duration_seconds'] as int? ?? 0) !=
             ((remote['durationSeconds'] as num?)?.toInt() ?? 0) ||
@@ -661,15 +715,17 @@ class FirestoreSyncService {
     final name = (rawName is String ? rawName : kUnnamedRemoteLesson).trim();
     final rawCategory = data['category'];
     final rawDescription = data['description'];
+    final nowIso = DateTime.now().toUtc().toIso8601String();
     final values = {
       'sync_id': syncId,
       'name': name.isEmpty ? kUnnamedRemoteLesson : name,
       'category': rawCategory is String ? rawCategory : null,
       'description': rawDescription is String ? rawDescription : null,
       'is_archived': data['isArchived'] == true ? 1 : 0,
-      'created_at': _iso(data['createdAt']),
-      'updated_at': _iso(data['updatedAt']),
-      'deleted_at': data['deletedAt'] == null ? null : _iso(data['deletedAt']),
+      'created_at': _isoOrNull(data['createdAt']) ?? nowIso,
+      'updated_at': _isoOrNull(data['updatedAt']) ?? nowIso,
+      'deleted_at':
+          data['deletedAt'] == null ? null : _isoOrNull(data['deletedAt']),
     };
 
     // lessons.name is COLLATE NOCASE UNIQUE. A remote lesson whose name
@@ -759,11 +815,21 @@ class FirestoreSyncService {
     final rawDuration = data['durationSeconds'];
     final rawTitle = data['title'];
     final rawNotes = data['notes'];
+    // Start/end are the row's identity for dedup, bucketing, and the plan -
+    // a review without parseable times is unusable, so skip it instead of
+    // storing a 1970 epoch that would surface as ancient history.
+    final startTime = _isoOrNull(data['startTime']);
+    final endTime = _isoOrNull(data['endTime']);
+    if (startTime == null || endTime == null) {
+      debugPrint('Skipping remote review $syncId: unparseable start/end time');
+      return false;
+    }
+    final nowIso = DateTime.now().toUtc().toIso8601String();
     final values = {
       'sync_id': syncId,
       'lesson_id': lesson.first['lesson_id'],
-      'start_time': _iso(data['startTime']),
-      'end_time': _iso(data['endTime']),
+      'start_time': startTime,
+      'end_time': endTime,
       'duration_seconds': rawDuration is num ? rawDuration.toInt() : 0,
       'counts_as_review': data['countsAsReview'] == true ? 1 : 0,
       // Nullable and additive: rows written by older clients simply carry
@@ -775,9 +841,10 @@ class FirestoreSyncService {
       'notes': rawTitle is String
           ? rawTitle
           : (rawNotes is String ? rawNotes : null),
-      'created_at': _iso(data['createdAt']),
-      'updated_at': _iso(data['updatedAt']),
-      'deleted_at': data['deletedAt'] == null ? null : _iso(data['deletedAt']),
+      'created_at': _isoOrNull(data['createdAt']) ?? nowIso,
+      'updated_at': _isoOrNull(data['updatedAt']) ?? nowIso,
+      'deleted_at':
+          data['deletedAt'] == null ? null : _isoOrNull(data['deletedAt']),
     };
     try {
       if (existing.isEmpty) {
@@ -870,17 +937,15 @@ class FirestoreSyncService {
     return DateTime.tryParse(value)?.toUtc();
   }
 
-  /// Never throws: unparseable values collapse to the epoch instead of
-  /// aborting the shared apply transaction around the record.
-  String _iso(Object? value) {
+  /// Null for missing or unparseable values, so callers can skip the record
+  /// instead of storing a 1970 epoch that would surface as ancient history.
+  String? _isoOrNull(Object? value) {
     if (value is Timestamp) return value.toDate().toUtc().toIso8601String();
     if (value is DateTime) return value.toUtc().toIso8601String();
     if (value is String) {
-      return DateTime.tryParse(value)?.toUtc().toIso8601String() ??
-          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true).toIso8601String();
+      return DateTime.tryParse(value)?.toUtc().toIso8601String();
     }
-    return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)
-        .toIso8601String();
+    return null;
   }
 
   String _titleFor(SyncEntity entity, Map<Object?, Object?> data) {

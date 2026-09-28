@@ -63,6 +63,7 @@ void main() {
 
   Map<String, Object?> localReview({
     String syncId = 'review-1',
+    String? lessonSyncId = 'lesson-1',
     String? updatedAt = '2026-08-20T10:00:00.000Z',
     int durationSeconds = 600,
     String? notes,
@@ -70,6 +71,7 @@ void main() {
   }) =>
       {
         'sync_id': syncId,
+        'lessonSyncId': lessonSyncId,
         'start_time': '2026-08-20T09:00:00.000Z',
         'end_time': '2026-08-20T09:10:00.000Z',
         'duration_seconds': durationSeconds,
@@ -85,9 +87,10 @@ void main() {
     int durationSeconds = 600,
     String? title,
     String? deletedAt,
+    String lessonSyncId = 'lesson-1',
   }) =>
       {
-        'lessonSyncId': 'lesson-1',
+        'lessonSyncId': lessonSyncId,
         'startTime': '2026-08-20T09:00:00.000Z',
         'endTime': '2026-08-20T09:10:00.000Z',
         'durationSeconds': durationSeconds,
@@ -123,6 +126,20 @@ void main() {
     expect(changes, hasLength(1));
     expect(changes.single.direction, SyncDirection.receive);
     expect(changes.single.requiresExplicitApproval, isFalse);
+  });
+
+  test('a review moved to another lesson is flagged, not silently kept', () {
+    final changes = service.compareForTest(
+      localRows: [localReview()],
+      remoteRows: {
+        // Same updated_at, same times - only the lesson link differs.
+        'review-1': remoteReview(lessonSyncId: 'lesson-2'),
+      },
+      entity: SyncEntity.review,
+    );
+
+    expect(changes, hasLength(1));
+    expect(changes.single.requiresExplicitApproval, isTrue);
   });
 
   test('a newer local version is uploaded', () {
@@ -382,6 +399,31 @@ void main() {
       expect(lessonSkipped, isFalse);
       expect(reviewSkipped, isFalse);
       expect(await appDatabase.db.query('lessons'), isEmpty);
+      expect(await appDatabase.db.query('review_sessions'), isEmpty);
+    });
+
+    test('a remote review with garbage dates is skipped, not epoch-stored',
+        () async {
+      await appDatabase.db.insert('lessons', {
+        'sync_id': 'lesson-1',
+        'name': 'ریاضی',
+        'created_at': '2026-08-01T10:00:00.000Z',
+        'updated_at': '2026-08-01T10:00:00.000Z',
+      });
+
+      final applied = await appDatabase.db.transaction((txn) async {
+        return service.applyRemoteReviewForTest(txn, {
+          'syncId': 'remote-review-bad-date',
+          'lessonSyncId': 'lesson-1',
+          'startTime': 'not-a-date',
+          'endTime': 'also-not-a-date',
+          'durationSeconds': 600,
+          'createdAt': '2026-08-20T09:10:00.000Z',
+          'updatedAt': '2026-08-20T10:00:00.000Z',
+        });
+      });
+
+      expect(applied, isFalse);
       expect(await appDatabase.db.query('review_sessions'), isEmpty);
     });
 

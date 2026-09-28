@@ -13,12 +13,18 @@ void main() {
     String lessonName = 'زیست‌شناسی',
     String? notes,
     int durationSeconds = 1800,
+    bool countsAsReview = false,
+    int? quality,
+    int? reviewRound,
   }) =>
       ReviewSession(
         lessonId: 1,
         startTime: '2026-08-20T09:00:00.000Z',
         endTime: '2026-08-20T09:30:00.000Z',
         durationSeconds: durationSeconds,
+        countsAsReview: countsAsReview,
+        quality: quality,
+        reviewRound: reviewRound,
         notes: notes,
         createdAt: '2026-08-20T09:30:00.000Z',
         lessonName: lessonName,
@@ -76,6 +82,22 @@ void main() {
       expect(text, isNot(contains('خراب')));
     },
   );
+
+  test('CSV carries queue state, rating, and round in trailing columns',
+      () async {
+    final bytes = await service.buildCsvBytesForTest([
+      session(countsAsReview: true, quality: 2, reviewRound: 3),
+      session(),
+    ]);
+    final text = utf8.decode(bytes.skip(3).toList());
+    final lines =
+        text.split(RegExp(r'\r?\n')).where((l) => l.isNotEmpty).toList();
+
+    expect(lines.first, contains('در صف مرور'));
+    expect(lines[1], contains('بله'));
+    expect(lines[1], contains('آسان'));
+    expect(lines[2], contains('خیر'));
+  });
 
   test('Excel output is a non-empty ZIP container', () async {
     final bytes = await service.buildExcelBytesForTest([session()]);
