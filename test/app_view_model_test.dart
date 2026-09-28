@@ -14,14 +14,20 @@ void main() {
   late AppDatabase appDatabase;
   late AppViewModel viewModel;
 
+  /// Frozen "today" (a Wednesday noon): every session date below derives
+  /// from this, so no run can race midnight and flip a day bucket.
+  late DateTime now;
+
   setUp(() async {
     appDatabase = await AppDatabase.openWith(
       factory: databaseFactoryFfi,
       path: inMemoryDatabasePath,
     );
+    now = DateTime(2026, 8, 20, 12);
     viewModel = AppViewModel(
       lessonRepository: LessonRepository(appDatabase.db),
       reviewRepository: ReviewRepository(appDatabase.db),
+      clock: () => now,
     );
   });
 
@@ -36,7 +42,7 @@ void main() {
       null,
     ))
         .lessonId!;
-    final start = DateTime.now().subtract(const Duration(hours: 2));
+    final start = now.subtract(const Duration(hours: 2));
     await viewModel.reviewRepository.create(
       lessonId,
       start,
@@ -99,7 +105,7 @@ void main() {
       null,
     ))
         .lessonId!;
-    final start = DateTime.now().subtract(const Duration(hours: 3));
+    final start = now.subtract(const Duration(hours: 3));
     await viewModel.reviewRepository.create(
       mathId,
       start,
@@ -165,7 +171,7 @@ void main() {
       null,
     ))
         .lessonId!;
-    final start = DateTime.now().subtract(const Duration(hours: 2));
+    final start = now.subtract(const Duration(hours: 2));
     final sessionId = (await viewModel.reviewRepository.create(
       lessonId,
       start,
@@ -204,7 +210,7 @@ void main() {
       // 15 days ago with default intervals [7, 14, 45]: the single flagged
       // session is round 1, so the seed is the second entry (14 days) and
       // the item is due since yesterday.
-      final start = DateTime.now().subtract(const Duration(days: 15));
+      final start = now.subtract(const Duration(days: 15));
       await viewModel.reviewRepository.create(
         lessonId,
         start,
@@ -228,7 +234,7 @@ void main() {
       expect(next.reviewCount, 2);
       expect(next.sessionId, result.completedSessionId);
       expect(
-        next.dueAt.isAfter(DateTime.now().add(const Duration(days: 6))),
+        next.dueAt.isAfter(now.add(const Duration(days: 6))),
         isTrue,
       );
       // History keeps both rows. The split follows the flag: the recorded
@@ -262,7 +268,7 @@ void main() {
       null,
     ))
         .lessonId!;
-    final start = DateTime.now().subtract(const Duration(days: 8));
+    final start = now.subtract(const Duration(days: 8));
     final session = await viewModel.reviewRepository.create(
       lessonId,
       start,
@@ -295,7 +301,7 @@ void main() {
       null,
     ))
         .lessonId!;
-    final start = DateTime.now().subtract(const Duration(days: 20));
+    final start = now.subtract(const Duration(days: 20));
     final session = await viewModel.reviewRepository.create(
       lessonId,
       start,
@@ -349,7 +355,7 @@ void main() {
           reason: 'refreshAggregates never touches history',
         );
 
-        final start = DateTime.now().subtract(const Duration(minutes: 30));
+        final start = now.subtract(const Duration(minutes: 30));
         await viewModel.reviewRepository.create(
           lessonId,
           start,
@@ -377,7 +383,7 @@ void main() {
           null,
         ))
             .lessonId!;
-        final start = DateTime.now().subtract(const Duration(minutes: 30));
+        final start = now.subtract(const Duration(minutes: 30));
         await viewModel.reviewRepository.create(
           lessonId,
           start,
@@ -406,7 +412,7 @@ void main() {
         null,
       ))
           .lessonId!;
-      final start = DateTime.now().subtract(const Duration(hours: 1));
+      final start = now.subtract(const Duration(hours: 1));
       await viewModel.reviewRepository.create(
         lessonId,
         start,
@@ -451,7 +457,7 @@ void main() {
         null,
       ))
           .lessonId!;
-      final start = DateTime.now().subtract(const Duration(hours: 1));
+      final start = now.subtract(const Duration(hours: 1));
       await viewModel.reviewRepository.create(
         mathId,
         start,
@@ -483,7 +489,7 @@ void main() {
         null,
       ))
           .lessonId!;
-      final start = DateTime.now().subtract(const Duration(hours: 1));
+      final start = now.subtract(const Duration(hours: 1));
       final created = await viewModel.reviewRepository.create(
         lessonId,
         start,

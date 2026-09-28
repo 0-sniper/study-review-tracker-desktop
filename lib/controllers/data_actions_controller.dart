@@ -176,9 +176,7 @@ class DataActionsController {
     } catch (e) {
       AppLogger.instance.warning('Backup decode failed', error: e);
       onMessage(
-        e is ValidationException
-            ? e.message
-            : 'خواندن پشتیبان ناموفق بود: $e',
+        e is ValidationException ? e.message : 'خواندن پشتیبان ناموفق بود: $e',
       );
       return;
     }

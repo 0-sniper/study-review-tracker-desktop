@@ -10,9 +10,18 @@ import '../utils/time_utils.dart';
 /// Owns the single in-progress review session, including pauses. Only active
 /// study time is persisted, so a break never inflates the recorded statistics.
 class ActiveReviewViewModel extends ChangeNotifier {
-  ActiveReviewViewModel({required this.reviewRepository});
+  ActiveReviewViewModel({
+    required this.reviewRepository,
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
 
   final ReviewRepository reviewRepository;
+
+  /// Wall-clock source, injectable so tests advance time without real delays.
+  /// Production passes nothing and gets [DateTime.now].
+  final DateTime Function() clock;
+
+  DateTime _now() => clock();
 
   Lesson? _lesson;
   DateTime? _sessionStartedAt;
@@ -95,7 +104,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
   Duration get elapsed {
     final activeSegment = _activeSegmentStartedAt;
     if (activeSegment == null) return _accumulated;
-    return _accumulated + DateTime.now().difference(activeSegment);
+    return _accumulated + _now().difference(activeSegment);
   }
 
   /// The sidebar should disable lesson switching while a session exists, even
@@ -112,7 +121,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     int? sourceSessionId,
   }) {
     if (_disposed || _lesson == null || isRunning) return;
-    final now = DateTime.now();
+    final now = _now();
     _sessionTitle = title?.trim() ?? '';
     _countsAsReview = countsAsReview;
     _timedSourceSessionId = sourceSessionId;
@@ -131,7 +140,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     if (_disposed || _saving || !isRunning || activeSegment == null) return;
     // A backward wall-clock jump (NTP/sleep) makes the difference negative;
     // accumulated study time must never shrink below zero because of it.
-    final segment = DateTime.now().difference(activeSegment);
+    final segment = _now().difference(activeSegment);
     _accumulated += segment;
     if (_accumulated < Duration.zero) _accumulated = Duration.zero;
     _activeSegmentStartedAt = null;
@@ -144,7 +153,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
 
   void resume() {
     if (_disposed || _saving || !isPaused) return;
-    _activeSegmentStartedAt = DateTime.now();
+    _activeSegmentStartedAt = _now();
     _isPaused = false;
     _startTicker();
     _safeNotifyListeners();
@@ -177,7 +186,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     if (!isRunning || _lesson == null || _sessionStartedAt == null) return null;
 
     final activeSegment = _activeSegmentStartedAt;
-    final endedAt = DateTime.now();
+    final endedAt = _now();
     final wallClockDuration = endedAt.difference(_sessionStartedAt!);
     final measuredActiveDuration = _accumulated +
         (activeSegment == null

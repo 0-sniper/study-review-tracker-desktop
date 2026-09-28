@@ -1487,9 +1487,12 @@ class _QueueRowState extends State<_QueueRow> {
                     ),
                     const SizedBox(height: 2),
                     // Each piece in its own Text so the date, the separator
-                    // and the Persian word can't be reordered by bidi.
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    // and the Persian word can't be reordered by bidi. A Wrap
+                    // instead of a Row: on narrow queue panels the three
+                    // pieces plus dots exceed the width and a Row overflows
+                    // with striped warnings instead of flowing down.
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(faDate(review.dueAt), style: subStyle),
                         Container(

@@ -32,6 +32,20 @@ class _FailingReviewRepository extends ReviewRepository {
   }
 }
 
+/// A wall clock the test advances by hand. Callable so it can be passed as
+/// the view model's `clock`.
+class _FakeClock {
+  _FakeClock(this.now);
+
+  DateTime now;
+
+  DateTime call() => now;
+
+  void advance(Duration step) {
+    now = now.add(step);
+  }
+}
+
 void main() {
   sqfliteFfiInit();
 
@@ -50,9 +64,18 @@ void main() {
     await appDatabase.close();
   });
 
+  /// A wall clock the test advances by hand: sessions "run" for minutes with
+  /// zero real waiting (the old suite slept 6 real seconds per test to pass
+  /// the 5-second minimum session length - ~40s of wall time).
+  _FakeClock fakeClock() => _FakeClock(DateTime(2026, 8, 20, 10));
+
   test('stop persists the session and then clears the timer', () async {
     final reviews = ReviewRepository(appDatabase.db);
-    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    final clock = fakeClock();
+    final viewModel = ActiveReviewViewModel(
+      reviewRepository: reviews,
+      clock: clock.call,
+    );
     addTearDown(viewModel.dispose);
 
     viewModel.setLesson(lesson);
@@ -60,8 +83,7 @@ void main() {
     expect(viewModel.isRunning, isTrue);
     expect(viewModel.interactionLocked.value, isTrue);
 
-    // The minimum session length is 5 seconds, so wait past it.
-    await Future<void>.delayed(const Duration(seconds: 6));
+    clock.advance(const Duration(minutes: 10));
 
     final error = await viewModel.stop();
 
@@ -73,17 +95,21 @@ void main() {
     final stored = await reviews.getAll();
     expect(stored, hasLength(1));
     expect(stored.single.notes, 'مرور فصل ۲');
-    expect(stored.single.durationSeconds, greaterThanOrEqualTo(5));
+    expect(stored.single.durationSeconds, 10 * 60);
   });
 
   test('stop marks the saved row once for the quality prompt', () async {
     final reviews = ReviewRepository(appDatabase.db);
-    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    final clock = fakeClock();
+    final viewModel = ActiveReviewViewModel(
+      reviewRepository: reviews,
+      clock: clock.call,
+    );
     addTearDown(viewModel.dispose);
 
     viewModel.setLesson(lesson);
     viewModel.start(countsAsReview: true);
-    await Future<void>.delayed(const Duration(seconds: 6));
+    clock.advance(const Duration(minutes: 10));
 
     expect(await viewModel.stop(), isNull);
 
@@ -119,12 +145,16 @@ void main() {
   test('a failed save keeps the session recoverable instead of losing it',
       () async {
     final failing = _FailingReviewRepository(appDatabase.db);
-    final viewModel = ActiveReviewViewModel(reviewRepository: failing);
+    final clock = fakeClock();
+    final viewModel = ActiveReviewViewModel(
+      reviewRepository: failing,
+      clock: clock.call,
+    );
     addTearDown(viewModel.dispose);
 
     viewModel.setLesson(lesson);
     viewModel.start();
-    await Future<void>.delayed(const Duration(seconds: 6));
+    clock.advance(const Duration(minutes: 10));
 
     final error = await viewModel.stop();
 
@@ -134,7 +164,7 @@ void main() {
     expect(viewModel.isRunning, isTrue);
     expect(viewModel.isPaused, isTrue);
     expect(viewModel.lesson, lesson);
-    expect(viewModel.elapsed.inSeconds, greaterThanOrEqualTo(5));
+    expect(viewModel.elapsed, const Duration(minutes: 10));
 
     // Retrying is possible.
     final retry = await viewModel.stop();
@@ -144,16 +174,21 @@ void main() {
 
   test('pause excludes break time from the persisted duration', () async {
     final reviews = ReviewRepository(appDatabase.db);
-    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    final clock = fakeClock();
+    final viewModel = ActiveReviewViewModel(
+      reviewRepository: reviews,
+      clock: clock.call,
+    );
     addTearDown(viewModel.dispose);
 
     viewModel.setLesson(lesson);
     viewModel.start();
-    await Future<void>.delayed(const Duration(seconds: 6));
+    clock.advance(const Duration(minutes: 6));
     viewModel.pause();
     final atPause = viewModel.elapsed;
+    expect(atPause, const Duration(minutes: 6));
 
-    await Future<void>.delayed(const Duration(seconds: 3));
+    clock.advance(const Duration(minutes: 3));
     // The paused interval must not accumulate.
     expect(viewModel.elapsed, atPause);
 
@@ -162,7 +197,6 @@ void main() {
 
     final stored = await reviews.getAll();
     expect(stored.single.durationSeconds, atPause.inSeconds);
-    expect(stored.single.durationSeconds, lessThan(9));
   });
 
   test('cancel discards the session without writing anything', () async {
@@ -181,12 +215,16 @@ void main() {
 
   test('concurrent stops write the session only once', () async {
     final reviews = ReviewRepository(appDatabase.db);
-    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    final clock = fakeClock();
+    final viewModel = ActiveReviewViewModel(
+      reviewRepository: reviews,
+      clock: clock.call,
+    );
     addTearDown(viewModel.dispose);
 
     viewModel.setLesson(lesson);
     viewModel.start();
-    await Future<void>.delayed(const Duration(seconds: 6));
+    clock.advance(const Duration(minutes: 10));
 
     // The overlay window and the in-page button can both fire a stop.
     final results = await Future.wait([viewModel.stop(), viewModel.stop()]);
@@ -195,33 +233,32 @@ void main() {
     expect(await reviews.getAll(), hasLength(1));
   });
 
-  test(
-      'elapsedListenable ticks once a second while running, independent of '
-      'the ChangeNotifier', () async {
+  test('elapsedListenable mirrors the clock without notifying the whole model',
+      () async {
     // The review tab subscribes the timer readout to this instead of the
-    // whole ActiveReviewViewModel, so a tick no longer rebuilds the entire
-    // tab. Confirms the notifier actually advances rather than just existing.
+    // whole ActiveReviewViewModel. The fake clock makes the assertions exact:
+    // no waiting for the real 1-second ticker, one tick is enough to prove
+    // the notifier follows.
     final reviews = ReviewRepository(appDatabase.db);
-    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    final clock = fakeClock();
+    final viewModel = ActiveReviewViewModel(
+      reviewRepository: reviews,
+      clock: clock.call,
+    );
     addTearDown(viewModel.dispose);
 
     viewModel.setLesson(lesson);
     viewModel.start();
-    // Under CI load (coverage + parallel suites) the 1-second ticker can fire
-    // between start() and this line, so allow one tick instead of demanding
-    // an exact zero.
+    expect(viewModel.elapsedListenable.value, Duration.zero);
+
+    clock.advance(const Duration(minutes: 6));
+    // Let the real 1-second ticker fire once so the notifier picks up the
+    // faked time.
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+
     expect(
       viewModel.elapsedListenable.value,
-      lessThanOrEqualTo(const Duration(seconds: 1)),
-    );
-
-    // Past the 5-second minimum session length, so the stop() below succeeds
-    // and actually clears state rather than returning a validation error.
-    await Future<void>.delayed(const Duration(seconds: 6));
-
-    expect(
-      viewModel.elapsedListenable.value.inSeconds,
-      greaterThanOrEqualTo(5),
+      const Duration(minutes: 6),
     );
 
     final error = await viewModel.stop();

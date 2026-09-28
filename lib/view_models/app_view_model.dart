@@ -25,10 +25,20 @@ import '../services/statistics_service.dart';
 /// [refreshHistory] for the visible page. Callers that changed only one of the
 /// two reload only that one.
 class AppViewModel extends ChangeNotifier {
-  AppViewModel({required this.lessonRepository, required this.reviewRepository})
-      : statisticsService =
+  AppViewModel({
+    required this.lessonRepository,
+    required this.reviewRepository,
+    DateTime Function()? clock,
+  })  : clock = clock ?? DateTime.now,
+        statisticsService =
             StatisticsService(lessonRepository, reviewRepository),
         importService = ImportService(lessonRepository, reviewRepository);
+
+  /// Wall-clock source, injectable so tests freeze "today" instead of racing
+  /// midnight. Production passes nothing and gets [DateTime.now].
+  final DateTime Function() clock;
+
+  DateTime _now() => clock();
 
   /// Rows fetched per history page. Large enough that most users never page,
   /// small enough that the table stays cheap to build.
@@ -255,7 +265,10 @@ class AppViewModel extends ChangeNotifier {
       intervalsDays: reviewIntervalsDays,
     );
     // Single overdue predicate - dueItems owns the boundary definition.
-    dueReviews = reviewScheduleService.dueItems(schedule: scheduledReviews);
+    dueReviews = reviewScheduleService.dueItems(
+      schedule: scheduledReviews,
+      now: _now(),
+    );
   }
 
   void selectLesson(int? lessonId) {
@@ -502,7 +515,7 @@ class AppViewModel extends ChangeNotifier {
       return (error: 'مرور موردنظر پیدا نشد.', completedSessionId: null);
     }
     try {
-      final end = DateTime.now().toUtc();
+      final end = _now().toUtc();
       final created = await reviewRepository.recordCompletion(
         lessonId: lessonId,
         startTime: end.subtract(
