@@ -21,6 +21,7 @@ import '../widgets/history_tab.dart';
 import '../widgets/lesson_dialog.dart';
 import '../widgets/lesson_sidebar.dart';
 import '../widgets/liquid_glass_nav_bar.dart';
+import '../widgets/nav_pill.dart';
 import '../widgets/manual_review_dialog.dart';
 import '../core/layout/app_breakpoints.dart';
 import '../widgets/quality_rating_dialog.dart';
@@ -291,39 +292,29 @@ class _HomeScreenState extends State<HomeScreen>
       ('Ctrl + ۱ / ۲ / ۳', 'مرور / تاریخچه / آمار'),
       ('F5', 'بارگیری دوباره'),
     ];
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('میان‌برهای صفحه‌کلید'),
-        content: SizedBox(
-          width: 360,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final row in rows)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(row.$2)),
-                      Text(
-                        row.$1,
-                        style: Theme.of(context)
-                            .textTheme
-                            .labelLarge
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                    ],
+    await showAppInfoDialog(
+      context,
+      title: 'میان‌برهای صفحه‌کلید',
+      width: 360,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final row in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                children: [
+                  Expanded(child: Text(row.$2)),
+                  Text(
+                    row.$1,
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('بستن'),
-          ),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -407,45 +398,37 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _showDiagnostics() async {
     final path = AppLogger.instance.logFilePath;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('گزارش تشخیصی'),
-        content: SizedBox(
-          width: 460,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'رویدادها و خطاهای برنامه در این فایل ثبت می‌شوند. هنگام '
-                'گزارش یک مشکل، محتوای آن را همراه پیام خود بفرستید.',
-              ),
-              const SizedBox(height: 12),
-              SelectableText(
-                path ?? 'فایل گزارش هنوز ساخته نشده است.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+    await showAppInfoDialog(
+      context,
+      title: 'گزارش تشخیصی',
+      width: 460,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'رویدادها و خطاهای برنامه در این فایل ثبت می‌شوند. هنگام '
+            'گزارش یک مشکل، محتوای آن را همراه پیام خود بفرستید.',
           ),
-        ),
-        actions: [
-          if (path != null)
-            TextButton.icon(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: path));
-                Navigator.of(context).pop();
-                _showInfo('مسیر فایل گزارش کپی شد.');
-              },
-              icon: const Icon(Icons.copy_rounded, size: 18),
-              label: const Text('کپی مسیر'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('بستن'),
+          const SizedBox(height: 12),
+          SelectableText(
+            path ?? 'فایل گزارش هنوز ساخته نشده است.',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
       ),
+      actions: [
+        if (path != null)
+          TextButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: path));
+              Navigator.of(context).pop();
+              _showInfo('مسیر فایل گزارش کپی شد.');
+            },
+            icon: const Icon(Icons.copy_rounded, size: 18),
+            label: const Text('کپی مسیر'),
+          ),
+      ],
     );
   }
 

@@ -39,11 +39,11 @@ flutter:
     - assets/images/app_icon.png
 
   fonts:
+    # Vazirmatn ships its own Latin glyphs, so the stopwatch's Latin digits
+    # render from this family too - no separate Roboto needed (it was an
+    # unreferenced 100KB+ asset).
     - family: Vazirmatn       # ← فونت فارسی
       fonts:
         - asset: fonts/Vazirmatn-Regular.ttf
         - asset: fonts/Vazirmatn-Bold.ttf
           weight: 700
-    - family: Roboto
-      fonts:
-        - asset: fonts/Roboto.woff2

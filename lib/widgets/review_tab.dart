@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';
 import '../core/layout/app_breakpoints.dart';
+import 'confirmation_dialog.dart';
 import '../models/due_review.dart';
 import '../models/lesson.dart';
 import '../models/statistics.dart';
@@ -1369,27 +1370,14 @@ class _QueueRowState extends State<_QueueRow> {
 
   Future<void> _confirmDelete(BuildContext context) async {
     if (widget.onDelete == null) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('خارج‌کردن از صف مرور'),
-        content: Text(
-          'مرور «${_review.title ?? _review.lesson.name}» از صف خارج شود؟ '
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'خارج‌کردن از صف مرور',
+      message: 'مرور «${_review.title ?? _review.lesson.name}» از صف خارج شود؟ '
           'سابقهٔ ثبت‌شدهٔ آن حفظ می‌شود.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('انصراف'),
-          ),
-          FilledButton.tonal(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('خارج کردن'),
-          ),
-        ],
-      ),
+      confirmLabel: 'خارج کردن',
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !context.mounted) return;
     final error = await widget.onDelete!();
     if (error != null && context.mounted) {
       ScaffoldMessenger.of(

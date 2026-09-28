@@ -41,3 +41,29 @@ Future<bool> showConfirmationDialog(
   );
   return result ?? false;
 }
+
+/// Shared single-close info dialog (shortcuts, diagnostics): one width cap
+/// and one close action everywhere, instead of hand-built AlertDialogs that
+/// drift apart. [actions] renders extra buttons before the close action.
+Future<void> showAppInfoDialog(
+  BuildContext context, {
+  required String title,
+  required Widget content,
+  double width = 420,
+  List<Widget>? actions,
+}) async {
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(title),
+      content: SizedBox(width: width, child: content),
+      actions: [
+        ...?actions,
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('بستن'),
+        ),
+      ],
+    ),
+  );
+}

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import 'liquid_glass_nav_bar.dart';
+import 'nav_pill.dart';
 
 /// A light desktop navigation control with Persian labels that stay visible.
 /// Only color and text emphasis animate, keeping every destination fixed in
@@ -96,10 +96,9 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
       onExit: (_) => setState(() => _hovered = false),
       child: Tooltip(
         message: widget.label,
-        child: Semantics(
-          button: true,
-          selected: widget.selected,
+        child: PillSemantics(
           label: widget.label,
+          selected: widget.selected,
           child: Material(
             color: Colors.transparent,
             child: InkWell(

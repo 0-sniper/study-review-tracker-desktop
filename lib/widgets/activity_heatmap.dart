@@ -47,46 +47,53 @@ class ActivityHeatmap extends StatelessWidget {
         final gridWidth = (cellSize * _columns) + (gap * (_columns - 1));
         final gridHeight = (cellSize * _rows) + (gap * (_rows - 1));
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _HeatmapHeader(
-              days: recentDays.length,
-              reviews: totalReviews,
-              total: faDurationPlain(totalSeconds),
-            ),
-            const SizedBox(height: 12),
-            Center(
-              // 28 cells repaint as one isolated layer instead of with every
-              // ancestor rebuild.
-              child: RepaintBoundary(
-                child: SizedBox(
-                  width: math.min(constraints.maxWidth, gridWidth),
-                  height: gridHeight,
-                  child: GridView.builder(
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: EdgeInsets.zero,
-                    itemCount: _cellCount,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: _columns,
-                      crossAxisSpacing: gap,
-                      mainAxisSpacing: gap,
-                      childAspectRatio: 1,
-                    ),
-                    itemBuilder: (context, index) => _ActivityCell(
-                      day: cells[index],
-                      color: _cellColor(theme, cells[index]?.reviewCount ?? 0),
-                      // Cells fill oldest-first, so the last filled cell is
-                      // the most recent day - ringed as "today".
-                      isLatest: cells[index] != null &&
-                          index == offset + recentDays.length - 1,
+        return Semantics(
+          // The 28 painted cells are hover/mouse affordances; a screen
+          // reader gets the same totals as one sentence instead.
+          label: 'فعالیت ${faNum(recentDays.length)} روز اخیر: '
+              '${faNum(totalReviews)} مرور، مجموع ${faDurationPlain(totalSeconds)}',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _HeatmapHeader(
+                days: recentDays.length,
+                reviews: totalReviews,
+                total: faDurationPlain(totalSeconds),
+              ),
+              const SizedBox(height: 12),
+              Center(
+                // 28 cells repaint as one isolated layer instead of with every
+                // ancestor rebuild.
+                child: RepaintBoundary(
+                  child: SizedBox(
+                    width: math.min(constraints.maxWidth, gridWidth),
+                    height: gridHeight,
+                    child: GridView.builder(
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: EdgeInsets.zero,
+                      itemCount: _cellCount,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: _columns,
+                        crossAxisSpacing: gap,
+                        mainAxisSpacing: gap,
+                        childAspectRatio: 1,
+                      ),
+                      itemBuilder: (context, index) => _ActivityCell(
+                        day: cells[index],
+                        color:
+                            _cellColor(theme, cells[index]?.reviewCount ?? 0),
+                        // Cells fill oldest-first, so the last filled cell is
+                        // the most recent day - ringed as "today".
+                        isLatest: cells[index] != null &&
+                            index == offset + recentDays.length - 1,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
