@@ -95,6 +95,27 @@ void main() {
     expect(viewModel.takeLastSavedSession(), (null, false));
   });
 
+  test('a timed queue start carries its source debt exactly once', () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    viewModel.start(countsAsReview: true, sourceSessionId: 42);
+
+    // The marker survives while the timer runs and is consumed once, so one
+    // save settles exactly one queue debt.
+    expect(viewModel.takeTimedSourceSessionId(), 42);
+    expect(viewModel.takeTimedSourceSessionId(), isNull);
+
+    // A cancel drops the marker without touching the queue.
+    viewModel.cancel();
+    viewModel.setLesson(lesson);
+    viewModel.start(countsAsReview: true, sourceSessionId: 43);
+    viewModel.cancel();
+    expect(viewModel.takeTimedSourceSessionId(), isNull);
+  });
+
   test('a failed save keeps the session recoverable instead of losing it',
       () async {
     final failing = _FailingReviewRepository(appDatabase.db);

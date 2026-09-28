@@ -5,6 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/config/app_config.dart';
 import 'package:study_review_tracker/data/app_database.dart';
+import 'package:study_review_tracker/data/lesson_repository.dart';
+import 'package:study_review_tracker/data/review_repository.dart';
 
 /// Migrations had no coverage at all, and a broken one bricks the app on
 /// launch: `AppDatabase.open` wraps every failure into a startup error screen
@@ -284,6 +286,63 @@ void main() {
 
       expect(await indexNames(upgraded.db), contains('idx_lessons_sync_id'));
       expect((await upgraded.db.query('lessons')).single['name'], 'ریاضی');
+    });
+
+    test('v9 backfill never renumbers existing rounds', () async {
+      final path = filePath('rounds_stable');
+      final upgraded = await AppDatabase.openWith(
+        factory: databaseFactoryFfi,
+        path: path,
+      );
+      final lessons = LessonRepository(upgraded.db);
+      final reviews = ReviewRepository(upgraded.db);
+      final lesson = await lessons.create('فیزیک', null, null);
+      final lessonId = lesson.lessonId!;
+      final base = DateTime.utc(2026, 1, 1, 10);
+      for (var i = 0; i < 3; i++) {
+        final start = base.add(Duration(days: i));
+        await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+          countsAsReview: true,
+        );
+      }
+      // A gapped chain (1, 2, 5): the third link was assigned elsewhere.
+      final flagged = await reviews.getFlaggedSessions();
+      await reviews.update(
+        flagged.last.sessionId!,
+        lessonId,
+        DateTime.parse(flagged.last.startTime),
+        DateTime.parse(flagged.last.endTime),
+        reviewRound: 5,
+        setReviewRound: true,
+      );
+      await upgraded.close();
+
+      // Simulate a downgrade-upgrade cycle: the old binary lowers the
+      // recorded version but keeps the columns; the next upgrade must not
+      // renumber the stable chain back to 1..3.
+      final raw = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(version: 8),
+      );
+      await raw.close();
+      final reopened = await AppDatabase.openWith(
+        factory: databaseFactoryFfi,
+        path: path,
+      );
+      addTearDown(reopened.close);
+
+      final rows = await reopened.db.query(
+        'review_sessions',
+        columns: ['review_round'],
+        orderBy: 'end_time ASC',
+      );
+      expect(
+        rows.map((row) => row['review_round']).toList(),
+        [1, 2, 5],
+      );
     });
   });
 

@@ -2,6 +2,7 @@ import '../models/due_review.dart';
 import '../models/lesson.dart';
 import '../models/review_session.dart';
 import 'adaptive_memory_service.dart';
+import 'chain_rounds.dart';
 
 /// Builds an inspectable spaced-review plan from recorded sessions.
 ///
@@ -60,16 +61,11 @@ class ReviewScheduleService {
       final ordered = [...entry.value]
         ..sort((a, b) => a.endTime.compareTo(b.endTime));
 
-      // Explicit rounds stand; round-less rows (older sync payloads)
-      // continue the chain after the highest explicit round, oldest first.
-      var autoRound = ordered
-          .map((session) => session.reviewRound ?? 0)
-          .fold(0, (a, b) => a > b ? a : b);
-      final rounds = <int>[];
-      for (final session in ordered) {
-        final round = session.reviewRound ?? ++autoRound;
-        rounds.add(round);
-      }
+      // One shared rule (see assignChainRounds): explicit rounds stand,
+      // round-less rows continue after the highest explicit round. Computed
+      // once over the FULL history so every prefix agrees about a session's
+      // link - deriving it per prefix inverted old round-less debts.
+      final rounds = assignChainRounds(ordered);
 
       for (var index = 0; index < ordered.length; index++) {
         final session = ordered[index];
@@ -79,6 +75,7 @@ class ReviewScheduleService {
           flaggedSessions: ordered.sublist(0, index + 1),
           baseIntervalsDays: safeIntervals,
           nextIndex: rounds[index] - 1,
+          assignedRounds: rounds.sublist(0, index + 1),
         );
         plan.add(
           DueReview(

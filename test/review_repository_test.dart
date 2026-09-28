@@ -628,6 +628,97 @@ void main() {
     });
   });
 
+  group('chain guards', () {
+    // A stale queue object (double tap, or a row already settled by the
+    // timed session) must not fork the chain: the second completion throws
+    // and rolls its insert back instead of recording a duplicate link.
+    test('a second completion of the same source throws and adds nothing',
+        () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(days: 8));
+      final source = await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 20)),
+        countsAsReview: true,
+      );
+      final end = DateTime.now().toUtc();
+
+      await reviews.recordCompletion(
+        lessonId: lessonId,
+        startTime: end.subtract(const Duration(minutes: 15)),
+        endTime: end,
+        durationSeconds: 15 * 60,
+        nextRound: 2,
+        sourceSessionId: source.sessionId!,
+      );
+
+      expect(
+        () => reviews.recordCompletion(
+          lessonId: lessonId,
+          startTime: end.subtract(const Duration(minutes: 15)),
+          endTime: end,
+          durationSeconds: 15 * 60,
+          nextRound: 2,
+          sourceSessionId: source.sessionId!,
+        ),
+        throwsA(isA<ValidationException>()),
+      );
+      expect(await reviews.countSessions(), 2);
+    });
+
+    test('create rejects out-of-range quality and round', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(minutes: 30));
+
+      expect(
+        () => reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+          quality: 5,
+        ),
+        throwsA(isA<ValidationException>()),
+      );
+      expect(
+        () => reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+          countsAsReview: true,
+          reviewRound: 0,
+        ),
+        throwsA(isA<ValidationException>()),
+      );
+    });
+
+    test('setQuality and setReviewRound reject out-of-range values', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(minutes: 30));
+      final created = await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+      );
+
+      expect(
+        () => reviews.setQuality(created.sessionId!, 9),
+        throwsA(isA<ValidationException>()),
+      );
+      expect(
+        () => reviews.update(
+          created.sessionId!,
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+          reviewRound: -1,
+          setReviewRound: true,
+        ),
+        throwsA(isA<ValidationException>()),
+      );
+    });
+  });
+
   group('getPage / countSessions', () {
     // The history tab used to load the whole table with a DataTable inside a
     // SingleChildScrollView. Paging, filtering, and sorting now all happen in

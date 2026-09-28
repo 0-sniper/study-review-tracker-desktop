@@ -43,6 +43,12 @@ class ActiveReviewViewModel extends ChangeNotifier {
   int? _lastSavedSessionId;
   bool _lastSavedCountsAsReview = false;
 
+  // Queue item a timed session was launched from. The new row continues the
+  // chain on its own link, so the source debt must be settled when the
+  // session saves - otherwise both rows stay flagged and the chain forks.
+  // Cleared on cancel (nothing was recorded); consumed once after a save.
+  int? _timedSourceSessionId;
+
   Lesson? get lesson => _lesson;
   String get sessionTitle => _sessionTitle;
   bool get countsAsReview => _countsAsReview;
@@ -70,6 +76,14 @@ class ActiveReviewViewModel extends ChangeNotifier {
     return (id, flagged);
   }
 
+  /// Reads and clears the timed-source marker, so exactly one save per timed
+  /// session can settle its queue debt.
+  int? takeTimedSourceSessionId() {
+    final id = _timedSourceSessionId;
+    _timedSourceSessionId = null;
+    return id;
+  }
+
   /// Changes only when lesson switching should be locked or unlocked, unlike
   /// the per-second timer notifications used by the active-review display.
   ValueListenable<bool> get interactionLocked => _interactionLocked;
@@ -92,11 +106,16 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _safeNotifyListeners();
   }
 
-  void start({String? title, bool countsAsReview = false}) {
+  void start({
+    String? title,
+    bool countsAsReview = false,
+    int? sourceSessionId,
+  }) {
     if (_disposed || _lesson == null || isRunning) return;
     final now = DateTime.now();
     _sessionTitle = title?.trim() ?? '';
     _countsAsReview = countsAsReview;
+    _timedSourceSessionId = sourceSessionId;
     _sessionStartedAt = now;
     _activeSegmentStartedAt = now;
     _accumulated = Duration.zero;
@@ -142,6 +161,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
 
   void cancel() {
     if (_saving) return;
+    _timedSourceSessionId = null;
     _clearSession();
   }
 

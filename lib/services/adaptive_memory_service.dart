@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/review_session.dart';
+import 'chain_rounds.dart';
 
 /// The result of the adaptive model for one lesson: the interval to use for
 /// the next review, plus enough context for the UI to explain where it came
@@ -97,10 +98,17 @@ class AdaptiveMemoryService {
   /// [nextIndex] is 0-based into [baseIntervalsDays]: for a session already
   /// carrying round r pass r-1; for the lesson's *next* review pass the
   /// latest round R (which selects seed[R], clamped).
+  ///
+  /// [assignedRounds] optionally pins each session's chain link (1:1 with
+  /// [flaggedSessions]), as computed by [assignChainRounds] over the full
+  /// ordered history. Without it the rounds are derived from the passed
+  /// prefix alone - fine for direct calls, but prefixes of one history can
+  /// then disagree about the same session's link.
   AdaptiveInterval nextInterval({
     required List<ReviewSession> flaggedSessions,
     required List<int> baseIntervalsDays,
     required int nextIndex,
+    List<int>? assignedRounds,
   }) {
     if (baseIntervalsDays.isEmpty) {
       // The preference service never allows an empty list; a defensive
@@ -118,7 +126,11 @@ class AdaptiveMemoryService {
       );
     }
 
-    final ease = _easeFor(flaggedSessions, baseIntervalsDays);
+    final ease = _easeFor(
+      flaggedSessions,
+      baseIntervalsDays,
+      assignedRounds: assignedRounds,
+    );
     final scaled = seed * ease;
     final floor = math.max(1.0, seed * minIntervalScale);
     final ceiling = math.max(floor, seed * maxIntervalScale);
@@ -127,25 +139,42 @@ class AdaptiveMemoryService {
     return AdaptiveInterval(
       intervalDays: math.max(1, clamped.round()),
       easeFactor: ease,
-      source: _sourceFor(flaggedSessions, baseIntervalsDays),
+      source: _sourceFor(
+        flaggedSessions,
+        baseIntervalsDays,
+        assignedRounds: assignedRounds,
+      ),
     );
   }
 
-  double _easeFor(List<ReviewSession> sessions, List<int> seeds) {
+  double _easeFor(
+    List<ReviewSession> sessions,
+    List<int> seeds, {
+    List<int>? assignedRounds,
+  }) {
     final ratedCount = sessions.where((s) => s.quality != null).length;
     if (ratedCount >= 2) return _easeFromRatings(sessions);
-    final implied = _easeFromGaps(sessions, seeds);
+    final implied = _easeFromGaps(
+      sessions,
+      seeds,
+      assignedRounds: assignedRounds,
+    );
     if (implied != null) return implied;
     return 1.0;
   }
 
   AdaptiveIntervalSource _sourceFor(
     List<ReviewSession> sessions,
-    List<int> seeds,
-  ) {
+    List<int> seeds, {
+    List<int>? assignedRounds,
+  }) {
     final ratedCount = sessions.where((s) => s.quality != null).length;
     if (ratedCount >= 2) return AdaptiveIntervalSource.rated;
-    if (_usableGaps(sessions, seeds).isNotEmpty) {
+    if (_usableGaps(
+      sessions,
+      seeds,
+      assignedRounds: assignedRounds,
+    ).isNotEmpty) {
       return AdaptiveIntervalSource.implied;
     }
     return AdaptiveIntervalSource.baseInterval;
@@ -180,9 +209,14 @@ class AdaptiveMemoryService {
   /// round i, and round i-1's interval is what the schedule promised for it.
   double? _easeFromGaps(
     List<ReviewSession> sessions,
-    List<int> baseIntervalsDays,
-  ) {
-    final gaps = _usableGaps(sessions, baseIntervalsDays);
+    List<int> baseIntervalsDays, {
+    List<int>? assignedRounds,
+  }) {
+    final gaps = _usableGaps(
+      sessions,
+      baseIntervalsDays,
+      assignedRounds: assignedRounds,
+    );
     if (gaps.isEmpty) return null;
 
     final window = gaps.length > _recentGapsWindow
@@ -201,11 +235,21 @@ class AdaptiveMemoryService {
   }
 
   /// Real day gaps between consecutive flagged sessions, each paired with the
-  /// base interval that was in force (indexed by the earlier session's
-  /// explicit round, falling back to its position when the round is missing
-  /// on legacy rows). Gaps of 0 days (two sessions the same day) say nothing
-  /// about retention and are skipped; sessions with unparseable end times too.
-  List<_Gap> _usableGaps(List<ReviewSession> sessions, List<int> seeds) {
+  /// base interval that was in force (indexed by the earlier session's chain
+  /// link from [assignChainRounds]). Gaps of 0 days (two sessions the same
+  /// day) say nothing about retention and are skipped; sessions with
+  /// unparseable end times too.
+  List<_Gap> _usableGaps(
+    List<ReviewSession> sessions,
+    List<int> seeds, {
+    List<int>? assignedRounds,
+  }) {
+    // A caller-supplied alignment must match 1:1; a stale slice is worse
+    // than recomputing, so a mismatch falls back to the shared rule.
+    final rounds =
+        assignedRounds != null && assignedRounds.length == sessions.length
+            ? assignedRounds
+            : assignChainRounds(sessions);
     final gaps = <_Gap>[];
     for (var i = 1; i < sessions.length; i++) {
       final previousEnd = DateTime.tryParse(sessions[i - 1].endTime);
@@ -215,8 +259,7 @@ class AdaptiveMemoryService {
       if (days <= 0) continue;
       // The earlier session's own chain link is the target the schedule
       // promised for surviving that gap - not its position in the list.
-      final targetIndex =
-          ((sessions[i - 1].reviewRound ?? i) - 1).clamp(0, seeds.length - 1);
+      final targetIndex = (rounds[i - 1] - 1).clamp(0, seeds.length - 1);
       gaps.add(_Gap(days: days, targetDays: seeds[targetIndex]));
     }
     return gaps;

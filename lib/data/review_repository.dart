@@ -4,6 +4,7 @@ import '../config/app_config.dart';
 import '../models/review_session.dart';
 import '../models/session_digest.dart';
 import '../models/statistics.dart';
+import '../services/chain_rounds.dart';
 import '../utils/sync_utils.dart';
 import '../utils/time_utils.dart';
 import 'exceptions.dart';
@@ -45,6 +46,12 @@ class ReviewRepository {
     if (!endTime.isAfter(startTime)) {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
     }
+    if (!isValidQuality(quality)) {
+      throw const ValidationException('بازخورد ثبت‌شده معتبر نیست.');
+    }
+    if (!isValidReviewRound(reviewRound)) {
+      throw const ValidationException('شمارهٔ راند مرور معتبر نیست.');
+    }
     final duration =
         activeDuration?.inSeconds ?? endTime.difference(startTime).inSeconds;
     if (duration < AppConfig.minSessionSeconds) {
@@ -55,41 +62,47 @@ class ReviewRepository {
 
     final now = DateTime.now().toUtc().toIso8601String();
     final syncId = newSyncId();
-    // A flagged session without an explicit round continues its lesson's
-    // chain, so no caller can strand a queue item at "round null".
-    final round = reviewRound ??
-        (countsAsReview ? await maxReviewRound(lessonId) + 1 : null);
-    try {
-      final id = await db.insert('review_sessions', {
-        'sync_id': syncId,
-        'lesson_id': lessonId,
-        'start_time': startTime.toUtc().toIso8601String(),
-        'end_time': endTime.toUtc().toIso8601String(),
-        'duration_seconds': duration,
-        'counts_as_review': countsAsReview ? 1 : 0,
-        'quality': quality,
-        'review_round': round,
-        'notes': notes,
-        'created_at': now,
-        'updated_at': now,
-      });
-      return ReviewSession(
-        sessionId: id,
-        syncId: syncId,
-        lessonId: lessonId,
-        startTime: startTime.toUtc().toIso8601String(),
-        endTime: endTime.toUtc().toIso8601String(),
-        durationSeconds: duration,
-        countsAsReview: countsAsReview,
-        quality: quality,
-        reviewRound: round,
-        notes: notes,
-        createdAt: now,
-        updatedAt: now,
-      );
-    } on DatabaseException catch (e) {
-      throw RepositoryException('ثبت مرور ناموفق بود: $e');
-    }
+    // Max-round lookup and insert run in ONE transaction: two concurrent
+    // creates used to read the same max and claim the same chain link.
+    return db.transaction((txn) async {
+      // A flagged session without an explicit round continues its lesson's
+      // chain, so no caller can strand a queue item at "round null".
+      final round = reviewRound ??
+          (countsAsReview
+              ? await _maxReviewRoundInTxn(txn, lessonId) + 1
+              : null);
+      try {
+        final id = await txn.insert('review_sessions', {
+          'sync_id': syncId,
+          'lesson_id': lessonId,
+          'start_time': startTime.toUtc().toIso8601String(),
+          'end_time': endTime.toUtc().toIso8601String(),
+          'duration_seconds': duration,
+          'counts_as_review': countsAsReview ? 1 : 0,
+          'quality': quality,
+          'review_round': round,
+          'notes': notes,
+          'created_at': now,
+          'updated_at': now,
+        });
+        return ReviewSession(
+          sessionId: id,
+          syncId: syncId,
+          lessonId: lessonId,
+          startTime: startTime.toUtc().toIso8601String(),
+          endTime: endTime.toUtc().toIso8601String(),
+          durationSeconds: duration,
+          countsAsReview: countsAsReview,
+          quality: quality,
+          reviewRound: round,
+          notes: notes,
+          createdAt: now,
+          updatedAt: now,
+        );
+      } on DatabaseException catch (e) {
+        throw RepositoryException('ثبت مرور ناموفق بود: $e');
+      }
+    });
   }
 
   /// Edits a session's lesson, time range, title, and review flag.
@@ -117,6 +130,12 @@ class ReviewRepository {
   }) async {
     if (!endTime.isAfter(startTime)) {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
+    }
+    if (setQuality && !isValidQuality(quality)) {
+      throw const ValidationException('بازخورد ثبت‌شده معتبر نیست.');
+    }
+    if (setReviewRound && !isValidReviewRound(reviewRound)) {
+      throw const ValidationException('شمارهٔ راند مرور معتبر نیست.');
     }
     final Duration duration;
     if (durationSeconds != null) {
@@ -180,6 +199,9 @@ class ReviewRepository {
   /// enough for sync; rewriting start/end times again would only risk
   /// drift.
   Future<void> setQuality(int sessionId, int? quality) async {
+    if (!isValidQuality(quality)) {
+      throw const ValidationException('بازخورد ثبت‌شده معتبر نیست.');
+    }
     try {
       final count = await db.update(
         'review_sessions',
@@ -202,6 +224,18 @@ class ReviewRepository {
   /// lesson has no chain yet. Every new flagged row continues from here.
   Future<int> maxReviewRound(int lessonId) async {
     final rows = await db.rawQuery(
+      '''
+      SELECT MAX(review_round) AS max_round FROM review_sessions
+       WHERE lesson_id = ? AND deleted_at IS NULL AND counts_as_review = 1
+      ''',
+      [lessonId],
+    );
+    return (rows.first['max_round'] as int?) ?? 0;
+  }
+
+  /// Same lookup inside an existing transaction (see [create]).
+  Future<int> _maxReviewRoundInTxn(Transaction txn, int lessonId) async {
+    final rows = await txn.rawQuery(
       '''
       SELECT MAX(review_round) AS max_round FROM review_sessions
        WHERE lesson_id = ? AND deleted_at IS NULL AND counts_as_review = 1
@@ -322,6 +356,9 @@ class ReviewRepository {
     if (!endTime.isAfter(startTime)) {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
     }
+    if (!isValidReviewRound(nextRound)) {
+      throw const ValidationException('شمارهٔ راند مرور معتبر نیست.');
+    }
     final now = DateTime.now().toUtc().toIso8601String();
     final syncId = newSyncId();
     return db.transaction((txn) async {
@@ -337,12 +374,19 @@ class ReviewRepository {
         'created_at': now,
         'updated_at': now,
       });
-      await txn.update(
+      // The source must still be flagged: a stale queue object (double tap,
+      // or a row already settled by the timed session) unflags zero rows,
+      // and throwing rolls the insert back instead of forking the chain.
+      final settled = await txn.update(
         'review_sessions',
         {'counts_as_review': 0, 'updated_at': now},
-        where: 'session_id = ? AND deleted_at IS NULL',
+        where: 'session_id = ? AND deleted_at IS NULL '
+            'AND counts_as_review = 1',
         whereArgs: [sourceSessionId],
       );
+      if (settled == 0) {
+        throw const ValidationException('این مرور قبلاً ثبت شده است.');
+      }
       return ReviewSession(
         sessionId: id,
         syncId: syncId,
@@ -376,10 +420,14 @@ class ReviewRepository {
       if (deleted == 0) {
         throw const ValidationException('مرور موردنظر پیدا نشد.');
       }
+      // Re-flag only when still unflagged: if the source was re-flagged by
+      // other means in between, touching it would rewrite its updated_at
+      // and confuse sync for no reason.
       await txn.update(
         'review_sessions',
         {'counts_as_review': 1, 'updated_at': now},
-        where: 'session_id = ? AND deleted_at IS NULL',
+        where: 'session_id = ? AND deleted_at IS NULL '
+            'AND counts_as_review = 0',
         whereArgs: [sourceSessionId],
       );
     });

@@ -215,7 +215,19 @@ class _HomeScreenState extends State<HomeScreen>
     _activeReviewViewModel.start(
       title: review.title,
       countsAsReview: true,
+      sourceSessionId: review.sessionId,
     );
+  }
+
+  /// Settles the queue debt a timed session was launched from, after its
+  /// save. Without this the source stays flagged beside the newly recorded
+  /// row and the chain forks into two live links. Consumed once; a cancel
+  /// clears the marker without touching the queue.
+  Future<void> _settleTimedSource() async {
+    final sourceId = _activeReviewViewModel.takeTimedSourceSessionId();
+    if (sourceId == null) return;
+    final error = await _appViewModel.removeQueuedReview(sourceId);
+    if (error != null && mounted) _showInfo(error);
   }
 
   Future<void> _stopSession() async {
@@ -226,6 +238,7 @@ class _HomeScreenState extends State<HomeScreen>
       _showInfo(error);
       return;
     }
+    await _settleTimedSource();
     // The overlay path offers the rating through onSessionRated instead -
     // the take-once marker below guarantees exactly one prompt no matter
     // which stop path saved the session.
@@ -253,6 +266,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// for the session just saved.
   Future<void> _onReviewTabStopped() async {
     await _appViewModel.refresh();
+    await _settleTimedSource();
     await _maybeAskQuality();
   }
 

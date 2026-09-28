@@ -197,12 +197,30 @@ class AppDatabase {
         where: 'deleted_at IS NULL',
       );
     }
+    if (oldVersion < 8) {
+      // v8 introduces the optional post-session self-rating (0 = forgot,
+      // 1 = normal, 2 = easy) that the adaptive review plan reads. Nullable,
+      // no backfill: every pre-v8 row is "unrated" by definition, and the
+      // model treats null as "no signal" rather than "bad".
+      //
+      // Runs BEFORE v9 on purpose: both branches only ever add their own
+      // column, so a v7 file ends up with both regardless of order - but
+      // keeping version order makes the chain auditable.
+      await _addColumnIfMissing(
+        db,
+        'review_sessions',
+        'quality',
+        'INTEGER',
+      );
+    }
     if (oldVersion < 9) {
       // v9 introduces the explicit review round: each flagged session knows
       // its own chain link, so completing round k always schedules round
       // k+1 from the configured intervals instead of jumping positionally.
-      // Backfill flagged rows per lesson ordered by end time (1..n);
-      // unflagged rows stay NULL - they are outside the chain.
+      // Backfills ONLY rows that still lack a round, ordered by end time
+      // (1..n); rows that already carry one (a re-run after an interrupted
+      // upgrade, or a downgrade-upgrade cycle) keep it, so stable chains are
+      // never renumbered. Unflagged rows stay NULL - outside the chain.
       await _addColumnIfMissing(
         db,
         'review_sessions',
@@ -217,35 +235,33 @@ class AppDatabase {
       for (final lesson in lessons) {
         final lessonId = lesson['lesson_id'] as int?;
         if (lessonId == null) continue;
-        final flagged = await db.query(
+        final maxRows = await db.rawQuery(
+          '''
+          SELECT MAX(review_round) AS max_round FROM review_sessions
+           WHERE lesson_id = ? AND deleted_at IS NULL
+             AND counts_as_review = 1
+          ''',
+          [lessonId],
+        );
+        var round = (maxRows.first['max_round'] as int?) ?? 0;
+        final unnumbered = await db.query(
           'review_sessions',
           columns: ['session_id'],
           where: 'lesson_id = ? AND deleted_at IS NULL '
-              'AND counts_as_review = 1',
+              'AND counts_as_review = 1 AND review_round IS NULL',
           whereArgs: [lessonId],
           orderBy: 'end_time ASC, session_id ASC',
         );
-        for (var i = 0; i < flagged.length; i++) {
+        for (final row in unnumbered) {
+          round += 1;
           await db.update(
             'review_sessions',
-            {'review_round': i + 1},
-            where: 'session_id = ?',
-            whereArgs: [flagged[i]['session_id']],
+            {'review_round': round},
+            where: 'session_id = ? AND review_round IS NULL',
+            whereArgs: [row['session_id']],
           );
         }
       }
-    }
-    if (oldVersion < 8) {
-      // v8 introduces the optional post-session self-rating (0 = forgot,
-      // 1 = normal, 2 = easy) that the adaptive review plan reads. Nullable,
-      // no backfill: every pre-v8 row is "unrated" by definition, and the
-      // model treats null as "no signal" rather than "bad".
-      await _addColumnIfMissing(
-        db,
-        'review_sessions',
-        'quality',
-        'INTEGER',
-      );
     }
     // Version 4 adds no columns, only the composite indexes below.
     await _createIndexes(db);
