@@ -6,7 +6,9 @@ class AppConfig {
   AppConfig._();
 
   static const String appName = 'ردیاب مرور مطالعه';
-  static const String releaseVersion = '1.5.30';
+  // Display version shown in the UI. Keep in sync with pubspec.yaml
+  // `version:` (the build number after `+` lives only in pubspec).
+  static const String releaseVersion = '1.5.31';
   static const String creatorName = 'علیرضا هنرور';
   static const String creatorNameEnglish = 'Alireza Honarvar';
   static const String dbFileName = 'study_tracker.db';

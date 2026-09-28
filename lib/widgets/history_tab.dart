@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';
+import '../core/layout/app_breakpoints.dart';
 import '../data/review_repository.dart' show SessionSort;
 import '../models/lesson.dart';
 import '../models/review_session.dart';
@@ -93,7 +94,8 @@ class HistoryTabState extends State<HistoryTab> {
   @override
   Widget build(BuildContext context) {
     final viewModel = widget.viewModel;
-    final desktopLayout = MediaQuery.sizeOf(context).width >= 760;
+    final desktopLayout =
+        MediaQuery.sizeOf(context).width >= AppBreakpoints.narrow;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

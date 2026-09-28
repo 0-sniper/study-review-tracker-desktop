@@ -3,7 +3,8 @@
 ///
 /// `window_manager` was already a dependency but only the review overlay used
 /// it, so the main window reset to 1280x720 at (10,10) on every launch and
-/// could be dragged narrower than the 760px layout breakpoint the UI assumes.
+/// could be dragged narrower than the AppBreakpoints.narrow layout breakpoint
+/// the UI assumes.
 library;
 
 import 'dart:convert';

@@ -224,6 +224,39 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     ),
     dividerTheme: DividerThemeData(color: colorScheme.outlineVariant, space: 1),
+    // Keyboard focus must always be visible: the default Material focus ring
+    // is too faint on the flat desktop surfaces used across the app.
+    focusColor: colorScheme.primary.withValues(alpha: 0.14),
+    hoverColor: colorScheme.primary.withValues(alpha: 0.06),
+    splashFactory: InkSparkle.splashFactory,
+    // The app's own Jalali picker is a raw Dialog, but Material pickers can
+    // still appear (e.g. time fields) - theme them instead of leaving
+    // defaults that clash with the seed palette.
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: colorScheme.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+    ),
+    timePickerTheme: TimePickerThemeData(
+      backgroundColor: colorScheme.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+    ),
+    drawerTheme: const DrawerThemeData(
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colorScheme.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.lg),
+        ),
+      ),
+    ),
     // All static theme entries: resolved once per theme, zero per-frame cost.
     tooltipTheme: TooltipThemeData(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

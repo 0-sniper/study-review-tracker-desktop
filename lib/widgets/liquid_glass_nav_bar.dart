@@ -54,7 +54,7 @@ class LiquidGlassNavBar extends StatelessWidget {
             ),
             _NavActionButton(
               icon: actionIcon,
-              label: 'Add lesson',
+              label: 'درس جدید',
               tooltip: actionTooltip,
               onTap: onAction,
             ),

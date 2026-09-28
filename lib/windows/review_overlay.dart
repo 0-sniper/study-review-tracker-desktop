@@ -6,6 +6,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../theme/app_theme.dart';
 import '../core/formatting/fa_format.dart';
+import '../services/theme_preference_service.dart';
 
 class ReviewOverlayApp extends StatefulWidget {
   const ReviewOverlayApp({super.key});
@@ -21,11 +22,22 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
   bool _paused = false;
   bool _isHovered = false;
   bool _commandInFlight = false;
+  ThemeMode _themeMode = ThemeMode.system;
+  final _themePreferenceService = const ThemePreferenceService();
 
   @override
   void initState() {
     super.initState();
     _initializeWindow();
+    _restoreThemeMode();
+  }
+
+  /// The overlay runs in its own engine but reads the same SharedPreferences,
+  /// so it follows the theme the user cycled in the main window.
+  Future<void> _restoreThemeMode() async {
+    final saved = await _themePreferenceService.load();
+    if (!mounted) return;
+    setState(() => _themeMode = saved);
   }
 
   Future<void> _initializeWindow() async {
@@ -88,7 +100,7 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(brightness: Brightness.light),
       darkTheme: buildAppTheme(brightness: Brightness.dark),
-      themeMode: ThemeMode.system,
+      themeMode: _themeMode,
       home: Scaffold(
         backgroundColor: Colors.transparent,
         body: Center(

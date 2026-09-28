@@ -6,6 +6,7 @@ import '../models/statistics.dart';
 import '../services/analytics_service.dart';
 import '../theme/app_theme.dart';
 import '../core/formatting/fa_format.dart';
+import '../core/layout/app_breakpoints.dart';
 import 'activity_heatmap.dart';
 import 'common/async_state_view.dart';
 import 'trend_chart.dart';
@@ -67,7 +68,7 @@ class _StatisticsTabState extends State<StatisticsTab> {
       );
     }
 
-    final isNarrow = MediaQuery.sizeOf(context).width < 700;
+    final isNarrow = MediaQuery.sizeOf(context).width < AppBreakpoints.narrow;
     final dailyActivity = widget.dailyActivity;
     final insights = widget.insights;
     final trailingWeek = dailyActivity.length >= 7

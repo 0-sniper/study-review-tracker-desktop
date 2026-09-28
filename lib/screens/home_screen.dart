@@ -22,18 +22,14 @@ import '../widgets/lesson_dialog.dart';
 import '../widgets/lesson_sidebar.dart';
 import '../widgets/liquid_glass_nav_bar.dart';
 import '../widgets/manual_review_dialog.dart';
+import '../core/layout/app_breakpoints.dart';
 import '../widgets/quality_rating_dialog.dart';
 import '../widgets/review_tab.dart';
 import '../widgets/statistics_tab.dart';
 import '../widgets/sync_center_dialog.dart';
 import '../widgets/version_info_dialog.dart';
 
-/// Below this width the persistent sidebar becomes a Drawer and the AppBar
-/// actions collapse into a single overflow menu. Matches Material's standard
-/// "compact" window-size-class breakpoint.
-const double _narrowBreakpoint = 760;
-const double _compactDesktopBreakpoint = 1100;
-
+/// Layout widths live in [AppBreakpoints] - see that file for the rationale.
 enum _MenuAction {
   edit,
   archive,
@@ -853,8 +849,9 @@ class _HomeScreenState extends State<HomeScreen>
             final isInitialLoad =
                 _appViewModel.isLoading && _appViewModel.lessons.isEmpty;
             final windowWidth = MediaQuery.sizeOf(context).width;
-            final isNarrow = windowWidth < _narrowBreakpoint;
-            final isCompactDesktop = windowWidth < _compactDesktopBreakpoint;
+            final isNarrow = windowWidth < AppBreakpoints.narrow;
+            final isCompactDesktop =
+                windowWidth < AppBreakpoints.compactDesktop;
             final colors = Theme.of(context).colorScheme;
 
             return Scaffold(

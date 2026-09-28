@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';
+import '../core/layout/app_breakpoints.dart';
 import '../models/due_review.dart';
 import '../models/lesson.dart';
 import '../models/statistics.dart';
@@ -153,7 +154,7 @@ class _ReviewTabState extends State<ReviewTab> {
 
         return LayoutBuilder(
           builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 760;
+            final wide = constraints.maxWidth >= AppBreakpoints.narrow;
             // A 1366x720 window leaves ~625px under the top bar. Compact mode
             // tightens the gaps so the whole start form (button included)
             // fits without scrolling.

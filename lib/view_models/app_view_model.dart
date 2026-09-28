@@ -254,9 +254,8 @@ class AppViewModel extends ChangeNotifier {
       sessions: flaggedSessions,
       intervalsDays: reviewIntervalsDays,
     );
-    final now = DateTime.now();
-    dueReviews =
-        scheduledReviews.where((review) => !review.dueAt.isAfter(now)).toList();
+    // Single overdue predicate - dueItems owns the boundary definition.
+    dueReviews = reviewScheduleService.dueItems(schedule: scheduledReviews);
   }
 
   void selectLesson(int? lessonId) {
