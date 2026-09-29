@@ -771,26 +771,30 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                         ),
                         // The pulse ring on its own layer: it repaints alone
                         // while the chart above sleeps after the entrance.
-                        // It joins once the now dot has landed.
+                        // It joins once the now dot has landed. IgnorePointer:
+                        // a full-size CustomPaint hit-tests itself and would
+                        // otherwise swallow every hover aimed at the chart.
                         if (!reduce)
                           Positioned.fill(
-                            child: AnimatedBuilder(
-                              animation: Listenable.merge([
-                                _entrance,
-                                _pulse,
-                              ]),
-                              builder: (context, _) {
-                                if (_historyProgress.value < 1) {
-                                  return const SizedBox.shrink();
-                                }
-                                return CustomPaint(
-                                  painter: _NowPulsePainter(
-                                    center: Offset(geo.nowX, geo.nowY),
-                                    color: ChartColors.teal,
-                                    phase: _pulse.value,
-                                  ),
-                                );
-                              },
+                            child: IgnorePointer(
+                              child: AnimatedBuilder(
+                                animation: Listenable.merge([
+                                  _entrance,
+                                  _pulse,
+                                ]),
+                                builder: (context, _) {
+                                  if (_historyProgress.value < 1) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return CustomPaint(
+                                    painter: _NowPulsePainter(
+                                      center: Offset(geo.nowX, geo.nowY),
+                                      color: ChartColors.teal,
+                                      phase: _pulse.value,
+                                    ),
+                                  );
+                                },
+                              ),
                             ),
                           ),
                         if (_scrubIndex != null) _scrubTip(data, geo),
@@ -827,45 +831,53 @@ class _ForecastFanChartState extends State<ForecastFanChart>
     );
   }
 
-  /// Floating readout for the scrubbed history day.
+  /// Floating readout for the scrubbed history day, placed beside its dot.
   Widget _scrubTip(_FanData data, _FanGeometry geo) {
     final index = _scrubIndex!;
     if (index < 0 || index >= widget.days.length) {
       return const SizedBox.shrink();
     }
     final day = widget.days[index];
-    final x = geo.historyX(index);
-    final left =
-        (x + 12).clamp(0.0, math.max(0.0, geo.size.width - 150)).toDouble();
+    final at = chartTipPlacement(
+      anchor: Offset(geo.historyX(index), geo.y(data.cumulative[index])),
+      chartSize: geo.size,
+    );
     return Positioned(
-      left: left,
-      top: 0,
-      child: ChartTipCard(
-        title: faDatePlain(day.date),
-        lines: [
-          '${faNum(data.dailyMinutes[index].round())} دقیقه',
-          'انباشته ${faNum(data.cumulative[index].round())} دقیقه',
-        ],
+      left: at.dx,
+      top: at.dy,
+      // The readout is output, never input: a cursor landing on the card
+      // must keep talking to the chart underneath, not to the card.
+      child: IgnorePointer(
+        child: ChartTipCard(
+          title: faDatePlain(day.date),
+          lines: [
+            '${faNum(data.dailyMinutes[index].round())} دقیقه',
+            'انباشته ${faNum(data.cumulative[index].round())} دقیقه',
+          ],
+        ),
       ),
     );
   }
 
-  /// Floating readout for the hovered projection.
+  /// Floating readout for the hovered projection, beside its target dot.
   Widget _hotTip(_FanData data, _FanGeometry geo, _Scenario scenario) {
-    final left = (geo.endX - 150)
-        .clamp(0.0, math.max(0.0, geo.size.width - 150))
-        .toDouble();
+    final at = chartTipPlacement(
+      anchor: Offset(geo.endX, geo.y(scenario.target)),
+      chartSize: geo.size,
+    );
     return Positioned(
-      left: left,
-      top: 0,
-      child: ChartTipCard(
-        title: 'سناریوی ${scenario.label}',
-        accent: scenario.color,
-        lines: [
-          '${faNum((scenario.target - data.now).round())} دقیقه در '
-              '${faNum(widget.horizonDays)} روز',
-          '${scenario.paceHint}: ${faNum(scenario.pacePerDay.round())} دقیقه در روز',
-        ],
+      left: at.dx,
+      top: at.dy,
+      child: IgnorePointer(
+        child: ChartTipCard(
+          title: 'سناریوی ${scenario.label}',
+          accent: scenario.color,
+          lines: [
+            '${faNum((scenario.target - data.now).round())} دقیقه در '
+                '${faNum(widget.horizonDays)} روز',
+            '${scenario.paceHint}: ${faNum(scenario.pacePerDay.round())} دقیقه در روز',
+          ],
+        ),
       ),
     );
   }

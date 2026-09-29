@@ -38,12 +38,25 @@ class ActivityHeatmap extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // The neighbouring trend card has a fixed chart height. Cap the squares
-        // so all four rows remain visible within the shared desktop card height.
+        // The card stretches to the tallest neighbour in the row (the fan
+        // chart is a fixed 190px plot), which used to leave a band of dead
+        // space under the grid. The cells are allowed to grow into that
+        // space instead - a cell is still capped so a very wide window does
+        // not turn the calendar into postage stamps.
         const gap = 8.0;
+        // header row + the 12px gap under it. The card's own padding is
+        // already outside these constraints.
+        const headerHeight = 62.0;
         final widthBasedSize =
             (constraints.maxWidth - (gap * (_columns - 1))) / _columns;
-        final cellSize = widthBasedSize.clamp(20.0, 40.0);
+        // Only a bounded height lets the grid grow into the card's slack.
+        final heightBasedSize = constraints.maxHeight.isFinite
+            ? (constraints.maxHeight - headerHeight - (gap * (_rows - 1))) /
+                _rows
+            : double.infinity;
+        final cellSize = math
+            .min(math.min(widthBasedSize, heightBasedSize), 56.0)
+            .clamp(20.0, 56.0);
         final gridWidth = (cellSize * _columns) + (gap * (_columns - 1));
         final gridHeight = (cellSize * _rows) + (gap * (_rows - 1));
 

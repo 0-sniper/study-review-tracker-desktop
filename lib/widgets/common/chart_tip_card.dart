@@ -1,4 +1,27 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
+/// Where to float a [cardWidth]×[cardHeight] readout so it never covers
+/// its [anchor] (the hovered dot): beside the dot on the roomier side,
+/// vertically centered on it, clamped inside [chartSize].
+Offset chartTipPlacement({
+  required Offset anchor,
+  required Size chartSize,
+  double cardWidth = 150,
+  double cardHeight = 96,
+}) {
+  final width = chartSize.width;
+  final height = chartSize.height;
+  final fitsRight = anchor.dx + 12 + cardWidth <= width;
+  final left = (fitsRight ? anchor.dx + 12 : anchor.dx - 12 - cardWidth)
+      .clamp(0.0, math.max(0.0, width - cardWidth))
+      .toDouble();
+  final top = (anchor.dy - cardHeight / 2)
+      .clamp(0.0, math.max(0.0, height - cardHeight))
+      .toDouble();
+  return Offset(left, top);
+}
 
 /// Floating readout card shared by the chart hover states: a dim title
 /// row plus bold value rows, optionally tinted by [accent].

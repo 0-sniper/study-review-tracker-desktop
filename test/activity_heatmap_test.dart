@@ -13,11 +13,12 @@ void main() {
     ),
   );
 
-  Widget heatmapAt(double width) => MaterialApp(
+  Widget heatmapAt(double width, {double? height}) => MaterialApp(
         home: Scaffold(
           body: Center(
             child: SizedBox(
               width: width,
+              height: height,
               child: ActivityHeatmap(days: days),
             ),
           ),
@@ -40,9 +41,33 @@ void main() {
       final size = tester.getSize(cells.at(index));
       expect(size.width, greaterThan(10));
       expect(size.height, greaterThan(10));
-      expect(size.width, lessThanOrEqualTo(40));
-      expect(size.height, lessThanOrEqualTo(40));
+      // The cap grew from 40 so the grid can eat the card's dead space.
+      expect(size.width, lessThanOrEqualTo(56));
+      expect(size.height, lessThanOrEqualTo(56));
     }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a stretched card grows the cells instead of leaving a gap', (
+    tester,
+  ) async {
+    // The real row: the heatmap shares a card height with the fan chart.
+    await tester.pumpWidget(heatmapAt(460, height: 300));
+    await tester.pumpAndSettle();
+
+    final cells = find.descendant(
+      of: find.byType(Tooltip),
+      matching: find.byType(AnimatedContainer),
+    );
+    final tall = tester.getSize(cells.at(0));
+
+    await tester.pumpWidget(heatmapAt(460, height: 170));
+    await tester.pumpAndSettle();
+    final short = tester.getSize(cells.at(0));
+
+    expect(tall.height, greaterThan(short.height));
+    // Still square, and the grid plus header fills the taller card.
+    expect(tall.width, closeTo(tall.height, 0.01));
     expect(tester.takeException(), isNull);
   });
 

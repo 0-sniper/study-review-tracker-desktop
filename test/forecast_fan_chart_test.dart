@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/statistics.dart';
@@ -99,6 +101,21 @@ void main() {
     await tester.tap(find.text('محتاطانه'));
     await tester.pump();
     expect(find.text('۹۰ دقیقه'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hovering the history shows its readout', (tester) async {
+    await pumpChart(tester);
+
+    // Chart is 600 wide with no card padding: plotWidth = 486,
+    // historyX(3) ≈ 175. Any y inside the 190px plot works (x-only pick).
+    final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(175, 200));
+    await mouse.moveTo(const Offset(175, 200));
+    await tester.pump();
+
+    expect(find.textContaining('انباشته'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
