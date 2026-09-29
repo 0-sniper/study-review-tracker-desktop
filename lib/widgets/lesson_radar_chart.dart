@@ -3,8 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';
+import '../core/painting/dashed_path.dart';
 import '../models/statistics.dart';
 import '../theme/app_theme.dart';
+import 'common/chart_chip.dart';
+import 'common/chart_tip_card.dart';
 
 /// One radar for all lessons: each spoke is a lesson, the radius is time
 /// spent. A single polygon over a shared scale, so the shape reads as the
@@ -120,7 +123,7 @@ class _RadarPainter extends CustomPainter {
       ..strokeWidth = 1;
     for (var r = 1; r <= _rings; r++) {
       canvas.drawPath(
-        _dash(_ring(size, radius * r / _rings), 3, 4),
+        dashPath(_ring(size, radius * r / _rings), 3, 4),
         ringPaint,
       );
     }
@@ -214,24 +217,15 @@ class _RadarPainter extends CustomPainter {
       oldDelegate.surfaceColor != surfaceColor;
 }
 
-Path _dash(Path source, double dash, double gap) {
-  final out = Path();
-  for (final metric in source.computeMetrics()) {
-    var distance = 0.0;
-    while (distance < metric.length) {
-      out.addPath(metric.extractPath(distance, distance + dash), Offset.zero);
-      distance += dash + gap;
-    }
-  }
-  return out;
-}
-
 class _LessonRadarChartState extends State<LessonRadarChart>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   late final AnimationController _entrance;
   int? _selected;
 
   static const _maxSpokes = 6;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -304,6 +298,7 @@ class _LessonRadarChartState extends State<LessonRadarChart>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final spokes = _spokes();
@@ -410,8 +405,10 @@ class _LessonRadarChartState extends State<LessonRadarChart>
               runSpacing: 8,
               children: [
                 for (var i = 0; i < spokes.length; i++)
-                  _LessonChip(
-                    spoke: spokes[i],
+                  ChartChip(
+                    label: spokes[i].name,
+                    dot: spokes[i].color,
+                    activeColor: spokes[i].color,
                     selected: _selected == i,
                     onTap: () => setState(() {
                       _selected = _selected == i ? null : i;
@@ -430,96 +427,11 @@ class _LessonRadarChartState extends State<LessonRadarChart>
     return Positioned(
       left: 0,
       top: 0,
-      child: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.inverseSurface,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                spoke.name,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onInverseSurface
-                          .withValues(alpha: 0.76),
-                    ),
-              ),
-              Text(
-                '${faDurationPlain(spoke.seconds)} · ${faNum(share, fractionDigits: 1)}٪',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onInverseSurface,
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LessonChip extends StatelessWidget {
-  const _LessonChip({
-    required this.spoke,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final _Spoke spoke;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: selected
-          ? spoke.color.withValues(alpha: 0.16)
-          : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-      borderRadius: BorderRadius.circular(99),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(99),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(99),
-            border: Border.all(
-              color: selected
-                  ? spoke.color.withValues(alpha: 0.7)
-                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: spoke.color,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                spoke.name,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: selected ? spoke.color : theme.colorScheme.onSurface,
-                ),
-              ),
-            ],
-          ),
-        ),
+      child: ChartTipCard(
+        title: spoke.name,
+        lines: [
+          '${faDurationPlain(spoke.seconds)} · ${faNum(share, fractionDigits: 1)}٪',
+        ],
       ),
     );
   }

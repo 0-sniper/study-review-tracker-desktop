@@ -4,6 +4,7 @@ import '../core/formatting/fa_format.dart';
 import '../models/session_digest.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
+import 'common/chart_chip.dart';
 
 /// Pure hourly bucketing over [SessionDigest]s, whose [startedAt] is
 /// already local time. A session crossing an hour boundary is split across
@@ -97,12 +98,16 @@ class HourlyBarsChart extends StatefulWidget {
   State<HourlyBarsChart> createState() => _HourlyBarsChartState();
 }
 
-class _HourlyBarsChartState extends State<HourlyBarsChart> {
+class _HourlyBarsChartState extends State<HourlyBarsChart>
+    with AutomaticKeepAliveClientMixin {
   late final PageController _pages;
   int _page = 0;
   int? _hotHour;
 
   static const _labels = ['امروز', 'دیروز', 'میانگین'];
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -140,6 +145,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final hours = _hoursFor(_page);
@@ -174,7 +180,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart> {
               runSpacing: 8,
               children: [
                 for (var i = 0; i < _labels.length; i++)
-                  _PageChip(
+                  ChartChip(
                     label: _labels[i],
                     selected: _page == i,
                     onTap: () => _go(i),
@@ -365,52 +371,6 @@ class _DashedRule extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-}
-
-class _PageChip extends StatelessWidget {
-  const _PageChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Material(
-      color: selected
-          ? colors.primary.withValues(alpha: 0.14)
-          : colors.surfaceContainerHighest.withValues(alpha: 0.5),
-      borderRadius: BorderRadius.circular(99),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(99),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(99),
-            border: Border.all(
-              color: selected
-                  ? colors.primary.withValues(alpha: 0.7)
-                  : colors.outlineVariant.withValues(alpha: 0.6),
-            ),
-          ),
-          child: Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: selected ? colors.primary : colors.onSurface,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

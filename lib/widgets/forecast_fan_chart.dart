@@ -3,8 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';
+import '../core/painting/dashed_path.dart';
 import '../models/statistics.dart';
 import '../theme/app_theme.dart';
+import 'common/chart_chip.dart';
+import 'common/chart_tip_card.dart';
 
 /// A study-tracker port of the beUI "price target fan": trailing history
 /// walks into a "now" dot, then three dashed projections fan out to a
@@ -64,7 +67,11 @@ class _FanData {
     }
     now = run;
     final best = dailyMinutes.isEmpty ? 0.0 : dailyMinutes.reduce(math.max);
-    final low = dailyMinutes.isEmpty ? 0.0 : dailyMinutes.reduce(math.min);
+    // The cautious pace reads over active days only: a missed day is not a
+    // "slow day", and letting one zero pin the whole scenario flat would
+    // punish an otherwise steady week.
+    final activeMinutes = dailyMinutes.where((minutes) => minutes > 0);
+    final low = activeMinutes.isEmpty ? 0.0 : activeMinutes.reduce(math.min);
     final mean = dailyMinutes.isEmpty ? 0.0 : now / dailyMinutes.length;
     scenarios = [
       _Scenario(
@@ -116,11 +123,13 @@ class _FanGeometry {
   static const double padTop = 10;
   static const double padBottom = 26;
 
-  double get plotWidth => size.width - padLeft - padRight;
-  double get plotHeight => size.height - padTop - padBottom;
+  /// Clamped: on an absurdly narrow card the pads alone exceed the width,
+  /// and an inverted plot would mirror every coordinate.
+  double get plotWidth => math.max(40.0, size.width - padLeft - padRight);
+  double get plotHeight => math.max(40.0, size.height - padTop - padBottom);
   double get historyWidth => plotWidth * 0.56;
   double get nowX => padLeft + historyWidth;
-  double get endX => size.width - padRight;
+  double get endX => padLeft + plotWidth;
   double get baseY => size.height - padBottom;
 
   double y(double value) =>
@@ -171,21 +180,6 @@ class _FanGeometry {
   }
 }
 
-Path _dashPath(Path source, double dash, double gap) {
-  final out = Path();
-  for (final metric in source.computeMetrics()) {
-    var distance = 0.0;
-    while (distance < metric.length) {
-      out.addPath(
-        metric.extractPath(distance, distance + dash),
-        Offset.zero,
-      );
-      distance += dash + gap;
-    }
-  }
-  return out;
-}
-
 class _FanPainter extends CustomPainter {
   _FanPainter({
     required this.data,
@@ -194,7 +188,6 @@ class _FanPainter extends CustomPainter {
     required this.fanProgress,
     required this.hotIndex,
     required this.scrubIndex,
-    required this.pulse,
     required this.gridColor,
     required this.labelColor,
     required this.surfaceColor,
@@ -209,8 +202,6 @@ class _FanPainter extends CustomPainter {
   final int? hotIndex;
   final int? scrubIndex;
 
-  /// 0..1 pulse phase for the "now" ring; -1 disables the ring.
-  final double pulse;
   final Color gridColor;
   final Color labelColor;
   final Color surfaceColor;
@@ -251,12 +242,18 @@ class _FanPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Gridlines + value labels.
+    // Gridlines + value labels. Consecutive values rounding to the same
+    // integer (a sub-4-minute week) collapse into one label instead of
+    // printing a stack of identical «۰»s.
     final grid = Paint()
       ..color = gridColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
+    int? lastRounded;
     for (final value in geo.gridValues) {
+      final rounded = value.round();
+      if (lastRounded == rounded) continue;
+      lastRounded = rounded;
       final lineY = geo.y(value);
       canvas.drawLine(
         Offset(_FanGeometry.padLeft, lineY),
@@ -265,7 +262,7 @@ class _FanPainter extends CustomPainter {
       );
       _text(
         canvas,
-        faNum(value.round()),
+        faNum(rounded),
         at: Offset(_FanGeometry.padLeft - 7, lineY),
         align: TextAlign.right,
         size: 10,
@@ -411,7 +408,7 @@ class _FanPainter extends CustomPainter {
           geo.y(scenario.target),
         );
       canvas.drawPath(
-        _dashPath(path, 5, 4),
+        dashPath(path, 5, 4),
         Paint()
           ..color = scenario.color.withValues(alpha: dim ? 0.3 : 0.9)
           ..style = PaintingStyle.stroke
@@ -454,7 +451,9 @@ class _FanPainter extends CustomPainter {
     }
     canvas.restore();
 
-    // The "now" dot, landing as the history arrives.
+    // The "now" dot, landing as the history arrives. (The slow pulse ring
+    // lives in [_NowPulsePainter] on its own layer, so this painter sleeps
+    // once the entrance lands instead of repainting at 60fps forever.)
     final dotScale = historyProgress.clamp(0.0, 1.0);
     if (dotScale > 0) {
       canvas.drawCircle(
@@ -470,17 +469,6 @@ class _FanPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2,
       );
-      // The live tail: a slow ring leaving the dot every few seconds.
-      if (pulse >= 0 && dotScale >= 1) {
-        canvas.drawCircle(
-          Offset(geo.nowX, geo.nowY),
-          4.2 + pulse * 10,
-          Paint()
-            ..color = _historyColor.withValues(alpha: (1 - pulse) * 0.45)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.2,
-        );
-      }
     }
   }
 
@@ -490,7 +478,6 @@ class _FanPainter extends CustomPainter {
       oldDelegate.fanProgress != fanProgress ||
       oldDelegate.hotIndex != hotIndex ||
       oldDelegate.scrubIndex != scrubIndex ||
-      oldDelegate.pulse != pulse ||
       oldDelegate.gridColor != gridColor ||
       oldDelegate.labelColor != labelColor ||
       oldDelegate.surfaceColor != surfaceColor ||
@@ -498,12 +485,50 @@ class _FanPainter extends CustomPainter {
       oldDelegate.horizonDays != horizonDays;
 }
 
+/// The live tail of the "now" dot: a slow ring leaving every few seconds.
+/// Split from [_FanPainter] so the main chart paints once and sleeps while
+/// only this tiny layer repaints.
+class _NowPulsePainter extends CustomPainter {
+  _NowPulsePainter({
+    required this.center,
+    required this.color,
+    required this.phase,
+  });
+
+  final Offset center;
+  final Color color;
+  final double phase;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawCircle(
+      center,
+      4.2 + phase * 10,
+      Paint()
+        ..color = color.withValues(alpha: (1 - phase) * 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _NowPulsePainter oldDelegate) =>
+      oldDelegate.phase != phase ||
+      oldDelegate.center != center ||
+      oldDelegate.color != color;
+}
+
 class _ForecastFanChartState extends State<ForecastFanChart>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   late final AnimationController _entrance;
   late final AnimationController _pulse;
+  late final Animation<double> _historyProgress;
+  late final Animation<double> _fanProgress;
   int? _hotIndex;
   int? _scrubIndex;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -515,6 +540,16 @@ class _ForecastFanChartState extends State<ForecastFanChart>
     _pulse = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
+    );
+    // Hoisted: building a CurvedAnimation per frame inside the builder
+    // allocates on every tick for no reason.
+    _historyProgress = CurvedAnimation(
+      parent: _entrance,
+      curve: const Interval(0, 0.55),
+    );
+    _fanProgress = CurvedAnimation(
+      parent: _entrance,
+      curve: const Interval(0.45, 1),
     );
   }
 
@@ -540,6 +575,9 @@ class _ForecastFanChartState extends State<ForecastFanChart>
   }
 
   void _onHover(Offset local, Size size, _FanData data, _FanGeometry geo) {
+    // A hover over an empty chart has nothing to own; without this the
+    // scrub tip below would index into an empty day list.
+    if (data.cumulative.isEmpty) return;
     if (local.dx <= geo.nowX + 6) {
       var nearest = 0;
       for (var i = 1; i < data.cumulative.length; i++) {
@@ -557,13 +595,27 @@ class _ForecastFanChartState extends State<ForecastFanChart>
       return;
     }
     // In the fan the nearest projection owns the pointer, so the readout
-    // walks from high to mean to low as the pointer drifts.
+    // walks from high to mean to low as the pointer drifts. Right after
+    // "now" the three curves still overlap, so picking one there would be
+    // a guess - the pointer must clear a minimum spread first.
     final t = ((local.dx - geo.nowX) / (geo.endX - geo.nowX)).clamp(0.0, 1.0);
+    final heights = [
+      for (final scenario in data.scenarios) geo.curvePoint(scenario, t).dy,
+    ];
+    final spread = heights.reduce(math.max) - heights.reduce(math.min);
+    if (spread < 24) {
+      if (_hotIndex != null || _scrubIndex != null) {
+        setState(() {
+          _hotIndex = null;
+          _scrubIndex = null;
+        });
+      }
+      return;
+    }
     var nearest = 0;
     var best = double.infinity;
-    for (var i = 0; i < data.scenarios.length; i++) {
-      final distance =
-          (geo.curvePoint(data.scenarios[i], t).dy - local.dy).abs();
+    for (var i = 0; i < heights.length; i++) {
+      final distance = (heights[i] - local.dy).abs();
       if (distance < best) {
         best = distance;
         nearest = i;
@@ -579,18 +631,21 @@ class _ForecastFanChartState extends State<ForecastFanChart>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final data = _FanData(days: widget.days, horizonDays: widget.horizonDays);
 
     final shown =
         _hotIndex == null ? data.scenarios[1] : data.scenarios[_hotIndex!];
-    final pct =
-        data.now > 0 ? (shown.target - data.now) / data.now * 100 : null;
+    // What the scenario ADDS over the horizon. The old "+42.9%" badge was
+    // (mean*3)/(mean*7) = 3/7 for the mean scenario: constant, whatever the
+    // data, and it compared a 7-day total with a 10-day one.
+    final gain = shown.target - data.now;
 
     final summary = data.dailyMinutes.isEmpty
         ? 'پیش‌بینی ${faNum(widget.horizonDays)} روز آینده: هنوز داده‌ای ثبت نشده است'
-        : 'پیش‌بینی ${faNum(widget.horizonDays)} روز آینده از مجموع '
+        : 'پیش‌بینی مجموع تجمعی پس از ${faNum(widget.horizonDays)} روز آینده، از مجموع '
             '${faNum(data.now.round())} دقیقه ${faNum(data.dailyMinutes.length)} روز گذشته: '
             'خوش‌بینانه ${faNum(data.scenarios[0].target.round())}، '
             'موردانتظار ${faNum(data.scenarios[1].target.round())}، '
@@ -620,13 +675,13 @@ class _ForecastFanChartState extends State<ForecastFanChart>
               runSpacing: 4,
               children: [
                 Text(
-                  '${faNum(shown.target.round())} دقیقه',
+                  '${faNum(gain.round())} دقیقه',
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: shown.color,
                   ),
                 ),
-                if (pct != null)
+                if (data.dailyMinutes.isNotEmpty)
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -637,9 +692,7 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                       borderRadius: BorderRadius.circular(99),
                     ),
                     child: Text(
-                      rtl(
-                        '${pct >= 0 ? '+' : '−'}${faNum(pct.abs(), fractionDigits: 1)}٪',
-                      ),
+                      'روزی ≈${faNum(shown.pacePerDay.round())} دقیقه',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: shown.color,
                         fontWeight: FontWeight.w800,
@@ -647,10 +700,20 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                     ),
                   ),
                 Text(
-                  'سناریوی ${shown.label} تا ${faNum(widget.horizonDays)} روز آینده',
+                  'مطالعهٔ اضافه در ${faNum(widget.horizonDays)} روز آینده '
+                  '(سناریوی ${shown.label})',
                   style: theme.textTheme.bodySmall,
                 ),
               ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'مجموع تجمعی از ${faNum(data.now.round())} به '
+              '${faNum(shown.target.round())} دقیقه می‌رسد. محور عمودی: '
+              'مجموع دقیقه‌های مطالعه از ابتدای بازه.',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 8),
             SizedBox(
@@ -660,28 +723,18 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                   builder: (context, constraints) {
                     final size = Size(constraints.maxWidth, 190);
                     final geo = _FanGeometry(data: data, size: size);
-                    return AnimatedBuilder(
-                      animation: Listenable.merge([_entrance, _pulse]),
-                      builder: (context, _) {
-                        final reduce = MediaQuery.disableAnimationsOf(
-                          context,
-                        );
-                        final historyProgress = reduce
-                            ? 1.0
-                            : CurvedAnimation(
-                                parent: _entrance,
-                                curve: const Interval(0, 0.55),
-                              ).value;
-                        final fanProgress = reduce
-                            ? 1.0
-                            : CurvedAnimation(
-                                parent: _entrance,
-                                curve: const Interval(0.45, 1),
-                              ).value;
-                        return Stack(
-                          children: [
-                            Positioned.fill(
-                              child: MouseRegion(
+                    final reduce = MediaQuery.disableAnimationsOf(context);
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: AnimatedBuilder(
+                            animation: _entrance,
+                            builder: (context, _) {
+                              final historyProgress =
+                                  reduce ? 1.0 : _historyProgress.value;
+                              final fanProgress =
+                                  reduce ? 1.0 : _fanProgress.value;
+                              return MouseRegion(
                                 onHover: (event) => _onHover(
                                   event.localPosition,
                                   size,
@@ -702,7 +755,6 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                                       fanProgress: fanProgress,
                                       hotIndex: _hotIndex,
                                       scrubIndex: _scrubIndex,
-                                      pulse: reduce ? -1 : _pulse.value,
                                       gridColor: colors.outlineVariant,
                                       labelColor: colors.onSurfaceVariant,
                                       surfaceColor: colors.surface,
@@ -713,14 +765,38 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                                     ),
                                   ),
                                 ),
-                              ),
+                              );
+                            },
+                          ),
+                        ),
+                        // The pulse ring on its own layer: it repaints alone
+                        // while the chart above sleeps after the entrance.
+                        // It joins once the now dot has landed.
+                        if (!reduce)
+                          Positioned.fill(
+                            child: AnimatedBuilder(
+                              animation: Listenable.merge([
+                                _entrance,
+                                _pulse,
+                              ]),
+                              builder: (context, _) {
+                                if (_historyProgress.value < 1) {
+                                  return const SizedBox.shrink();
+                                }
+                                return CustomPaint(
+                                  painter: _NowPulsePainter(
+                                    center: Offset(geo.nowX, geo.nowY),
+                                    color: ChartColors.teal,
+                                    phase: _pulse.value,
+                                  ),
+                                );
+                              },
                             ),
-                            if (_scrubIndex != null) _scrubTip(data, geo),
-                            if (_hotIndex != null && _scrubIndex == null)
-                              _hotTip(data, geo, data.scenarios[_hotIndex!]),
-                          ],
-                        );
-                      },
+                          ),
+                        if (_scrubIndex != null) _scrubTip(data, geo),
+                        if (_hotIndex != null && _scrubIndex == null)
+                          _hotTip(data, geo, data.scenarios[_hotIndex!]),
+                      ],
                     );
                   },
                 ),
@@ -734,8 +810,10 @@ class _ForecastFanChartState extends State<ForecastFanChart>
               runSpacing: 8,
               children: [
                 for (var i = 0; i < data.scenarios.length; i++)
-                  _ScenarioChip(
-                    scenario: data.scenarios[i],
+                  ChartChip(
+                    label: data.scenarios[i].label,
+                    dot: data.scenarios[i].color,
+                    activeColor: data.scenarios[i].color,
                     selected: (_hotIndex ?? 1) == i,
                     onTap: () => setState(() {
                       _hotIndex = _hotIndex == i ? null : i;
@@ -752,6 +830,9 @@ class _ForecastFanChartState extends State<ForecastFanChart>
   /// Floating readout for the scrubbed history day.
   Widget _scrubTip(_FanData data, _FanGeometry geo) {
     final index = _scrubIndex!;
+    if (index < 0 || index >= widget.days.length) {
+      return const SizedBox.shrink();
+    }
     final day = widget.days[index];
     final x = geo.historyX(index);
     final left =
@@ -759,9 +840,9 @@ class _ForecastFanChartState extends State<ForecastFanChart>
     return Positioned(
       left: left,
       top: 0,
-      child: _TipCard(
+      child: ChartTipCard(
+        title: faDatePlain(day.date),
         lines: [
-          faDatePlain(day.date),
           '${faNum(data.dailyMinutes[index].round())} دقیقه',
           'انباشته ${faNum(data.cumulative[index].round())} دقیقه',
         ],
@@ -777,121 +858,14 @@ class _ForecastFanChartState extends State<ForecastFanChart>
     return Positioned(
       left: left,
       top: 0,
-      child: _TipCard(
+      child: ChartTipCard(
+        title: 'سناریوی ${scenario.label}',
         accent: scenario.color,
         lines: [
-          'سناریوی ${scenario.label}',
-          '${faNum(scenario.target.round())} دقیقه',
+          '${faNum((scenario.target - data.now).round())} دقیقه در '
+              '${faNum(widget.horizonDays)} روز',
           '${scenario.paceHint}: ${faNum(scenario.pacePerDay.round())} دقیقه در روز',
         ],
-      ),
-    );
-  }
-}
-
-class _TipCard extends StatelessWidget {
-  const _TipCard({required this.lines, this.accent});
-
-  final List<String> lines;
-  final Color? accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Container(
-        width: 150,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.inverseSurface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.9),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              lines.first,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onInverseSurface.withValues(
-                  alpha: 0.76,
-                ),
-              ),
-            ),
-            for (final line in lines.skip(1))
-              Text(
-                line,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: accent ?? theme.colorScheme.onInverseSurface,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ScenarioChip extends StatelessWidget {
-  const _ScenarioChip({
-    required this.scenario,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final _Scenario scenario;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: selected
-          ? scenario.color.withValues(alpha: 0.16)
-          : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-      borderRadius: BorderRadius.circular(99),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(99),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(99),
-            border: Border.all(
-              color: selected
-                  ? scenario.color.withValues(alpha: 0.7)
-                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: scenario.color,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                scenario.label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color:
-                      selected ? scenario.color : theme.colorScheme.onSurface,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

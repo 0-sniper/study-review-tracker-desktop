@@ -19,7 +19,10 @@ void main() {
     ];
   }
 
-  Future<void> pumpChart(WidgetTester tester) async {
+  Future<void> pumpChart(
+    WidgetTester tester, [
+    List<DailyActivity>? days,
+  ]) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Directionality(
@@ -27,7 +30,7 @@ void main() {
           child: Scaffold(
             body: SizedBox(
               width: 600,
-              child: ForecastFanChart(days: sampleDays()),
+              child: ForecastFanChart(days: days ?? sampleDays()),
             ),
           ),
         ),
@@ -39,14 +42,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
   }
 
-  testWidgets('header shows the mean scenario by default', (tester) async {
+  testWidgets('header shows the added minutes, not the total', (
+    tester,
+  ) async {
     await pumpChart(tester);
 
-    // 30+45+20+60+40+55+35 = 285 cumulative; mean pace 285/7;
-    // mean target at the 3-day horizon = 285 + 285/7*3 = 407 minutes.
+    // 30+45+20+60+40+55+35 = 285 cumulative; mean pace 285/7.
+    // The header reads what the mean scenario ADDS over 3 days:
+    // 285/7*3 = 122 minutes, at ≈41/day.
     expect(find.text('پیش‌بینی روند مطالعه'), findsOneWidget);
     expect(find.textContaining('موردانتظار'), findsWidgets);
-    expect(find.text('۴۰۷ دقیقه'), findsOneWidget);
+    expect(find.text('۱۲۲ دقیقه'), findsOneWidget);
+    expect(find.text('روزی ≈۴۱ دقیقه'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -56,18 +63,42 @@ void main() {
     await tester.tap(find.text('خوش‌بینانه'));
     await tester.pump();
 
-    // Best day is 60 minutes: 285 + 60*3 = 465. It shows twice: once in
+    // Best day is 60 minutes: 60*3 = 180 added. It shows twice: once in
     // the header, once in the hot-target tooltip card (mirrors beUI).
-    expect(find.text('۴۶۵ دقیقه'), findsWidgets);
+    expect(find.text('۱۸۰ دقیقه'), findsWidgets);
     expect(
-      find.text('سناریوی خوش‌بینانه تا ۳ روز آینده'),
+      find.text('مطالعهٔ اضافه در ۳ روز آینده (سناریوی خوش‌بینانه)'),
       findsOneWidget,
     );
 
     // Tapping the active chip hands the header back to the mean.
     await tester.tap(find.text('خوش‌بینانه'));
     await tester.pump();
-    expect(find.text('۴۰۷ دقیقه'), findsOneWidget);
+    expect(find.text('۱۲۲ دقیقه'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the cautious pace ignores missed days', (tester) async {
+    List<DailyActivity> daysWithGap() {
+      final base = DateTime(2026, 8, 24);
+      const minutes = [0, 30, 30];
+      return [
+        for (var i = 0; i < minutes.length; i++)
+          DailyActivity(
+            date: base.add(Duration(days: i)),
+            reviewCount: minutes[i] > 0 ? 1 : 0,
+            totalSeconds: minutes[i] * 60,
+          ),
+      ];
+    }
+
+    await pumpChart(tester, daysWithGap());
+
+    // Slowest ACTIVE day is 30: 30*3 = 90 added, not a flat zero pinned
+    // by the missed day.
+    await tester.tap(find.text('محتاطانه'));
+    await tester.pump();
+    expect(find.text('۹۰ دقیقه'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

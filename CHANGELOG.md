@@ -71,14 +71,23 @@ shipped in a release build.
 
 ### Fixed
 
+- Forecast header reads added minutes, not the cumulative total (the old
+  «۱٬۶۰۸ دقیقه»-style readout looked exaggerated because it showed where
+  the total lands, not what the scenario adds); the constant percent badge
+  is replaced by a per-day pace chip, and a caption names the Y axis.
+  Horizon stays 3 days; the cautious pace reads over active days only so
+  one missed day no longer pins it flat.
+- Forecast interaction fixes: hovering just past «امروز» no longer owns a
+  random scenario (minimum-spread guard), hovering an empty chart no
+  longer crashes, narrow cards no longer invert the geometry, and the
+  pulse ring paints on its own layer instead of repainting the chart.
+- Chart tabs keep their state (and finished entrances) when switching
+  tabs; shared dash/chip/tooltip pieces extracted for all three charts.
 - Heatmap facelift: five-step teal intensity scale, an amber today ring
   (the review accent, not the brand primary), and a surface edge on hot
   cells so their border reads on the dense fill. The less→more legend was
   removed again: it cost a full row of card height for information the
   scale already carries (grid height unaffected, fixed 4 rows).
-- Forecast fan horizon 7 → 3 days: at 7 days the mean scenario always
-  landed on exactly 2x "now" (+100% no matter the data) and one outlier
-  day blew the whole fan up; three days keeps every scenario readable.
 - Hourly bars gained a 1px grounding line so sparse days no longer float.
 
 ## [1.5.14+34] - Unreleased
