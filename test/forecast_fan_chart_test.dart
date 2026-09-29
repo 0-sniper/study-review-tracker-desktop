@@ -43,10 +43,10 @@ void main() {
     await pumpChart(tester);
 
     // 30+45+20+60+40+55+35 = 285 cumulative; mean pace 285/7;
-    // mean target = 285 + 285/7*7 = 570 minutes.
+    // mean target at the 3-day horizon = 285 + 285/7*3 = 407 minutes.
     expect(find.text('پیش‌بینی روند مطالعه'), findsOneWidget);
     expect(find.textContaining('موردانتظار'), findsWidgets);
-    expect(find.text('۵۷۰ دقیقه'), findsOneWidget);
+    expect(find.text('۴۰۷ دقیقه'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -56,18 +56,18 @@ void main() {
     await tester.tap(find.text('خوش‌بینانه'));
     await tester.pump();
 
-    // Best day is 60 minutes: 285 + 60*7 = 705. It shows twice: once in
+    // Best day is 60 minutes: 285 + 60*3 = 465. It shows twice: once in
     // the header, once in the hot-target tooltip card (mirrors beUI).
-    expect(find.text('۷۰۵ دقیقه'), findsWidgets);
+    expect(find.text('۴۶۵ دقیقه'), findsWidgets);
     expect(
-      find.text('سناریوی خوش‌بینانه تا ۷ روز آینده'),
+      find.text('سناریوی خوش‌بینانه تا ۳ روز آینده'),
       findsOneWidget,
     );
 
     // Tapping the active chip hands the header back to the mean.
     await tester.tap(find.text('خوش‌بینانه'));
     await tester.pump();
-    expect(find.text('۵۷۰ دقیقه'), findsOneWidget);
+    expect(find.text('۴۰۷ دقیقه'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

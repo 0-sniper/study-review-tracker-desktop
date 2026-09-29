@@ -72,8 +72,14 @@ shipped in a release build.
 ### Fixed
 
 - Heatmap facelift: five-step teal intensity scale, an amber today ring
-  (the review accent, not the brand primary), a less→more legend key, and
-  a surface edge on hot cells so their border reads on the dense fill.
+  (the review accent, not the brand primary), and a surface edge on hot
+  cells so their border reads on the dense fill. The less→more legend was
+  removed again: it cost a full row of card height for information the
+  scale already carries (grid height unaffected, fixed 4 rows).
+- Forecast fan horizon 7 → 3 days: at 7 days the mean scenario always
+  landed on exactly 2x "now" (+100% no matter the data) and one outlier
+  day blew the whole fan up; three days keeps every scenario readable.
+- Hourly bars gained a 1px grounding line so sparse days no longer float.
 
 ## [1.5.14+34] - Unreleased
 

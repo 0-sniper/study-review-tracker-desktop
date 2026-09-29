@@ -60,6 +60,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('spokes run time-descending, سایر last', (tester) async {
+    await pumpRadar(tester, [
+      _lesson(1, 'کم', 30),
+      _lesson(2, 'زیاد', 120),
+      _lesson(3, 'متوسط', 60),
+    ]);
+
+    // Chips follow spoke order; in RTL the first spoke sits rightmost.
+    double dx(String name) => tester.getCenter(find.text(name)).dx;
+    expect(dx('زیاد'), greaterThan(dx('متوسط')));
+    expect(dx('متوسط'), greaterThan(dx('کم')));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('tapping a chip shows its share tooltip', (tester) async {
     await pumpRadar(tester, [
       _lesson(1, 'ریاضی', 120),

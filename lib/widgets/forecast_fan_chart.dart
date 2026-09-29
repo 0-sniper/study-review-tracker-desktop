@@ -12,10 +12,14 @@ import '../theme/app_theme.dart';
 /// the fan is where that total lands in [horizonDays] more days under three
 /// paces drawn from the same week - best day, average day, slowest day.
 ///
+/// The horizon defaults to 3 days: at 7 days the mean scenario always
+/// lands on exactly 2x "now" (+100% no matter the data) and one outlier
+/// day blows the whole fan up. Three days keeps every scenario readable.
+///
 /// The coordinate system stays LTR even though the surrounding Persian UI
 /// is RTL, otherwise the history/fan order reads backwards.
 class ForecastFanChart extends StatefulWidget {
-  const ForecastFanChart({super.key, required this.days, this.horizonDays = 7});
+  const ForecastFanChart({super.key, required this.days, this.horizonDays = 3});
 
   final List<DailyActivity> days;
 

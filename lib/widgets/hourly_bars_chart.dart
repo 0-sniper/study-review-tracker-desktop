@@ -270,6 +270,12 @@ class _HourlyBarsChartState extends State<HourlyBarsChart> {
                             ],
                           ),
                         ),
+                        // Grounding line: without it the bars float,
+                        // especially on sparse days with two tall bars.
+                        Container(
+                          height: 1,
+                          color: colors.outlineVariant,
+                        ),
                         const SizedBox(height: 6),
                         Row(
                           children: [

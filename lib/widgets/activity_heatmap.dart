@@ -92,17 +92,6 @@ class ActivityHeatmap extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              // A less→more key for the intensity scale above: five swatches
-              // matching [_cellColor]'s buckets (1, 3, 6, 7+ reviews).
-              _IntensityLegend(
-                swatches: [
-                  _cellColor(theme, 1),
-                  _cellColor(theme, 3),
-                  _cellColor(theme, 6),
-                  _cellColor(theme, 8),
-                ],
-              ),
             ],
           ),
         );
@@ -276,45 +265,6 @@ class _ActivityCellState extends State<_ActivityCell> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// The less→more key for the intensity scale: swatches sampled from the
-/// same buckets the cells use, so the legend can never drift from the grid.
-class _IntensityLegend extends StatelessWidget {
-  const _IntensityLegend({required this.swatches});
-
-  final List<Color> swatches;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('کم', style: theme.textTheme.labelSmall),
-        const SizedBox(width: 6),
-        for (var i = 0; i < swatches.length; i++) ...[
-          if (i > 0) const SizedBox(width: 3),
-          Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(
-              color: swatches[i],
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(
-                color: theme.colorScheme.outlineVariant.withValues(
-                  alpha: 0.5,
-                ),
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(width: 6),
-        Text('زیاد', style: theme.textTheme.labelSmall),
-      ],
     );
   }
 }
