@@ -9,7 +9,7 @@ import '../core/formatting/fa_format.dart';
 import '../core/layout/app_breakpoints.dart';
 import 'activity_heatmap.dart';
 import 'common/async_state_view.dart';
-import 'trend_chart.dart';
+import 'forecast_fan_chart.dart';
 
 class StatisticsTab extends StatefulWidget {
   const StatisticsTab({
@@ -105,7 +105,7 @@ class _StatisticsTabState extends State<StatisticsTab> {
                     children: [
                       _cardPadded(ActivityHeatmap(days: dailyActivity)),
                       const SizedBox(height: 12),
-                      _cardPadded(TrendChart(days: trailingWeek)),
+                      _cardPadded(ForecastFanChart(days: trailingWeek)),
                     ],
                   )
                 : IntrinsicHeight(
@@ -119,7 +119,9 @@ class _StatisticsTabState extends State<StatisticsTab> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: _cardPadded(TrendChart(days: trailingWeek)),
+                          child: _cardPadded(
+                            ForecastFanChart(days: trailingWeek),
+                          ),
                         ),
                       ],
                     ),

@@ -8,6 +8,15 @@ shipped in a release build.
 
 ### Added
 
+- **Forecast fan chart** (replaces the 7-day trend line on the Statistics
+  page) - a port of the beUI price-target-fan: trailing cumulative minutes
+  walk into an «امروز» dot, then three dashed projections fan out to
+  خوش‌بینانه/موردانتظار/محتاطانه targets 7 days ahead (best/mean/slowest
+  day paces). The hot scenario owns the header readout; hover scrubs the
+  history with a tooltip, chips switch scenarios for touch/keyboard, and
+  screen readers get the full summary. `fl_chart` is gone (CustomPainter
+  only).
+
 - **Full-fidelity JSON backup** - menu entries «پشتیبان کامل (JSON)» and
   «بازیابی پشتیبان»: exports every lesson/session column CSV drops (sync
   ids, flags, ratings, chain rounds, tombstones) to a user-chosen file, and
