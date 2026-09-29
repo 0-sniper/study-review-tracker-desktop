@@ -92,6 +92,17 @@ class ActivityHeatmap extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 10),
+              // A less→more key for the intensity scale above: five swatches
+              // matching [_cellColor]'s buckets (1, 3, 6, 7+ reviews).
+              _IntensityLegend(
+                swatches: [
+                  _cellColor(theme, 1),
+                  _cellColor(theme, 3),
+                  _cellColor(theme, 6),
+                  _cellColor(theme, 8),
+                ],
+              ),
             ],
           ),
         );
@@ -106,9 +117,10 @@ class ActivityHeatmap extends StatelessWidget {
     if (count == 0) {
       return theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.58);
     }
-    if (count == 1) return base.withValues(alpha: 0.30);
-    if (count <= 3) return base.withValues(alpha: 0.60);
-    return base.withValues(alpha: 0.92);
+    if (count == 1) return base.withValues(alpha: 0.28);
+    if (count <= 3) return base.withValues(alpha: 0.55);
+    if (count <= 6) return base.withValues(alpha: 0.80);
+    return base.withValues(alpha: 0.95);
   }
 }
 
@@ -205,6 +217,11 @@ class _ActivityCell extends StatefulWidget {
 class _ActivityCellState extends State<_ActivityCell> {
   bool _hovered = false;
 
+  /// The "today" ring. Amber, not the brand primary: it is the same accent
+  /// the stat cards use for review urgency, so "today" reads as part of the
+  /// review story rather than fighting the teal intensity scale.
+  static const _todayRing = Color(0xFFDE8A2E);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -212,6 +229,7 @@ class _ActivityCellState extends State<_ActivityCell> {
     final details = day == null
         ? 'روز بدون داده'
         : '${faDatePlain(day.date)}\n${faNum(day.reviewCount)} مرور · ${faDurationPlain(day.totalSeconds)}';
+    final hot = day != null && day.reviewCount >= 4;
 
     return Tooltip(
       message: details,
@@ -229,25 +247,27 @@ class _ActivityCellState extends State<_ActivityCell> {
               color: widget.color,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                // The latest-day ring uses the brand primary so "today"
-                // stands apart from the teal intensity scale; everything
-                // else stays pinned teal.
                 color: widget.isLatest
-                    ? theme.colorScheme.primary
-                    : day != null && day.reviewCount > 0
-                        ? ChartColors.teal.withValues(alpha: 0.30)
-                        : theme.colorScheme.outlineVariant.withValues(
-                            alpha: 0.30,
-                          ),
+                    ? _todayRing
+                    : hot
+                        // A teal border vanishes on the dense hot fill, so
+                        // hot cells take a surface edge that reads on both
+                        // light and dark cards.
+                        ? theme.colorScheme.surface.withValues(alpha: 0.55)
+                        : day != null && day.reviewCount > 0
+                            ? ChartColors.teal.withValues(alpha: 0.30)
+                            : theme.colorScheme.outlineVariant.withValues(
+                                alpha: 0.30,
+                              ),
                 width: widget.isLatest ? 2 : 1,
               ),
-              boxShadow: day != null && day.reviewCount >= 4
+              boxShadow: hot
                   ? [
                       BoxShadow(
                         color: ChartColors.teal.withValues(
-                          alpha: 0.22,
+                          alpha: 0.16,
                         ),
-                        blurRadius: _hovered ? 14 : 9,
+                        blurRadius: _hovered ? 12 : 8,
                         spreadRadius: _hovered ? 1 : 0,
                       ),
                     ]
@@ -256,6 +276,45 @@ class _ActivityCellState extends State<_ActivityCell> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The less→more key for the intensity scale: swatches sampled from the
+/// same buckets the cells use, so the legend can never drift from the grid.
+class _IntensityLegend extends StatelessWidget {
+  const _IntensityLegend({required this.swatches});
+
+  final List<Color> swatches;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('کم', style: theme.textTheme.labelSmall),
+        const SizedBox(width: 6),
+        for (var i = 0; i < swatches.length; i++) ...[
+          if (i > 0) const SizedBox(width: 3),
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: swatches[i],
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: theme.colorScheme.outlineVariant.withValues(
+                  alpha: 0.5,
+                ),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(width: 6),
+        Text('زیاد', style: theme.textTheme.labelSmall),
+      ],
     );
   }
 }

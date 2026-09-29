@@ -1,0 +1,91 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/models/statistics.dart';
+import 'package:study_review_tracker/widgets/lesson_radar_chart.dart';
+
+LessonStats _lesson(int id, String name, int minutes) => LessonStats(
+      lessonId: id,
+      name: name,
+      reviewCount: minutes ~/ 10,
+      totalSeconds: minutes * 60,
+      averageSeconds: 600,
+      lastReviewed: null,
+    );
+
+/// One radar for all lessons: spokes are lessons, radius is time spent.
+void main() {
+  Future<void> pumpRadar(WidgetTester tester, List<LessonStats> lessons) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: SizedBox(
+              width: 600,
+              child: LessonRadarChart(lessons: lessons),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('renders spokes with lesson chips', (tester) async {
+    await pumpRadar(tester, [
+      _lesson(1, 'ریاضی', 120),
+      _lesson(2, 'فیزیک', 60),
+      _lesson(3, 'شیمی', 30),
+    ]);
+
+    expect(find.text('نقشه زمانی درس‌ها'), findsOneWidget);
+    expect(find.text('ریاضی'), findsWidgets);
+    expect(find.text('فیزیک'), findsWidgets);
+    expect(find.text('شیمی'), findsWidgets);
+    expect(find.text('سایر درس‌ها'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('seven-plus lessons fold into a سایر spoke', (tester) async {
+    await pumpRadar(tester, [
+      for (var i = 0; i < 8; i++) _lesson(i + 1, 'درس $i', (8 - i) * 10),
+    ]);
+
+    expect(find.text('سایر درس‌ها'), findsWidgets);
+    // Six named spokes plus the aggregate.
+    expect(find.text('درس 0'), findsWidgets);
+    expect(find.text('درس 5'), findsWidgets);
+    expect(find.text('درس 6'), findsNothing);
+    expect(find.text('درس 7'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tapping a chip shows its share tooltip', (tester) async {
+    await pumpRadar(tester, [
+      _lesson(1, 'ریاضی', 120),
+      _lesson(2, 'فیزیک', 60),
+    ]);
+
+    await tester.tap(find.text('فیزیک').first);
+    await tester.pump();
+
+    // 60 of 180 minutes = 33.3%.
+    expect(find.textContaining('۳۳'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('screen readers get the whole distribution', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpRadar(tester, [
+      _lesson(1, 'ریاضی', 120),
+      _lesson(2, 'فیزیک', 60),
+    ]);
+
+    final label = tester.getSemantics(find.byType(LessonRadarChart)).label;
+    expect(label, contains('توزیع زمانی'));
+    expect(label, contains('ریاضی'));
+
+    semantics.dispose();
+    expect(tester.takeException(), isNull);
+  });
+}

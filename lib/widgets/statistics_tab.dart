@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../models/session_digest.dart';
 import '../models/statistics.dart';
 import '../services/analytics_service.dart';
 import '../theme/app_theme.dart';
@@ -10,12 +11,15 @@ import '../core/layout/app_breakpoints.dart';
 import 'activity_heatmap.dart';
 import 'common/async_state_view.dart';
 import 'forecast_fan_chart.dart';
+import 'hourly_bars_chart.dart';
+import 'lesson_radar_chart.dart';
 
 class StatisticsTab extends StatefulWidget {
   const StatisticsTab({
     super.key,
     required this.stats,
     required this.dailyActivity,
+    this.sessionDigests = const [],
     required this.insights,
     required this.dailyGoalMinutes,
     this.onLessonSelected,
@@ -24,6 +28,12 @@ class StatisticsTab extends StatefulWidget {
 
   final OverallStats? stats;
   final List<DailyActivity> dailyActivity;
+
+  /// Every session's lesson, local start, and duration - feeds the hourly
+  /// chart's in-memory bucketing. Defaults to empty (hourly chart then
+  /// shows its empty state) so existing call sites keep compiling.
+  final List<SessionDigest> sessionDigests;
+
   final AnalyticsInsights? insights;
   final int dailyGoalMinutes;
 
@@ -106,25 +116,56 @@ class _StatisticsTabState extends State<StatisticsTab> {
                       _cardPadded(ActivityHeatmap(days: dailyActivity)),
                       const SizedBox(height: 12),
                       _cardPadded(ForecastFanChart(days: trailingWeek)),
+                      const SizedBox(height: 12),
+                      _cardPadded(LessonRadarChart(lessons: s.perLesson)),
+                      const SizedBox(height: 12),
+                      _cardPadded(
+                        HourlyBarsChart(digests: widget.sessionDigests),
+                      ),
                     ],
                   )
-                : IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: _cardPadded(
-                            ActivityHeatmap(days: dailyActivity),
-                          ),
+                : Column(
+                    children: [
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: _cardPadded(
+                                ActivityHeatmap(days: dailyActivity),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _cardPadded(
+                                ForecastFanChart(days: trailingWeek),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _cardPadded(
-                            ForecastFanChart(days: trailingWeek),
-                          ),
+                      ),
+                      const SizedBox(height: 12),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: _cardPadded(
+                                LessonRadarChart(lessons: s.perLesson),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _cardPadded(
+                                HourlyBarsChart(
+                                  digests: widget.sessionDigests,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
             const SizedBox(height: 24),
           ],

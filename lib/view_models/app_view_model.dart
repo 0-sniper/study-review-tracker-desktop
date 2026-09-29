@@ -75,6 +75,11 @@ class AppViewModel extends ChangeNotifier {
   /// 7-day slice) the trend chart.
   List<DailyActivity> dailyActivity = [];
   AnalyticsInsights? analyticsInsights;
+
+  /// Every session's lesson, local start, and duration - kept (not just
+  /// consumed by the insights pass) so the hourly chart can bucket in
+  /// memory without another database query.
+  List<SessionDigest> sessionDigests = [];
   List<DueReview> dueReviews = [];
   List<DueReview> scheduledReviews = [];
   List<int> reviewIntervalsDays = List<int>.from(
@@ -180,6 +185,7 @@ class AppViewModel extends ChangeNotifier {
       };
       overallStats = loadedStats;
       dailyActivity = loadedActivity;
+      sessionDigests = digests;
       analyticsInsights = analyticsService.calculateInsights(
         sessions: digests,
         dailyActivity: loadedActivity,

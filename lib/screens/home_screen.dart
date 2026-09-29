@@ -677,6 +677,7 @@ class _HomeScreenState extends State<HomeScreen>
         StatisticsTab(
           stats: _appViewModel.overallStats,
           dailyActivity: _appViewModel.dailyActivity,
+          sessionDigests: _appViewModel.sessionDigests,
           insights: _appViewModel.analyticsInsights,
           dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
           onLessonSelected: (lessonId) {

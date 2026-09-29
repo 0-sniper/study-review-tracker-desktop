@@ -8,6 +8,16 @@ shipped in a release build.
 
 ### Added
 
+- **Lesson time radar** («نقشه زمانی درس‌ها») - one polygon for all
+  lessons: each spoke is a lesson, the radius is time spent. Top 6 lessons
+  by time get their own spoke, anything beyond folds into «سایر درس‌ها»;
+  vertices wear each lesson's own color, hover/tap shows time + share.
+- **Hourly study bars** - 24 bars per hour of day in the evilcharts
+  monospace-block style (Σ total + peak hour over a dashed rule). Three
+  pages - today (default), yesterday, active-day average - switch with a
+  horizontal drag or the chips; sessions crossing an hour boundary split
+  across the hours they cover.
+
 - **Forecast fan chart** (replaces the 7-day trend line on the Statistics
   page) - a port of the beUI price-target-fan: trailing cumulative minutes
   walk into an «امروز» dot, then three dashed projections fan out to
@@ -58,6 +68,12 @@ shipped in a release build.
   `update`/`setQuality` validate; lesson delete documents tombstone-by-join.
 - Injectable clocks in both view models: timing tests advance fake time
   (~40s of real sleeps removed) and history tests freeze a Wednesday noon.
+
+### Fixed
+
+- Heatmap facelift: five-step teal intensity scale, an amber today ring
+  (the review accent, not the brand primary), a less→more legend key, and
+  a surface edge on hot cells so their border reads on the dense fill.
 
 ## [1.5.14+34] - Unreleased
 
