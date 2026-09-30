@@ -8,6 +8,24 @@ shipped in a release build.
 
 ### Fixed
 
+- **The heatmap rendered an empty grid** - a day's share of the busiest day
+  was computed in minutes and then divided by a busiest figure held in
+  seconds, so every cell scored 1/60th of its real weight, fell below the
+  first threshold and painted as an untouched day. A full study week looked
+  identical to an empty one. Both sides are in seconds now, the lowest step
+  is visibly above the empty fill, and the busiest day prints its minutes.
+- **Charts were cropped or padded to a fixed 320px** - the hourly chart was
+  cut off mid-axis because its own header, page chips and plot need more than
+  the constant, while the heatmap sat above ~100px of dead space. Cards now
+  take their natural height, and the tests scroll every band into view
+  because slivers below the fold are never laid out otherwise - which is why
+  the clipping reached a release build with a green suite.
+- **Duplicate chart titles** - the cards printed «ساعات مطالعه» above a chart
+  that already printed «ساعات مطالعه در روز». Cards no longer carry a title;
+  each chart owns its own.
+- **Ragged number tiles** - the bento was a `Wrap`, so tiles in one row had
+  different heights and the short ones looked padded. Rows are laid out
+  explicitly now and tiles in a row share the tallest one's height.
 - **Forecast fan read effort backwards** - the history was a *cumulative*
   line, so a 241-minute day only showed up as a steep slope while a
   120-minute day drawn higher on the page looked like more study. The
@@ -30,18 +48,22 @@ shipped in a release build.
 
 ### Changed
 
-- **Lesson share is a stacked bar, not a radar** - a 100% RTL bar with the
-  lessons' own colours, a per-lesson legend, and the numbers as text for
-  screen readers. The lesson table beside it gained the two columns the
-  radar used to carry: سهم and آخرین مرور, under a labelled header row.
+- **The today hero card is gone** - it repeated the HUD's running total,
+  goal and review count at three times the size, and the «شروع اولین مرور
+  امروز» button stretched the band it lived in. Today and the goal are read
+  off the HUD; the band list starts at the rhythms.
+- **The lesson time radar is back** in place of the stacked share bar, which
+  left most of its card empty. The lesson table beside it keeps the two
+  columns the radar carried (سهم, آخرین مرور) under a labelled header row.
+- **The توزیع band is last on the page** - it is the drill-down, and it was
+  pushing the numbers band below the fold.
 - Minutes are formatted in minutes everywhere they are read against a
   daily goal (`۶۲ از ۲۵۰ دقیقه`), never as `۳۷۲۰ث`; new `faMinutes`.
 - Range labels name their own window (`۷ روز اخیر` … `کل دوره`), tile labels
   follow one set of words (`رکورد ۹۰ روز اخیر`, `تداوم ۹۰روزه`, `اکنون`),
   and the footnote says plainly which numbers follow the selector.
 - The HUD carries three facts (streak record, best hour, at-risk) instead of
-  four; today and the goal live in the hero card, where the day actually
-  belongs.
+  four.
 - The `·` separator is one shared constant (`kMiddleDot`) instead of a
   literal in eleven files.
 - Card padding and title spacing tightened so the bands give back the
@@ -62,16 +84,18 @@ shipped in a release build.
 - **Bento numbers band** - mixed tile sizes on one grid: a lead total with a
   90-day sparkline, two period cards with deltas and mini bars, and four
   insight tiles whose rates are drawn as rings.
-- **Pinned band headers** - «امروز / ریتم / روند / توزیع / اعداد» pin to the
+- **Pinned band headers** - «ریتم / روند / اعداد / توزیع» pin to the
   top as their section is open, so the reader always knows which chapter
   they are in. Each band is a `SliverMainAxisGroup`, so a header can never
   pin over another band's content.
 - **Type scale** for the page - one scale from 44px hero to 11px axis
   ticks, so seventeen elements stop sharing a single visual voice.
+- **Minutes inside heatmap cells** on the busiest days, so a light day reads
+  as a number and not only as a tint.
 
 ### Changed
 
-- **Statistics page is a `CustomScrollView` of five bands** rather than a
+- **Statistics page is a `CustomScrollView` of four bands** rather than a
   long list of identically-styled cards; the monolith
   `statistics_tab.dart` (1734 lines) is split into `lib/widgets/stats/`.
 - Heatmap is a calendar now: seven weekday columns, one week per row, a
@@ -82,8 +106,6 @@ shipped in a release build.
 - Forecast fan draws **per-day columns** with the three projected paces on
   the same axis, plus the daily-goal reference line and weekday letters on
   the x-axis; its instructional caption is gone (the axis labels the axis).
-- Lesson share is a 100% stacked bar («سهم هر درس») with per-lesson colours
-  and a legend; the radar it replaced is removed.
 - `dailyActivity` now loads 90 days (one indexed query) so the 3-month
   window and the month-to-date comparison have history behind them, and it
   is bucketed against the view model's clock rather than the wall clock.
@@ -94,12 +116,10 @@ shipped in a release build.
 ### Removed
 
 - The pulse strip, the standalone «today» period tile, the duplicated streak
-  tile, the scope-less «ن نسبت به هفتهٔ قبل» tile and the fan's teaching
-  caption. No data was dropped: the streak now rides the HUD record's
-  caption, the week-over-week delta moved onto the week card, and the long-
-  term trend reads beside the chart that shows it.
-- The lesson time radar, replaced by the stacked share bar plus the two
-  table columns it used to carry.
+  tile, the scope-less «ن نسبت به هفتهٔ قبل» tile, the fan's teaching
+  caption, and the big «تمرکز امروز» hero card. No data was dropped: the
+  streak now rides the HUD record's caption, the week-over-week delta moved
+  onto the week card, and today's total and goal live in the HUD.
 
 ## [1.5.14+34] - deep review hardening (phases 0-4)
 

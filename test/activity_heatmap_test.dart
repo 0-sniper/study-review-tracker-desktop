@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/widgets/activity_heatmap.dart';
 
@@ -151,13 +152,107 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('stays inside a 1000x700 dashboard card', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1000, 700));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(heatmapAt(daysEndingAt(newest), width: 440));
+  /// The painted fill of the cell for [date], located through its tooltip
+  /// message rather than by cell index - the calendar's row order depends on
+  /// which weekday the window ends on.
+  Color fillOfDay(WidgetTester tester, DateTime date) {
+    final key = faDatePlain(date);
+    final tooltip = find.byWidgetPredicate(
+      (widget) => widget is Tooltip && (widget.message ?? '').contains(key),
+    );
+    expect(tooltip, findsOneWidget, reason: 'no cell for $key');
+    final container = tester.widget<AnimatedContainer>(
+      find.descendant(of: tooltip, matching: find.byType(AnimatedContainer)),
+    );
+    return (container.decoration! as BoxDecoration).color!;
+  }
+
+  /// How teal a fill is: green/blue pulled above red. Neutral greys score
+  /// near zero, teal well above it.
+  double tealness(Color c) => (c.g + c.b) / 2 - c.r;
+
+  /// The busiest day in every measured window is pinned at this many minutes,
+  /// so the measured day's step depends on its own minutes rather than on it
+  /// happening to be the maximum.
+  const busiestMinutes = 180;
+
+  /// A 28-day window with one heavy day setting the scale and one measured
+  /// day carrying [minutes].
+  List<DailyActivity> windowWithMeasuredDay(int minutes) {
+    final measured = newest.subtract(const Duration(days: 2));
+    final busiest = newest.subtract(const Duration(days: 5));
+    return [
+      for (var i = 0; i < 28; i++)
+        DailyActivity(
+          date: newest.subtract(Duration(days: 27 - i)),
+          reviewCount: 0,
+          totalSeconds: 0,
+        ),
+    ].map((day) {
+      if (day.date == measured) {
+        return DailyActivity(
+          date: day.date,
+          reviewCount: 1,
+          totalSeconds: minutes * 60,
+        );
+      }
+      if (day.date == busiest) {
+        return DailyActivity(
+          date: day.date,
+          reviewCount: 9,
+          totalSeconds: busiestMinutes * 60,
+        );
+      }
+      return day;
+    }).toList();
+  }
+
+  testWidgets('a studied day is painted like study, not like absence', (
+    tester,
+  ) async {
+    // The lowest step used to be 0.28 alpha of teal over a light card, which
+    // is indistinguishable from an empty cell: a normal study week rendered as
+    // an empty grid. Any studied day must now read as teal.
+    await tester.pumpWidget(heatmapAt(windowWithMeasuredDay(5)));
     await tester.pumpAndSettle();
 
-    expect(find.byType(Tooltip), findsNWidgets(28));
+    final studied = fillOfDay(tester, newest.subtract(const Duration(days: 2)));
+    final empty = fillOfDay(tester, newest.subtract(const Duration(days: 1)));
+
+    expect(tealness(studied), greaterThan(0.08), reason: 'studied day is grey');
+    expect(tealness(empty), lessThan(0.05), reason: 'empty day is teal');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the busiest day reaches the darkest step', (tester) async {
+    // The regression behind the blank grid: the share was computed in minutes
+    // but divided by a seconds-valued busiest, so every day scored 1/60th of
+    // its real weight and pinned to the lowest step. The busiest day must land
+    // on the top of the ramp.
+    await tester.pumpWidget(heatmapAt(windowWithMeasuredDay(10)));
+    await tester.pumpAndSettle();
+
+    final busiestDay = newest.subtract(const Duration(days: 5));
+    expect(fillOfDay(tester, busiestDay).a, greaterThan(0.75));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a busier day is painted stronger than a lighter one', (
+    tester,
+  ) async {
+    // The ramp has to order the days rather than putting them all on one step.
+    final measured = newest.subtract(const Duration(days: 2));
+    final alphas = <double>[];
+    // 10, 90 and 150 minutes against a 180-minute busiest day land on three
+    // different steps of the ramp (0.06, 0.50 and 0.83 of the busiest).
+    for (final minutes in [10, 90, 150]) {
+      await tester.pumpWidget(heatmapAt(windowWithMeasuredDay(minutes)));
+      await tester.pumpAndSettle();
+      alphas.add(fillOfDay(tester, measured).a);
+    }
+
+    expect(alphas[2], greaterThan(alphas[1]), reason: '150 min vs 90 min');
+    expect(alphas[1], greaterThan(alphas[0]), reason: '90 min vs 10 min');
     expect(tester.takeException(), isNull);
   });
 }

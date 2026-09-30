@@ -5,6 +5,10 @@ import 'package:study_review_tracker/models/range_stats.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
+import 'package:study_review_tracker/widgets/activity_heatmap.dart';
+import 'package:study_review_tracker/widgets/forecast_fan_chart.dart';
+import 'package:study_review_tracker/widgets/hourly_bars_chart.dart';
+import 'package:study_review_tracker/widgets/lesson_radar_chart.dart';
 import 'package:study_review_tracker/widgets/stats/bento_grid.dart';
 import 'package:study_review_tracker/widgets/stats/hud_bar.dart';
 import 'package:study_review_tracker/widgets/stats/period_card.dart';
@@ -156,7 +160,21 @@ void main() {
       // The HUD states today's running total in minutes against the goal.
       expect(find.text('۶۲ از ۲۵۰ دقیقه'), findsOneWidget);
       expect(find.text('امروز · ۲ مرور'), findsOneWidget);
-      expect(find.text('تمرکز امروز'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the today hero card is gone', (tester) async {
+      await pumpTab(tester);
+
+      // The hero repeated the HUD's today figures at three times the size.
+      // Today lives in the HUD; the band list starts at the rhythms.
+      expect(find.text('تمرکز امروز'), findsNothing);
+      expect(find.text('شروع اولین مرور امروز'), findsNothing);
+      expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+      // No band header for it either: «امروز» now only exists as an hourly
+      // chart page chip.
+      expect(find.text('امروز'), findsOneWidget);
+      expect(find.byType(HudBar), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -182,25 +200,26 @@ void main() {
       expect(find.textContaining('آستانهٔ فراموشی'), findsNothing);
     });
 
-    testWidgets('empty day offers a start CTA', (tester) async {
+    testWidgets('an empty window still renders the whole page', (
+      tester,
+    ) async {
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
             body: StatisticsTab(
               stats: emptyStats,
-              dailyActivity: const [],
-              sessionDigests: const [],
+              dailyActivity: [],
+              sessionDigests: [],
               lessons: lessons,
               insights: null,
               dailyGoalMinutes: 250,
-              onStartToday: () {},
             ),
           ),
         ),
       );
       await tester.pump();
 
-      expect(find.text('شروع اولین مرور امروز'), findsOneWidget);
+      expect(find.byType(HudBar), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -439,23 +458,133 @@ void main() {
     });
   });
 
+  group('every band lays out without overflowing', () {
+    // Slivers build lazily, so a band below the fold is not laid out at all
+    // until the reader scrolls to it. That is exactly how the hourly chart
+    // shipped clipped inside a 320px card: the tests only ever looked at the
+    // first screen, and release builds clip silently.
+    for (final size in [const Size(1400, 900), const Size(1366, 720)]) {
+      testWidgets('no overflow at ${size.width}x${size.height}', (
+        tester,
+      ) async {
+        await pumpTab(tester, size: size);
+        await tester.pump(const Duration(milliseconds: 400));
+
+        for (final anchor in [
+          find.byType(HourlyBarsChart),
+          find.byType(ForecastFanChart),
+          find.byType(BentoGrid),
+          find.byType(LessonRadarChart),
+        ]) {
+          await tester.scrollUntilVisible(
+            anchor,
+            500,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: '$anchor at $size');
+        }
+      });
+    }
+  });
+
+  group('chart cards', () {
+    testWidgets('a chart card is exactly as tall as its chart', (tester) async {
+      await pumpTab(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      await tester.scrollUntilVisible(
+        find.byType(ActivityHeatmap),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
+
+      // No fixed card height: the old 320 clipped the hourly bars and left
+      // the heatmap with 100px of dead space under the calendar.
+      final card = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.byType(ActivityHeatmap),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(card.constraints?.maxHeight, anyOf(isNull, lessThanOrEqualTo(0.0)));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the heatmap card hugs its calendar', (tester) async {
+      await pumpTab(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.scrollUntilVisible(
+        find.byType(ActivityHeatmap),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
+
+      // The card's own height must be the calendar's own height plus border
+      // and padding - not a fixed 320 that leaves the rest as dead space.
+      final card = tester
+          .getRect(
+            find
+                .ancestor(
+                  of: find.byType(ActivityHeatmap),
+                  matching: find.byType(Container),
+                )
+                .first,
+          );
+      final heatmap = tester.getRect(find.byType(ActivityHeatmap));
+      expect(card.height - heatmap.height, lessThan(40));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('allocation band', () {
-    testWidgets('shows the stacked bar and the five-column lesson table', (
+    testWidgets('the radar is back and the table keeps its columns', (
       tester,
     ) async {
       await pumpTab(tester);
 
       await tester.scrollUntilVisible(
-        find.text('سهم هر درس'),
-        400,
+        find.byType(LessonRadarChart),
+        500,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('سهم هر درس'), findsOneWidget);
+      expect(find.byType(LessonRadarChart), findsOneWidget);
+      expect(find.text('نقشه زمانی درس‌ها'), findsOneWidget);
       expect(find.text('جزئیات درس‌ها'), findsOneWidget);
       for (final header in ['درس', 'مرورها', 'زمان', 'سهم', 'آخرین مرور']) {
         expect(find.text(header), findsOneWidget, reason: header);
       }
       expect(find.text('مجموع'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the allocation band comes after the numbers band', (
+      tester,
+    ) async {
+      await pumpTab(tester);
+
+      // Slivers build lazily, so walk the page to the end and read the band
+      // headers in the order they were laid out.
+      final seen = <String>[];
+      for (var step = 0; step < 24; step++) {
+        for (final title in ['ریتم', 'روند', 'اعداد', 'توزیع']) {
+          if (seen.contains(title)) continue;
+          final found = find.text(title);
+          if (found.evaluate().isNotEmpty &&
+              tester.getTopLeft(found).dy >= 0) {
+            seen.add(title);
+          }
+        }
+        await tester.drag(
+          find.byType(Scrollable).first,
+          const Offset(0, -400),
+        );
+        await tester.pump();
+      }
+
+      expect(seen, ['ریتم', 'روند', 'اعداد', 'توزیع']);
       expect(tester.takeException(), isNull);
     });
 

@@ -35,6 +35,12 @@ class ActivityHeatmap extends StatelessWidget {
 
   static const _weekdayLabels = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
 
+  /// Largest a cell may get. Past this the calendar reads as tiles rather
+  /// than as a month, and a wide card would waste the extra width.
+  static const double _maxCell = 44;
+
+  /// Vertical gap between week rows, including the cell's own margin.
+  static const double _rowGap = 6;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -91,13 +97,16 @@ class ActivityHeatmap extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          // Cap the cell at 44px and center the grid: on a wide card an
-          // uncapped square would blow the 320px pair height, on a narrow
-          // one the cells simply fill the width.
+          // Square cells, capped so a wide card does not blow the calendar
+          // up to giant tiles, and centred so the leftover width reads as
+          // margin rather than as an empty column. The card hugs this height,
+          // so there is nothing to stretch into.
           LayoutBuilder(
             builder: (context, constraints) {
-              final raw = (constraints.maxWidth - 36) / 7;
-              final cell = raw.clamp(8.0, 44.0);
+              final cell = ((constraints.maxWidth - 36) / 7).clamp(
+                8.0,
+                _maxCell,
+              );
               final gridWidth = cell * 7 + 36;
               return Center(
                 child: SizedBox(
@@ -110,8 +119,8 @@ class ActivityHeatmap extends StatelessWidget {
                           cells: rows[w],
                           busiest: busiest,
                           newest: newest,
-                          // Tag the row only where the calendar actually turns
-                          // a month.
+                          // Tag the row only where the calendar actually
+                          // turns a month.
                           showMonthTag: _opensNewMonth(rows[w]),
                           onDayTap: onDayTap,
                         ),
@@ -183,7 +192,7 @@ class _WeekRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: ActivityHeatmap._rowGap),
       child: Row(
         children: [
           for (var i = 0; i < cells.length; i++)
@@ -230,13 +239,33 @@ class _DayCellState extends State<_DayCell> {
   /// Five steps over the busiest day in the window, so a typical week
   /// spreads across the scale instead of collapsing onto its darkest step.
   static const _thresholds = [0.0, 0.18, 0.42, 0.68];
-  static const _alphas = [0.0, 0.28, 0.52, 0.78, 0.96];
 
-  int get _step {
-    final minutes = (widget.day?.totalSeconds ?? 0) / 60.0;
+  /// Opacity per step, starting *above* zero for a studied day.
+  ///
+  /// The lowest step used to be 0.28 alpha of teal, which on a light card is
+  /// indistinguishable from an empty cell - a normal study week rendered as
+  /// an empty grid. A studied day now always reads as studied, and the
+  /// ramp carries the difference between a light day and a heavy one.
+  static const _alphas = [0.22, 0.42, 0.62, 0.82, 0.97];
+
+  /// This day's time as a fraction of the busiest day in the window, 0..1.
+  ///
+  /// [busiest] is in **seconds** and [DailyActivity.totalSeconds] is too, so
+  /// both sides of the division stay in seconds. This used to convert the day
+  /// to minutes and then divide by a seconds-valued busiest, which made every
+  /// share 1/60th of its true size - every cell pinned to the lowest step and
+  /// a whole study week rendered as an empty grid.
+  double get _share {
     if (widget.busiest <= 0) return 0;
-    final share = minutes / widget.busiest;
-    var step = 0;
+    return (widget.day?.totalSeconds ?? 0) / widget.busiest;
+  }
+
+  /// Which of the five steps this day sits on. 0 is reserved for "no study",
+  /// so a day with any minutes always gets at least step 1.
+  int get _step {
+    if ((widget.day?.totalSeconds ?? 0) <= 0) return 0;
+    final share = _share;
+    var step = 1;
     for (var i = 1; i < _thresholds.length; i++) {
       if (share > _thresholds[i]) step = i;
     }
@@ -256,6 +285,10 @@ class _DayCellState extends State<_DayCell> {
         ? 'روز بدون داده'
         : '${faDatePlain(day.date)}\n${faNum(day.reviewCount)} مرور '
             '$kMiddleDot ${faDurationPlain(day.totalSeconds)}';
+
+    // Minutes inside the cell, so a light day is still legible as a number
+    // rather than only as a tint.
+    final showMinutes = day != null && step >= 3 && widget.busiest > 0;
 
     final cell = AspectRatio(
       aspectRatio: 1,
@@ -289,6 +322,25 @@ class _DayCellState extends State<_DayCell> {
                   : null,
             ),
           ),
+          if (showMinutes)
+            Positioned.fill(
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      faNum((day.totalSeconds / 60).round()),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: colors.onPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (widget.showMonthTag)
             Positioned(
               top: -13,

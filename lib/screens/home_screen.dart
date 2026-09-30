@@ -681,11 +681,6 @@ class _HomeScreenState extends State<HomeScreen>
           lessons: _appViewModel.lessons,
           insights: _appViewModel.analyticsInsights,
           dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
-          onLessonSelected: (lessonId) {
-            _appViewModel.selectLesson(lessonId);
-            _selectTab(0);
-          },
-          onStartToday: () => _selectTab(0),
         ),
       ],
     );

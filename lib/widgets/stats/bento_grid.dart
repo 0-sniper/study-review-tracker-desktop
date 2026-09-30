@@ -2,10 +2,16 @@ import 'package:flutter/material.dart';
 
 /// Bento layout for the numbers band: mixed tile sizes on one grid.
 ///
-/// Replaces the old `Wrap` with hand-picked column counts (4 / 2 / 1), which
-/// put two 500px tiles on a 1000px page and left each one mostly empty. A
-/// grid with a maximum extent gives every tile the same *width* at any
-/// window size, so nothing ever runs long and nothing ever floats.
+/// Two rules the old `Wrap` broke:
+///
+/// * **Equal widths.** A `Wrap` with hand-picked column counts put two 500px
+///   tiles on a 1000px page and left each one mostly empty. Columns are
+///   derived from the available width, so every tile is the same width at any
+///   window size.
+/// * **Equal heights per row.** `Wrap` gives each tile its own height, so a
+///   row of tiles ended in a ragged line and the short ones looked padded.
+///   Rows are laid out here so tiles in a row share one height, taken from the
+///   tallest of them.
 class BentoGrid extends StatelessWidget {
   const BentoGrid({
     super.key,
@@ -26,18 +32,57 @@ class BentoGrid extends StatelessWidget {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final columns = (width / maxTileWidth).floor().clamp(1, 6);
-        final tileWidth = (width - (spacing * (columns - 1))) / columns;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
+        if (columns == 1) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) SizedBox(height: spacing),
+                children[i].child,
+              ],
+            ],
+          );
+        }
+
+        // Group into rows of whole tiles, expanding a span-2 lead to two
+        // columns and refusing to start one it cannot finish.
+        final rows = <List<BentoTile>>[];
+        var row = <BentoTile>[];
+        var used = 0;
+        for (final tile in children) {
+          final span = tile.span > 1 && columns >= 2 ? tile.span : 1;
+          if (used + span > columns) {
+            rows.add(row);
+            row = <BentoTile>[];
+            used = 0;
+          }
+          row.add(tile);
+          used += span;
+        }
+        if (row.isNotEmpty) rows.add(row);
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final entry in children)
-              SizedBox(
-                width: entry.span > 1 && columns >= 2
-                    ? (tileWidth * entry.span) + (spacing * (entry.span - 1))
-                    : tileWidth,
-                child: entry.child,
+            for (var r = 0; r < rows.length; r++) ...[
+              if (r > 0) SizedBox(height: spacing),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < rows[r].length; i++) ...[
+                      if (i > 0) SizedBox(width: spacing),
+                      Expanded(
+                        flex: rows[r][i].span > 1 && columns >= 2
+                            ? rows[r][i].span
+                            : 1,
+                        child: rows[r][i].child,
+                      ),
+                    ],
+                  ],
+                ),
               ),
+            ],
           ],
         );
       },

@@ -11,12 +11,12 @@ import '../../theme/app_theme.dart';
 import '../activity_heatmap.dart';
 import '../forecast_fan_chart.dart';
 import '../hourly_bars_chart.dart';
+import '../lesson_radar_chart.dart';
 import 'bento_grid.dart';
 import 'band_header.dart';
 import 'hud_bar.dart';
 import 'insight_tile.dart';
 import 'lesson_detail_sheet.dart';
-import 'lesson_stacked_bar.dart';
 import 'period_card.dart';
 import 'range_selector.dart';
 import 'stat_tile.dart';
@@ -41,8 +41,6 @@ class StatisticsTab extends StatefulWidget {
     this.lessons = const [],
     required this.insights,
     required this.dailyGoalMinutes,
-    this.onLessonSelected,
-    this.onStartToday,
     this.now,
   });
 
@@ -63,9 +61,6 @@ class StatisticsTab extends StatefulWidget {
 
   final AnalyticsInsights? insights;
   final int dailyGoalMinutes;
-
-  final ValueChanged<int>? onLessonSelected;
-  final VoidCallback? onStartToday;
 
   @override
   State<StatisticsTab> createState() => _StatisticsTabState();
@@ -199,29 +194,6 @@ class _StatisticsTabState extends State<StatisticsTab>
               ),
             ),
 
-            // --- Today ----------------------------------------------------
-            SliverMainAxisGroup(
-              slivers: [
-                SliverBandHeader(
-                  icon: Icons.wb_sunny_outlined,
-                  title: 'امروز',
-                  trailing: 'هدف ${faNum(widget.dailyGoalMinutes)} دقیقه',
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: _TodayBand(
-                      stats: stats,
-                      goalMinutes: widget.dailyGoalMinutes,
-                      recommendation: insights?.recommendations.firstOrNull,
-                      onLessonSelected: widget.onLessonSelected,
-                      onStartToday: widget.onStartToday,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
             // --- Rhythm ---------------------------------------------------
             // The heatmap always shows the last 4 weeks from the 90-day
             // activity feed, independent of the range - a 7-day window cannot
@@ -238,17 +210,12 @@ class _StatisticsTabState extends State<StatisticsTab>
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                     child: _ChartPair(
                       left: _Card(
-                        title: 'ساعات مطالعه',
-                        subtitle:
-                            'هر میله یک ساعت $kMiddleDot میانگین به‌عنوان مرجع',
                         child: HourlyBarsChart(
                           digests: widget.sessionDigests,
                           hoursForPage: rangeStats.hourlyPages,
                         ),
                       ),
                       right: _Card(
-                        title: null,
-                        subtitle: null,
                         child: ActivityHeatmap(days: widget.dailyActivity),
                       ),
                     ),
@@ -269,45 +236,9 @@ class _StatisticsTabState extends State<StatisticsTab>
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                     child: _Card(
-                      title: null,
-                      subtitle: null,
                       child: ForecastFanChart(
                         days: _trailing(rangeStats.dailySeries, 7),
                         dailyGoalMinutes: widget.dailyGoalMinutes,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            // --- Allocation ----------------------------------------------
-            SliverMainAxisGroup(
-              slivers: [
-                SliverBandHeader(
-                  icon: Icons.pie_chart_outline_rounded,
-                  title: 'توزیع',
-                  trailing: _range.label,
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: _ChartPair(
-                      left: _Card(
-                        title: 'سهم هر درس',
-                        subtitle: 'از کل زمان این بازه',
-                        child: LessonStackedBar(
-                          lessons: rangeStats.perLesson,
-                        ),
-                      ),
-                      right: _Card(
-                        title: 'جزئیات درس‌ها',
-                        subtitle: 'روی هر ردیف بزنید تا روندش باز شود',
-                        child: _LessonTable(
-                          lessons: rangeStats.perLesson,
-                          onOpen: (lesson) => _openDetail(rangeStats, lesson),
-                          onTap: widget.onLessonSelected,
-                        ),
                       ),
                     ),
                   ),
@@ -325,11 +256,42 @@ class _StatisticsTabState extends State<StatisticsTab>
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 160),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                     child: _NumbersBand(
                       rangeStats: rangeStats,
                       insights: insights,
                       onOpenLesson: (lesson) => _openDetail(rangeStats, lesson),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            // --- Allocation ----------------------------------------------
+            // Last: it is the drill-down, and nothing after it should push it
+            // off the first screen of the page.
+            SliverMainAxisGroup(
+              slivers: [
+                SliverBandHeader(
+                  icon: Icons.pie_chart_outline_rounded,
+                  title: 'توزیع',
+                  trailing: _range.label,
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 160),
+                    child: _ChartPair(
+                      left: _Card(
+                        child: LessonRadarChart(
+                          lessons: _radarLessons(rangeStats),
+                        ),
+                      ),
+                      right: _Card(
+                        child: _LessonTable(
+                          lessons: rangeStats.perLesson,
+                          onOpen: (lesson) => _openDetail(rangeStats, lesson),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -350,15 +312,29 @@ class _StatisticsTabState extends State<StatisticsTab>
     if (series.length <= days) return series;
     return series.sublist(series.length - days);
   }
+
+  /// The radar needs [LessonStats]; [RangeStats] carries the windowed
+  /// numbers, so they are adapted here rather than duplicated in the model.
+  static List<LessonStats> _radarLessons(RangeStats stats) => [
+        for (final lesson in stats.perLesson)
+          LessonStats(
+            lessonId: lesson.lessonId,
+            name: lesson.name,
+            reviewCount: lesson.reviewCount,
+            totalSeconds: lesson.totalSeconds,
+            averageSeconds: lesson.averageSeconds.toDouble(),
+            lastReviewed: lesson.lastReviewed?.toIso8601String(),
+          ),
+      ];
 }
 
-/// Title + optional subtitle over a chart, in one card.
+/// A chart in one card. The chart owns its own title - every chart here
+/// already prints one, and a second header above it is what made the cards
+/// read as "title, then title".
 class _Card extends StatelessWidget {
-  const _Card({required this.child, this.title, this.subtitle});
+  const _Card({required this.child});
 
   final Widget child;
-  final String? title;
-  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -373,516 +349,66 @@ class _Card extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (title != null) ...[
-            Text(title!, style: StatsType.chartTitle(context)),
-            if (subtitle != null) ...[
-              const SizedBox(height: 2),
-              Text(subtitle!, style: StatsType.micro(context)),
-            ],
-            const SizedBox(height: 12),
-          ],
-          // No Flexible here: the card lives in a sliver, so the height is
-          // unbounded and an Expanded child would throw. Every child that
-          // scrolls declares its own height.
-          child,
-        ],
-      ),
+      // No Flexible or Expanded here: the card lives in a sliver, so the
+      // height is unbounded and a flex child would throw. Every child that
+      // scrolls declares its own height.
+      child: child,
     );
   }
 }
 
 /// Two charts side by side on a wide window, stacked on a narrow one.
 ///
-/// A fixed height rather than `IntrinsicHeight`: the pair lives in a sliver,
-/// and equal-height cards are worth a constant, not a full extra layout pass
-/// over every chart in the band.
+/// Each card takes its own height. The old fixed 320 clipped the hourly bars
+/// (whose header, chips and axis need more) and left the heatmap staring at
+/// 100px of dead space; `IntrinsicHeight` would force both to the taller one
+/// and put the same dead space back in the shorter card. Natural heights are
+/// the only option that neither crops a chart nor pads it.
 class _ChartPair extends StatelessWidget {
   const _ChartPair({required this.left, required this.right});
 
   final Widget left;
   final Widget right;
 
-  /// Fills the card around whichever chart needs the room; the hourly bars
-  /// carry a fixed plot height, the heatmap and the table size to the frame.
-  static const _height = 320.0;
+  /// Below this the two charts stop fitting side by side and reading as a pair.
+  static const _sideBySide = 900;
 
   @override
   Widget build(BuildContext context) {
-    final stacked = MediaQuery.sizeOf(context).width < 900;
-    if (stacked) {
+    if (MediaQuery.sizeOf(context).width < _sideBySide) {
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [left, const SizedBox(height: 12), right],
       );
     }
-    return SizedBox(
-      height: _height,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: left),
-          const SizedBox(width: 12),
-          Expanded(child: right),
-        ],
-      ),
-    );
-  }
-}
-
-/// Today: the goal, the running total, and the one thing to do next.
-class _TodayBand extends StatelessWidget {
-  const _TodayBand({
-    required this.stats,
-    required this.goalMinutes,
-    required this.recommendation,
-    this.onLessonSelected,
-    this.onStartToday,
-  });
-
-  final OverallStats stats;
-  final int goalMinutes;
-  final LessonRecommendation? recommendation;
-  final ValueChanged<int>? onLessonSelected;
-  final VoidCallback? onStartToday;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final target = goalMinutes * 60;
-    final studied = stats.today.totalSeconds;
-    final remaining = (target - studied).clamp(0, target);
-    final complete = target > 0 && studied >= target;
-
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [Color(0xFF0B3F3A), Color(0xFF146D65), Color(0xFF234F5B)],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: colors.primary.withValues(alpha: 0.18),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          const Positioned.fill(child: _DotGrid()),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'تمرکز امروز',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: Colors.white.withValues(alpha: 0.72),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          _TimeRow(seconds: studied),
-                          Text(
-                            complete
-                                ? 'هدف امروز کامل شد'
-                                : '${faNum(remaining ~/ 60)} دقیقه تا هدف باقی مانده',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: Colors.white.withValues(alpha: 0.78),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _GoalRing(
-                      progress: target <= 0
-                          ? 0.0
-                          : (studied / target).clamp(0.0, 1.0),
-                      complete: complete,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _GoalBar(
-                  totalSeconds: studied,
-                  reviewSeconds: stats.today.reviewSeconds,
-                  targetSeconds: target,
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _Chip(
-                      dot: const Color(0xFFA0F1D7),
-                      label:
-                          'مطالعه ${faNum(stats.today.studySeconds ~/ 60)} دقیقه',
-                    ),
-                    _Chip(
-                      dot: const Color(0xFFFFD477),
-                      label:
-                          'مرور ${faNum(stats.today.reviewSeconds ~/ 60)} دقیقه',
-                    ),
-                    _Chip(
-                      icon: Icons.fact_check_outlined,
-                      label: '${faNum(stats.today.reviewCount)} مرور',
-                    ),
-                  ],
-                ),
-                if (studied == 0 && onStartToday != null) ...[
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: onStartToday,
-                    icon: const Icon(Icons.play_arrow_rounded, size: 19),
-                    label: const Text('شروع اولین مرور امروز'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFA0F1D7),
-                      foregroundColor: const Color(0xFF0B3F3A),
-                    ),
-                  ),
-                ],
-                // The recommendation lives here rather than in its own card:
-                // "what should I do" and "how am I doing" are one question.
-                if (recommendation != null) ...[
-                  const SizedBox(height: 16),
-                  _Recommendation(
-                    recommendation: recommendation!,
-                    onTap: onLessonSelected == null
-                        ? null
-                        : () => onLessonSelected!(recommendation!.lessonId),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Animated hero time: minutes counted up on first paint, reused by the
-/// today band (the HUD keeps its own compact `۰ از ۴۸۰ دقیقه` line).
-class _TimeRow extends StatelessWidget {
-  const _TimeRow({required this.seconds});
-
-  final int seconds;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        CountUpText(
-          value: seconds ~/ 60,
-          format: (shown) => faNum(shown.round()),
-          style: theme.textTheme.displaySmall?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 40,
-              ) ??
-              const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 40,
-              ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          'دقیقه',
-          style: theme.textTheme.titleMedium?.copyWith(
-            color: Colors.white.withValues(alpha: 0.78),
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        Expanded(child: left),
+        const SizedBox(width: 12),
+        Expanded(child: right),
       ],
     );
   }
 }
 
-class _DotGrid extends StatelessWidget {
-  const _DotGrid();
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: CustomPaint(painter: _DotGridPainter()),
-    );
-  }
-}
-
-class _DotGridPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final dot = Paint()..color = const Color(0x1AFFFFFF);
-    const step = 22.0;
-    for (var y = step / 2; y < size.height; y += step) {
-      for (var x = step / 2; x < size.width; x += step) {
-        canvas.drawCircle(Offset(x, y), 1.1, dot);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _GoalRing extends StatelessWidget {
-  const _GoalRing({required this.progress, required this.complete});
-
-  final double progress;
-  final bool complete;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 92,
-      height: 92,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          RepaintBoundary(
-            child: CustomPaint(
-              size: const Size(92, 92),
-              painter: _GoalRingPainter(progress: progress),
-            ),
-          ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                complete ? '✓' : faPercent((progress * 100).round()),
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              Text(
-                'از هدف',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.7),
-                    ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GoalRingPainter extends CustomPainter {
-  _GoalRingPainter({required this.progress});
-
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    const radius = 40.0;
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..color = const Color(0x33FFFFFF)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7,
-    );
-    if (progress <= 0) return;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -1.5708,
-      3.14159 * 2 * progress.clamp(0.0, 1.0),
-      false,
-      Paint()
-        ..color = const Color(0xFFA0F1D7)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _GoalRingPainter oldDelegate) =>
-      oldDelegate.progress != progress;
-}
-
-class _GoalBar extends StatelessWidget {
-  const _GoalBar({
-    required this.totalSeconds,
-    required this.reviewSeconds,
-    required this.targetSeconds,
-  });
-
-  final int totalSeconds;
-  final int reviewSeconds;
-  final int targetSeconds;
-
-  @override
-  Widget build(BuildContext context) {
-    const study = Color(0xFFA0F1D7);
-    const review = Color(0xFFFFD477);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final progress = targetSeconds <= 0
-            ? 0.0
-            : (totalSeconds / targetSeconds).clamp(0.0, 1.0);
-        final width = constraints.maxWidth * progress;
-        // The two segments split the filled part, so the bar always ends at
-        // the same place the header's percentage describes.
-        final reviewShare = totalSeconds <= 0
-            ? 0.0
-            : (reviewSeconds / totalSeconds).clamp(0.0, 1.0);
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(99),
-          child: Container(
-            height: 9,
-            color: Colors.white.withValues(alpha: 0.16),
-            alignment: Alignment.centerRight,
-            child: SizedBox(
-              width: width,
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: ((1 - reviewShare) * 1000).round().clamp(0, 1000),
-                    child: const ColoredBox(color: study),
-                  ),
-                  Expanded(
-                    flex: (reviewShare * 1000).round().clamp(0, 1000),
-                    child: const ColoredBox(color: review),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({this.dot, this.icon, required this.label});
-
-  final Color? dot;
-  final IconData? icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (dot != null)
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-            )
-          else if (icon != null)
-            Icon(icon, size: 14, color: const Color(0xFFA0F1D7)),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Recommendation extends StatelessWidget {
-  const _Recommendation({required this.recommendation, this.onTap});
-
-  final LessonRecommendation recommendation;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final critical = recommendation.urgency == RetentionUrgency.critical;
-    final accent = critical ? const Color(0xFFFF8A8A) : const Color(0xFFA0F1D7);
-    return Material(
-      color: Colors.white.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Icon(
-                critical
-                    ? Icons.warning_amber_rounded
-                    : Icons.auto_awesome_outlined,
-                color: accent,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  recommendation.message,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.92),
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-              ),
-              if (onTap != null) ...[
-                const SizedBox(width: 6),
-                const Icon(
-                  Icons.chevron_left_rounded,
-                  color: Colors.white70,
-                  size: 18,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A compact lesson table with a total row: درس، مرورها، زمان، سهم، آخرین
-/// مرور. A row tap opens that lesson's own story; the chevron-free row is
-/// deliberate - the detail sheet that follows is the payoff.
+/// A compact lesson table: درس، مرورها، زمان، سهم، آخرین مرور, plus a total
+/// row. A row tap opens that lesson's own story.
 class _LessonTable extends StatelessWidget {
-  const _LessonTable({required this.lessons, this.onOpen, this.onTap});
+  const _LessonTable({required this.lessons, this.onOpen});
 
   final List<LessonRangeStats> lessons;
 
   /// Opens the detail sheet for one lesson.
   final ValueChanged<LessonRangeStats>? onOpen;
 
-  /// Jumps to the lesson in the review tab. Null in contexts without
-  /// navigation (widget tests).
-  final ValueChanged<int>? onTap;
+  /// One row's height, so the list is exactly as tall as the rows it holds
+  /// until the table outgrows the card and starts scrolling.
+  static const _rowHeight = 42.0;
+
+  /// Past this many rows the table scrolls inside its own box rather than
+  /// stretching the card down the whole page.
+  static const _maxVisibleRows = 6;
 
   @override
   Widget build(BuildContext context) {
@@ -892,12 +418,20 @@ class _LessonTable extends StatelessWidget {
         lessons.fold<int>(0, (sum, lesson) => sum + lesson.totalSeconds);
     final totalReviews =
         lessons.fold<int>(0, (sum, lesson) => sum + lesson.reviewCount);
+    final visible = lessons.length.clamp(0, _maxVisibleRows);
     // The body scrolls inside a fixed box: the card sits in a sliver, where
     // an Expanded list would be asked to fill an unbounded height.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        Text('جزئیات درس‌ها', style: StatsType.chartTitle(context)),
+        const SizedBox(height: 2),
+        Text(
+          'روی هر ردیف بزنید تا روندش باز شود',
+          style: StatsType.micro(context),
+        ),
+        const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: Row(
@@ -942,7 +476,7 @@ class _LessonTable extends StatelessWidget {
           ),
         ),
         SizedBox(
-          height: lessons.length > 4 ? 214 : 42.0 * lessons.length + 8,
+          height: _rowHeight * visible + 4,
           child: ListView.separated(
             padding: EdgeInsets.zero,
             itemCount: lessons.length,
