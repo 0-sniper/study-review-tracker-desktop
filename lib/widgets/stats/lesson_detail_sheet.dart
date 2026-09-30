@@ -218,7 +218,7 @@ class LessonDetailSheet extends StatelessWidget {
                 Text('روند زمان', style: StatsType.chartTitle(context)),
                 const SizedBox(height: 2),
                 Text(
-                  '${faNum(activeDays)} روز فعال · بهترین روز '
+                  '${faNum(activeDays)} روز فعال $kMiddleDot بهترین روز '
                   '${faNum(best.round())} دقیقه',
                   style: StatsType.micro(context),
                 ),

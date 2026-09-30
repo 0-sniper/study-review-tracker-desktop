@@ -15,6 +15,12 @@ import 'jalali.dart';
 const String _western = '0123456789';
 const String _eastern = '۰۱۲۳۴۵۶۷۸۹';
 
+/// Shared middle-dot separator for inline summaries (`۱۸س ۲۶د · ۹۴ مرور`).
+///
+/// One constant instead of a literal `·` in every widget, so the separator
+/// cannot drift into `-`, `|`, or a differently-spaced dot in one place.
+const String kMiddleDot = '·';
+
 /// Unicode bidi controls. Mixed Persian/numeric strings inside an RTL
 /// paragraph reorder unpredictably - a clock range rendered as `09:39–08:48`
 /// instead of `08:48–09:39`, a duration as `س ۲۶د۱۸` instead of `۱۸س ۲۶د`.
@@ -166,5 +172,14 @@ String faDurationPlain(num seconds) {
 
 /// `۱۸س ۲۶د · ۹۴ مرور`.
 String faStudySummary({required num totalSeconds, required int reviewCount}) {
-  return rtl('${faDurationPlain(totalSeconds)} · ${faNum(reviewCount)} مرور');
+  return rtl(
+    '${faDurationPlain(totalSeconds)} $kMiddleDot ${faNum(reviewCount)} مرور',
+  );
 }
+
+/// `۰ دقیقه`, `۶۲ دقیقه`, `۱٬۴۳۳ دقیقه` - whole minutes, never seconds.
+///
+/// Today/goal progress reads in the unit the goal is set in (minutes), so a
+/// running total never shows `۳۷۲۰ث` beside a `۲۵۰ دقیقه` goal.
+String faMinutes(num seconds) =>
+    '${faNum((seconds / 60).round())} دقیقه';

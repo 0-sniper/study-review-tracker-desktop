@@ -623,8 +623,8 @@ class HistoryTabState extends State<HistoryTab> {
                 ],
               ),
               subtitle: Text(
-                '${session.lessonName ?? ''}  ·  ${faDate(start)}  ·  '
-                '${faTimeRange(start, end)}  ·  '
+                '${session.lessonName ?? ''}  $kMiddleDot  ${faDate(start)}  '
+                '$kMiddleDot ${faTimeRange(start, end)}  $kMiddleDot  '
                 '${faDuration(session.durationSeconds)}',
               ),
               trailing: Row(
@@ -994,7 +994,7 @@ class JalaliDateTimeTile extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon),
       title: Text(label),
-      subtitle: Text('${faDate(value)} · ${faTime(value)}'),
+      subtitle: Text('${faDate(value)} $kMiddleDot ${faTime(value)}'),
       trailing: const Icon(Icons.edit_calendar_outlined),
       onTap: () => _pick(context),
     );

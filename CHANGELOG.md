@@ -6,6 +6,47 @@ shipped in a release build.
 
 ## [Unreleased] - statistics dashboard rebuild
 
+### Fixed
+
+- **Forecast fan read effort backwards** - the history was a *cumulative*
+  line, so a 241-minute day only showed up as a steep slope while a
+  120-minute day drawn higher on the page looked like more study. The
+  history is now one column per day at that day's own minutes, and the fan
+  plus the goal line share the same per-day scale. The goal line was a
+  3-day total drawn against per-day data, so it could never line up with
+  anything; it is the daily goal now, with a dot marking the days that
+  cleared it. Scrubbing a day reports that day's minutes and review count
+  instead of a running total.
+- **Heatmap was scoped by the range selector** - a 7-day window could only
+  ever fill 7 of the 28 cells. It is always the last 4 weeks now, fed by
+  the 90-day activity query and labelled «۴ هفتهٔ اخیر، مستقل از بازه».
+  Cells are capped at 44px and centred so a wide card no longer stretches
+  them past the card height, and the screen-reader summary counts the
+  painted 28 days rather than the feed length.
+- **Pinned band headers were see-through** - the fade meant content showed
+  through a pinned header. They are opaque now, and each band is a
+  `SliverMainAxisGroup` so a header can only ever be pinned over its own
+  band.
+
+### Changed
+
+- **Lesson share is a stacked bar, not a radar** - a 100% RTL bar with the
+  lessons' own colours, a per-lesson legend, and the numbers as text for
+  screen readers. The lesson table beside it gained the two columns the
+  radar used to carry: سهم and آخرین مرور, under a labelled header row.
+- Minutes are formatted in minutes everywhere they are read against a
+  daily goal (`۶۲ از ۲۵۰ دقیقه`), never as `۳۷۲۰ث`; new `faMinutes`.
+- Range labels name their own window (`۷ روز اخیر` … `کل دوره`), tile labels
+  follow one set of words (`رکورد ۹۰ روز اخیر`, `تداوم ۹۰روزه`, `اکنون`),
+  and the footnote says plainly which numbers follow the selector.
+- The HUD carries three facts (streak record, best hour, at-risk) instead of
+  four; today and the goal live in the hero card, where the day actually
+  belongs.
+- The `·` separator is one shared constant (`kMiddleDot`) instead of a
+  literal in eleven files.
+- Card padding and title spacing tightened so the bands give back the
+  vertical space the charts need.
+
 ### Added
 
 - **Range-scoped statistics** (`RangeStats`) - one source of truth per
@@ -14,7 +55,7 @@ shipped in a release build.
   choice is remembered on the device.
 - **Sticky HUD** - the current state (goal ring, today's running total,
   personal streak record, best hour, at-risk lessons) stays pinned while you
-  read the page, fading in as you scroll.
+  read the page.
 - **Lesson detail sheet** - a lesson's own story on one tap: its trend
   sparkline, active days, best hour, last review, and its share of the
   window.
@@ -23,7 +64,8 @@ shipped in a release build.
   insight tiles whose rates are drawn as rings.
 - **Pinned band headers** - «امروز / ریتم / روند / توزیع / اعداد» pin to the
   top as their section is open, so the reader always knows which chapter
-  they are in.
+  they are in. Each band is a `SliverMainAxisGroup`, so a header can never
+  pin over another band's content.
 - **Type scale** for the page - one scale from 44px hero to 11px axis
   ticks, so seventeen elements stop sharing a single visual voice.
 
@@ -37,10 +79,11 @@ shipped in a release build.
   minutes), and the newest day ringed rather than the last-filled cell.
 - Hourly bars gained a y-axis with round gridlines and a **mean-hour
   reference line**, so "peak hour" is a comparison instead of a superlative.
-- Forecast fan gained a **daily-goal reference line** and weekday letters on
+- Forecast fan draws **per-day columns** with the three projected paces on
+  the same axis, plus the daily-goal reference line and weekday letters on
   the x-axis; its instructional caption is gone (the axis labels the axis).
-- Lesson radar labels each spoke with its share and prints the window total
-  in the middle, so the percentages add up to something checkable.
+- Lesson share is a 100% stacked bar («سهم هر درس») with per-lesson colours
+  and a legend; the radar it replaced is removed.
 - `dailyActivity` now loads 90 days (one indexed query) so the 3-month
   window and the month-to-date comparison have history behind them, and it
   is bucketed against the view model's clock rather than the wall clock.
@@ -55,6 +98,8 @@ shipped in a release build.
   caption. No data was dropped: the streak now rides the HUD record's
   caption, the week-over-week delta moved onto the week card, and the long-
   term trend reads beside the chart that shows it.
+- The lesson time radar, replaced by the stacked share bar plus the two
+  table columns it used to carry.
 
 ## [1.5.14+34] - deep review hardening (phases 0-4)
 

@@ -1,3 +1,4 @@
+import 'dart:math' show max;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -5,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/widgets/forecast_fan_chart.dart';
 
-/// The forecast fan: Persian header, scenario chips that own the readout,
-/// and a screen-reader summary of history + projections.
+/// The forecast fan: per-day columns, a Persian header, scenario chips that
+/// own the readout, and a screen-reader summary of history + projections.
 void main() {
   List<DailyActivity> sampleDays() {
     final base = DateTime(2026, 8, 24);
@@ -20,6 +21,21 @@ void main() {
         ),
     ];
   }
+
+  /// The same scale the painter uses, rebuilt for a concrete chart size.
+  FanChartGeometry geometry(
+    Size size, {
+    List<DailyActivity>? days,
+    int horizonDays = 3,
+    int dailyGoalMinutes = 0,
+  }) => FanChartGeometry(
+    data: FanChartData(
+      days: days ?? sampleDays(),
+      horizonDays: horizonDays,
+      dailyGoalMinutes: dailyGoalMinutes,
+    ),
+    size: size,
+  );
 
   Future<void> pumpChart(
     WidgetTester tester, [
@@ -104,19 +120,132 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('hovering the history shows its readout', (tester) async {
+  testWidgets('hovering the history shows that day own minutes', (
+    tester,
+  ) async {
     await pumpChart(tester);
 
-    // Chart is 600 wide with no card padding: plotWidth = 486,
-    // historyX(3) ≈ 175. Any y inside the 190px plot works (x-only pick).
+    // Chart is 600 wide with no card padding: plotWidth = 486, history
+    // width = 272 over 7 slots, so day 3 centres near 46 + 3.5/7*272.
+    // Hover in the chart's own coordinates, translated to the screen: the
+    // chart sits under the header, so a bare (x, y) would miss it. Any y
+    // inside the plot works - the day is picked by x alone.
+    final chart = tester.getRect(
+      find.descendant(
+        of: find.byType(ForecastFanChart),
+        matching: find.byType(CustomPaint),
+      ).first,
+    );
+    final geo = geometry(const Size(600, 210));
+    final at = Offset(
+      chart.left + geo.historyX(3),
+      chart.top + chart.height * 0.5,
+    );
     final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: const Offset(175, 200));
-    await mouse.moveTo(const Offset(175, 200));
+    await mouse.addPointer(location: at);
+    await mouse.moveTo(at);
     await tester.pump();
 
-    expect(find.textContaining('انباشته'), findsOneWidget);
+    // The fourth day of the sample week is 60 minutes over 4 reviews, and
+    // the tooltip no longer offers a cumulative figure - the axis is per-day,
+    // so the readout must be too.
+    expect(find.textContaining('۶۰ دقیقه'), findsOneWidget);
+    expect(find.textContaining('۴ مرور'), findsOneWidget);
+    expect(find.textContaining('انباشته'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a taller day is drawn taller, not merely as a slope', (
+    tester,
+  ) async {
+    // The regression this chart exists to prevent. On a cumulative line, a
+    // 241-minute day and a 120-minute day could sit at any relative height,
+    // so the reader could not tell which day they had actually studied more.
+    final base = DateTime(2026, 8, 24);
+    const minutes = [120, 241];
+    final days = [
+      for (var i = 0; i < minutes.length; i++)
+        DailyActivity(
+          date: base.add(Duration(days: i)),
+          reviewCount: 1,
+          totalSeconds: minutes[i] * 60,
+        ),
+    ];
+    await pumpChart(tester, days);
+
+    final geo = geometry(const Size(600, 210), days: days);
+    // 241 must be drawn strictly taller than 120: twice the height, in fact,
+    // since the domain is linear and both are under the ceiling.
+    expect(geo.barHeight(1), greaterThan(geo.barHeight(0)));
+    expect(geo.barHeight(0) / geo.barHeight(1), closeTo(120 / 241, 0.02));
+    // And the taller column's top edge sits higher on screen.
+    expect(geo.barTop(1), lessThan(geo.barTop(0)));
+    expect(tester.takeException(), isNull);
+  });
+
+  test('the goal line is the daily goal, not a 3-day total', () {
+    // A 480 minute/day goal over a 3-day horizon used to be drawn at 1440 -
+    // three times any real day in the week, so the goal line could never be
+    // compared with a column. The horizon must not multiply the goal.
+    final days = sampleDays();
+    final busiest = days.map((day) => day.totalSeconds / 60).reduce(max);
+
+    for (final horizon in [1, 3, 7]) {
+      final data = FanChartData(
+        days: days,
+        horizonDays: horizon,
+        dailyGoalMinutes: 480,
+      );
+      expect(data.goalPerDay, 480, reason: 'horizon: $horizon');
+      // The goal raises the ceiling to itself (plus 10% headroom), never to
+      // itself times the horizon - the headroom is what the second check
+      // allows for.
+      expect(data.yMax, closeTo(480 * 1.1, 0.001), reason: 'horizon: $horizon');
+      expect(
+        data.yMax,
+        lessThanOrEqualTo(480 * 1.1),
+        reason: 'horizon: $horizon',
+      );
+      // 3 and 7 days must not stretch the axis past what 1 day needs: the
+      // whole point is that the line is comparable with a column.
+      for (final longer in [3, 7]) {
+        expect(
+          data.yMax,
+          lessThan(480 * longer),
+          reason: 'horizon: $horizon vs $longer',
+        );
+      }
+    }
+
+    // With no goal the ceiling follows the busiest real day.
+    expect(
+      FanChartData(days: days, horizonDays: 3).yMax,
+      closeTo(busiest * 1.1, 0.001),
+    );
+    // A goal under the busiest day never compresses the history.
+    expect(
+      FanChartData(
+        days: days,
+        horizonDays: 3,
+        dailyGoalMinutes: 10,
+      ).yMax,
+      closeTo(busiest * 1.1, 0.001),
+    );
+  });
+
+  test('every drawn column is proportional to that day own minutes', () {
+    // The invariant the reported bug was about, checked across a whole week:
+    // height tracks one day's minutes, not a running total.
+    final geo = geometry(const Size(600, 210));
+    for (var i = 0; i < sampleDays().length; i++) {
+      expect(geo.barHeight(i), greaterThan(0), reason: 'day $i');
+      expect(
+        geo.barHeight(i),
+        closeTo(geo.barHeight(0) * sampleDays()[i].totalSeconds / 1800, 0.01),
+        reason: 'day $i',
+      );
+    }
   });
 
   testWidgets('screen readers get history plus all three targets', (

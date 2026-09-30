@@ -71,7 +71,7 @@ class HudBar extends StatelessWidget {
                   Text(
                     complete
                         ? 'هدف امروز کامل شد'
-                        : '${faDurationPlain(studied)} از ${faNum(goalMinutes)} دقیقه',
+                        : '${faNum(studied ~/ 60)} از ${faNum(goalMinutes)} دقیقه',
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                       fontSize: 17,
@@ -79,7 +79,7 @@ class HudBar extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'امروز · ${faNum(today.reviewCount)} مرور',
+                    'امروز $kMiddleDot ${faNum(today.reviewCount)} مرور',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -92,7 +92,7 @@ class HudBar extends StatelessWidget {
               icon: Icons.local_fire_department_outlined,
               iconColor: const Color(0xFF7C65C7),
               value: '${faNum(longestStreak)} روز',
-              label: 'رکورد',
+              label: 'رکورد ۹۰ روز اخیر',
               hint: currentStreak < longestStreak
                   ? 'اکنون: ${faNum(currentStreak)} روز'
                   : null,
@@ -109,7 +109,7 @@ class HudBar extends StatelessWidget {
                   : Icons.check_circle_outline_rounded,
               iconColor: riskCount > 0 ? colors.error : const Color(0xFF4C7D3B),
               value: riskCount > 0 ? '${faNum(riskCount)} درس' : 'همه امن',
-              label: window.label,
+              label: 'اکنون',
             ),
           ],
         ),

@@ -53,8 +53,9 @@ class ActivityHeatmap extends StatelessWidget {
 
     return Semantics(
       // The painted grid is a hover affordance; a screen reader gets the
-      // same story as one sentence instead.
-      label: 'فعالیت ${faNum(days.length)} روز اخیر: '
+      // same story as one sentence instead. The window is always weeks*7
+      // days (4×7=28), independent of the dashboard range.
+      label: 'فعالیت ${faNum(weeks * 7)} روز اخیر: '
           '${faNum(totalReviews)} مرور، مجموع ${faDurationPlain(totalSeconds)}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -62,35 +63,64 @@ class ActivityHeatmap extends StatelessWidget {
           Text('فعالیت روزانه', style: StatsType.chartTitle(context)),
           const SizedBox(height: 2),
           Text(
-            '${faNum(weeks)} هفتهٔ اخیر · بر اساس دقیقه',
+            '${faNum(weeks)} هفتهٔ اخیر، مستقل از بازه',
             style: StatsType.micro(context),
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              for (var i = 0; i < 7; i++)
-                Expanded(
-                  child: Center(
-                    child: Text(
-                      _weekdayLabels[i],
-                      style: StatsType.micro(context).copyWith(
-                        fontWeight: FontWeight.w700,
+          Semantics(
+            container: true,
+            header: true,
+            label: 'شنبه تا جمعه',
+            child: Row(
+              children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Center(
+                      child: Semantics(
+                        excludeSemantics: true,
+                        child: Text(
+                          _weekdayLabels[i],
+                          style: StatsType.micro(context).copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 6),
-          for (var w = 0; w < rows.length; w++)
-            _WeekRow(
-              cells: rows[w],
-              busiest: busiest,
-              newest: newest,
-              // Tag the row only where the calendar actually turns a month.
-              showMonthTag: _opensNewMonth(rows[w]),
-              onDayTap: onDayTap,
-            ),
+          // Cap the cell at 44px and center the grid: on a wide card an
+          // uncapped square would blow the 320px pair height, on a narrow
+          // one the cells simply fill the width.
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final raw = (constraints.maxWidth - 36) / 7;
+              final cell = raw.clamp(8.0, 44.0);
+              final gridWidth = cell * 7 + 36;
+              return Center(
+                child: SizedBox(
+                  width: gridWidth,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var w = 0; w < rows.length; w++)
+                        _WeekRow(
+                          cells: rows[w],
+                          busiest: busiest,
+                          newest: newest,
+                          // Tag the row only where the calendar actually turns
+                          // a month.
+                          showMonthTag: _opensNewMonth(rows[w]),
+                          onDayTap: onDayTap,
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
           if (days.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
@@ -224,8 +254,8 @@ class _DayCellState extends State<_DayCell> {
 
     final details = empty
         ? 'روز بدون داده'
-        : '${faDatePlain(day.date)}\n${faNum(day.reviewCount)} مرور · '
-            '${faDurationPlain(day.totalSeconds)}';
+        : '${faDatePlain(day.date)}\n${faNum(day.reviewCount)} مرور '
+            '$kMiddleDot ${faDurationPlain(day.totalSeconds)}';
 
     final cell = AspectRatio(
       aspectRatio: 1,

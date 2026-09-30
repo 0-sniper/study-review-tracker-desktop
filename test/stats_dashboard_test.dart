@@ -153,8 +153,8 @@ void main() {
 
       expect(find.byType(HudBar), findsOneWidget);
       expect(find.byType(RangeSelector), findsOneWidget);
-      // The HUD states today's running total against the goal, once.
-      expect(find.text('۱س ۲د از ۲۵۰ دقیقه'), findsOneWidget);
+      // The HUD states today's running total in minutes against the goal.
+      expect(find.text('۶۲ از ۲۵۰ دقیقه'), findsOneWidget);
       expect(find.text('امروز · ۲ مرور'), findsOneWidget);
       expect(find.text('تمرکز امروز'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -352,7 +352,12 @@ void main() {
     ) async {
       await pumpTab(tester);
 
-      for (final label in ['۷ روز', '۲۸ روز', '۹۰ روز', 'همه']) {
+      for (final label in [
+        '۷ روز اخیر',
+        '۲۸ روز اخیر',
+        '۹۰ روز اخیر',
+        'کل دوره',
+      ]) {
         expect(find.text(label), findsWidgets, reason: label);
       }
       expect(tester.takeException(), isNull);
@@ -363,7 +368,7 @@ void main() {
 
       // The headline states the window, so a change is observable.
       expect(find.textContaining('روز فعال'), findsOneWidget);
-      await tester.tap(find.text('۷ روز').last);
+      await tester.tap(find.text('۷ روز اخیر').last);
       await tester.pump();
       expect(find.textContaining('روز فعال'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -399,12 +404,86 @@ void main() {
       // A live run below the record replaces the plain caption rather than
       // adding a second tile for it.
       expect(find.text('اکنون: ۱۲ روز'), findsOneWidget);
-      expect(find.text('رکورد'), findsNothing);
+      expect(find.text('رکورد ۹۰ روز اخیر'), findsNothing);
       expect(find.text('بهترین ساعت'), findsOneWidget);
       // The clock is LTR-pinned for the same reason; peak hour 9 renders
       // zero-padded as ۰۹:۰۰.
       expect(find.textContaining('۰۹:۰۰'), findsOneWidget);
       expect(find.text('همه امن'), findsOneWidget);
+      expect(find.text('اکنون'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('window sizes', () {
+    testWidgets('renders without overflow at 1366x720', (tester) async {
+      await pumpTab(tester, size: const Size(1366, 720));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(HudBar), findsOneWidget);
+      expect(find.byType(RangeSelector), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('renders without overflow at 1000x700', (tester) async {
+      await pumpTab(tester, size: const Size(1000, 700));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      await tester.scrollUntilVisible(
+        find.byType(BentoGrid),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('کل زمان مطالعه'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('allocation band', () {
+    testWidgets('shows the stacked bar and the five-column lesson table', (
+      tester,
+    ) async {
+      await pumpTab(tester);
+
+      await tester.scrollUntilVisible(
+        find.text('سهم هر درس'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('سهم هر درس'), findsOneWidget);
+      expect(find.text('جزئیات درس‌ها'), findsOneWidget);
+      for (final header in ['درس', 'مرورها', 'زمان', 'سهم', 'آخرین مرور']) {
+        expect(find.text(header), findsOneWidget, reason: header);
+      }
+      expect(find.text('مجموع'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('bands are grouped with their pinned headers', (
+      tester,
+    ) async {
+      await pumpTab(tester);
+
+      expect(find.byType(SliverMainAxisGroup), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('numbers band copy', () {
+    testWidgets('uses the harmonized labels and footnote', (tester) async {
+      await pumpTab(tester);
+
+      await tester.scrollUntilVisible(
+        find.byType(BentoGrid),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('رکورد ۹۰ روز اخیر'), findsOneWidget);
+      expect(find.text('تداوم ۹۰روزه'), findsOneWidget);
+      expect(
+        find.text('اعداد بدون برچسب زمانی ثابت، تابع بازهٔ انتخابی‌اند.'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   });

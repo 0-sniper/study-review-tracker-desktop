@@ -516,7 +516,7 @@ class _HourBar extends StatelessWidget {
         return Tooltip(
           message:
               'ساعت ${faNum(_hourOf(context))} تا ${faNum((_hourOf(context) + 1) % 24)}'
-              ' · ${faNum(value.round())} دقیقه',
+              ' $kMiddleDot ${faNum(value.round())} دقیقه',
           waitDuration: const Duration(milliseconds: 250),
           child: MouseRegion(
             onEnter: (_) => onEnter(),

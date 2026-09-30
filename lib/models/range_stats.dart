@@ -3,14 +3,15 @@ import 'dart:math' as math;
 import 'lesson.dart';
 import 'session_digest.dart';
 import 'statistics.dart';
+import '../core/formatting/fa_format.dart';
 import '../utils/time_utils.dart';
 
 /// Which window the statistics dashboard is showing.
 enum StatsRange {
-  week(7, '۷ روز'),
-  month(28, '۲۸ روز'),
-  quarter(90, '۹۰ روز'),
-  all(null, 'همه');
+  week(7, '۷ روز اخیر'),
+  month(28, '۲۸ روز اخیر'),
+  quarter(90, '۹۰ روز اخیر'),
+  all(null, 'کل دوره');
 
   const StatsRange(this.days, this.label);
 
@@ -305,8 +306,7 @@ class RangeStats {
   /// One-line summary of the window, in the app's own voice.
   String get headline {
     if (activeDays == 0) return 'در این بازه هنوز جلسه‌ای ثبت نشده است';
-    final window = range == StatsRange.all ? 'تا امروز' : '${range.label} اخیر';
-    return '$window: $activeDays روز فعال · $totalReviews مرور';
+    return '${range.label}: $activeDays روز فعال $kMiddleDot $totalReviews مرور';
   }
 
   static DateTime _earliest(Map<DateTime, _DayBucket> byDay) {

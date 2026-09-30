@@ -111,7 +111,53 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(Tooltip), findsNWidgets(28));
-    expect(find.text('۴ هفتهٔ اخیر · بر اساس دقیقه'), findsOneWidget);
+    expect(find.text('۴ هفتهٔ اخیر، مستقل از بازه'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('screen readers get weeks*7 days, not the feed length', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      heatmapAt(daysEndingAt(newest, count: 90)),
+    );
+    await tester.pumpAndSettle();
+
+    final label = tester.getSemantics(find.byType(ActivityHeatmap)).label;
+    expect(label, contains('۲۸ روز اخیر'));
+    semantics.dispose();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stays inside a 1366x720 dashboard card', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1366, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(heatmapAt(daysEndingAt(newest), width: 620));
+    await tester.pumpAndSettle();
+
+    final heatmapRect = tester.getRect(find.byType(ActivityHeatmap));
+    final cells = find.descendant(
+      of: find.byType(Tooltip),
+      matching: find.byType(AspectRatio),
+    );
+    expect(cells, findsNWidgets(28));
+    for (var index = 0; index < 28; index++) {
+      final rect = tester.getRect(cells.at(index));
+      expect(rect.width, closeTo(rect.height, 0.5));
+      expect(rect.left, greaterThanOrEqualTo(heatmapRect.left - 0.5));
+      expect(rect.right, lessThanOrEqualTo(heatmapRect.right + 0.5));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stays inside a 1000x700 dashboard card', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(heatmapAt(daysEndingAt(newest), width: 440));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Tooltip), findsNWidgets(28));
     expect(tester.takeException(), isNull);
   });
 }

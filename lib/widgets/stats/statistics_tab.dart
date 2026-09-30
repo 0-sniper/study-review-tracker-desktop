@@ -11,12 +11,12 @@ import '../../theme/app_theme.dart';
 import '../activity_heatmap.dart';
 import '../forecast_fan_chart.dart';
 import '../hourly_bars_chart.dart';
-import '../lesson_radar_chart.dart';
 import 'bento_grid.dart';
 import 'band_header.dart';
 import 'hud_bar.dart';
 import 'insight_tile.dart';
 import 'lesson_detail_sheet.dart';
+import 'lesson_stacked_bar.dart';
 import 'period_card.dart';
 import 'range_selector.dart';
 import 'stat_tile.dart';
@@ -200,116 +200,140 @@ class _StatisticsTabState extends State<StatisticsTab>
             ),
 
             // --- Today ----------------------------------------------------
-            SliverBandHeader(
-              icon: Icons.wb_sunny_outlined,
-              title: 'امروز',
-              trailing: 'هدف ${faNum(widget.dailyGoalMinutes)} دقیقه',
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: _TodayBand(
-                  stats: stats,
-                  goalMinutes: widget.dailyGoalMinutes,
-                  recommendation: insights?.recommendations.firstOrNull,
-                  onLessonSelected: widget.onLessonSelected,
-                  onStartToday: widget.onStartToday,
+            SliverMainAxisGroup(
+              slivers: [
+                SliverBandHeader(
+                  icon: Icons.wb_sunny_outlined,
+                  title: 'امروز',
+                  trailing: 'هدف ${faNum(widget.dailyGoalMinutes)} دقیقه',
                 ),
-              ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: _TodayBand(
+                      stats: stats,
+                      goalMinutes: widget.dailyGoalMinutes,
+                      recommendation: insights?.recommendations.firstOrNull,
+                      onLessonSelected: widget.onLessonSelected,
+                      onStartToday: widget.onStartToday,
+                    ),
+                  ),
+                ),
+              ],
             ),
 
             // --- Rhythm ---------------------------------------------------
-            SliverBandHeader(
-              icon: Icons.auto_graph_rounded,
-              title: 'ریتم',
-              trailing: _range.label,
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: _ChartPair(
-                  left: _Card(
-                    title: 'ساعات مطالعه',
-                    subtitle: 'هر میله یک ساعت · میانگین به‌عنوان مرجع',
-                    child: HourlyBarsChart(
-                      digests: widget.sessionDigests,
-                      hoursForPage: rangeStats.hourlyPages,
+            // The heatmap always shows the last 4 weeks from the 90-day
+            // activity feed, independent of the range - a 7-day window cannot
+            // fill a 4-week calendar, and scoping it would only blank cells.
+            SliverMainAxisGroup(
+              slivers: [
+                SliverBandHeader(
+                  icon: Icons.auto_graph_rounded,
+                  title: 'ریتم',
+                  trailing: _range.label,
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: _ChartPair(
+                      left: _Card(
+                        title: 'ساعات مطالعه',
+                        subtitle:
+                            'هر میله یک ساعت $kMiddleDot میانگین به‌عنوان مرجع',
+                        child: HourlyBarsChart(
+                          digests: widget.sessionDigests,
+                          hoursForPage: rangeStats.hourlyPages,
+                        ),
+                      ),
+                      right: _Card(
+                        title: null,
+                        subtitle: null,
+                        child: ActivityHeatmap(days: widget.dailyActivity),
+                      ),
                     ),
                   ),
-                  right: _Card(
-                    title: null,
-                    subtitle: null,
-                    child: ActivityHeatmap(days: rangeStats.dailySeries),
-                  ),
                 ),
-              ),
+              ],
             ),
 
             // --- Trend ----------------------------------------------------
-            SliverBandHeader(
-              icon: Icons.show_chart_rounded,
-              title: 'روند',
-              trailing: _range.label,
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: _Card(
-                  title: null,
-                  subtitle: null,
-                  child: ForecastFanChart(
-                    days: _trailing(rangeStats.dailySeries, 7),
-                    dailyGoalMinutes: widget.dailyGoalMinutes,
+            SliverMainAxisGroup(
+              slivers: [
+                SliverBandHeader(
+                  icon: Icons.show_chart_rounded,
+                  title: 'روند',
+                  trailing: _range.label,
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: _Card(
+                      title: null,
+                      subtitle: null,
+                      child: ForecastFanChart(
+                        days: _trailing(rangeStats.dailySeries, 7),
+                        dailyGoalMinutes: widget.dailyGoalMinutes,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
 
             // --- Allocation ----------------------------------------------
-            SliverBandHeader(
-              icon: Icons.pie_chart_outline_rounded,
-              title: 'توزیع',
-              trailing: _range.label,
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: _ChartPair(
-                  left: _Card(
-                    title: 'سهم هر درس',
-                    subtitle: 'از کل زمان این بازه',
-                    child: LessonRadarChart(
-                      lessons: _radarLessons(rangeStats),
-                    ),
-                  ),
-                  right: _Card(
-                    title: 'جزئیات درس‌ها',
-                    subtitle: 'روی هر ردیف بزنید تا روندش باز شود',
-                    child: _LessonTable(
-                      lessons: rangeStats.perLesson,
-                      onOpen: (lesson) => _openDetail(rangeStats, lesson),
-                      onTap: widget.onLessonSelected,
+            SliverMainAxisGroup(
+              slivers: [
+                SliverBandHeader(
+                  icon: Icons.pie_chart_outline_rounded,
+                  title: 'توزیع',
+                  trailing: _range.label,
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: _ChartPair(
+                      left: _Card(
+                        title: 'سهم هر درس',
+                        subtitle: 'از کل زمان این بازه',
+                        child: LessonStackedBar(
+                          lessons: rangeStats.perLesson,
+                        ),
+                      ),
+                      right: _Card(
+                        title: 'جزئیات درس‌ها',
+                        subtitle: 'روی هر ردیف بزنید تا روندش باز شود',
+                        child: _LessonTable(
+                          lessons: rangeStats.perLesson,
+                          onOpen: (lesson) => _openDetail(rangeStats, lesson),
+                          onTap: widget.onLessonSelected,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
 
             // --- Numbers --------------------------------------------------
-            SliverBandHeader(
-              icon: Icons.tag_rounded,
-              title: 'اعداد',
-              trailing: _range.label,
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 160),
-                child: _NumbersBand(
-                  rangeStats: rangeStats,
-                  insights: insights,
-                  onOpenLesson: (lesson) => _openDetail(rangeStats, lesson),
+            SliverMainAxisGroup(
+              slivers: [
+                SliverBandHeader(
+                  icon: Icons.tag_rounded,
+                  title: 'اعداد',
+                  trailing: _range.label,
                 ),
-              ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 160),
+                    child: _NumbersBand(
+                      rangeStats: rangeStats,
+                      insights: insights,
+                      onOpenLesson: (lesson) => _openDetail(rangeStats, lesson),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -326,20 +350,6 @@ class _StatisticsTabState extends State<StatisticsTab>
     if (series.length <= days) return series;
     return series.sublist(series.length - days);
   }
-
-  /// The radar needs [LessonStats]; [RangeStats] carries the windowed
-  /// numbers, so they are adapted here rather than duplicated in the model.
-  static List<LessonStats> _radarLessons(RangeStats stats) => [
-        for (final lesson in stats.perLesson)
-          LessonStats(
-            lessonId: lesson.lessonId,
-            name: lesson.name,
-            reviewCount: lesson.reviewCount,
-            totalSeconds: lesson.totalSeconds,
-            averageSeconds: lesson.averageSeconds.toDouble(),
-            lastReviewed: lesson.lastReviewed?.toIso8601String(),
-          ),
-      ];
 }
 
 /// Title + optional subtitle over a chart, in one card.
@@ -362,17 +372,18 @@ class _Card extends StatelessWidget {
         ),
       ),
       clipBehavior: Clip.antiAlias,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
           if (title != null) ...[
             Text(title!, style: StatsType.chartTitle(context)),
-            const SizedBox(height: 2),
-            if (subtitle != null)
+            if (subtitle != null) ...[
+              const SizedBox(height: 2),
               Text(subtitle!, style: StatsType.micro(context)),
-            const SizedBox(height: 14),
+            ],
+            const SizedBox(height: 12),
           ],
           // No Flexible here: the card lives in a sliver, so the height is
           // unbounded and an Expanded child would throw. Every child that
@@ -485,18 +496,11 @@ class _TodayBand extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Text(
-                            faDurationPlain(studied),
-                            style: theme.textTheme.displaySmall?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 40,
-                            ),
-                          ),
+                          _TimeRow(seconds: studied),
                           Text(
                             complete
                                 ? 'هدف امروز کامل شد'
-                                : '${faDurationPlain(remaining)} تا هدف باقی مانده',
+                                : '${faNum(remaining ~/ 60)} دقیقه تا هدف باقی مانده',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: Colors.white.withValues(alpha: 0.78),
                             ),
@@ -526,12 +530,12 @@ class _TodayBand extends StatelessWidget {
                     _Chip(
                       dot: const Color(0xFFA0F1D7),
                       label:
-                          'مطالعه ${faDurationPlain(stats.today.studySeconds)}',
+                          'مطالعه ${faNum(stats.today.studySeconds ~/ 60)} دقیقه',
                     ),
                     _Chip(
                       dot: const Color(0xFFFFD477),
                       label:
-                          'مرور ${faDurationPlain(stats.today.reviewSeconds)}',
+                          'مرور ${faNum(stats.today.reviewSeconds ~/ 60)} دقیقه',
                     ),
                     _Chip(
                       icon: Icons.fact_check_outlined,
@@ -571,9 +575,49 @@ class _TodayBand extends StatelessWidget {
   }
 }
 
+/// Animated hero time: minutes counted up on first paint, reused by the
+/// today band (the HUD keeps its own compact `۰ از ۴۸۰ دقیقه` line).
+class _TimeRow extends StatelessWidget {
+  const _TimeRow({required this.seconds});
+
+  final int seconds;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        CountUpText(
+          value: seconds ~/ 60,
+          format: (shown) => faNum(shown.round()),
+          style: theme.textTheme.displaySmall?.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 40,
+              ) ??
+              const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 40,
+              ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          'دقیقه',
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: Colors.white.withValues(alpha: 0.78),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _DotGrid extends StatelessWidget {
   const _DotGrid();
-
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
@@ -825,9 +869,9 @@ class _Recommendation extends StatelessWidget {
   }
 }
 
-/// A compact lesson table with a total row. A row tap opens that lesson's
-/// own story; the chevron-free row is deliberate - the sparkline that
-/// follows is the payoff.
+/// A compact lesson table with a total row: درس، مرورها، زمان، سهم، آخرین
+/// مرور. A row tap opens that lesson's own story; the chevron-free row is
+/// deliberate - the detail sheet that follows is the payoff.
 class _LessonTable extends StatelessWidget {
   const _LessonTable({required this.lessons, this.onOpen, this.onTap});
 
@@ -854,6 +898,49 @@ class _LessonTable extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Text('درس', style: StatsType.micro(context)),
+              ),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  'مرورها',
+                  style: StatsType.micro(context),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  'زمان',
+                  style: StatsType.micro(context),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  'سهم',
+                  style: StatsType.micro(context),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  'آخرین مرور',
+                  style: StatsType.micro(context),
+                  textAlign: TextAlign.end,
+                ),
+              ),
+            ],
+          ),
+        ),
         SizedBox(
           height: lessons.length > 4 ? 214 : 42.0 * lessons.length + 8,
           child: ListView.separated(
@@ -867,6 +954,7 @@ class _LessonTable extends StatelessWidget {
               final lesson = lessons[index];
               return _TableRow(
                 lesson: lesson,
+                share: total <= 0 ? 0 : lesson.totalSeconds / total,
                 onOpen: onOpen == null ? null : () => onOpen!(lesson),
               );
             },
@@ -890,13 +978,15 @@ class _LessonTable extends StatelessWidget {
                 ),
               ),
               Expanded(
-                flex: 3,
+                flex: 2,
                 child: Text(
                   faDuration(total),
                   style: StatsType.label(context),
-                  textAlign: TextAlign.end,
+                  textAlign: TextAlign.center,
                 ),
               ),
+              const Expanded(flex: 2, child: SizedBox()),
+              const Expanded(flex: 3, child: SizedBox()),
             ],
           ),
         ),
@@ -906,9 +996,12 @@ class _LessonTable extends StatelessWidget {
 }
 
 class _TableRow extends StatelessWidget {
-  const _TableRow({required this.lesson, this.onOpen});
+  const _TableRow({required this.lesson, required this.share, this.onOpen});
 
   final LessonRangeStats lesson;
+
+  /// 0..1 share of the window total, for the سهم column.
+  final double share;
   final VoidCallback? onOpen;
 
   @override
@@ -922,7 +1015,7 @@ class _TableRow extends StatelessWidget {
         child: Row(
           children: [
             // The lesson's own colour, matching the sidebar avatar and the
-            // radar's vertex - one identity across the app.
+            // stacked bar segment - one identity across the app.
             Container(
               width: 6,
               height: 22,
@@ -950,9 +1043,27 @@ class _TableRow extends StatelessWidget {
               ),
             ),
             Expanded(
-              flex: 3,
+              flex: 2,
               child: Text(
                 faDuration(lesson.totalSeconds),
+                style: theme.textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text(
+                faPercent((share * 100).round()),
+                style: theme.textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+            ),
+            Expanded(
+              flex: 3,
+              child: Text(
+                lesson.lastReviewed == null
+                    ? '—'
+                    : faDatePlain(lesson.lastReviewed!),
                 style: theme.textTheme.bodySmall,
                 textAlign: TextAlign.end,
               ),
@@ -1007,7 +1118,7 @@ class _NumbersBand extends StatelessWidget {
                 role: StatRole.total,
                 label: 'کل زمان مطالعه',
                 value: faDuration(rangeStats.totalSeconds),
-                caption: '${rangeStats.activeDays} روز فعال · '
+                caption: '${rangeStats.activeDays} روز فعال $kMiddleDot '
                     '${faNum(rangeStats.totalReviews)} مرور',
                 spark: dailyMinutes,
                 lead: true,
@@ -1042,7 +1153,7 @@ class _NumbersBand extends StatelessWidget {
               BentoTile(
                 child: InsightTile(
                   role: StatRole.rhythm,
-                  label: 'رکورد تداوم',
+                  label: 'رکورد ۹۰ روز اخیر',
                   value: '${faNum(insights!.longestStreakDays)} روز',
                   caption:
                       insights!.studyStreakDays < insights!.longestStreakDays
@@ -1058,7 +1169,7 @@ class _NumbersBand extends StatelessWidget {
               BentoTile(
                 child: InsightTile(
                   role: StatRole.goal,
-                  label: 'تداوم ۲۸روزه',
+                  label: 'تداوم ۹۰روزه',
                   value: faPercent(insights!.consistencyScore),
                   fraction: insights!.consistencyScore / 100,
                 ),
@@ -1088,7 +1199,7 @@ class _NumbersBand extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          'همهٔ اعداد این صفحه مربوط به ${rangeStats.range.label} هستند.',
+          'اعداد بدون برچسب زمانی ثابت، تابع بازهٔ انتخابی‌اند.',
           style: theme.textTheme.labelSmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),

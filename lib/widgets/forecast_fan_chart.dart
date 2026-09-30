@@ -9,11 +9,21 @@ import '../theme/app_theme.dart';
 import 'common/chart_chip.dart';
 import 'common/chart_tip_card.dart';
 
-/// A study-tracker port of the beUI "price target fan": trailing history
-/// walks into a "now" dot, then three dashed projections fan out to a
-/// horizon. Here the history is cumulative study minutes over [days] and
-/// the fan is where that total lands in [horizonDays] more days under three
-/// paces drawn from the same week - best day, average day, slowest day.
+/// A study-tracker port of the beUI "price target fan": a trailing week of
+/// daily columns walks into a "now" dot, then three dashed projections fan
+/// out to a horizon.
+///
+/// **Every mark on the y axis is minutes in one day.** The history is one
+/// column per day at that day's own minutes, and the three projections are
+/// the daily pace they assume - best day, average day, slowest day - so the
+/// goal line and the columns can be compared directly.
+///
+/// The history used to be a *cumulative* line. That made the chart lie about
+/// effort: a 241-minute day only showed up as a steep slope, and a 120-minute
+/// day drawn higher on the page read as "more study" - the opposite of the
+/// truth. A cumulative history also forced the fan to plot horizon totals, so
+/// the daily goal line was drawn against per-day data and never lined up with
+/// anything.
 ///
 /// The horizon defaults to 3 days: at 7 days the mean scenario always
 /// lands on exactly 2x "now" (+100% no matter the data) and one outlier
@@ -43,12 +53,14 @@ class ForecastFanChart extends StatefulWidget {
   State<ForecastFanChart> createState() => _ForecastFanChartState();
 }
 
-class _Scenario {
-  const _Scenario({
+/// One projection: the daily rate it assumes, and where that rate came from.
+///
+/// Public so tests can assert the scale directly instead of sampling pixels.
+class FanScenario {
+  const FanScenario({
     required this.label,
     required this.paceHint,
     required this.pacePerDay,
-    required this.target,
     required this.color,
   });
 
@@ -59,13 +71,20 @@ class _Scenario {
   final String paceHint;
   final double pacePerDay;
 
-  /// Cumulative minutes at the horizon under this pace.
-  final double target;
+  /// The projected daily rate, and the height the curve settles at. The
+  /// horizon total is [pacePerDay] * [ForecastFanChart.horizonDays], shown in
+  /// the header rather than on the axis.
+  double get level => pacePerDay;
   final Color color;
 }
 
-class _FanData {
-  _FanData({
+/// The numbers behind one chart: the per-day history, the three projected
+/// rates, and the single per-day ceiling everything is drawn against.
+///
+/// Public so a test can assert the scale that the columns are painted on -
+/// the invariant that a taller day is drawn taller.
+class FanChartData {
+  FanChartData({
     required List<DailyActivity> days,
     required int horizonDays,
     int dailyGoalMinutes = 0,
@@ -73,73 +92,74 @@ class _FanData {
     dailyMinutes = [
       for (final day in days) day.totalSeconds / 60.0,
     ];
-    cumulative = <double>[];
-    var run = 0.0;
-    for (final minutes in dailyMinutes) {
-      run += minutes;
-      cumulative.add(run);
-    }
-    now = run;
+    // The window total, for the header's "adds over the horizon" figure and
+    // the share labels - never for the y axis.
+    total = dailyMinutes.fold<double>(0, (sum, minutes) => sum + minutes);
+    // The "now" anchor: the most recent day's own minutes.
+    now = dailyMinutes.isEmpty ? 0.0 : dailyMinutes.last;
     final best = dailyMinutes.isEmpty ? 0.0 : dailyMinutes.reduce(math.max);
     // The cautious pace reads over active days only: a missed day is not a
     // "slow day", and letting one zero pin the whole scenario flat would
     // punish an otherwise steady week.
     final activeMinutes = dailyMinutes.where((minutes) => minutes > 0);
     final low = activeMinutes.isEmpty ? 0.0 : activeMinutes.reduce(math.min);
-    final mean = dailyMinutes.isEmpty ? 0.0 : now / dailyMinutes.length;
+    final mean = dailyMinutes.isEmpty
+        ? 0.0
+        : total / dailyMinutes.length;
     scenarios = [
-      _Scenario(
+      FanScenario(
         label: 'خوش‌بینانه',
         paceHint: 'بهترین روز',
         pacePerDay: best,
-        target: now + best * horizonDays,
         color: const Color(0xFF4C7D3B),
       ),
-      _Scenario(
+      FanScenario(
         label: 'موردانتظار',
         paceHint: 'میانگین روزها',
         pacePerDay: mean,
-        target: now + mean * horizonDays,
         color: ChartColors.tealBright,
       ),
-      _Scenario(
+      FanScenario(
         label: 'محتاطانه',
         paceHint: 'کم‌کارترین روز',
         pacePerDay: low,
-        target: now + low * horizonDays,
         color: const Color(0xFFDE8A2E),
       ),
     ];
-    // The goal line has to fit inside the domain, or the y scale stretches
-    // to accommodate a target the user is not going to hit in three days and
-    // every real scenario flattens into the bottom sixth of the plot.
-    goalTarget = (dailyGoalMinutes * horizonDays).toDouble();
-    final ceiling = math.max(
-      math.max(
-        now,
-        scenarios.map((s) => s.target).reduce(math.max),
-      ),
-      goalTarget,
-    );
+    // Everything on the axis is a single day, so the goal line is the daily
+    // goal itself - previously a 3-day total, which could not line up with
+    // the per-day columns at all.
+    goalPerDay = dailyGoalMinutes.toDouble();
+    // The busiest single day and the daily goal are the only things that can
+    // set the ceiling now; a horizon total never enters the scale.
+    final ceiling = math.max(math.max(best, now), goalPerDay);
     yMax = ceiling <= 0 ? 30.0 : ceiling * 1.1;
   }
 
   late final List<double> dailyMinutes;
-  late final List<double> cumulative;
+
+  /// The window's total minutes - for the header figure and the tooltips,
+  /// never for a y coordinate.
+  late final double total;
+
+  /// The most recent day's own minutes: the anchor the fan springs from.
   late final double now;
-  late final List<_Scenario> scenarios;
+  late final List<FanScenario> scenarios;
   late final double yMax;
 
-  /// Minutes the user's own goal implies over the horizon, 0 when unset.
-  late final double goalTarget;
+  /// The user's own daily goal in minutes per day, 0 when unset.
+  late final double goalPerDay;
 }
 
 /// Pixel geometry for a concrete chart size. The history owns the left 56%
 /// of the plot width; the fan owns the rest.
-class _FanGeometry {
-  _FanGeometry({required this.data, required this.size});
+///
+/// Public so a test can assert "a taller day is drawn taller" as geometry
+/// rather than by sampling pixels.
+class FanChartGeometry {
+  FanChartGeometry({required this.data, required this.size});
 
-  final _FanData data;
+  final FanChartData data;
   final Size size;
 
   static const double padLeft = 46;
@@ -159,17 +179,36 @@ class _FanGeometry {
   double y(double value) =>
       padTop + (1 - (value / data.yMax).clamp(0.0, 1.0)) * plotHeight;
 
+  /// Centre of one day's column, oldest at the reading start.
   double historyX(int index) {
     final n = data.dailyMinutes.length;
-    if (n <= 1) return nowX - 14;
-    return padLeft + (index / (n - 1)) * (historyWidth - 14);
+    if (n <= 1) return padLeft + (historyWidth - _barSlot) / 2;
+    return padLeft +
+        ((index + 0.5) / n) * historyWidth;
   }
+
+  /// Lane each column gets: the whole history width split by the day count.
+  double get _barSlot =>
+      data.dailyMinutes.isEmpty
+          ? historyWidth
+          : historyWidth / data.dailyMinutes.length;
+
+  /// Column width, leaving a visible gap so a week of bars reads as seven
+  /// separate days rather than one block.
+  double get barWidth => math.min(_barSlot - 6, 26);
+
+  /// The top edge of one day's column, in the chart's own coordinates. The
+  /// height a reader actually sees: [barTop] - [baseY].
+  double barTop(int index) => y(data.dailyMinutes[index]);
+
+  /// The drawn height of one day's column, in pixels.
+  double barHeight(int index) => baseY - barTop(index);
 
   double get nowY => y(data.now);
 
   /// Quadratic control point for a scenario's projection curve.
-  Offset controlPoint(_Scenario scenario) {
-    final ty = y(scenario.target);
+  Offset controlPoint(FanScenario scenario) {
+    final ty = y(scenario.level);
     return Offset(
       nowX + (endX - nowX) * 0.5,
       nowY + (ty - nowY) * 0.15,
@@ -177,9 +216,9 @@ class _FanGeometry {
   }
 
   /// Point on a scenario's curve at t (0 = now, 1 = horizon).
-  Offset curvePoint(_Scenario scenario, double t) {
+  Offset curvePoint(FanScenario scenario, double t) {
     final c = controlPoint(scenario);
-    final end = Offset(endX, y(scenario.target));
+    final end = Offset(endX, y(scenario.level));
     final start = Offset(nowX, nowY);
     final a = Offset.lerp(start, c, t)!;
     final b = Offset.lerp(c, end, t)!;
@@ -219,8 +258,8 @@ class _FanPainter extends CustomPainter {
     required this.horizonDays,
   });
 
-  final _FanData data;
-  final _FanGeometry geo;
+  final FanChartData data;
+  final FanChartGeometry geo;
   final double historyProgress;
   final double fanProgress;
   final int? hotIndex;
@@ -266,9 +305,9 @@ class _FanPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Gridlines + value labels. Consecutive values rounding to the same
-    // integer (a sub-4-minute week) collapse into one label instead of
-    // printing a stack of identical «۰»s.
+    // Gridlines + value labels, in minutes per day. Consecutive values
+    // rounding to the same integer (a sub-4-minute week) collapse into one
+    // label instead of printing a stack of identical «۰»s.
     final grid = Paint()
       ..color = gridColor
       ..style = PaintingStyle.stroke
@@ -280,21 +319,21 @@ class _FanPainter extends CustomPainter {
       lastRounded = rounded;
       final lineY = geo.y(value);
       canvas.drawLine(
-        Offset(_FanGeometry.padLeft, lineY),
+        Offset(FanChartGeometry.padLeft, lineY),
         Offset(geo.endX, lineY),
         grid,
       );
       _text(
         canvas,
         faNum(rounded),
-        at: Offset(_FanGeometry.padLeft - 7, lineY),
+        at: Offset(FanChartGeometry.padLeft - 7, lineY),
         align: TextAlign.right,
         size: 10,
       );
     }
 
-    // X axis: one weekday letter per history day, so the ridge is legible
-    // as a calendar instead of an anonymous slope. Only the last letter and
+    // X axis: one weekday letter per column, so the week is legible as a
+    // calendar instead of an anonymous slope. Only the last letter and
     // "now" carry weight.
     for (var i = 0; i < data.dailyMinutes.length; i++) {
       final isLast = i == data.dailyMinutes.length - 1;
@@ -324,14 +363,14 @@ class _FanPainter extends CustomPainter {
       size: 10,
     );
 
-    // The user's own goal over the same horizon. This is the line that makes
-    // a projection actionable: "would my pace actually get me there?"
-    if (data.goalTarget > 0) {
-      final goalY = geo.y(data.goalTarget);
+    // The user's own daily goal, on the same per-day scale as the columns -
+    // so a bar either clears this line or it does not.
+    if (data.goalPerDay > 0) {
+      final goalY = geo.y(data.goalPerDay);
       canvas.drawPath(
         dashPath(
           Path()
-            ..moveTo(_FanGeometry.padLeft, goalY)
+            ..moveTo(FanChartGeometry.padLeft, goalY)
             ..lineTo(geo.endX, goalY),
           6,
           4,
@@ -343,7 +382,7 @@ class _FanPainter extends CustomPainter {
       );
       _text(
         canvas,
-        'هدف ${faNum(data.goalTarget.round())}',
+        'هدف روزی ${faNum(data.goalPerDay.round())}',
         at: Offset(geo.endX, goalY - 8),
         align: TextAlign.right,
         size: 9.5,
@@ -358,69 +397,97 @@ class _FanPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     canvas.drawLine(
-      Offset(geo.nowX, _FanGeometry.padTop),
+      Offset(geo.nowX, FanChartGeometry.padTop),
       Offset(geo.nowX, geo.baseY),
       guide,
     );
 
-    // History polyline, revealed left to right.
-    if (data.cumulative.isNotEmpty) {
-      final line = Path();
-      for (var i = 0; i < data.cumulative.length; i++) {
-        final point = Offset(geo.historyX(i), geo.y(data.cumulative[i]));
-        if (i == 0) {
-          line.moveTo(point.dx, point.dy);
-        } else {
-          line.lineTo(point.dx, point.dy);
-        }
-      }
-      line.lineTo(geo.nowX, geo.nowY);
+    // History: one column per day, at that day's own minutes. This is the
+    // fix for the cumulative line, where a 241-minute day read as a slope
+    // and a 120-minute day drawn higher on the page looked like more study.
+    if (data.dailyMinutes.isNotEmpty) {
       canvas.save();
       canvas.clipRect(
         Rect.fromLTRB(
           0,
           0,
-          _FanGeometry.padLeft + geo.historyWidth * historyProgress + 14,
+          FanChartGeometry.padLeft + geo.historyWidth * historyProgress,
           size.height,
         ),
       );
-      canvas.drawPath(
-        line,
-        Paint()
-          ..color = _historyColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-      // Area wash under the history.
-      final area = Path.from(line)
-        ..lineTo(geo.nowX, geo.baseY)
-        ..lineTo(_FanGeometry.padLeft, geo.baseY)
-        ..close();
-      canvas.drawPath(
-        area,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              _historyColor.withValues(alpha: 0.30),
-              _historyColor.withValues(alpha: 0.0),
-            ],
-          ).createShader(Rect.fromLTRB(0, 0, size.width, geo.baseY)),
-      );
+      for (var i = 0; i < data.dailyMinutes.length; i++) {
+        final minutes = data.dailyMinutes[i];
+        final top = geo.y(minutes);
+        // An empty day still gets a 2px stub: "no study" and "no bar at all"
+        // should look the same, and a zero-height rect would not.
+        final height = math.max(2.0, geo.baseY - top);
+        final rect = RRect.fromRectAndCorners(
+          Rect.fromLTRB(
+            geo.historyX(i) - geo.barWidth / 2,
+            geo.baseY - height,
+            geo.historyX(i) + geo.barWidth / 2,
+            geo.baseY,
+          ),
+          topLeft: const Radius.circular(4),
+          topRight: const Radius.circular(4),
+        );
+        final isNewest = i == data.dailyMinutes.length - 1;
+        canvas.drawRRect(
+          rect,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: minutes > 0
+                  ? [
+                      _historyColor,
+                      _historyColor.withValues(alpha: 0.55),
+                    ]
+                  : [
+                      gridColor.withValues(alpha: 0.5),
+                      gridColor.withValues(alpha: 0.5),
+                    ],
+            ).createShader(rect.outerRect),
+        );
+        // The goal line is the comparison the whole chart exists for, so the
+        // days that clear it are named.
+        if (data.goalPerDay > 0 && minutes >= data.goalPerDay) {
+          canvas.drawCircle(
+            Offset(geo.historyX(i), geo.baseY - height - 5),
+            2.4,
+            Paint()..color = const Color(0xFFDE8A2E),
+          );
+        }
+        if (isNewest) {
+          canvas.drawRRect(
+            rect,
+            Paint()
+              ..color = _historyColor
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.4,
+          );
+        }
+      }
       canvas.restore();
+      // The baseline the columns stand on, so they never float.
+      canvas.drawLine(
+        Offset(FanChartGeometry.padLeft, geo.baseY),
+        Offset(geo.endX, geo.baseY),
+        Paint()
+          ..color = gridColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
     }
 
     // Scrub crosshair on the history.
     if (scrubIndex != null &&
         scrubIndex! >= 0 &&
-        scrubIndex! < data.cumulative.length) {
+        scrubIndex! < data.dailyMinutes.length) {
       final x = geo.historyX(scrubIndex!);
-      final pointY = geo.y(data.cumulative[scrubIndex!]);
+      final pointY = geo.y(data.dailyMinutes[scrubIndex!]);
       canvas.drawLine(
-        Offset(x, _FanGeometry.padTop),
+        Offset(x, FanChartGeometry.padTop),
         Offset(x, geo.baseY),
         Paint()
           ..color = gridColor
@@ -462,7 +529,7 @@ class _FanPainter extends CustomPainter {
           geo.controlPoint(scenario).dx,
           geo.controlPoint(scenario).dy,
           geo.endX,
-          geo.y(scenario.target),
+          geo.y(scenario.level),
         );
       canvas.drawPath(
         dashPath(path, 5, 4),
@@ -482,7 +549,7 @@ class _FanPainter extends CustomPainter {
             ..strokeCap = StrokeCap.round,
         );
       }
-      final end = Offset(geo.endX, geo.y(scenario.target));
+      final end = Offset(geo.endX, geo.y(scenario.level));
       canvas.drawCircle(
         end,
         on ? 4.5 : 3.2,
@@ -496,9 +563,10 @@ class _FanPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.8,
       );
+      // The end label is the daily rate, matching the axis and the columns.
       _text(
         canvas,
-        faNum(scenario.target.round()),
+        faNum(scenario.level.round()),
         at: end + const Offset(9, 0),
         align: TextAlign.left,
         size: 11,
@@ -508,9 +576,10 @@ class _FanPainter extends CustomPainter {
     }
     canvas.restore();
 
-    // The "now" dot, landing as the history arrives. (The slow pulse ring
-    // lives in [_NowPulsePainter] on its own layer, so this painter sleeps
-    // once the entrance lands instead of repainting at 60fps forever.)
+    // The "now" anchor, joining the newest column to the fan's start. It
+    // lands as the history arrives. (The slow pulse ring lives in
+    // [_NowPulsePainter] on its own layer, so this painter sleeps once the
+    // entrance lands instead of repainting at 60fps forever.)
     final dotScale = historyProgress.clamp(0.0, 1.0);
     if (dotScale > 0) {
       canvas.drawCircle(
@@ -631,13 +700,13 @@ class _ForecastFanChartState extends State<ForecastFanChart>
     super.dispose();
   }
 
-  void _onHover(Offset local, Size size, _FanData data, _FanGeometry geo) {
+  void _onHover(Offset local, Size size, FanChartData data, FanChartGeometry geo) {
     // A hover over an empty chart has nothing to own; without this the
     // scrub tip below would index into an empty day list.
-    if (data.cumulative.isEmpty) return;
+    if (data.dailyMinutes.isEmpty) return;
     if (local.dx <= geo.nowX + 6) {
       var nearest = 0;
-      for (var i = 1; i < data.cumulative.length; i++) {
+      for (var i = 1; i < data.dailyMinutes.length; i++) {
         if ((geo.historyX(i) - local.dx).abs() <
             (geo.historyX(nearest) - local.dx).abs()) {
           nearest = i;
@@ -691,7 +760,7 @@ class _ForecastFanChartState extends State<ForecastFanChart>
     super.build(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final data = _FanData(
+    final data = FanChartData(
       days: widget.days,
       horizonDays: widget.horizonDays,
       dailyGoalMinutes: widget.dailyGoalMinutes,
@@ -699,18 +768,19 @@ class _ForecastFanChartState extends State<ForecastFanChart>
 
     final shown =
         _hotIndex == null ? data.scenarios[1] : data.scenarios[_hotIndex!];
-    // What the scenario ADDS over the horizon. The old "+42.9%" badge was
-    // (mean*3)/(mean*7) = 3/7 for the mean scenario: constant, whatever the
-    // data, and it compared a 7-day total with a 10-day one.
-    final gain = shown.target - data.now;
+    // What the scenario ADDS over the horizon: the daily rate times the days.
+    // Stated as a total because that is the actionable figure ("۱۲۲ دقیقه in
+    // 3 days"), while the axis itself stays in minutes per day.
+    final gain = shown.pacePerDay * widget.horizonDays;
 
     final summary = data.dailyMinutes.isEmpty
         ? 'پیش‌بینی ${faNum(widget.horizonDays)} روز آینده: هنوز داده‌ای ثبت نشده است'
-        : 'پیش‌بینی مجموع تجمعی پس از ${faNum(widget.horizonDays)} روز آینده، از مجموع '
-            '${faNum(data.now.round())} دقیقه ${faNum(data.dailyMinutes.length)} روز گذشته: '
-            'خوش‌بینانه ${faNum(data.scenarios[0].target.round())}، '
-            'موردانتظار ${faNum(data.scenarios[1].target.round())}، '
-            'محتاطانه ${faNum(data.scenarios[2].target.round())} دقیقه';
+        : 'ساعت‌های مطالعهٔ روزانهٔ ${faNum(data.dailyMinutes.length)} روز گذشته '
+            '(مجموع ${faNum(data.total.round())} دقیقه). ریتم پیشنهادی هر روز در '
+            '${faNum(widget.horizonDays)} روز آینده: خوش‌بینانه '
+            '${faNum(data.scenarios[0].level.round())}، موردانتظار '
+            '${faNum(data.scenarios[1].level.round())}، محتاطانه '
+            '${faNum(data.scenarios[2].level.round())} دقیقه';
 
     return Semantics(
       label: summary,
@@ -722,7 +792,7 @@ class _ForecastFanChartState extends State<ForecastFanChart>
             Text('پیش‌بینی روند مطالعه', style: theme.textTheme.titleMedium),
             const SizedBox(height: 2),
             Text(
-              'عملکرد ${faNum(data.dailyMinutes.length)} روز گذشته و سه سناریوی '
+              'هر ستون دقیقهٔ همان روز $kMiddleDot خط‌چین‌ها ریتم '
               '${faNum(widget.horizonDays)} روز آینده',
               style: theme.textTheme.bodySmall,
             ),
@@ -774,7 +844,7 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final size = Size(constraints.maxWidth, 210);
-                    final geo = _FanGeometry(data: data, size: size);
+                    final geo = FanChartGeometry(data: data, size: size);
                     final reduce = MediaQuery.disableAnimationsOf(context);
                     return Stack(
                       children: [
@@ -883,15 +953,16 @@ class _ForecastFanChartState extends State<ForecastFanChart>
     );
   }
 
-  /// Floating readout for the scrubbed history day, placed beside its dot.
-  Widget _scrubTip(_FanData data, _FanGeometry geo) {
+  /// Floating readout for the scrubbed history day, placed beside its column.
+  Widget _scrubTip(FanChartData data, FanChartGeometry geo) {
     final index = _scrubIndex!;
     if (index < 0 || index >= widget.days.length) {
       return const SizedBox.shrink();
     }
     final day = widget.days[index];
+    final minutes = data.dailyMinutes[index];
     final at = chartTipPlacement(
-      anchor: Offset(geo.historyX(index), geo.y(data.cumulative[index])),
+      anchor: Offset(geo.historyX(index), geo.y(minutes)),
       chartSize: geo.size,
     );
     return Positioned(
@@ -903,18 +974,18 @@ class _ForecastFanChartState extends State<ForecastFanChart>
         child: ChartTipCard(
           title: faDatePlain(day.date),
           lines: [
-            '${faNum(data.dailyMinutes[index].round())} دقیقه',
-            'انباشته ${faNum(data.cumulative[index].round())} دقیقه',
+            '${faNum(minutes.round())} دقیقه',
+            '${faNum(day.reviewCount)} مرور',
           ],
         ),
       ),
     );
   }
 
-  /// Floating readout for the hovered projection, beside its target dot.
-  Widget _hotTip(_FanData data, _FanGeometry geo, _Scenario scenario) {
+  /// Floating readout for the hovered projection, beside its end dot.
+  Widget _hotTip(FanChartData data, FanChartGeometry geo, FanScenario scenario) {
     final at = chartTipPlacement(
-      anchor: Offset(geo.endX, geo.y(scenario.target)),
+      anchor: Offset(geo.endX, geo.y(scenario.level)),
       chartSize: geo.size,
     );
     return Positioned(
@@ -925,9 +996,9 @@ class _ForecastFanChartState extends State<ForecastFanChart>
           title: 'سناریوی ${scenario.label}',
           accent: scenario.color,
           lines: [
-            '${faNum((scenario.target - data.now).round())} دقیقه در '
-                '${faNum(widget.horizonDays)} روز',
-            '${scenario.paceHint}: ${faNum(scenario.pacePerDay.round())} دقیقه در روز',
+            'روزی ${faNum(scenario.pacePerDay.round())} دقیقه',
+            'مجموع ${faNum((scenario.pacePerDay * widget.horizonDays).round())} '
+                'دقیقه در ${faNum(widget.horizonDays)} روز',
           ],
         ),
       ),

@@ -67,10 +67,22 @@ void main() {
     () {
       expect(
         faStudySummary(totalSeconds: 786, reviewCount: 2),
-        rtl('${faDurationPlain(786)} · ${faNum(2)} مرور'),
+        rtl('${faDurationPlain(786)} $kMiddleDot ${faNum(2)} مرور'),
       );
     },
   );
+
+  group('kMiddleDot and faMinutes', () {
+    test('the shared separator is a middle dot', () {
+      expect(kMiddleDot, '·');
+    });
+
+    test('faMinutes renders whole minutes, never seconds', () {
+      expect(faMinutes(0), '۰ دقیقه');
+      expect(faMinutes(3720), '۶۲ دقیقه');
+      expect(faMinutes(28800), '۴۸۰ دقیقه');
+    });
+  });
 
   group('faStopwatch', () {
     test('pads hours, minutes, and seconds to two digits', () {

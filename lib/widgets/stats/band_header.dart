@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'stats_type.dart';
 
 /// A band title that pins to the top of the viewport while its section is
-/// open, and fades up to full strength as the reader passes it.
+/// open.
 ///
 /// Cheap navigation: no jump bar, no drawer, no extra tap - the reader
-/// simply always knows which chapter of the dashboard they are in.
+/// simply always knows which chapter of the dashboard they are in. The header
+/// is opaque from the first pixel so content never shows through it while
+/// pinning.
 class BandHeader extends StatelessWidget {
   const BandHeader({
     super.key,
@@ -67,8 +69,11 @@ class BandHeader extends StatelessWidget {
   }
 }
 
-/// A pinned [BandHeader]. Pairs the sliver with its in-view opacity so the
-/// header is invisible until the reader reaches it, then stays put.
+/// A pinned [BandHeader], always opaque.
+///
+/// The header stays put while its band is open; no fade, no [IgnorePointer]
+/// dance - an opaque pinned bar never needs to get out of the way of the
+/// content sliding under it.
 class SliverBandHeader extends StatelessWidget {
   const SliverBandHeader({
     super.key,
@@ -108,8 +113,6 @@ class _BandHeaderDelegate extends SliverPersistentHeaderDelegate {
   final String trailing;
   final Brightness theme;
 
-  static const _fade = 0.42;
-
   @override
   double get minExtent => BandHeader.height;
 
@@ -122,17 +125,7 @@ class _BandHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final opacity =
-        (shrinkOffset / (_fade * BandHeader.height)).clamp(0.0, 1.0);
-    return Opacity(
-      opacity: opacity,
-      // IgnorePointer once it has faded out so it cannot eat a tap meant
-      // for the content sliding under it.
-      child: IgnorePointer(
-        ignoring: opacity < 0.1,
-        child: BandHeader(icon: icon, title: title, trailing: trailing),
-      ),
-    );
+    return BandHeader(icon: icon, title: title, trailing: trailing);
   }
 
   @override
