@@ -1,7 +1,31 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/widgets/hourly_bars_chart.dart';
+
+/// One axis tick: the value it stands for, and where it landed on screen.
+class _Tick {
+  const _Tick(this.value, this.y);
+
+  final int value;
+  final double y;
+
+  String get label => faNum(value);
+}
+
+/// Mirrors the chart's ceiling rounding so the test can predict the labels.
+double _niceCeiling(double value) {
+  if (value <= 0) return 10;
+  final mag = math.pow(10, (math.log(value) / math.ln10).floor()).toDouble();
+  for (final step in const [1.0, 2.0, 2.5, 5.0, 10.0]) {
+    final candidate = step * mag;
+    if (candidate >= value) return candidate;
+  }
+  return 10 * mag;
+}
 
 /// Hourly bucketing: split across hour boundaries, day pages, and the
 /// active-day average.
@@ -85,6 +109,67 @@ void main() {
     expect(find.text('ساعات مطالعه در روز'), findsOneWidget);
     expect(find.text('۹۰ دقیقه'), findsWidgets);
     expect(find.text('ساعت ۹'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the y axis increases upward, and the mean line agrees', (
+    tester,
+  ) async {
+    // The axis used to map 0 / half / max onto Alignment -1 / -0.5 / 0, so
+    // the largest label sat in the *middle* of the plot, the gridlines all
+    // bunched in the top half, and the mean line (drawn against the centre)
+    // landed next to the wrong number - while the bars themselves grew from
+    // the floor. Bigger was on top of the bars and at the bottom of the axis.
+    await pumpChart(tester, [
+      session(0, 9), // 60 min at hour 9
+      session(0, 14, 0, 30), // 30 min at hour 14
+    ]);
+
+    // The axis ceiling is rounded to a friendly 1/2/2.5/5 x 10^n, so read the
+    // three tick labels off the axis lane instead of assuming 60. The hour
+    // ticks below the plot print the same numerals, so matches are told apart
+    // by the axis label's own 10px style.
+    final ticks = <_Tick>[];
+    for (var step = 0; step <= 2; step++) {
+      final value = _niceCeiling(60).toInt() * step ~/ 2;
+      final found = find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            widget.data == faNum(value) &&
+            widget.style?.fontSize == 10,
+      );
+      expect(found, findsOneWidget, reason: 'one axis tick for $value');
+      ticks.add(_Tick(value, tester.getCenter(found).dy));
+    }
+
+    // Smallest value at the top, largest at the bottom: the order a bar
+    // chart's axis has to be read in.
+    expect(
+      ticks[0].y,
+      lessThan(ticks[1].y),
+      reason: '${ticks[0].label} must sit above ${ticks[1].label}',
+    );
+    expect(
+      ticks[1].y,
+      lessThan(ticks[2].y),
+      reason: '${ticks[1].label} must sit above ${ticks[2].label}',
+    );
+
+    // The mean line is drawn at the height its own number says: a mean of
+    // (60+30)/24 = 4 minutes must sit just above the baseline, not in the
+    // middle of the plot beside the mid label. On screen that means *below*
+    // the mid tick and above the bottom one.
+    final meanLine = tester.getCenter(find.text('میانگین ۴')).dy;
+    expect(
+      meanLine,
+      greaterThan(ticks[1].y),
+      reason: 'a 4-minute mean must sit below the mid tick, near the floor',
+    );
+    expect(
+      meanLine,
+      lessThan(ticks[2].y),
+      reason: 'a 4-minute mean must sit above the bottom tick',
+    );
     expect(tester.takeException(), isNull);
   });
 

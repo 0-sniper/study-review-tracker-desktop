@@ -74,6 +74,12 @@ class PeriodComparison {
   /// a period card draws.
   final List<double> dailyMinutes;
 
+  /// How many calendar days this period has actually covered so far, e.g.
+  /// «۵ روز از ۷». A month-to-date total beside a 28-day window total looks
+  /// like a contradiction without it.
+  String get windowLabel =>
+      dailyMinutes.isEmpty ? '—' : '${faNum(dailyMinutes.length)} روز';
+
   /// Percent change in time, or null when the previous period was empty (a
   /// percent change from zero is not a number worth showing).
   int? get timeDeltaPercent {

@@ -149,7 +149,7 @@ class _GoalRing extends StatelessWidget {
             ),
           ),
           Text(
-            complete ? '✓' : faNum(percentage),
+            complete ? '✓' : '${faNum(percentage)}٪',
             style: theme.textTheme.labelSmall?.copyWith(
               fontSize: 12,
               fontWeight: FontWeight.w800,

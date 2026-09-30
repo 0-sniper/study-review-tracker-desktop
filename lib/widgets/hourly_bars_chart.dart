@@ -183,7 +183,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
             Text('ساعات مطالعه در روز', style: theme.textTheme.titleMedium),
             const SizedBox(height: 2),
             Text(
-              'هر میله یک ساعت؛ کشیدن افقی صفحه را عوض می‌کند',
+              'هر میله یک ساعت از شبانه‌روز $kMiddleDot خط چین، میانگین',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
@@ -202,12 +202,15 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
               ],
             ),
             const SizedBox(height: 12),
-            // Monospace-block header: Σ total beside the peak hour,
-            // separated from the bars by a dashed rule.
+            // Header: the day's total beside its busiest hour, with real
+            // icons. No decorative rule between them and the plot - the plot
+            // draws its own baseline, and an unlabelled dash above the bars
+            // read as a fourth, unexplained reference line.
             Row(
               children: [
                 _HeadStat(
-                  caption: 'Σ مجموع',
+                  icon: Icons.summarize_outlined,
+                  caption: 'مجموع',
                   value: '${faNum(total.round())} دقیقه',
                 ),
                 Container(
@@ -223,13 +226,12 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                   ),
                 ),
                 _HeadStat(
-                  caption: '⬆ اوج',
+                  icon: Icons.trending_up_rounded,
+                  caption: 'اوج',
                   value: total <= 0 ? '—' : 'ساعت ${faNum(peak)}',
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            _DashedRule(color: colors.outlineVariant),
             const SizedBox(height: 12),
             SizedBox(
               height: 210,
@@ -274,11 +276,16 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                 width: 30,
                                 child: Stack(
                                   children: [
+                                    // `-1 + step * 2`, not `-1 + step`: a
+                                    // step of 1.0 has to land on the baseline
+                                    // (Alignment(0, 1)) or the largest label
+                                    // sits in the middle of the plot and the
+                                    // axis reads bottom-heavy.
                                     for (final step in const [0.0, 0.5, 1.0])
                                       Align(
-                                        alignment: Alignment(0, -1 + step),
+                                        alignment: Alignment(0, -1 + step * 2),
                                         child: Text(
-                                          faNum(gridTop * step ~/ 1),
+                                          faNum((gridTop * step).round()),
                                           style: theme.textTheme.labelSmall
                                               ?.copyWith(
                                             fontSize: 10,
@@ -292,10 +299,11 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                               Expanded(
                                 child: Stack(
                                   children: [
-                                    // Gridlines behind the bars.
+                                    // Gridlines behind the bars, matching the
+                                    // axis: baseline at the bottom.
                                     for (final step in const [0.0, 0.5, 1.0])
                                       Align(
-                                        alignment: Alignment(0, -1 + step),
+                                        alignment: Alignment(0, -1 + step * 2),
                                         child: Container(
                                           height: 1,
                                           color: colors.outlineVariant
@@ -304,11 +312,16 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                       ),
                                     // The mean-hour reference: the line
                                     // that turns "peak" into a comparison.
+                                    // `1 - 2 * share` maps 0..1 of the scale
+                                    // onto the baseline..top range, so the line
+                                    // sits at the height its own number says.
                                     if (mean > 0 && mean < maxValue)
                                       Align(
                                         alignment: Alignment(
                                           0,
-                                          -(mean / maxValue).clamp(0.0, 1.0),
+                                          1 -
+                                              2 *
+                                                  (mean / maxValue).clamp(0.0, 1.0),
                                         ),
                                         child: Row(
                                           children: [
@@ -428,8 +441,13 @@ double _niceCeiling(double value) {
 }
 
 class _HeadStat extends StatelessWidget {
-  const _HeadStat({required this.caption, required this.value});
+  const _HeadStat({
+    required this.icon,
+    required this.caption,
+    required this.value,
+  });
 
+  final IconData icon;
   final String caption;
   final String value;
 
@@ -440,11 +458,18 @@ class _HeadStat extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          caption,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: theme.colorScheme.onSurfaceVariant),
+            const SizedBox(width: 5),
+            Text(
+              caption,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 2),
         Text(
@@ -454,34 +479,6 @@ class _HeadStat extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _DashedRule extends StatelessWidget {
-  const _DashedRule({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const dash = 6.0;
-        const gap = 5.0;
-        final count = (constraints.maxWidth / (dash + gap)).floor();
-        return Row(
-          children: [
-            for (var i = 0; i < count; i++) ...[
-              if (i > 0) const SizedBox(width: gap),
-              SizedBox(
-                width: dash,
-                child: Divider(color: color, height: 1, thickness: 1),
-              ),
-            ],
-          ],
-        );
-      },
     );
   }
 }

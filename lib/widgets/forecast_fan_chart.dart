@@ -95,17 +95,33 @@ class FanChartData {
     // The window total, for the header's "adds over the horizon" figure and
     // the share labels - never for the y axis.
     total = dailyMinutes.fold<double>(0, (sum, minutes) => sum + minutes);
-    // The "now" anchor: the most recent day's own minutes.
-    now = dailyMinutes.isEmpty ? 0.0 : dailyMinutes.last;
-    final best = dailyMinutes.isEmpty ? 0.0 : dailyMinutes.reduce(math.max);
+
+    // **Today is excluded from every pace.** A day still in progress is not a
+    // slow day: at 09:00 a 22-minute today read as the user's "slowest day"
+    // and dragged the cautious scenario flat, and it dragged the mean down
+    // with it, so the whole fan started under-stating the user. Completed
+    // days only - the fan is a statement about what a finished day looks
+    // like.
+    final completed = dailyMinutes.length > 1
+        ? dailyMinutes.sublist(0, dailyMinutes.length - 1)
+        : dailyMinutes;
+    completedMinutes = completed;
+
+    // The "now" anchor the fan springs from: the mean completed day, not
+    // today's running total. Starting the fan at a half-finished day made
+    // every projection look like a collapse.
+    now = completed.isEmpty
+        ? 0.0
+        : completed.fold<double>(0, (sum, minutes) => sum + minutes) /
+            completed.length;
+
+    final best = completed.isEmpty ? 0.0 : completed.reduce(math.max);
     // The cautious pace reads over active days only: a missed day is not a
     // "slow day", and letting one zero pin the whole scenario flat would
     // punish an otherwise steady week.
-    final activeMinutes = dailyMinutes.where((minutes) => minutes > 0);
+    final activeMinutes = completed.where((minutes) => minutes > 0);
     final low = activeMinutes.isEmpty ? 0.0 : activeMinutes.reduce(math.min);
-    final mean = dailyMinutes.isEmpty
-        ? 0.0
-        : total / dailyMinutes.length;
+    final mean = now;
     scenarios = [
       FanScenario(
         label: 'خوش‌بینانه',
@@ -138,11 +154,16 @@ class FanChartData {
 
   late final List<double> dailyMinutes;
 
+  /// The window minus its last (in-progress) day. Every pace is measured on
+  /// these, and the fan springs from their mean.
+  late final List<double> completedMinutes;
+
   /// The window's total minutes - for the header figure and the tooltips,
   /// never for a y coordinate.
   late final double total;
 
-  /// The most recent day's own minutes: the anchor the fan springs from.
+  /// The mean **completed** day: the anchor the fan springs from. Not
+  /// today's running total, which would make the fan read as a drop.
   late final double now;
   late final List<FanScenario> scenarios;
   late final double yMax;
@@ -775,9 +796,12 @@ class _ForecastFanChartState extends State<ForecastFanChart>
 
     final summary = data.dailyMinutes.isEmpty
         ? 'پیش‌بینی ${faNum(widget.horizonDays)} روز آینده: هنوز داده‌ای ثبت نشده است'
-        : 'ساعت‌های مطالعهٔ روزانهٔ ${faNum(data.dailyMinutes.length)} روز گذشته '
-            '(مجموع ${faNum(data.total.round())} دقیقه). ریتم پیشنهادی هر روز در '
-            '${faNum(widget.horizonDays)} روز آینده: خوش‌بینانه '
+        // Say the paces come from *completed* days - the whole point of
+        // excluding today is that a half-finished day is not a pace.
+        : 'ساعت‌های مطالعهٔ روزانهٔ ${faNum(data.dailyMinutes.length)} روز اخیر '
+            '(مجموع ${faNum(data.total.round())} دقیقه). ریتم هر روز در '
+            '${faNum(widget.horizonDays)} روز آینده، بر پایهٔ '
+            '${faNum(data.completedMinutes.length)} روز کامل‌شده: خوش‌بینانه '
             '${faNum(data.scenarios[0].level.round())}، موردانتظار '
             '${faNum(data.scenarios[1].level.round())}، محتاطانه '
             '${faNum(data.scenarios[2].level.round())} دقیقه';

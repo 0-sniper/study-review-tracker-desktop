@@ -631,6 +631,10 @@ class _NumbersBand extends StatelessWidget {
   /// Opens a lesson's own story from the busiest-lesson tile.
   final ValueChanged<LessonRangeStats>? onOpenLesson;
 
+  /// A coefficient of variation over fewer days than this is a sample, not a
+  /// habit. Below it the tile says «داده کافی نیست» instead of scoring.
+  static const int _minDaysForConsistency = 7;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -704,8 +708,18 @@ class _NumbersBand extends StatelessWidget {
                 child: InsightTile(
                   role: StatRole.goal,
                   label: 'تداوم ۹۰روزه',
-                  value: faPercent(insights!.consistencyScore),
-                  fraction: insights!.consistencyScore / 100,
+                  // A consistency score built from a coefficient of variation
+                  // over *every* day in the window reads 0% whenever there is
+                  // more than one idle day - which is the normal case, and it
+                  // sat next to "۲۷ روز فعال" like a contradiction. Fewer than
+                  // 7 days of history is not a consistency, it is a sample:
+                  // say so rather than scoring it.
+                  value: insights!.observedDays < _minDaysForConsistency
+                      ? 'داده کافی نیست'
+                      : faPercent(insights!.consistencyScore),
+                  fraction: insights!.observedDays < _minDaysForConsistency
+                      ? null
+                      : insights!.consistencyScore / 100,
                 ),
               ),
               BentoTile(
@@ -721,7 +735,13 @@ class _NumbersBand extends StatelessWidget {
               ),
               BentoTile(
                 child: InsightTile(
-                  role: StatRole.risk,
+                  // All-clear must not wear the warning icon: the role
+                  // carries the accent, and an "at risk" tile showing a red
+                  // triangle next to «همه امن» is the app contradicting
+                  // itself. The role flips to `time` when there is no risk.
+                  role: insights!.forgettingRiskLessons > 0
+                      ? StatRole.risk
+                      : StatRole.total,
                   label: 'درس‌های در خطر',
                   value: insights!.forgettingRiskLessons == 0
                       ? 'همه امن'

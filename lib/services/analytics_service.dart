@@ -124,6 +124,7 @@ class AnalyticsInsights {
     required this.longestStreakDays,
     required this.weekOverWeekReviewChangePercent,
     required this.recommendations,
+    this.observedDays = 0,
   });
 
   final double learningVelocity;
@@ -146,6 +147,16 @@ class AnalyticsInsights {
   /// previous week had zero reviews and this week has more than zero, since
   /// a percentage change from zero is not a meaningful number to show.
   final int? weekOverWeekReviewChangePercent;
+
+  /// Days of calendar the insights were computed over, including the empty
+  /// ones.
+  ///
+  /// The consistency score needs this to admit when it has too little to go
+  /// on: a coefficient of variation over two or three days is noise, and
+  /// rendering it as «۰٪» next to «۲۷ روز فعال» is a contradiction rather
+  /// than a measurement. Defaults to 0 so every existing caller stays valid
+  /// and has to opt in to claiming a score.
+  final int observedDays;
 
   /// Up to [_AnalyticsConstants.maxRecommendations] lessons, most urgent
   /// first. Empty means nothing is currently at risk - the UI shows a calm
@@ -198,6 +209,7 @@ class AnalyticsService {
       weekOverWeekReviewChangePercent: _calculateWeekOverWeekChange(
         dailyActivity,
       ),
+      observedDays: dailyActivity.length,
       recommendations: _buildRecommendations(
         lessons: lessons,
         sessions: sessions,

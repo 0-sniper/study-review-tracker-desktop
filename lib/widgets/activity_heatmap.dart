@@ -73,34 +73,13 @@ class ActivityHeatmap extends StatelessWidget {
             style: StatsType.micro(context),
           ),
           const SizedBox(height: 14),
-          Semantics(
-            container: true,
-            header: true,
-            label: 'شنبه تا جمعه',
-            child: Row(
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(
-                    child: Center(
-                      child: Semantics(
-                        excludeSemantics: true,
-                        child: Text(
-                          _weekdayLabels[i],
-                          style: StatsType.micro(context).copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
           const SizedBox(height: 6),
-          // Square cells, capped so a wide card does not blow the calendar
-          // up to giant tiles, and centred so the leftover width reads as
-          // margin rather than as an empty column. The card hugs this height,
-          // so there is nothing to stretch into.
+          // The weekday header and the grid share one LayoutBuilder so each
+          // letter lands exactly over its own column. They used to be laid
+          // out independently - the header across the whole card, the grid
+          // centred and capped at 44px per cell - so on a wide card every
+          // letter was off by the width of the leftover margin and only the
+          // middle one lined up.
           LayoutBuilder(
             builder: (context, constraints) {
               final cell = ((constraints.maxWidth - 36) / 7).clamp(
@@ -114,13 +93,38 @@ class ActivityHeatmap extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      Semantics(
+                        container: true,
+                        header: true,
+                        label: 'شنبه تا جمعه',
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < 7; i++)
+                              Expanded(
+                                child: Center(
+                                  child: Semantics(
+                                    excludeSemantics: true,
+                                    child: Text(
+                                      _weekdayLabels[i],
+                                      style: StatsType.micro(context)
+                                          .copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       for (var w = 0; w < rows.length; w++)
                         _WeekRow(
                           cells: rows[w],
                           busiest: busiest,
                           newest: newest,
-                          // Tag the row only where the calendar actually
-                          // turns a month.
+                          // Tag the row only where the calendar actually turns
+                          // a month.
                           showMonthTag: _opensNewMonth(rows[w]),
                           onDayTap: onDayTap,
                         ),

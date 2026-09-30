@@ -332,7 +332,9 @@ void main() {
 
       expect(find.textContaining('↑'), findsNothing);
       expect(find.textContaining('↓'), findsNothing);
-      expect(find.text('۲ مرور'), findsOneWidget);
+      // The card states its own window and review count together.
+      expect(find.textContaining('۲ مرور'), findsOneWidget);
+      expect(find.textContaining('۳ روز'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

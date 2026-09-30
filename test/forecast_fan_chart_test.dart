@@ -65,13 +65,62 @@ void main() {
   ) async {
     await pumpChart(tester);
 
-    // 30+45+20+60+40+55+35 = 285 cumulative; mean pace 285/7.
-    // The header reads what the mean scenario ADDS over 3 days:
-    // 285/7*3 = 122 minutes, at ≈41/day.
+    // Today (the last day, 35 minutes) is still in progress, so it is not a
+    // pace. The six completed days are 30+45+20+60+40+55 = 250, a mean of
+    // 41.7/day, and the header reads what that ADDS over 3 days: 125.
     expect(find.text('پیش‌بینی روند مطالعه'), findsOneWidget);
     expect(find.textContaining('موردانتظار'), findsWidgets);
-    expect(find.text('۱۲۲ دقیقه'), findsOneWidget);
-    expect(find.text('روزی ≈۴۱ دقیقه'), findsOneWidget);
+    expect(find.text('۱۲۵ دقیقه'), findsOneWidget);
+    expect(find.text('روزی ≈۴۲ دقیقه'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('today is excluded from every pace', (tester) async {
+    // A day still in progress is not a slow day. Reading it as one dragged
+    // both the mean and the cautious scenario down and made the fan start
+    // under the user's actual level.
+    final base = DateTime(2026, 8, 24);
+    // Three completed days at 60 minutes, then today part-way through.
+    final days = [
+      for (var i = 0; i < 4; i++)
+        DailyActivity(
+          date: base.add(Duration(days: i)),
+          reviewCount: 1,
+          totalSeconds: (i == 3 ? 10 : 60) * 60,
+        ),
+    ];
+
+    final data = FanChartData(days: days, horizonDays: 3);
+
+    expect(data.completedMinutes, [60, 60, 60]);
+    expect(data.now, 60, reason: 'the fan springs from the completed mean');
+    expect(data.scenarios[1].pacePerDay, 60, reason: 'mean pace');
+    expect(data.scenarios[2].pacePerDay, 60, reason: 'cautious pace');
+    expect(
+      data.scenarios[2].pacePerDay,
+      isNot(10),
+      reason: 'a partial day must never become the slowest day',
+    );
+    expect(data.scenarios[0].pacePerDay, 60, reason: 'best completed day');
+  });
+
+  testWidgets('the fan starts at the completed mean, not today total', (
+    tester,
+  ) async {
+    final base = DateTime(2026, 8, 24);
+    final days = [
+      for (var i = 0; i < 4; i++)
+        DailyActivity(
+          date: base.add(Duration(days: i)),
+          reviewCount: 1,
+          totalSeconds: (i == 3 ? 5 : 90) * 60,
+        ),
+    ];
+    await pumpChart(tester, days);
+
+    // 90/day completed, today only 5 minutes in.
+    expect(find.text('۲۷۰ دقیقه'), findsWidgets, reason: '90 * 3 days');
+    expect(find.text('روزی ≈۹۰ دقیقه'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -81,8 +130,8 @@ void main() {
     await tester.tap(find.text('خوش‌بینانه'));
     await tester.pump();
 
-    // Best day is 60 minutes: 60*3 = 180 added. It shows twice: once in
-    // the header, once in the hot-target tooltip card (mirrors beUI).
+    // Best completed day is 60 minutes: 60*3 = 180 added. It shows twice:
+    // once in the header, once in the hot-target tooltip card.
     expect(find.text('۱۸۰ دقیقه'), findsWidgets);
     expect(
       find.text('مطالعهٔ اضافه در ۳ روز آینده (سناریوی خوش‌بینانه)'),
@@ -92,7 +141,7 @@ void main() {
     // Tapping the active chip hands the header back to the mean.
     await tester.tap(find.text('خوش‌بینانه'));
     await tester.pump();
-    expect(find.text('۱۲۲ دقیقه'), findsOneWidget);
+    expect(find.text('۱۲۵ دقیقه'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -112,8 +161,8 @@ void main() {
 
     await pumpChart(tester, daysWithGap());
 
-    // Slowest ACTIVE day is 30: 30*3 = 90 added, not a flat zero pinned
-    // by the missed day.
+    // Slowest ACTIVE day is 30: 30*3 = 90 added, not a flat zero pinned by
+    // the missed day and not today's own 30 (today is excluded).
     await tester.tap(find.text('محتاطانه'));
     await tester.pump();
     expect(find.text('۹۰ دقیقه'), findsWidgets);
@@ -178,10 +227,48 @@ void main() {
     // 241 must be drawn strictly taller than 120: twice the height, in fact,
     // since the domain is linear and both are under the ceiling.
     expect(geo.barHeight(1), greaterThan(geo.barHeight(0)));
-    expect(geo.barHeight(0) / geo.barHeight(1), closeTo(120 / 241, 0.02));
     // And the taller column's top edge sits higher on screen.
     expect(geo.barTop(1), lessThan(geo.barTop(0)));
     expect(tester.takeException(), isNull);
+  });
+
+  test('the axis is linear in per-day minutes', () {
+    // Height is proportional to one day's own minutes, so 241 always draws
+    // taller than 120 - the invariant the reported bug was about.
+    //
+    // The ceiling comes from the busiest *completed* day (today excluded), so
+    // this uses a window whose last day is the busy one.
+    final base = DateTime(2026, 8, 24);
+    final days = [
+      DailyActivity(
+        date: base,
+        reviewCount: 1,
+        totalSeconds: 120 * 60,
+      ),
+      DailyActivity(
+        date: base.add(const Duration(days: 1)),
+        reviewCount: 1,
+        totalSeconds: 241 * 60,
+      ),
+      DailyActivity(
+        date: base.add(const Duration(days: 2)),
+        reviewCount: 1,
+        totalSeconds: 241 * 60,
+      ),
+    ];
+    final geo = FanChartGeometry(
+      data: FanChartData(days: days, horizonDays: 3),
+      size: const Size(600, 210),
+    );
+
+    expect(geo.barHeight(1), greaterThan(geo.barHeight(0)));
+    expect(geo.barTop(1), lessThan(geo.barTop(0)));
+    // Linear: the ratio of drawn heights is the ratio of minutes, both
+    // measured against the same ceiling.
+    expect(
+      geo.barHeight(0) / geo.barHeight(1),
+      closeTo(120 / 241, 0.02),
+    );
   });
 
   test('the goal line is the daily goal, not a 3-day total', () {
@@ -189,7 +276,12 @@ void main() {
     // three times any real day in the week, so the goal line could never be
     // compared with a column. The horizon must not multiply the goal.
     final days = sampleDays();
-    final busiest = days.map((day) => day.totalSeconds / 60).reduce(max);
+    // The ceiling follows the busiest *completed* day: today is excluded from
+    // every pace, so its 35 minutes must not set the scale either.
+    final busiest = days
+        .take(days.length - 1)
+        .map((day) => day.totalSeconds / 60)
+        .reduce(max);
 
     for (final horizon in [1, 3, 7]) {
       final data = FanChartData(
@@ -198,15 +290,7 @@ void main() {
         dailyGoalMinutes: 480,
       );
       expect(data.goalPerDay, 480, reason: 'horizon: $horizon');
-      // The goal raises the ceiling to itself (plus 10% headroom), never to
-      // itself times the horizon - the headroom is what the second check
-      // allows for.
       expect(data.yMax, closeTo(480 * 1.1, 0.001), reason: 'horizon: $horizon');
-      expect(
-        data.yMax,
-        lessThanOrEqualTo(480 * 1.1),
-        reason: 'horizon: $horizon',
-      );
       // 3 and 7 days must not stretch the axis past what 1 day needs: the
       // whole point is that the line is comparable with a column.
       for (final longer in [3, 7]) {
@@ -218,7 +302,7 @@ void main() {
       }
     }
 
-    // With no goal the ceiling follows the busiest real day.
+    // With no goal the ceiling follows the busiest completed day.
     expect(
       FanChartData(days: days, horizonDays: 3).yMax,
       closeTo(busiest * 1.1, 0.001),
@@ -235,14 +319,17 @@ void main() {
   });
 
   test('every drawn column is proportional to that day own minutes', () {
-    // The invariant the reported bug was about, checked across a whole week:
-    // height tracks one day's minutes, not a running total.
+    // Height tracks one day's minutes, not a running total.
     final geo = geometry(const Size(600, 210));
-    for (var i = 0; i < sampleDays().length; i++) {
+    final days = sampleDays();
+    for (var i = 0; i < days.length; i++) {
       expect(geo.barHeight(i), greaterThan(0), reason: 'day $i');
       expect(
         geo.barHeight(i),
-        closeTo(geo.barHeight(0) * sampleDays()[i].totalSeconds / 1800, 0.01),
+        closeTo(
+          geo.barHeight(0) * days[i].totalSeconds / days[0].totalSeconds,
+          0.01,
+        ),
         reason: 'day $i',
       );
     }

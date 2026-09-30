@@ -95,12 +95,20 @@ class PeriodCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 2),
+          // The window's own extent, always. "این ماه" is a month-to-date and
+          // can easily exceed the dashboard's 28-day window, which read as a
+          // contradiction next to the window total unless the card says so.
           Text(
-            flat
-                ? '${faNum(period.currentReviews)} مرور'
-                : 'نسبت به ${period.label == 'این هفته' ? 'هفتهٔ قبل' : 'ماه قبل'}',
+            '${period.windowLabel} $kMiddleDot '
+            '${faNum(period.currentReviews)} مرور',
             style: StatsType.micro(context),
           ),
+          const SizedBox(height: 2),
+          if (!flat)
+            Text(
+              'نسبت به ${period.label == 'این هفته' ? 'هفتهٔ قبل' : 'ماه قبل'}',
+              style: StatsType.micro(context),
+            ),
           const SizedBox(height: 10),
           _MiniBars(values: period.dailyMinutes),
         ],
