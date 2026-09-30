@@ -1,0 +1,172 @@
+import 'package:flutter/material.dart';
+
+import '../../core/formatting/fa_format.dart';
+import '../../theme/app_theme.dart';
+import '../common/stat_sparkline.dart';
+import 'lesson_detail_sheet.dart';
+import 'stats_type.dart';
+
+/// The four roles a statistics tile may carry.
+///
+/// The old page derived its accent colour by matching Persian substrings in
+/// the label (`if (label.contains('زمان'))`), so renaming a tile silently
+/// changed its colour. The role is now passed in with the data.
+enum StatRole { total, time, reviews, lesson, rhythm, goal, risk, neutral }
+
+extension StatRoleStyle on StatRole {
+  Color get accent => switch (this) {
+        StatRole.total => ChartColors.teal,
+        StatRole.time => const Color(0xFF0E8A83),
+        StatRole.reviews => const Color(0xFFDE8A2E),
+        StatRole.lesson => const Color(0xFF4C7D3B),
+        StatRole.rhythm => const Color(0xFF7455B5),
+        StatRole.goal => const Color(0xFF3C79AA),
+        StatRole.risk => const Color(0xFFC25767),
+        StatRole.neutral => const Color(0xFF64706B),
+      };
+
+  IconData get icon => switch (this) {
+        StatRole.total => Icons.insights_outlined,
+        StatRole.time => Icons.schedule_outlined,
+        StatRole.reviews => Icons.fact_check_outlined,
+        StatRole.lesson => Icons.auto_stories_outlined,
+        StatRole.rhythm => Icons.local_fire_department_outlined,
+        StatRole.goal => Icons.emoji_events_outlined,
+        StatRole.risk => Icons.warning_amber_rounded,
+        StatRole.neutral => Icons.equalizer_outlined,
+      };
+}
+
+/// A compact statistics tile: role-tinted icon, big number, a label, and an
+/// optional sparkline of the same series the number summarises.
+class StatTile extends StatelessWidget {
+  const StatTile({
+    super.key,
+    required this.role,
+    required this.label,
+    required this.value,
+    this.caption,
+    this.spark,
+    this.sparkColor,
+    this.onTap,
+    this.lead = false,
+    this.numericValue,
+  });
+
+  final StatRole role;
+  final String label;
+
+  /// The pre-formatted number (durations, lesson names, everything the
+  /// Persian formatter owns).
+  final String value;
+
+  /// Set when [value] is a plain count, so the count-up can interpolate it.
+  /// Null for a duration or a name, where an animated counter would only
+  /// show nonsense on the way up.
+  final num? numericValue;
+
+  /// A second line: a split, a comparison, a time range.
+  final String? caption;
+
+  /// Oldest-first series drawn behind/below the number.
+  final List<double>? spark;
+  final Color? sparkColor;
+  final VoidCallback? onTap;
+
+  /// Lead tiles render at the bigger step of the scale and reserve room for
+  /// the sparkline, so one tile can carry a whole band on its own.
+  final bool lead;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = role.accent;
+    final series = spark;
+
+    final body = Padding(
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(role.icon, size: 15, color: accent),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: StatsType.label(context),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: lead ? 12 : 9),
+          // Counts up on first paint: a dashboard's number is the point of
+          // the tile, and dropping it in at full size reads as a table.
+          CountUpText(
+            value: numericValue ?? 0,
+            // A plain count interpolates; a duration or a name is static,
+            // because counting up to "۱س ۲۳د" would only show nonsense on
+            // the way there.
+            format: (shown) => numericValue == null ? value : faNum(shown),
+            style: (lead
+                    ? StatsType.bigNumber(context, colors.onSurface)
+                    : StatsType.tileNumber(context, colors.onSurface))
+                .copyWith(letterSpacing: -0.4),
+          ),
+          if (caption != null && caption!.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              caption!,
+              style: StatsType.micro(context),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          if (series != null) ...[
+            const SizedBox(height: 10),
+            StatSparkline(
+              values: series,
+              color: sparkColor ?? accent,
+              height: lead ? 46 : 28,
+            ),
+          ],
+        ],
+      ),
+    );
+
+    final tile = Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: body,
+    );
+
+    if (onTap == null) return tile;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: onTap,
+        child: tile,
+      ),
+    );
+  }
+}

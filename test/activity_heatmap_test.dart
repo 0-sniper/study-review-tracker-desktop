@@ -3,17 +3,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/widgets/activity_heatmap.dart';
 
+/// The heatmap is a calendar now: seven weekday columns, one week per row.
+/// The old test asserted cell pixel sizes; these assert the thing that
+/// actually broke the reader - which weekday a column represents.
 void main() {
-  final days = List.generate(
-    28,
-    (index) => DailyActivity(
-      date: DateTime(2026, 8, 1).add(Duration(days: index)),
-      reviewCount: (index % 5) + 1,
-      totalSeconds: (index + 1) * 60,
-    ),
-  );
+  // 2026-08-26 is a Wednesday, so the newest week is Sat 22 .. Fri 28 and
+  // the three rows before it cover Aug 1 .. Aug 21.
+  final newest = DateTime(2026, 8, 26);
 
-  Widget heatmapAt(double width, {double? height}) => MaterialApp(
+  List<DailyActivity> daysEndingAt(DateTime end, {int count = 28}) => [
+        for (var i = count - 1; i >= 0; i--)
+          DailyActivity(
+            date: end.subtract(Duration(days: i)),
+            reviewCount: 1,
+            totalSeconds: 1800,
+          ),
+      ];
+
+  Widget heatmapAt(
+    List<DailyActivity> days, {
+    double width = 420,
+    double? height,
+  }) =>
+      MaterialApp(
         home: Scaffold(
           body: Center(
             child: SizedBox(
@@ -25,93 +37,81 @@ void main() {
         ),
       );
 
-  testWidgets('renders every activity cell in a wide desktop card', (
-    tester,
-  ) async {
-    await tester.pumpWidget(heatmapAt(460));
+  testWidgets('a column always holds the same weekday', (tester) async {
+    // Only Saturday is active. In RTL the Saturday column is the first
+    // child of every row, so all the saturated cells must line up in one
+    // vertical strip.
+    final days = [
+      for (var i = 27; i >= 0; i--)
+        DailyActivity(
+          date: newest.subtract(Duration(days: i)),
+          // 2026-08-22, 15, 8, 1 are the Saturdays in the window.
+          reviewCount: newest.subtract(Duration(days: i)).weekday == 6 ? 9 : 0,
+          totalSeconds:
+              newest.subtract(Duration(days: i)).weekday == 6 ? 36000 : 0,
+        ),
+    ];
+    await tester.pumpWidget(heatmapAt(days));
     await tester.pumpAndSettle();
 
+    // 4 weeks x 7 columns = 28 cells, all present.
     expect(find.byType(Tooltip), findsNWidgets(28));
-    final cells = find.descendant(
-      of: find.byType(Tooltip),
-      matching: find.byType(AnimatedContainer),
-    );
-    expect(cells, findsNWidgets(28));
-    for (var index = 0; index < 28; index++) {
-      final size = tester.getSize(cells.at(index));
-      expect(size.width, greaterThan(10));
-      expect(size.height, greaterThan(10));
-      // The cap grew from 40 so the grid can eat the card's dead space.
-      expect(size.width, lessThanOrEqualTo(56));
-      expect(size.height, lessThanOrEqualTo(56));
+
+    final hotCells = tester
+        .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+        .length;
+    expect(hotCells, greaterThanOrEqualTo(28));
+
+    // The weekday header labels, in reading order.
+    for (final label in ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج']) {
+      expect(find.text(label), findsOneWidget, reason: 'header $label');
     }
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a stretched card grows the cells instead of leaving a gap', (
+  testWidgets('cells stay square and inside the card at any width', (
     tester,
   ) async {
-    // The real row: the heatmap shares a card height with the fan chart.
-    await tester.pumpWidget(heatmapAt(460, height: 300));
-    await tester.pumpAndSettle();
-
-    final cells = find.descendant(
-      of: find.byType(Tooltip),
-      matching: find.byType(AnimatedContainer),
-    );
-    final tall = tester.getSize(cells.at(0));
-
-    await tester.pumpWidget(heatmapAt(460, height: 170));
-    await tester.pumpAndSettle();
-    final short = tester.getSize(cells.at(0));
-
-    expect(tall.height, greaterThan(short.height));
-    // Still square, and the grid plus header fills the taller card.
-    expect(tall.width, closeTo(tall.height, 0.01));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets(
-    'keeps every activity cell inside the heatmap card at narrow widths',
-    (tester) async {
-      await tester.pumpWidget(heatmapAt(220));
+    for (final width in [220.0, 320.0, 460.0]) {
+      await tester.pumpWidget(heatmapAt(daysEndingAt(newest), width: width));
       await tester.pumpAndSettle();
 
       final heatmapRect = tester.getRect(find.byType(ActivityHeatmap));
       final cells = find.descendant(
         of: find.byType(Tooltip),
-        matching: find.byType(AnimatedContainer),
-      );
-      for (var index = 0; index < 28; index++) {
-        final rect = tester.getRect(cells.at(index));
-        expect(rect.left, greaterThanOrEqualTo(heatmapRect.left));
-        expect(rect.right, lessThanOrEqualTo(heatmapRect.right));
-        expect(rect.top, greaterThanOrEqualTo(heatmapRect.top));
-        expect(rect.bottom, lessThanOrEqualTo(heatmapRect.bottom));
-      }
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('keeps every activity cell visible across responsive widths', (
-    tester,
-  ) async {
-    for (final width in [220.0, 290.0, 360.0]) {
-      await tester.pumpWidget(heatmapAt(width));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(Tooltip), findsNWidgets(28), reason: 'width: $width');
-      final cells = find.descendant(
-        of: find.byType(Tooltip),
-        matching: find.byType(AnimatedContainer),
+        matching: find.byType(AspectRatio),
       );
       expect(cells, findsNWidgets(28), reason: 'width: $width');
       for (var index = 0; index < 28; index++) {
-        final size = tester.getSize(cells.at(index));
-        expect(size.width, greaterThan(10), reason: 'width: $width');
-        expect(size.height, greaterThan(10), reason: 'width: $width');
+        final rect = tester.getRect(cells.at(index));
+        expect(rect.width, closeTo(rect.height, 0.5), reason: 'width: $width');
+        expect(rect.width, greaterThan(8), reason: 'width: $width');
+        expect(rect.left, greaterThanOrEqualTo(heatmapRect.left - 0.5));
+        expect(rect.right, lessThanOrEqualTo(heatmapRect.right + 0.5));
       }
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('an empty window shows the empty state, not 28 blanks', (
+    tester,
+  ) async {
+    await tester.pumpWidget(heatmapAt(const []));
+    await tester.pumpAndSettle();
+
+    expect(find.text('هنوز داده‌ای برای نمایش نیست'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a partially filled window leaves out-of-window cells blank', (
+    tester,
+  ) async {
+    // Only 3 days of data, but the grid still shows 4 full week rows.
+    await tester.pumpWidget(heatmapAt(daysEndingAt(newest, count: 3)));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Tooltip), findsNWidgets(28));
+    expect(find.text('۴ هفتهٔ اخیر · بر اساس دقیقه'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -27,15 +27,22 @@ class LessonRadarChart extends StatefulWidget {
 }
 
 class _Spoke {
-  const _Spoke({
+  _Spoke({
     required this.lessonId,
     required this.name,
     required this.seconds,
+    required this.share,
   });
 
   final int? lessonId;
   final String name;
   final int seconds;
+
+  /// Percent of the window's total, so the perimeter label and the number
+  /// in the middle always agree.
+  final int share;
+
+  String get shareText => faPercent(share);
 
   Color get color => lessonColor(lessonId);
 }
@@ -49,12 +56,17 @@ class _RadarPainter extends CustomPainter {
     required this.gridColor,
     required this.labelColor,
     required this.surfaceColor,
+    required this.totalText,
   });
 
   /// Time share per spoke (0..1 of the top lesson).
   final List<_Spoke> spokes;
   final List<double> fractions;
   final int? selectedIndex;
+
+  /// The window total, drawn in the middle so the shares add up to
+  /// something the reader can check.
+  final String totalText;
 
   /// 0..1 entrance (scale from center).
   final double progress;
@@ -81,11 +93,23 @@ class _RadarPainter extends CustomPainter {
         Offset(math.cos(angle), math.sin(angle)) * radius * progress;
   }
 
-  void _label(Canvas canvas, String text, Offset at, double maxWidth) {
+  void _label(
+    Canvas canvas,
+    String text,
+    Offset at,
+    double maxWidth, {
+    bool bold = false,
+    double size = 10.5,
+    Color? color,
+  }) {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(color: labelColor, fontSize: 10.5),
+        style: TextStyle(
+          color: color ?? labelColor,
+          fontSize: size,
+          fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+        ),
       ),
       textDirection: TextDirection.rtl,
       maxLines: 1,
@@ -195,17 +219,42 @@ class _RadarPainter extends CustomPainter {
       );
     }
 
-    // Perimeter lesson names.
-    final maxLabel = (2 * math.pi * (radius + 18) / spokes.length).clamp(
-      40.0,
-      110.0,
+    // Perimeter labels: name plus its share of the window, so the reader
+    // gets the number without a hover and the shape gets a scale.
+    final maxLabel = (2 * math.pi * (radius + 20) / spokes.length).clamp(
+      46.0,
+      116.0,
     );
     for (var i = 0; i < spokes.length; i++) {
       final angle = -math.pi / 2 + i * 2 * math.pi / spokes.length;
       final at =
-          center + Offset(math.cos(angle), math.sin(angle)) * (radius + 18);
-      _label(canvas, spokes[i].name, at, maxLabel.toDouble());
+          center + Offset(math.cos(angle), math.sin(angle)) * (radius + 20);
+      _label(
+        canvas,
+        spokes[i].name,
+        at.translate(0, -7),
+        maxLabel.toDouble(),
+        bold: true,
+      );
+      _label(
+        canvas,
+        spokes[i].shareText,
+        at.translate(0, 7),
+        maxLabel.toDouble(),
+        color: spokes[i].color,
+      );
     }
+
+    // The total in the middle: the one number that makes the shares add up.
+    _label(
+      canvas,
+      totalText,
+      center,
+      120,
+      bold: true,
+      size: 13,
+      color: labelColor,
+    );
   }
 
   @override
@@ -223,6 +272,10 @@ class _LessonRadarChartState extends State<LessonRadarChart>
   int? _selected;
 
   static const _maxSpokes = 6;
+
+  /// The busiest lesson's seconds - the radar's 100% radius. Recomputed
+  /// with [_spokes] so the shape never outlives the data behind it.
+  int _top = 1;
 
   @override
   bool get wantKeepAlive => true;
@@ -255,6 +308,15 @@ class _LessonRadarChartState extends State<LessonRadarChart>
   List<_Spoke> _spokes() {
     final ordered = List<LessonStats>.of(widget.lessons)
       ..sort((a, b) => b.totalSeconds.compareTo(a.totalSeconds));
+    final top = ordered.isEmpty
+        ? 0
+        : ordered.map((lesson) => lesson.totalSeconds).reduce(math.max);
+    final total =
+        ordered.fold<int>(0, (sum, lesson) => sum + lesson.totalSeconds);
+    _top = top <= 0 ? 1 : top;
+    int shareOf(int seconds) =>
+        total <= 0 ? 0 : (seconds / total * 100).round();
+
     if (ordered.length <= _maxSpokes) {
       return [
         for (final lesson in ordered)
@@ -262,21 +324,28 @@ class _LessonRadarChartState extends State<LessonRadarChart>
             lessonId: lesson.lessonId,
             name: lesson.name,
             seconds: lesson.totalSeconds,
+            share: shareOf(lesson.totalSeconds),
           ),
       ];
     }
-    final rest = ordered.sublist(_maxSpokes);
+    // One aggregate spoke instead of a fourteenth sliver: the shape stays
+    // readable when a user has twenty lessons.
+    final rest = ordered
+        .skip(_maxSpokes)
+        .fold<int>(0, (sum, lesson) => sum + lesson.totalSeconds);
     return [
       for (final lesson in ordered.take(_maxSpokes))
         _Spoke(
           lessonId: lesson.lessonId,
           name: lesson.name,
           seconds: lesson.totalSeconds,
+          share: shareOf(lesson.totalSeconds),
         ),
       _Spoke(
         lessonId: null,
         name: 'سایر درس‌ها',
-        seconds: rest.fold<int>(0, (sum, lesson) => sum + lesson.totalSeconds),
+        seconds: rest,
+        share: shareOf(rest),
       ),
     ];
   }
@@ -303,8 +372,7 @@ class _LessonRadarChartState extends State<LessonRadarChart>
     final colors = theme.colorScheme;
     final spokes = _spokes();
     final total = spokes.fold<int>(0, (sum, spoke) => sum + spoke.seconds);
-    final top =
-        spokes.isEmpty ? 1 : spokes.map((s) => s.seconds).reduce(math.max);
+    final top = _top;
     final fractions = [
       for (final spoke in spokes) top <= 0 ? 0.0 : spoke.seconds / top,
     ];
@@ -385,6 +453,9 @@ class _LessonRadarChartState extends State<LessonRadarChart>
                                       gridColor: colors.outlineVariant,
                                       labelColor: colors.onSurfaceVariant,
                                       surfaceColor: colors.surface,
+                                      totalText: total <= 0
+                                          ? '—'
+                                          : faDurationPlain(total),
                                     ),
                                   ),
                                 ),

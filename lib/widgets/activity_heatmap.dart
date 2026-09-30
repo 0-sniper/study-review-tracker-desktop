@@ -1,237 +1,288 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
-import '../models/statistics.dart';
 import '../core/formatting/fa_format.dart';
+import '../models/statistics.dart';
 import '../theme/app_theme.dart';
+import '../utils/time_utils.dart';
+import 'stats/stats_type.dart';
 
-/// A four-week activity overview rendered as a stable 7×4 desktop grid.
+/// Four weeks of study time laid out as a calendar: seven columns, one per
+/// weekday, four rows, one per week.
+///
+/// The previous version filled the 7×4 grid sequentially, which meant the
+/// columns mixed weekdays and a reader could not answer "which days of the
+/// week do I actually study?". Here a column is always the same weekday
+/// (Saturday on the right, matching the RTL reading order) and a row is
+/// always a week, newest at the bottom.
+///
+/// Colour is minutes, not review count: every other chart on the page speaks
+/// in minutes, and one screen mixing two units cannot be read.
 class ActivityHeatmap extends StatelessWidget {
-  const ActivityHeatmap({super.key, required this.days});
+  const ActivityHeatmap({
+    super.key,
+    required this.days,
+    this.weeks = 4,
+    this.onDayTap,
+  });
 
+  /// Oldest-first, ending on the most recent day.
   final List<DailyActivity> days;
 
-  static const _columns = 7;
-  static const _rows = 4;
-  static const _cellCount = _columns * _rows;
+  /// How many week rows to show.
+  final int weeks;
+
+  final ValueChanged<DateTime>? onDayTap;
+
+  static const _weekdayLabels = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final recentDays = days.length <= _cellCount
-        ? days
-        : days.sublist(days.length - _cellCount);
-    final totalSeconds = recentDays.fold<int>(
-      0,
-      (sum, day) => sum + day.totalSeconds,
-    );
-    final totalReviews = recentDays.fold<int>(
-      0,
-      (sum, day) => sum + day.reviewCount,
-    );
-    final cells = List<DailyActivity?>.filled(_cellCount, null);
-    final offset = _cellCount - recentDays.length;
-    for (var index = 0; index < recentDays.length; index++) {
-      cells[offset + index] = recentDays[index];
-    }
+    final totalSeconds =
+        days.fold<int>(0, (sum, day) => sum + day.totalSeconds);
+    final totalReviews = days.fold<int>(0, (sum, day) => sum + day.reviewCount);
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // The card stretches to the tallest neighbour in the row (the fan
-        // chart is a fixed 190px plot), which used to leave a band of dead
-        // space under the grid. The cells are allowed to grow into that
-        // space instead - a cell is still capped so a very wide window does
-        // not turn the calendar into postage stamps.
-        const gap = 8.0;
-        // header row + the 12px gap under it. The card's own padding is
-        // already outside these constraints.
-        const headerHeight = 62.0;
-        final widthBasedSize =
-            (constraints.maxWidth - (gap * (_columns - 1))) / _columns;
-        // Only a bounded height lets the grid grow into the card's slack.
-        final heightBasedSize = constraints.maxHeight.isFinite
-            ? (constraints.maxHeight - headerHeight - (gap * (_rows - 1))) /
-                _rows
-            : double.infinity;
-        final cellSize = math
-            .min(math.min(widthBasedSize, heightBasedSize), 56.0)
-            .clamp(20.0, 56.0);
-        final gridWidth = (cellSize * _columns) + (gap * (_columns - 1));
-        final gridHeight = (cellSize * _rows) + (gap * (_rows - 1));
+    final newest = days.isEmpty ? null : days.last.date;
+    final rows = _buildRows();
+    // One shared scale, so two cells with equal minutes never read as
+    // different intensities.
+    final busiest = days.fold<double>(
+      0,
+      (max, day) => day.totalSeconds > max ? day.totalSeconds.toDouble() : max,
+    );
 
-        return Semantics(
-          // The 28 painted cells are hover/mouse affordances; a screen
-          // reader gets the same totals as one sentence instead.
-          label: 'فعالیت ${faNum(recentDays.length)} روز اخیر: '
-              '${faNum(totalReviews)} مرور، مجموع ${faDurationPlain(totalSeconds)}',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Semantics(
+      // The painted grid is a hover affordance; a screen reader gets the
+      // same story as one sentence instead.
+      label: 'فعالیت ${faNum(days.length)} روز اخیر: '
+          '${faNum(totalReviews)} مرور، مجموع ${faDurationPlain(totalSeconds)}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('فعالیت روزانه', style: StatsType.chartTitle(context)),
+          const SizedBox(height: 2),
+          Text(
+            '${faNum(weeks)} هفتهٔ اخیر · بر اساس دقیقه',
+            style: StatsType.micro(context),
+          ),
+          const SizedBox(height: 14),
+          Row(
             children: [
-              _HeatmapHeader(
-                days: recentDays.length,
-                reviews: totalReviews,
-                total: faDurationPlain(totalSeconds),
-              ),
-              const SizedBox(height: 12),
-              Center(
-                // 28 cells repaint as one isolated layer instead of with every
-                // ancestor rebuild.
-                child: RepaintBoundary(
-                  child: SizedBox(
-                    width: math.min(constraints.maxWidth, gridWidth),
-                    height: gridHeight,
-                    child: GridView.builder(
-                      physics: const NeverScrollableScrollPhysics(),
-                      padding: EdgeInsets.zero,
-                      itemCount: _cellCount,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: _columns,
-                        crossAxisSpacing: gap,
-                        mainAxisSpacing: gap,
-                        childAspectRatio: 1,
-                      ),
-                      itemBuilder: (context, index) => _ActivityCell(
-                        day: cells[index],
-                        color:
-                            _cellColor(theme, cells[index]?.reviewCount ?? 0),
-                        // Cells fill oldest-first, so the last filled cell is
-                        // the most recent day - ringed as "today".
-                        isLatest: cells[index] != null &&
-                            index == offset + recentDays.length - 1,
+              for (var i = 0; i < 7; i++)
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      _weekdayLabels[i],
+                      style: StatsType.micro(context).copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
-        );
-      },
+          const SizedBox(height: 6),
+          for (var w = 0; w < rows.length; w++)
+            _WeekRow(
+              cells: rows[w],
+              busiest: busiest,
+              newest: newest,
+              // Tag the row only where the calendar actually turns a month.
+              showMonthTag: _opensNewMonth(rows[w]),
+              onDayTap: onDayTap,
+            ),
+          if (days.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Center(
+                child: Text(
+                  'هنوز داده‌ای برای نمایش نیست',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
-  Color _cellColor(ThemeData theme, int count) {
-    // Pinned teal (see ChartColors): heatmap intensity keeps its classic
-    // scale while the app primary is free to be something else.
-    const base = ChartColors.teal;
-    if (count == 0) {
-      return theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.58);
+  /// Week rows oldest-first, each holding one day per weekday.
+  List<List<DailyActivity?>> _buildRows() {
+    if (days.isEmpty) return List.generate(weeks, (_) => List.filled(7, null));
+    final byDay = <DateTime, DailyActivity>{
+      for (final day in days) day.date: day,
+    };
+    final lastWeekStart = startOfIranianWeek(days.last.date);
+    final rows = <List<DailyActivity?>>[];
+    for (var w = weeks - 1; w >= 0; w--) {
+      final row = List<DailyActivity?>.filled(7, null);
+      for (var d = 0; d < 7; d++) {
+        row[d] = byDay[addLocalDays(lastWeekStart, (w * -7) + d)];
+      }
+      rows.add(row);
     }
-    if (count == 1) return base.withValues(alpha: 0.28);
-    if (count <= 3) return base.withValues(alpha: 0.55);
-    if (count <= 6) return base.withValues(alpha: 0.80);
-    return base.withValues(alpha: 0.95);
+    return rows;
+  }
+
+  bool _opensNewMonth(List<DailyActivity?> week) {
+    final filled = week.whereType<DailyActivity>().toList();
+    if (filled.length < 2) return false;
+    return filled.first.date.month != filled.last.date.month;
   }
 }
 
-class _HeatmapHeader extends StatelessWidget {
-  const _HeatmapHeader({
-    required this.days,
-    required this.reviews,
-    required this.total,
+class _WeekRow extends StatelessWidget {
+  const _WeekRow({
+    required this.cells,
+    required this.busiest,
+    required this.newest,
+    this.showMonthTag = false,
+    this.onDayTap,
   });
 
-  final int days;
-  final int reviews;
-  final String total;
+  final List<DailyActivity?> cells;
+  final double busiest;
+
+  /// The most recent day in the window - the one the "today" ring belongs
+  /// to. Passed in rather than read from the clock so a window that ended
+  /// days ago can never ring the wrong cell.
+  final DateTime? newest;
+  final bool showMonthTag;
+  final ValueChanged<DateTime>? onDayTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          for (var i = 0; i < cells.length; i++)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: _DayCell(
+                  day: cells[i],
+                  busiest: busiest,
+                  isNewest: cells[i] != null && cells[i]!.date == newest,
+                  showMonthTag: showMonthTag && i == 0,
+                  onTap: onDayTap,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DayCell extends StatefulWidget {
+  const _DayCell({
+    required this.day,
+    required this.busiest,
+    this.isNewest = false,
+    this.showMonthTag = false,
+    this.onTap,
+  });
+
+  final DailyActivity? day;
+  final double busiest;
+  final bool isNewest;
+  final bool showMonthTag;
+  final ValueChanged<DateTime>? onTap;
+
+  @override
+  State<_DayCell> createState() => _DayCellState();
+}
+
+class _DayCellState extends State<_DayCell> {
+  bool _hovered = false;
+
+  /// Five steps over the busiest day in the window, so a typical week
+  /// spreads across the scale instead of collapsing onto its darkest step.
+  static const _thresholds = [0.0, 0.18, 0.42, 0.68];
+  static const _alphas = [0.0, 0.28, 0.52, 0.78, 0.96];
+
+  int get _step {
+    final minutes = (widget.day?.totalSeconds ?? 0) / 60.0;
+    if (widget.busiest <= 0) return 0;
+    final share = minutes / widget.busiest;
+    var step = 0;
+    for (var i = 1; i < _thresholds.length; i++) {
+      if (share > _thresholds[i]) step = i;
+    }
+    return step;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final day = widget.day;
+    final step = _step;
+    final hot = step >= 3;
+    final empty = day == null;
 
-    return Row(
-      children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: colors.primaryContainer,
-            boxShadow: [
-              BoxShadow(
-                color: colors.primary.withValues(alpha: 0.14),
-                blurRadius: 14,
+    final details = empty
+        ? 'روز بدون داده'
+        : '${faDatePlain(day.date)}\n${faNum(day.reviewCount)} مرور · '
+            '${faDurationPlain(day.totalSeconds)}';
+
+    final cell = AspectRatio(
+      aspectRatio: 1,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            decoration: BoxDecoration(
+              color: empty || step == 0
+                  ? colors.surfaceContainerHighest.withValues(alpha: 0.45)
+                  : ChartColors.teal.withValues(alpha: _alphas[step]),
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                // A teal border vanishes on the dense fills, so hot steps
+                // take a surface edge that reads on both themes.
+                color: widget.isNewest
+                    ? const Color(0xFFDE8A2E)
+                    : hot
+                        ? colors.surface.withValues(alpha: 0.5)
+                        : colors.outlineVariant.withValues(alpha: 0.45),
+                width: widget.isNewest ? 2 : 1,
               ),
-            ],
+              boxShadow: hot
+                  ? [
+                      BoxShadow(
+                        color: ChartColors.teal.withValues(alpha: 0.14),
+                        blurRadius: _hovered ? 12 : 7,
+                      ),
+                    ]
+                  : null,
+            ),
           ),
-          child: Icon(
-            Icons.calendar_month_rounded,
-            color: colors.onPrimaryContainer,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'فعالیت روزانه',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${faNum(days)} روز اخیر · ${faNum(reviews)} مرور',
+          if (widget.showMonthTag)
+            Positioned(
+              top: -13,
+              right: 2,
+              child: Text(
+                _monthName(day?.date),
                 style: theme.textTheme.labelSmall?.copyWith(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
                   color: colors.onSurfaceVariant,
                 ),
               ),
-            ],
-          ),
-        ),
-        // No forced LTR here: this string mixes Persian digits with Persian
-        // unit letters, and pinning it left-to-right rendered ۱۸س ۲۶د as
-        // "س ۲۶د۱۸".
-        Text(
-          total,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: colors.primary,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ],
+            ),
+        ],
+      ),
     );
-  }
-}
 
-class _ActivityCell extends StatefulWidget {
-  const _ActivityCell({
-    required this.day,
-    required this.color,
-    this.isLatest = false,
-  });
-
-  final DailyActivity? day;
-  final Color color;
-
-  /// The most recent day in the grid - ringed so the eye lands on "today"
-  /// instead of scanning all 28 cells.
-  final bool isLatest;
-
-  @override
-  State<_ActivityCell> createState() => _ActivityCellState();
-}
-
-class _ActivityCellState extends State<_ActivityCell> {
-  bool _hovered = false;
-
-  /// The "today" ring. Amber, not the brand primary: it is the same accent
-  /// the stat cards use for review urgency, so "today" reads as part of the
-  /// review story rather than fighting the teal intensity scale.
-  static const _todayRing = Color(0xFFDE8A2E);
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final day = widget.day;
-    final details = day == null
-        ? 'روز بدون داده'
-        : '${faDatePlain(day.date)}\n${faNum(day.reviewCount)} مرور · ${faDurationPlain(day.totalSeconds)}';
-    final hot = day != null && day.reviewCount >= 4;
+    final interactive = widget.onTap == null || day == null
+        ? cell
+        : InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: () => widget.onTap!(day.date),
+            child: cell,
+          );
 
     return Tooltip(
       message: details,
@@ -239,45 +290,27 @@ class _ActivityCellState extends State<_ActivityCell> {
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: AnimatedScale(
-          scale: _hovered ? 1.07 : 1,
-          duration: const Duration(milliseconds: 150),
-          curve: Curves.easeOut,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            decoration: BoxDecoration(
-              color: widget.color,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: widget.isLatest
-                    ? _todayRing
-                    : hot
-                        // A teal border vanishes on the dense hot fill, so
-                        // hot cells take a surface edge that reads on both
-                        // light and dark cards.
-                        ? theme.colorScheme.surface.withValues(alpha: 0.55)
-                        : day != null && day.reviewCount > 0
-                            ? ChartColors.teal.withValues(alpha: 0.30)
-                            : theme.colorScheme.outlineVariant.withValues(
-                                alpha: 0.30,
-                              ),
-                width: widget.isLatest ? 2 : 1,
-              ),
-              boxShadow: hot
-                  ? [
-                      BoxShadow(
-                        color: ChartColors.teal.withValues(
-                          alpha: 0.16,
-                        ),
-                        blurRadius: _hovered ? 12 : 8,
-                        spreadRadius: _hovered ? 1 : 0,
-                      ),
-                    ]
-                  : null,
-            ),
-          ),
-        ),
+        child: interactive,
       ),
     );
+  }
+
+  static String _monthName(DateTime? date) {
+    if (date == null) return '';
+    const names = [
+      'ژانویه',
+      'فوریه',
+      'مارس',
+      'آوریل',
+      'مه',
+      'ژوئن',
+      'ژوئیه',
+      'اوت',
+      'سپتامبر',
+      'اکتبر',
+      'نوامبر',
+      'دسامبر',
+    ];
+    return names[date.month - 1];
   }
 }

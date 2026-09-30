@@ -26,7 +26,7 @@ import '../widgets/manual_review_dialog.dart';
 import '../core/layout/app_breakpoints.dart';
 import '../widgets/quality_rating_dialog.dart';
 import '../widgets/review_tab.dart';
-import '../widgets/statistics_tab.dart';
+import '../widgets/stats/statistics_tab.dart';
 import '../widgets/sync_center_dialog.dart';
 import '../widgets/version_info_dialog.dart';
 
@@ -678,6 +678,7 @@ class _HomeScreenState extends State<HomeScreen>
           stats: _appViewModel.overallStats,
           dailyActivity: _appViewModel.dailyActivity,
           sessionDigests: _appViewModel.sessionDigests,
+          lessons: _appViewModel.lessons,
           insights: _appViewModel.analyticsInsights,
           dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
           onLessonSelected: (lessonId) {

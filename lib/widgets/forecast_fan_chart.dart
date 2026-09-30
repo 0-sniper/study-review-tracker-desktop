@@ -22,12 +22,22 @@ import 'common/chart_tip_card.dart';
 /// The coordinate system stays LTR even though the surrounding Persian UI
 /// is RTL, otherwise the history/fan order reads backwards.
 class ForecastFanChart extends StatefulWidget {
-  const ForecastFanChart({super.key, required this.days, this.horizonDays = 3});
+  const ForecastFanChart({
+    super.key,
+    required this.days,
+    this.horizonDays = 3,
+    this.dailyGoalMinutes = 0,
+  });
 
   final List<DailyActivity> days;
 
   /// How many days ahead the three scenarios project.
   final int horizonDays;
+
+  /// The user's own daily target. Drawn on the fan as a horizontal
+  /// reference so the projection is compared to the goal that produced it,
+  /// not to an abstract scale. 0 hides the line.
+  final int dailyGoalMinutes;
 
   @override
   State<ForecastFanChart> createState() => _ForecastFanChartState();
@@ -55,7 +65,11 @@ class _Scenario {
 }
 
 class _FanData {
-  _FanData({required List<DailyActivity> days, required int horizonDays}) {
+  _FanData({
+    required List<DailyActivity> days,
+    required int horizonDays,
+    int dailyGoalMinutes = 0,
+  }) {
     dailyMinutes = [
       for (final day in days) day.totalSeconds / 60.0,
     ];
@@ -96,11 +110,18 @@ class _FanData {
         color: const Color(0xFFDE8A2E),
       ),
     ];
-    final top = math.max(
-      now,
-      scenarios.map((s) => s.target).reduce(math.max),
+    // The goal line has to fit inside the domain, or the y scale stretches
+    // to accommodate a target the user is not going to hit in three days and
+    // every real scenario flattens into the bottom sixth of the plot.
+    goalTarget = (dailyGoalMinutes * horizonDays).toDouble();
+    final ceiling = math.max(
+      math.max(
+        now,
+        scenarios.map((s) => s.target).reduce(math.max),
+      ),
+      goalTarget,
     );
-    yMax = top <= 0 ? 30.0 : top * 1.1;
+    yMax = ceiling <= 0 ? 30.0 : ceiling * 1.1;
   }
 
   late final List<double> dailyMinutes;
@@ -108,6 +129,9 @@ class _FanData {
   late final double now;
   late final List<_Scenario> scenarios;
   late final double yMax;
+
+  /// Minutes the user's own goal implies over the horizon, 0 when unset.
+  late final double goalTarget;
 }
 
 /// Pixel geometry for a concrete chart size. The history owns the left 56%
@@ -191,7 +215,7 @@ class _FanPainter extends CustomPainter {
     required this.gridColor,
     required this.labelColor,
     required this.surfaceColor,
-    required this.firstDate,
+    required this.dayDates,
     required this.horizonDays,
   });
 
@@ -206,8 +230,8 @@ class _FanPainter extends CustomPainter {
   final Color labelColor;
   final Color surfaceColor;
 
-  /// First history day (x-axis start label) and horizon length («N روز بعد»).
-  final DateTime firstDate;
+  /// One date per history day, for the weekday letters on the x axis.
+  final List<DateTime> dayDates;
   final int horizonDays;
 
   static const _historyColor = ChartColors.teal;
@@ -269,14 +293,19 @@ class _FanPainter extends CustomPainter {
       );
     }
 
-    // X labels: history start, now, horizon.
-    if (data.dailyMinutes.isNotEmpty) {
+    // X axis: one weekday letter per history day, so the ridge is legible
+    // as a calendar instead of an anonymous slope. Only the last letter and
+    // "now" carry weight.
+    for (var i = 0; i < data.dailyMinutes.length; i++) {
+      final isLast = i == data.dailyMinutes.length - 1;
       _text(
         canvas,
-        faWeekdayLetter(firstDate),
-        at: Offset(_FanGeometry.padLeft, geo.baseY + 12),
-        align: TextAlign.left,
-        size: 10,
+        faWeekdayLetter(dayDates[i]),
+        at: Offset(geo.historyX(i), geo.baseY + 12),
+        align: TextAlign.center,
+        size: 9.5,
+        weight: isLast ? FontWeight.w800 : FontWeight.w500,
+        color: isLast ? _historyColor : null,
       );
     }
     _text(
@@ -294,6 +323,34 @@ class _FanPainter extends CustomPainter {
       align: TextAlign.center,
       size: 10,
     );
+
+    // The user's own goal over the same horizon. This is the line that makes
+    // a projection actionable: "would my pace actually get me there?"
+    if (data.goalTarget > 0) {
+      final goalY = geo.y(data.goalTarget);
+      canvas.drawPath(
+        dashPath(
+          Path()
+            ..moveTo(_FanGeometry.padLeft, goalY)
+            ..lineTo(geo.endX, goalY),
+          6,
+          4,
+        ),
+        Paint()
+          ..color = const Color(0xFFDE8A2E).withValues(alpha: 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
+      _text(
+        canvas,
+        'هدف ${faNum(data.goalTarget.round())}',
+        at: Offset(geo.endX, goalY - 8),
+        align: TextAlign.right,
+        size: 9.5,
+        color: const Color(0xFFDE8A2E),
+        weight: FontWeight.w800,
+      );
+    }
 
     // The "now" guide.
     final guide = Paint()
@@ -481,7 +538,7 @@ class _FanPainter extends CustomPainter {
       oldDelegate.gridColor != gridColor ||
       oldDelegate.labelColor != labelColor ||
       oldDelegate.surfaceColor != surfaceColor ||
-      oldDelegate.firstDate != firstDate ||
+      oldDelegate.dayDates != dayDates ||
       oldDelegate.horizonDays != horizonDays;
 }
 
@@ -634,7 +691,11 @@ class _ForecastFanChartState extends State<ForecastFanChart>
     super.build(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final data = _FanData(days: widget.days, horizonDays: widget.horizonDays);
+    final data = _FanData(
+      days: widget.days,
+      horizonDays: widget.horizonDays,
+      dailyGoalMinutes: widget.dailyGoalMinutes,
+    );
 
     final shown =
         _hotIndex == null ? data.scenarios[1] : data.scenarios[_hotIndex!];
@@ -706,22 +767,13 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              'مجموع تجمعی از ${faNum(data.now.round())} به '
-              '${faNum(shown.target.round())} دقیقه می‌رسد. محور عمودی: '
-              'مجموع دقیقه‌های مطالعه از ابتدای بازه.',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             SizedBox(
-              height: 190,
+              height: 210,
               child: RepaintBoundary(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final size = Size(constraints.maxWidth, 190);
+                    final size = Size(constraints.maxWidth, 210);
                     final geo = _FanGeometry(data: data, size: size);
                     final reduce = MediaQuery.disableAnimationsOf(context);
                     return Stack(
@@ -758,9 +810,9 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                                       gridColor: colors.outlineVariant,
                                       labelColor: colors.onSurfaceVariant,
                                       surfaceColor: colors.surface,
-                                      firstDate: widget.days.isEmpty
-                                          ? DateTime.now()
-                                          : widget.days.first.date,
+                                      dayDates: [
+                                        for (final day in widget.days) day.date,
+                                      ],
                                       horizonDays: widget.horizonDays,
                                     ),
                                   ),

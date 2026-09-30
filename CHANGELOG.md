@@ -4,7 +4,59 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
-## [Unreleased] - deep review hardening (phases 0-4)
+## [Unreleased] - statistics dashboard rebuild
+
+### Added
+
+- **Range-scoped statistics** (`RangeStats`) - one source of truth per
+  window, computed in memory from the session digests. The 7 / 28 / 90-day /
+  all-time selector re-scopes every number and every chart at once, and the
+  choice is remembered on the device.
+- **Sticky HUD** - the current state (goal ring, today's running total,
+  personal streak record, best hour, at-risk lessons) stays pinned while you
+  read the page, fading in as you scroll.
+- **Lesson detail sheet** - a lesson's own story on one tap: its trend
+  sparkline, active days, best hour, last review, and its share of the
+  window.
+- **Bento numbers band** - mixed tile sizes on one grid: a lead total with a
+  90-day sparkline, two period cards with deltas and mini bars, and four
+  insight tiles whose rates are drawn as rings.
+- **Pinned band headers** - «امروز / ریتم / روند / توزیع / اعداد» pin to the
+  top as their section is open, so the reader always knows which chapter
+  they are in.
+- **Type scale** for the page - one scale from 44px hero to 11px axis
+  ticks, so seventeen elements stop sharing a single visual voice.
+
+### Changed
+
+- **Statistics page is a `CustomScrollView` of five bands** rather than a
+  long list of identically-styled cards; the monolith
+  `statistics_tab.dart` (1734 lines) is split into `lib/widgets/stats/`.
+- Heatmap is a calendar now: seven weekday columns, one week per row, a
+  month tag, colour by **minutes** (every other chart on the page speaks in
+  minutes), and the newest day ringed rather than the last-filled cell.
+- Hourly bars gained a y-axis with round gridlines and a **mean-hour
+  reference line**, so "peak hour" is a comparison instead of a superlative.
+- Forecast fan gained a **daily-goal reference line** and weekday letters on
+  the x-axis; its instructional caption is gone (the axis labels the axis).
+- Lesson radar labels each spoke with its share and prints the window total
+  in the middle, so the percentages add up to something checkable.
+- `dailyActivity` now loads 90 days (one indexed query) so the 3-month
+  window and the month-to-date comparison have history behind them, and it
+  is bucketed against the view model's clock rather than the wall clock.
+- Tile accents come from an explicit `StatRole` instead of matching Persian
+  substrings in the label - renaming a tile can no longer silently change
+  its colour.
+
+### Removed
+
+- The pulse strip, the standalone «today» period tile, the duplicated streak
+  tile, the scope-less «ن نسبت به هفتهٔ قبل» tile and the fan's teaching
+  caption. No data was dropped: the streak now rides the HUD record's
+  caption, the week-over-week delta moved onto the week card, and the long-
+  term trend reads beside the chart that shows it.
+
+## [1.5.14+34] - deep review hardening (phases 0-4)
 
 ### Added
 

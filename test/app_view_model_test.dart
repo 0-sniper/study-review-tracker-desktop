@@ -58,7 +58,13 @@ void main() {
     expect(viewModel.statsByLessonId[lessonId]?.reviewCount, 1);
     expect(viewModel.historySessions, hasLength(1));
     expect(viewModel.overallStats?.totalReviews, 1);
-    expect(viewModel.dailyActivity, hasLength(28));
+    // 90 days of daily activity, oldest-first - the statistics dashboard
+    // scopes this down to whatever window the reader picks.
+    expect(viewModel.dailyActivity, hasLength(90));
+    expect(
+      viewModel.dailyActivity.last.date,
+      DateTime(2026, 8, 20),
+    );
     expect(viewModel.analyticsInsights, isNotNull);
     expect(viewModel.scheduledReviews, hasLength(1));
     // A lesson auto-selects so the review tab is immediately usable.

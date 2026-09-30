@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';
@@ -87,9 +89,19 @@ class HourlyBuckets {
 /// the chart itself (a [PageView]); chips above jump for touch/keyboard.
 /// Today is the default page.
 class HourlyBarsChart extends StatefulWidget {
-  const HourlyBarsChart({super.key, required this.digests, this.now});
+  const HourlyBarsChart({
+    super.key,
+    this.digests = const [],
+    this.hoursForPage,
+    this.now,
+  });
 
   final List<SessionDigest> digests;
+
+  /// Pre-bucketed minutes per page (today / yesterday / average), supplied by
+  /// the range-scoped [RangeStats] so the dashboard has one source of truth
+  /// for "how long today" and this chart cannot disagree with the HUD.
+  final List<List<double>>? hoursForPage;
 
   /// Reference "today", injectable for tests.
   final DateTime? now;
@@ -124,6 +136,8 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
   DateTime get _reference => widget.now ?? DateTime.now();
 
   List<double> _hoursFor(int page) {
+    final supplied = widget.hoursForPage;
+    if (supplied != null && page < supplied.length) return supplied[page];
     final today = localMidnight(_reference);
     return switch (page) {
       0 => HourlyBuckets.forDay(widget.digests, today),
@@ -244,35 +258,119 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                         child: Text('در این بازه جلسه‌ای ثبت نشده است'),
                       );
                     }
+                    // Three rounded gridlines: without a scale the tallest
+                    // bar is just "the tallest one", and "peak hour 17"
+                    // means nothing to compare it against.
+                    final gridTop = _niceCeiling(maxValue);
+                    final mean = values.fold<double>(0, (a, b) => a + b) / 24;
                     return Column(
                       children: [
                         Expanded(
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              for (var h = 0; h < 24; h++)
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 2,
-                                    ),
-                                    child: _HourScope(
-                                      hour: h,
-                                      child: _HourBar(
-                                        value: values[h],
-                                        fraction: values[h] / maxValue,
-                                        isPeak: h == pagePeak,
-                                        hot: _hotHour == h,
-                                        onEnter: () => setState(
-                                          () => _hotHour = h,
-                                        ),
-                                        onExit: () => setState(
-                                          () => _hotHour = null,
+                              // Y axis, on the inline-start edge.
+                              SizedBox(
+                                width: 30,
+                                child: Stack(
+                                  children: [
+                                    for (final step in const [0.0, 0.5, 1.0])
+                                      Align(
+                                        alignment: Alignment(0, -1 + step),
+                                        child: Text(
+                                          faNum(gridTop * step ~/ 1),
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                            fontSize: 10,
+                                            color: colors.onSurfaceVariant,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ),
+                                  ],
                                 ),
+                              ),
+                              Expanded(
+                                child: Stack(
+                                  children: [
+                                    // Gridlines behind the bars.
+                                    for (final step in const [0.0, 0.5, 1.0])
+                                      Align(
+                                        alignment: Alignment(0, -1 + step),
+                                        child: Container(
+                                          height: 1,
+                                          color: colors.outlineVariant
+                                              .withValues(alpha: 0.7),
+                                        ),
+                                      ),
+                                    // The mean-hour reference: the line
+                                    // that turns "peak" into a comparison.
+                                    if (mean > 0 && mean < maxValue)
+                                      Align(
+                                        alignment: Alignment(
+                                          0,
+                                          -(mean / maxValue).clamp(0.0, 1.0),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Container(
+                                                height: 1,
+                                                color: ChartColors.tealBright
+                                                    .withValues(alpha: 0.9),
+                                              ),
+                                            ),
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                left: 4,
+                                              ),
+                                              child: Text(
+                                                'میانگین ${faNum(mean.round())}',
+                                                style: theme
+                                                    .textTheme.labelSmall
+                                                    ?.copyWith(
+                                                  fontSize: 9,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: ChartColors.tealBright,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        for (var h = 0; h < 24; h++)
+                                          Expanded(
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 2,
+                                              ),
+                                              child: _HourScope(
+                                                hour: h,
+                                                child: _HourBar(
+                                                  value: values[h],
+                                                  fraction:
+                                                      values[h] / maxValue,
+                                                  isPeak: h == pagePeak,
+                                                  hot: _hotHour == h,
+                                                  onEnter: () => setState(
+                                                    () => _hotHour = h,
+                                                  ),
+                                                  onExit: () => setState(
+                                                    () => _hotHour = null,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -285,6 +383,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                         const SizedBox(height: 6),
                         Row(
                           children: [
+                            const SizedBox(width: 30),
                             for (var h = 0; h < 24; h++)
                               Expanded(
                                 child: Center(
@@ -292,7 +391,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                     h % 3 == 0 ? faNum(h) : '',
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       color: h == pagePeak
-                                          ? colors.primary
+                                          ? const Color(0xFFDE8A2E)
                                           : colors.onSurfaceVariant,
                                       fontWeight: h == pagePeak
                                           ? FontWeight.w800
@@ -314,6 +413,18 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
       ),
     );
   }
+}
+
+/// Rounds a bar maximum up to a friendly 1 / 2 / 2.5 / 5 × 10^n so the axis
+/// labels read «۱۰۰ دقیقه» rather than «۹۳ دقیقه».
+double _niceCeiling(double value) {
+  if (value <= 0) return 10;
+  final mag = math.pow(10, (math.log(value) / math.ln10).floor()).toDouble();
+  for (final step in const [1.0, 2.0, 2.5, 5.0, 10.0]) {
+    final candidate = step * mag;
+    if (candidate >= value) return candidate;
+  }
+  return 10 * mag;
 }
 
 class _HeadStat extends StatelessWidget {

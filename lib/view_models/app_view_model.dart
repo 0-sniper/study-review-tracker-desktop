@@ -71,8 +71,9 @@ class AppViewModel extends ChangeNotifier {
 
   OverallStats? overallStats;
 
-  /// Oldest-first, last 28 days, for the activity heatmap and (as a trailing
-  /// 7-day slice) the trend chart.
+  /// Oldest-first, last 90 days. The statistics dashboard scopes this to the
+  /// window the reader picks (the heatmap slices the last 28 days out) and
+  /// compares the current month against the one before it.
   List<DailyActivity> dailyActivity = [];
   AnalyticsInsights? analyticsInsights;
 
@@ -159,7 +160,17 @@ class AppViewModel extends ChangeNotifier {
       final results = await Future.wait([
         lessonRepository.getAll(),
         reviewRepository.getPerLessonStats(),
-        reviewRepository.getDailyActivity(days: 28),
+        // 90 days, not 28: the statistics dashboard can be scoped to a
+        // 3-month window and the month-to-date comparison needs a full
+        // month behind it. One indexed query either way - the heatmap
+        // slices the last 28 days back out.
+        //
+        // `now` is passed so the buckets follow this view model's clock
+        // rather than DateTime.now(). Without it the "today" column would
+        // come from the wall clock while every other figure in the same
+        // refresh came from [clock] - a split brain on the one boundary the
+        // whole page is built around.
+        reviewRepository.getDailyActivity(days: 90, now: _now()),
         reviewRepository.getFlaggedSessions(),
         reviewRepository.getSessionDigests(),
         dailyGoalService.loadMinutes(),
@@ -176,6 +187,7 @@ class AppViewModel extends ChangeNotifier {
       final loadedStats = await statisticsService.getOverallStats(
         perLesson: loadedPerLesson,
         lessons: loadedLessons,
+        now: _now(),
       );
       if (_disposed || token != _aggregateToken) return;
 
