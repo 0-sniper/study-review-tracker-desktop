@@ -32,10 +32,9 @@ class PeriodCard extends StatelessWidget {
         border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
       ),
       clipBehavior: Clip.antiAlias,
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
@@ -109,7 +108,12 @@ class PeriodCard extends StatelessWidget {
               'نسبت به ${period.label == 'این هفته' ? 'هفتهٔ قبل' : 'ماه قبل'}',
               style: StatsType.micro(context),
             ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
+          // A fixed height, not `Expanded`: the bento row uses
+          // `IntrinsicHeight` to give every tile in a row the same height, and
+          // IntrinsicHeight cannot measure a LayoutBuilder. So the card keeps
+          // a natural height and the row stretches it, and the bars keep a
+          // height of their own rather than a share of a stretched one.
           _MiniBars(values: period.dailyMinutes),
         ],
       ),
@@ -119,17 +123,27 @@ class PeriodCard extends StatelessWidget {
 
 /// The shape of a period, one thin bar per day. Older days sit to the right
 /// (RTL), so the newest day is where the eye lands.
+///
+/// A fixed height because the bento row stretches its tiles with
+/// The shape of a period, one thin bar per day. Older days sit to the right
+/// (RTL), so the newest day is where the eye lands.
+///
+/// A fixed height because the bento row stretches its tiles with
+/// `IntrinsicHeight`, which cannot measure a [LayoutBuilder] - and a
+/// flexible bar would only trade dead space for a card that stretches to
+/// fit whichever tile happened to be tallest.
 class _MiniBars extends StatelessWidget {
   const _MiniBars({required this.values});
 
   final List<double> values;
 
+  static const _barArea = 32.0;
   @override
   Widget build(BuildContext context) {
     final baseline = Theme.of(context).colorScheme.outlineVariant;
     if (values.isEmpty) {
       return Container(
-        height: 26,
+        height: _barArea,
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: baseline, width: 1)),
         ),
@@ -141,7 +155,7 @@ class _MiniBars extends StatelessWidget {
     }
     final spacing = values.length > 16 ? 2.0 : 4.0;
     return SizedBox(
-      height: 26,
+      height: _barArea,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -153,7 +167,10 @@ class _MiniBars extends StatelessWidget {
                 child: Container(
                   height: maxValue <= 0
                       ? 2
-                      : (2 + (values[i] / maxValue) * 24).clamp(2.0, 26.0),
+                      : (2 + (values[i] / maxValue) * (_barArea - 2)).clamp(
+                          2.0,
+                          _barArea,
+                        ),
                   decoration: BoxDecoration(
                     color: values[i] > 0
                         ? ChartColors.teal

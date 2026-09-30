@@ -385,23 +385,34 @@ class _ChartPair extends StatelessWidget {
   final Widget right;
 
   /// Below this the two charts stop fitting side by side and reading as a pair.
-  static const _sideBySide = 900;
+  /// 880 is roughly 700px of content after the 300px sidebar - below that a
+  /// chart is narrower than a chart should be and the pair stacks.
+  static const _sideBySide = 880;
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.sizeOf(context).width < _sideBySide) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [left, const SizedBox(height: 12), right],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: left),
-        const SizedBox(width: 12),
-        Expanded(child: right),
-      ],
+    // Measured on the card's own width, not the window's: the page sits beside
+    // a 300px sidebar, so a 1400px window only has 1100px of content and
+    // deciding from the window kept the charts side by side when they should
+    // have stacked.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final sideBySide = constraints.maxWidth >= _sideBySide;
+        if (!sideBySide) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [left, const SizedBox(height: 16), right],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: left),
+            const SizedBox(width: 16),
+            Expanded(child: right),
+          ],
+        );
+      },
     );
   }
 }

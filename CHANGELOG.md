@@ -8,66 +8,77 @@ shipped in a release build.
 
 ### Fixed
 
+- **The hourly chart's y axis was inverted** - 0, half and max were mapped
+  onto `Alignment -1 / -0.5 / 0`, so the largest label sat in the *middle* of
+  the plot, all three gridlines bunched into the top half, and the mean line
+  (drawn against the centre) put a 4-minute mean next to the 30-50 band -
+  while the bars themselves grew from the floor. Now `-1 + step * 2`, with
+  the mean at `1 - 2 * share`.
+- **Heatmap weekday letters missed their columns** - the header spanned the
+  card while the grid was centred and capped at 44px per cell, so on a wide
+  card every letter sat off by the leftover margin and only the middle one
+  lined up. Header and grid now share one `LayoutBuilder`.
+- **The forecast treated today as a finished day** - an in-progress day read
+  as the "slowest day" and pulled the mean down with it, so the cautious
+  scenario sat flat and the fan started under the user's real level. Every
+  pace is now measured on completed days only.
 - **The heatmap rendered an empty grid** - a day's share of the busiest day
   was computed in minutes and then divided by a busiest figure held in
-  seconds, so every cell scored 1/60th of its real weight, fell below the
-  first threshold and painted as an untouched day. A full study week looked
-  identical to an empty one. Both sides are in seconds now, the lowest step
-  is visibly above the empty fill, and the busiest day prints its minutes.
+  seconds, so every cell scored 1/60th of its real weight and painted as an
+  untouched day. A full study week looked identical to an empty one.
+- **تداوم ۹۰روزه showed 0% beside 27 active days** - a coefficient of
+  variation over every day in the window, including the idle ones, bottoms
+  out in the normal case. Below a week of history it now reads
+  «داده کافی نیست» rather than scoring noise.
+- **An all-clear tile wore the warning icon** - «درس‌های در خطر» showed a red
+  triangle next to «همه امن». Risk lives in the sticky bar, where the icon
+  follows the count.
+- **Period cards did not state their window** - «این ماه» is a month-to-date
+  and can exceed the dashboard's 28-day window, which read as a contradiction
+  beside the window total. Each card now says how many days it covers.
 - **Charts were cropped or padded to a fixed 320px** - the hourly chart was
-  cut off mid-axis because its own header, page chips and plot need more than
-  the constant, while the heatmap sat above ~100px of dead space. Cards now
+  cut off mid-axis while the heatmap sat above ~100px of dead space. Cards
   take their natural height, and the tests scroll every band into view
-  because slivers below the fold are never laid out otherwise - which is why
+  because slivers below the fold are never laid out otherwise - which is how
   the clipping reached a release build with a green suite.
 - **Duplicate chart titles** - the cards printed «ساعات مطالعه» above a chart
-  that already printed «ساعات مطالعه در روز». Cards no longer carry a title;
-  each chart owns its own.
+  that already printed «ساعات مطالعه در روز». Cards no longer carry a title.
 - **Ragged number tiles** - the bento was a `Wrap`, so tiles in one row had
   different heights and the short ones looked padded. Rows are laid out
   explicitly now and tiles in a row share the tallest one's height.
-- **Forecast fan read effort backwards** - the history was a *cumulative*
-  line, so a 241-minute day only showed up as a steep slope while a
-  120-minute day drawn higher on the page looked like more study. The
-  history is now one column per day at that day's own minutes, and the fan
-  plus the goal line share the same per-day scale. The goal line was a
-  3-day total drawn against per-day data, so it could never line up with
-  anything; it is the daily goal now, with a dot marking the days that
-  cleared it. Scrubbing a day reports that day's minutes and review count
-  instead of a running total.
-- **Heatmap was scoped by the range selector** - a 7-day window could only
-  ever fill 7 of the 28 cells. It is always the last 4 weeks now, fed by
-  the 90-day activity query and labelled «۴ هفتهٔ اخیر، مستقل از بازه».
-  Cells are capped at 44px and centred so a wide card no longer stretches
-  them past the card height, and the screen-reader summary counts the
-  painted 28 days rather than the feed length.
-- **Pinned band headers were see-through** - the fade meant content showed
-  through a pinned header. They are opaque now, and each band is a
-  `SliverMainAxisGroup` so a header can only ever be pinned over its own
-  band.
 
 ### Changed
 
-- **The today hero card is gone** - it repeated the HUD's running total,
-  goal and review count at three times the size, and the «شروع اولین مرور
-  امروز» button stretched the band it lived in. Today and the goal are read
-  off the HUD; the band list starts at the rhythms.
-- **The lesson time radar is back** in place of the stacked share bar, which
-  left most of its card empty. The lesson table beside it keeps the two
-  columns the radar carried (سهم, آخرین مرور) under a labelled header row.
-- **The توزیع band is last on the page** - it is the drill-down, and it was
-  pushing the numbers band below the fold.
-- Minutes are formatted in minutes everywhere they are read against a
-  daily goal (`۶۲ از ۲۵۰ دقیقه`), never as `۳۷۲۰ث`; new `faMinutes`.
-- Range labels name their own window (`۷ روز اخیر` … `کل دوره`), tile labels
-  follow one set of words (`رکورد ۹۰ روز اخیر`, `تداوم ۹۰روزه`, `اکنون`),
-  and the footnote says plainly which numbers follow the selector.
-- The HUD carries three facts (streak record, best hour, at-risk) instead of
-  four.
-- The `·` separator is one shared constant (`kMiddleDot`) instead of a
-  literal in eleven files.
-- Card padding and title spacing tightened so the bands give back the
-  vertical space the charts need.
+- **Palette rebuilt around one rule**: teal is study data, amber is
+  today/peak/goal, green and red are status, indigo is interactive chrome
+  only. Cards are white on a `#F5F6FA` page separated by a hairline border
+  rather than by a tint - the grey-green surface family on a lavender page
+  is what made the palette read as mud.
+- **Text greys are measured, not seeded** - 16.2 / 6.3 / 4.8:1 for primary,
+  secondary and caption. The seed-derived grey measured ~2.9:1, under the
+  4.5:1 floor.
+- **The heatmap is five literal steps**, not one teal at five opacities: an
+  alpha ramp bottoms out into the card, so every studied cell ended up the
+  same tint and the grid said nothing about how much.
+- **Nothing is set below 12px** (was 11px) and band titles are 20px against
+  card titles at 16px; they were 17 and 17, which is not a distinction.
+- **The HUD and the range selector are one pinned 56px row** instead of three
+  stacked strips, and it measures its own width rather than the window's - the
+  page sits beside a 300px sidebar.
+- **One fact, one home** - the peak-hour, risk and streak tiles left the
+  numbers band; the sticky bar owns them. Two new tiles replace them:
+  average session and average active day.
+- **The numbers band leads the page** and the window caption on every band
+  header is gone with the selector above it.
+- Breakpoints read the *content* width: a 1400px window has 1100px of content
+  next to the sidebar, and deciding from the window kept the charts side by
+  side when they should have stacked.
+- The sidebar says what its selection does: choosing a lesson drives the
+  review tab, and the statistics page is account-wide.
+- The fan's x axis prints the day of the month rather than single weekday
+  letters - «ج» and «چ» differ by one dot at that size.
+- The goal ring carries its unit («۲۵٪»); Σ and ⬆ were text glyphs and are now
+  icons; the decorative dashed rule is gone.
 
 ### Added
 
@@ -88,7 +99,7 @@ shipped in a release build.
   top as their section is open, so the reader always knows which chapter
   they are in. Each band is a `SliverMainAxisGroup`, so a header can never
   pin over another band's content.
-- **Type scale** for the page - one scale from 44px hero to 11px axis
+- **Type scale** for the page - one scale from 44px hero to 12px axis
   ticks, so seventeen elements stop sharing a single visual voice.
 - **Minutes inside heatmap cells** on the busiest days, so a light day reads
   as a number and not only as a tint.
@@ -104,22 +115,28 @@ shipped in a release build.
 - Hourly bars gained a y-axis with round gridlines and a **mean-hour
   reference line**, so "peak hour" is a comparison instead of a superlative.
 - Forecast fan draws **per-day columns** with the three projected paces on
-  the same axis, plus the daily-goal reference line and weekday letters on
-  the x-axis; its instructional caption is gone (the axis labels the axis).
+  the same axis, plus the daily-goal reference line; its instructional
+  caption is gone (the axis labels the axis).
 - `dailyActivity` now loads 90 days (one indexed query) so the 3-month
   window and the month-to-date comparison have history behind them, and it
   is bucketed against the view model's clock rather than the wall clock.
 - Tile accents come from an explicit `StatRole` instead of matching Persian
   substrings in the label - renaming a tile can no longer silently change
   its colour.
+- Minutes are formatted in minutes wherever they are read against a daily
+  goal, never as `۳۷۲۰ث`; the `·` separator is one shared constant.
 
 ### Removed
 
 - The pulse strip, the standalone «today» period tile, the duplicated streak
   tile, the scope-less «ن نسبت به هفتهٔ قبل» tile, the fan's teaching
   caption, and the big «تمرکز امروز» hero card. No data was dropped: the
-  streak now rides the HUD record's caption, the week-over-week delta moved
-  onto the week card, and today's total and goal live in the HUD.
+  week-over-week delta moved onto the week card, and today's total and goal
+  live in the sticky bar.
+- The peak-hour, risk and streak **tiles** in the numbers band - each is now
+  stated once, in the sticky bar, instead of twice on the same screen.
+- The stacked share bar that briefly replaced the radar. The radar is back,
+  and the lesson table keeps the two columns it carried.
 
 ## [1.5.14+34] - deep review hardening (phases 0-4)
 

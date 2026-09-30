@@ -318,6 +318,23 @@ void main() {
     );
   });
 
+  test('the goal sits inside the plot, so a column can be compared with it', () {
+    // If the goal line were drawn above yMax the reader could not tell whether
+    // a bar cleared it - which is the only reason the line is there.
+    final days = sampleDays();
+    final geo = FanChartGeometry(
+      data: FanChartData(days: days, horizonDays: 3, dailyGoalMinutes: 200),
+      size: const Size(600, 210),
+    );
+    final goalY = geo.y(200);
+
+    expect(goalY, greaterThanOrEqualTo(FanChartGeometry.padTop.toDouble()));
+    expect(goalY, lessThanOrEqualTo(geo.baseY));
+    // The busiest day clears the top of the plot, so the goal is not the
+    // ceiling it was accidentally being read as.
+    expect(geo.y(200), lessThan(geo.barTop(3)));
+  });
+
   test('every drawn column is proportional to that day own minutes', () {
     // Height tracks one day's minutes, not a running total.
     final geo = geometry(const Size(600, 210));

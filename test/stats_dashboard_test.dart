@@ -510,6 +510,64 @@ void main() {
       expect(find.text('کل زمان مطالعه'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('renders without overflow at 900x600, the minimum', (
+      tester,
+    ) async {
+      await pumpTab(tester, size: const Size(900, 600));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(HudBar), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Windows display scaling', () {
+    // 125% and 150% are where small type stops being readable and fixed
+    // heights start to clip. The device pixel ratio is the honest simulation:
+    // the logical viewport shrinks exactly as Windows shrinks it.
+    for (final scale in [1.25, 1.5]) {
+      testWidgets('everything lays out at ${(scale * 100).round()}%', (
+        tester,
+      ) async {
+        const physical = Size(1920, 1080);
+        tester.view.devicePixelRatio = scale;
+        tester.view.physicalSize = physical;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatisticsTab(
+                stats: stats,
+                dailyActivity: const [],
+                sessionDigests: digestsAt(today),
+                lessons: lessons,
+                insights: insights,
+                dailyGoalMinutes: 250,
+                now: today,
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+
+        // Walk the whole page: an unbuilt sliver cannot overflow, so a band
+        // that only ever got measured on the first screen proves nothing.
+        for (var step = 0; step < 16; step++) {
+          await tester.drag(
+            find.byType(Scrollable).first,
+            const Offset(0, -300),
+          );
+          await tester.pump();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'step $step at ${(scale * 100).round()}%',
+          );
+        }
+      });
+    }
   });
 
   group('every band lays out without overflowing', () {

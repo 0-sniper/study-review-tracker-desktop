@@ -94,10 +94,12 @@ class StatTile extends StatelessWidget {
     final series = spark;
 
     final body = Padding(
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      // Stretched, not min: a tile in a bento row shares that row's height, and
+      // `mainAxisSize.min` left a bare band under the shorter ones. The
+      // sparkline takes the slack, which is exactly the thing worth growing.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
@@ -144,14 +146,25 @@ class StatTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ],
-          if (series != null) ...[
-            const SizedBox(height: 10),
-            StatSparkline(
-              values: series,
-              color: sparkColor ?? accent,
-              height: lead ? 46 : 28,
+          if (series != null)
+            // The sparkline absorbs whatever height the row has left, so a
+            // short tile next to a tall one grows its chart instead of
+            // leaving an empty strip.
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: StatSparkline(
+                  values: series,
+                  color: sparkColor ?? accent,
+                  height: lead ? 46 : 28,
+                ),
+              ),
             ),
-          ],
+          if (series == null)
+            // No sparkline to grow: let the caption sit on the bottom edge so
+            // a stretched tile still reads as a card rather than as a box
+            // with text at the top.
+            const Spacer(),
         ],
       ),
     );

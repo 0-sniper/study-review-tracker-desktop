@@ -53,7 +53,7 @@ class _LessonSidebarState extends State<LessonSidebar> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -80,6 +80,19 @@ class _LessonSidebarState extends State<LessonSidebar> {
                 visualDensity: VisualDensity.compact,
               ),
             ],
+          ),
+        ),
+        // The sidebar selection picks which lesson the *review* tab works on.
+        // The statistics page is deliberately account-wide, and this line is
+        // how a reader learns that instead of wondering why the highlighted
+        // lesson's figures do not match the page beside it.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          child: Text(
+            'انتخاب درس فقط روی صفحهٔ مرور اثر دارد؛ آمار برای همهٔ درس‌هاست.',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
         Expanded(

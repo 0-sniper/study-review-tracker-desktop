@@ -353,17 +353,19 @@ class _FanPainter extends CustomPainter {
       );
     }
 
-    // X axis: one weekday letter per column, so the week is legible as a
-    // calendar instead of an anonymous slope. Only the last letter and
-    // "now" carry weight.
+    // X axis: the day of the month under each column, so the week reads as a
+    // calendar instead of an anonymous slope. Single weekday letters were
+    // unreadable at this size - «ج» and «چ» differ by one dot, and so do «ش»,
+    // «س» and «ی» - and the last column's letter duplicated the «امروز» mark
+    // sitting next to it. Only the last number carries weight.
     for (var i = 0; i < data.dailyMinutes.length; i++) {
       final isLast = i == data.dailyMinutes.length - 1;
       _text(
         canvas,
-        faWeekdayLetter(dayDates[i]),
+        faNum(dayDates[i].day),
         at: Offset(geo.historyX(i), geo.baseY + 12),
         align: TextAlign.center,
-        size: 9.5,
+        size: 10,
         weight: isLast ? FontWeight.w800 : FontWeight.w500,
         color: isLast ? _historyColor : null,
       );
