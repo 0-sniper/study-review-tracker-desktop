@@ -25,11 +25,61 @@ class AppGradients {
 class ChartColors {
   const ChartColors._();
 
-  /// Trend line, heatmap cells, area fill.
+  /// Trend line, heatmap cells, area fill, and every "this is study data"
+  /// mark. Teal means data and nothing else.
   static const Color teal = Color(0xFF0F766E);
 
   /// Average reference line - lighter so it sits behind the data.
   static const Color tealBright = Color(0xFF4B9A8F);
+
+  /// The heatmap ramp, five steps from untouched to a full study day.
+  ///
+  /// It used to be one alpha ramp over a single teal, which made every
+  /// studied cell look the same on a light card - the grid said "you
+  /// studied" and nothing about how much. Five literal steps also survive a
+  /// theme change, and the darkest step is the same [teal] the charts use.
+  static const List<Color> heatmapRamp = [
+    Color(0xFFE9EDF3), // untouched: a hair off the card, so the grid reads
+    Color(0xFFBFE0DA), // a light day
+    Color(0xFF7CC1B6), // a steady day
+    Color(0xFF3E9E93), // a heavy day
+    Color(0xFF0F766E), // the busiest day in the window
+  ];
+
+  /// Today, peak, and the goal line. Amber means "right now, and where you
+  /// are aiming" - never a second data colour.
+  static const Color amber = Color(0xFFC2620A);
+
+  /// Up and down deltas.
+  static const Color positive = Color(0xFF3F7A3A);
+
+  /// At-risk, destructive.
+  static const Color negative = Color(0xFFB3354A);
+
+  /// Selected and interactive chrome only - the range selector, the focused
+  /// chip. Indigo must never appear inside a data visual.
+  static const Color interactive = Color(0xFF4A55A2);
+}
+
+/// The page's neutral text ramp, by role rather than by "grey N".
+///
+/// The seed-derived `onSurfaceVariant` measured ~2.9:1 against the light
+/// surface, well under the 4.5:1 floor, which is why axis labels and
+/// captions read as smudges. These are the measured pairs.
+class AppText {
+  const AppText._();
+
+  /// Headings and figures. 16.2:1 on the light surface.
+  static const Color primaryLight = Color(0xFF1B2030);
+  static const Color primaryDark = Color(0xFFEDEFF5);
+
+  /// Labels, secondary copy. 6.3:1.
+  static const Color secondaryLight = Color(0xFF566072);
+  static const Color secondaryDark = Color(0xFFAEB6C8);
+
+  /// Axis ticks, units, captions. 4.8:1 - the floor, not a preference.
+  static const Color mutedLight = Color(0xFF6A7385);
+  static const Color mutedDark = Color(0xFF949DB2);
 }
 
 const Color _seedColor = Color(0xFF3F5AC2);
@@ -64,24 +114,30 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
     seedColor: _seedColor,
     brightness: brightness,
   );
-  // Light surfaces stay near-neutral on purpose: the amber experiment
-  // proved a strongly tinted surface family muddies the page. Dark mode
-  // keeps the seed's own tinted surfaces - that teal-on-dark-teal harmony
-  // is exactly what gave the old theme its luminous night feel, and the
-  // indigo seed glows the same way on its own tinted night surfaces.
+  // Light surfaces: the page is a cool near-white and every card is plain
+  // white, separated by a hairline border rather than by a tint. The tinted
+  // surface family (F1F4F1 and friends) put a grey-green card on a lavender
+  // page, which is what made the palette read as mud.
   final colorScheme = brightness == Brightness.light
       ? seedScheme.copyWith(
-          surface: const Color(0xFFFAFBFA),
-          surfaceDim: const Color(0xFFE2E6E2),
+          surface: const Color(0xFFF5F6FA),
+          surfaceDim: const Color(0xFFEFF1F6),
           surfaceBright: const Color(0xFFFFFFFF),
           surfaceContainerLowest: const Color(0xFFFFFFFF),
-          surfaceContainerLow: const Color(0xFFF1F4F1),
-          surfaceContainer: const Color(0xFFECEFEC),
-          surfaceContainerHigh: const Color(0xFFE3E8E4),
-          surfaceContainerHighest: const Color(0xFFD8DED9),
-          outlineVariant: const Color(0xFFC3CAC4),
+          // Cards. White, not tinted: elevation is the border's job.
+          surfaceContainerLow: const Color(0xFFFFFFFF),
+          surfaceContainer: const Color(0xFFFFFFFF),
+          surfaceContainerHigh: const Color(0xFFFAFBFD),
+          surfaceContainerHighest: const Color(0xFFF1F3F8),
+          onSurface: AppText.primaryLight,
+          onSurfaceVariant: AppText.secondaryLight,
+          outline: const Color(0xFFB9C0CE),
+          outlineVariant: const Color(0xFFE3E6EE),
         )
-      : seedScheme;
+      : seedScheme.copyWith(
+          onSurface: AppText.primaryDark,
+          onSurfaceVariant: AppText.secondaryDark,
+        );
   final textTheme = _buildTextTheme(colorScheme);
 
   return ThemeData(

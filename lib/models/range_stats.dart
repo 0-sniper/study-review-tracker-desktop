@@ -8,18 +8,24 @@ import '../utils/time_utils.dart';
 
 /// Which window the statistics dashboard is showing.
 enum StatsRange {
-  week(7, '۷ روز اخیر'),
-  month(28, '۲۸ روز اخیر'),
-  quarter(90, '۹۰ روز اخیر'),
-  all(null, 'کل دوره');
+  week(7, '۷ روز اخیر', '۷ روز'),
+  month(28, '۲۸ روز اخیر', '۲۸ روز'),
+  quarter(90, '۹۰ روز اخیر', '۹۰ روز'),
+  all(null, 'کل دوره', 'کل');
 
-  const StatsRange(this.days, this.label);
+  const StatsRange(this.days, this.label, this.shortLabel);
 
   /// Calendar days back from today, or null for "everything".
   final int? days;
 
-  /// Persian label shown on the selector chip.
+  /// Persian label for prose: a sentence about this window reads «۲۸ روز
+  /// اخیر» rather than a bare «۲۸ روز».
   final String label;
+
+  /// The selector chip's label. The full form does not fit four chips plus
+  /// the facts in one sticky row, and «۷ روز» in a chip is unambiguous
+  /// because the chip *is* the window control.
+  final String shortLabel;
 
   /// Default window: four weeks reads as "the recent past" and keeps the
   /// weekly comparison meaningful.

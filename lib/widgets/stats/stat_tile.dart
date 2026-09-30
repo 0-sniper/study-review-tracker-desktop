@@ -6,6 +6,10 @@ import '../common/stat_sparkline.dart';
 import 'lesson_detail_sheet.dart';
 import 'stats_type.dart';
 
+/// An icon badge in a tile's tint, at a fixed opacity. Every tile wears the
+/// same one so a row of badges reads as a row, not as eight coloured dots.
+const double kBadgeTint = 0.13;
+
 /// The four roles a statistics tile may carry.
 ///
 /// The old page derived its accent colour by matching Persian substrings in
@@ -14,15 +18,20 @@ import 'stats_type.dart';
 enum StatRole { total, time, reviews, lesson, rhythm, goal, risk, neutral }
 
 extension StatRoleStyle on StatRole {
+  /// One rule: teal is the study-data colour, amber is now/peak/goal, green
+  /// and red are status, indigo is interactive chrome. A tile's icon badge
+  /// used to take the role's full-strength accent, so the page carried eight
+  /// unrelated hues and none of them meant anything; roles that only differ
+  /// in *kind* share the neutral so the eye reads them as a group.
   Color get accent => switch (this) {
         StatRole.total => ChartColors.teal,
-        StatRole.time => const Color(0xFF0E8A83),
-        StatRole.reviews => const Color(0xFFDE8A2E),
-        StatRole.lesson => const Color(0xFF4C7D3B),
-        StatRole.rhythm => const Color(0xFF7455B5),
-        StatRole.goal => const Color(0xFF3C79AA),
-        StatRole.risk => const Color(0xFFC25767),
-        StatRole.neutral => const Color(0xFF64706B),
+        StatRole.time => ChartColors.teal,
+        StatRole.reviews => ChartColors.teal,
+        StatRole.lesson => ChartColors.teal,
+        StatRole.rhythm => ChartColors.interactive,
+        StatRole.goal => ChartColors.interactive,
+        StatRole.risk => ChartColors.negative,
+        StatRole.neutral => AppText.mutedLight,
       };
 
   IconData get icon => switch (this) {

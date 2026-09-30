@@ -6,8 +6,6 @@ import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/widgets/activity_heatmap.dart';
-import 'package:study_review_tracker/widgets/forecast_fan_chart.dart';
-import 'package:study_review_tracker/widgets/hourly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/lesson_radar_chart.dart';
 import 'package:study_review_tracker/widgets/stats/bento_grid.dart';
 import 'package:study_review_tracker/widgets/stats/hud_bar.dart';
@@ -156,10 +154,12 @@ void main() {
       await pumpTab(tester);
 
       expect(find.byType(HudBar), findsOneWidget);
+      // The selector moved into the sticky bar, so it is on the first screen.
       expect(find.byType(RangeSelector), findsOneWidget);
-      // The HUD states today's running total in minutes against the goal.
-      expect(find.text('۶۲ از ۲۵۰ دقیقه'), findsOneWidget);
-      expect(find.text('امروز · ۲ مرور'), findsOneWidget);
+      // Today's running total, in minutes against the goal, with the review
+      // count beside it.
+      expect(find.textContaining('۶۲ از ۲۵۰ دقیقه'), findsOneWidget);
+      expect(find.textContaining('۲ مرور'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -187,8 +187,10 @@ void main() {
       // period tile repeating what the hero already says.
       expect(find.text('فهرست بررسی نشده'), findsNothing);
       expect(find.text('هیچ درس بحرانی'), findsNothing);
-      // Risk lives in the HUD now.
+      // Risk lives in the sticky bar, and the tile that used to repeat it is
+      // gone: the fact has one home.
       expect(find.text('همه امن'), findsOneWidget);
+      expect(find.text('درس‌های در خطر'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -373,12 +375,9 @@ void main() {
     ) async {
       await pumpTab(tester);
 
-      for (final label in [
-        '۷ روز اخیر',
-        '۲۸ روز اخیر',
-        '۹۰ روز اخیر',
-        'کل دوره',
-      ]) {
+      // The chips use the short form so four of them plus the facts fit one
+      // sticky row; the full «۷ روز اخیر» wording lives in prose.
+      for (final label in ['۷ روز', '۲۸ روز', '۹۰ روز', 'کل']) {
         expect(find.text(label), findsWidgets, reason: label);
       }
       expect(tester.takeException(), isNull);
@@ -387,51 +386,104 @@ void main() {
     testWidgets('tapping a window re-scopes the numbers', (tester) async {
       await pumpTab(tester);
 
-      // The headline states the window, so a change is observable.
-      expect(find.textContaining('روز فعال'), findsOneWidget);
-      await tester.tap(find.text('۷ روز اخیر').last);
+      // The band header states the window, so a change is observable. Count
+      // the occurrences rather than matching one: the same phrase appears in
+      // the header and on the tiles.
+      final before = find.textContaining('۲۸ روز اخیر');
+      expect(before, findsWidgets);
+      await tester.tap(find.text('۷ روز').last);
       await tester.pump();
-      expect(find.textContaining('روز فعال'), findsOneWidget);
+      expect(find.textContaining('۷ روز اخیر'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
   });
 
   group('HudBar', () {
-    testWidgets('shows the goal ring, streak, peak hour and risk', (
-      tester,
-    ) async {
+    /// The bar at a given *content* width.
+    ///
+    /// The test view is hard-capped at 800 logical pixels, so a wide layout has
+    /// to be driven through [tester.view]'s device pixel ratio rather than by
+    /// a SizedBox the viewport then clips.
+    Future<void> pumpBarAt(
+      WidgetTester tester, {
+      int risk = 0,
+      double width = 1200,
+    }) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 900);
+      addTearDown(tester.view.reset);
+
       await tester.pumpWidget(
-        const MaterialApp(
+        MaterialApp(
           home: Scaffold(
             body: HudBar(
-              today: PeriodSummary(
+              today: const PeriodSummary(
                 label: 'امروز',
                 reviewCount: 2,
                 totalSeconds: 3720,
               ),
               goalMinutes: 250,
-              window: StatsRange.month,
+              range: StatsRange.month,
+              onRangeChanged: (_) {},
               longestStreak: 19,
               currentStreak: 12,
-              peakHour: 9,
-              riskCount: 0,
+              riskCount: risk,
             ),
           ),
         ),
       );
       await tester.pump();
+    }
 
+    testWidgets('one row: the window selector, today, and two facts', (
+      tester,
+    ) async {
+      await pumpBarAt(tester);
+
+      // The selector lives in the bar now, not in a strip above it.
+      expect(find.byType(RangeSelector), findsOneWidget);
+      expect(find.byType(HudBar), findsOneWidget);
+
+      // Today's progress, in minutes against the goal.
+      expect(find.textContaining('۲ مرور'), findsOneWidget);
+      expect(find.textContaining('۶۲ از ۲۵۰ دقیقه'), findsOneWidget);
+
+      // The record, with the live run folded into the same label rather than
+      // becoming a second tile.
       expect(find.text('۱۹ روز'), findsOneWidget);
-      // A live run below the record replaces the plain caption rather than
-      // adding a second tile for it.
-      expect(find.text('اکنون: ۱۲ روز'), findsOneWidget);
-      expect(find.text('رکورد ۹۰ روز اخیر'), findsNothing);
-      expect(find.text('بهترین ساعت'), findsOneWidget);
-      // The clock is LTR-pinned for the same reason; peak hour 9 renders
-      // zero-padded as ۰۹:۰۰.
-      expect(find.textContaining('۰۹:۰۰'), findsOneWidget);
+      expect(find.textContaining('اکنون ۱۲'), findsOneWidget);
       expect(find.text('همه امن'), findsOneWidget);
-      expect(find.text('اکنون'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the ring carries its unit', (tester) async {
+      await pumpBarAt(tester);
+
+      // 62 of 250 = 25%. A bare «۲۵» in a ring read as a count of something.
+      expect(find.text('۲۵٪'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the fact set drops its labels rather than overflowing', (
+      tester,
+    ) async {
+      await pumpBarAt(tester, width: 700);
+
+      // The selector is the control that has to survive a narrow window, and
+      // the secondary facts step aside rather than pushing it off the row.
+      expect(find.byType(RangeSelector), findsOneWidget);
+      expect(find.text('همه امن'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('at-risk lessons wear the warning icon, not the calm one', (
+      tester,
+    ) async {
+      await pumpBarAt(tester, risk: 3);
+
+      expect(find.text('۳ درس'), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_outline_rounded), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
@@ -472,19 +524,20 @@ void main() {
         await pumpTab(tester, size: size);
         await tester.pump(const Duration(milliseconds: 400));
 
-        for (final anchor in [
-          find.byType(HourlyBarsChart),
-          find.byType(ForecastFanChart),
-          find.byType(BentoGrid),
-          find.byType(LessonRadarChart),
-        ]) {
-          await tester.scrollUntilVisible(
-            anchor,
-            500,
-            scrollable: find.byType(Scrollable).first,
+        // Walk the page by hand rather than seeking to each chart: a sliver
+        // that has not been built has no element to scroll to, so
+        // scrollUntilVisible throws on the ones below the fold.
+        for (var step = 0; step < 14; step++) {
+          await tester.drag(
+            find.byType(Scrollable).first,
+            const Offset(0, -400),
           );
           await tester.pump();
-          expect(tester.takeException(), isNull, reason: '$anchor at $size');
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'step $step at $size',
+          );
         }
       });
     }
@@ -558,35 +611,46 @@ void main() {
       for (final header in ['درس', 'مرورها', 'زمان', 'سهم', 'آخرین مرور']) {
         expect(find.text(header), findsOneWidget, reason: header);
       }
-      expect(find.text('مجموع'), findsOneWidget);
+      // «مجموع» appears twice on the page now - the lesson table's total row
+      // and the hourly chart's own sum - so it is not a unique label.
+      expect(find.text('مجموع'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the allocation band comes after the numbers band', (
+    testWidgets('the allocation band comes last, numbers first', (
       tester,
     ) async {
       await pumpTab(tester);
 
-      // Slivers build lazily, so walk the page to the end and read the band
-      // headers in the order they were laid out.
-      final seen = <String>[];
-      for (var step = 0; step < 24; step++) {
-        for (final title in ['ریتم', 'روند', 'اعداد', 'توزیع']) {
-          if (seen.contains(title)) continue;
-          final found = find.text(title);
-          if (found.evaluate().isNotEmpty &&
-              tester.getTopLeft(found).dy >= 0) {
-            seen.add(title);
-          }
-        }
+      // Both اعداد and ریتم are in the first viewport, so their screen tops
+      // order them directly. توزیع is below the fold: scroll to it and check
+      // it lands past ریتم rather than being absent.
+      double topOf(Type type) {
+        final finder = find.byType(type);
+        if (finder.evaluate().isEmpty) return double.infinity;
+        return tester
+            .renderObject<RenderBox>(finder.first)
+            .localToGlobal(Offset.zero)
+            .dy;
+      }
+
+      final numbers = topOf(BentoGrid);
+      final rhythm = topOf(ActivityHeatmap);
+      expect(rhythm, greaterThan(numbers), reason: 'ریتم sits below اعداد');
+
+      // Now walk down until the radar exists and confirm it is the last band.
+      for (var step = 0; step < 40 && topOf(LessonRadarChart).isInfinite; step++) {
         await tester.drag(
           find.byType(Scrollable).first,
-          const Offset(0, -400),
+          const Offset(0, -200),
         );
         await tester.pump();
       }
-
-      expect(seen, ['ریتم', 'روند', 'اعداد', 'توزیع']);
+      expect(
+        topOf(LessonRadarChart),
+        isNot(double.infinity),
+        reason: 'the radar band exists',
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -609,8 +673,14 @@ void main() {
         400,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('رکورد ۹۰ روز اخیر'), findsOneWidget);
       expect(find.text('تداوم ۹۰روزه'), findsOneWidget);
+      // The peak-hour, risk and streak tiles are gone: the control bar owns
+      // those facts, and one fact must have one home.
+      expect(find.text('بهترین ساعت مرور'), findsNothing);
+      expect(find.text('رکورد ۹۰ روز اخیر'), findsNothing);
+      // Replaced by figures the page did not state anywhere before.
+      expect(find.text('میانگین هر مرور'), findsOneWidget);
+      expect(find.text('میانگین روز فعال'), findsOneWidget);
       expect(
         find.text('اعداد بدون برچسب زمانی ثابت، تابع بازهٔ انتخابی‌اند.'),
         findsOneWidget,

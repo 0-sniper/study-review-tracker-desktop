@@ -18,7 +18,6 @@ import 'hud_bar.dart';
 import 'insight_tile.dart';
 import 'lesson_detail_sheet.dart';
 import 'period_card.dart';
-import 'range_selector.dart';
 import 'stat_tile.dart';
 import 'stats_type.dart';
 
@@ -161,37 +160,47 @@ class _StatisticsTabState extends State<StatisticsTab>
         child: CustomScrollView(
           controller: _scrollController,
           slivers: [
-            // --- HUD: one authoritative reading of right now -------------
-            SliverToBoxAdapter(
-              child: HudBar(
-                today: stats.today,
-                goalMinutes: widget.dailyGoalMinutes,
-                window: _range,
-                longestStreak: insights?.longestStreakDays ?? 0,
-                currentStreak: insights?.studyStreakDays ?? 0,
-                peakHour: rangeStats.peakHour,
-                riskCount: insights?.forgettingRiskLessons ?? 0,
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Row(
-                  children: [
-                    RangeSelector(
-                      range: _range,
-                      onChanged: _setRange,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        rangeStats.headline,
-                        style: StatsType.micro(context),
-                      ),
-                    ),
-                  ],
+            // --- Control bar: window selector + "right now", both sticky ---
+            // One pinned row instead of three stacked strips. It is a pinned
+            // sliver rather than plain chrome so the control that re-scopes
+            // the whole page never scrolls out of reach.
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _HudDelegate(
+                height: HudBar.height,
+                child: HudBar(
+                  today: stats.today,
+                  goalMinutes: widget.dailyGoalMinutes,
+                  range: _range,
+                  onRangeChanged: _setRange,
+                  longestStreak: insights?.longestStreakDays ?? 0,
+                  currentStreak: insights?.studyStreakDays ?? 0,
+                  riskCount: insights?.forgettingRiskLessons ?? 0,
                 ),
               ),
+            ),
+
+            // --- Numbers --------------------------------------------------
+            // First band: the headline figures are what the page is opened
+            // for. They used to sit third, below two charts.
+            SliverMainAxisGroup(
+              slivers: [
+                SliverBandHeader(
+                  icon: Icons.tag_rounded,
+                  title: 'اعداد',
+                  trailing: rangeStats.headline,
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                    child: _NumbersBand(
+                      rangeStats: rangeStats,
+                      insights: insights,
+                      onOpenLesson: (lesson) => _openDetail(rangeStats, lesson),
+                    ),
+                  ),
+                ),
+              ],
             ),
 
             // --- Rhythm ---------------------------------------------------
@@ -200,14 +209,13 @@ class _StatisticsTabState extends State<StatisticsTab>
             // fill a 4-week calendar, and scoping it would only blank cells.
             SliverMainAxisGroup(
               slivers: [
-                SliverBandHeader(
+                const SliverBandHeader(
                   icon: Icons.auto_graph_rounded,
                   title: 'ریتم',
-                  trailing: _range.label,
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                     child: _ChartPair(
                       left: _Card(
                         child: HourlyBarsChart(
@@ -227,14 +235,13 @@ class _StatisticsTabState extends State<StatisticsTab>
             // --- Trend ----------------------------------------------------
             SliverMainAxisGroup(
               slivers: [
-                SliverBandHeader(
+                const SliverBandHeader(
                   icon: Icons.show_chart_rounded,
                   title: 'روند',
-                  trailing: _range.label,
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                     child: _Card(
                       child: ForecastFanChart(
                         days: _trailing(rangeStats.dailySeries, 7),
@@ -246,40 +253,18 @@ class _StatisticsTabState extends State<StatisticsTab>
               ],
             ),
 
-            // --- Numbers --------------------------------------------------
-            SliverMainAxisGroup(
-              slivers: [
-                SliverBandHeader(
-                  icon: Icons.tag_rounded,
-                  title: 'اعداد',
-                  trailing: _range.label,
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: _NumbersBand(
-                      rangeStats: rangeStats,
-                      insights: insights,
-                      onOpenLesson: (lesson) => _openDetail(rangeStats, lesson),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
             // --- Allocation ----------------------------------------------
             // Last: it is the drill-down, and nothing after it should push it
             // off the first screen of the page.
             SliverMainAxisGroup(
               slivers: [
-                SliverBandHeader(
+                const SliverBandHeader(
                   icon: Icons.pie_chart_outline_rounded,
                   title: 'توزیع',
-                  trailing: _range.label,
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 160),
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 160),
                     child: _ChartPair(
                       left: _Card(
                         child: LessonRadarChart(
@@ -326,6 +311,35 @@ class _StatisticsTabState extends State<StatisticsTab>
             lastReviewed: lesson.lastReviewed?.toIso8601String(),
           ),
       ];
+}
+
+/// A fixed-extent pinned sliver for the control bar.
+///
+/// [SliverPersistentHeader] with equal min and max extents: the bar has one
+/// height and does not stretch or shrink while pinned.
+class _HudDelegate extends SliverPersistentHeaderDelegate {
+  _HudDelegate({required this.height, required this.child});
+
+  final double height;
+  final Widget child;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) =>
+      child;
+
+  @override
+  bool shouldRebuild(covariant _HudDelegate oldDelegate) =>
+      oldDelegate.height != height || oldDelegate.child != child;
 }
 
 /// A chart in one card. The chart owns its own title - every chart here
@@ -690,23 +704,11 @@ class _NumbersBand extends StatelessWidget {
             if (insights != null) ...[
               BentoTile(
                 child: InsightTile(
+                  // The streak record and the risk count live in the sticky
+                  // control bar now. They used to appear here *and* there,
+                  // which is two homes for one fact and two chances for them
+                  // to disagree.
                   role: StatRole.rhythm,
-                  label: 'رکورد ۹۰ روز اخیر',
-                  value: '${faNum(insights!.longestStreakDays)} روز',
-                  caption:
-                      insights!.studyStreakDays < insights!.longestStreakDays
-                          ? 'اکنون ${faNum(insights!.studyStreakDays)} روز'
-                          : null,
-                  fraction: insights!.longestStreakDays == 0
-                      ? 0
-                      : (insights!.studyStreakDays /
-                              insights!.longestStreakDays)
-                          .clamp(0.0, 1.0),
-                ),
-              ),
-              BentoTile(
-                child: InsightTile(
-                  role: StatRole.goal,
                   label: 'تداوم ۹۰روزه',
                   // A consistency score built from a coefficient of variation
                   // over *every* day in the window reads 0% whenever there is
@@ -725,27 +727,20 @@ class _NumbersBand extends StatelessWidget {
               BentoTile(
                 child: InsightTile(
                   role: StatRole.time,
-                  label: 'بهترین ساعت مرور',
-                  value: rangeStats.peakHour == null
+                  label: 'میانگین هر مرور',
+                  value: rangeStats.averageSessionSeconds <= 0
                       ? '—'
-                      : ltr(
-                          '${toPersianDigits(rangeStats.peakHour!.toString().padLeft(2, '0'))}:۰۰',
-                        ),
+                      : '${faNum((rangeStats.averageSessionSeconds / 60).round())} دقیقه',
                 ),
               ),
               BentoTile(
                 child: InsightTile(
-                  // All-clear must not wear the warning icon: the role
-                  // carries the accent, and an "at risk" tile showing a red
-                  // triangle next to «همه امن» is the app contradicting
-                  // itself. The role flips to `time` when there is no risk.
-                  role: insights!.forgettingRiskLessons > 0
-                      ? StatRole.risk
-                      : StatRole.total,
-                  label: 'درس‌های در خطر',
-                  value: insights!.forgettingRiskLessons == 0
-                      ? 'همه امن'
-                      : '${faNum(insights!.forgettingRiskLessons)} درس',
+                  role: StatRole.reviews,
+                  label: 'میانگین روز فعال',
+                  value: rangeStats.activeDays == 0
+                      ? '—'
+                      : '${faNum((rangeStats.averageDailySeconds / 60).round())} دقیقه',
+                  caption: '${faNum(rangeStats.activeDays)} روز فعال',
                 ),
               ),
             ],

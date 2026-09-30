@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/app_theme.dart';
 import 'stats_type.dart';
 
 /// A band title that pins to the top of the viewport while its section is
@@ -20,11 +21,17 @@ class BandHeader extends StatelessWidget {
   final IconData icon;
   final String title;
 
-  /// A short scope note on the inline end - the window the band's numbers
-  /// belong to, so no card has to say it twice.
-  final String trailing;
+  /// A short scope note on the inline end. Optional: the window is a global
+  /// choice made in the sticky control bar, so repeating it on every band
+  /// header was four copies of one fact. Only a band that is scoped
+  /// differently from the selector (the heatmap, which is always four weeks)
+  /// needs to say so.
+  final String? trailing;
 
-  static const double height = 46;
+  /// 48, not 46: the title stepped up to 20px and the caption to 12px, and
+  /// the row has to hold both on one line without clipping at 150% scaling.
+  /// Every value here is a multiple of 8 (the page's spacing grid).
+  static const double height = 48;
 
   @override
   Widget build(BuildContext context) {
@@ -37,19 +44,23 @@ class BandHeader extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 26,
-            height: 26,
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
-              color: colors.primary.withValues(alpha: 0.12),
+              // Indigo is interactive chrome only, and a band header is a
+              // wayfinding mark rather than a wayfinding control.
+              color: ChartColors.interactive.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, size: 15, color: colors.primary),
+            child: Icon(icon, size: 16, color: ChartColors.interactive),
           ),
-          const SizedBox(width: 9),
-          Text(title, style: StatsType.chartTitle(context)),
-          const SizedBox(width: 10),
-          Text(trailing, style: StatsType.micro(context)),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
+          Text(title, style: StatsType.bandTitle(context)),
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
+            Text(trailing!, style: StatsType.micro(context, muted: true)),
+          ],
+          const SizedBox(width: 16),
           Expanded(
             child: Container(
               height: 1.5,
@@ -79,12 +90,12 @@ class SliverBandHeader extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.trailing,
+    this.trailing,
   });
 
   final IconData icon;
   final String title;
-  final String trailing;
+  final String? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -104,13 +115,13 @@ class _BandHeaderDelegate extends SliverPersistentHeaderDelegate {
   _BandHeaderDelegate({
     required this.icon,
     required this.title,
-    required this.trailing,
+    this.trailing,
     required this.theme,
   });
 
   final IconData icon;
   final String title;
-  final String trailing;
+  final String? trailing;
   final Brightness theme;
 
   @override

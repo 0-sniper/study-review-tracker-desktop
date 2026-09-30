@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/statistics.dart';
+import 'package:study_review_tracker/theme/app_theme.dart';
 import 'package:study_review_tracker/widgets/activity_heatmap.dart';
 
 /// The heatmap is a calendar now: seven weekday columns, one week per row.
@@ -176,6 +177,10 @@ void main() {
   /// happening to be the maximum.
   const busiestMinutes = 180;
 
+  /// The ramp position of the cell for [date], 0 for an untouched day.
+  int stepOfDay(WidgetTester tester, DateTime date) =>
+      ChartColors.heatmapRamp.indexOf(fillOfDay(tester, date));
+
   /// A 28-day window with one heavy day setting the scale and one measured
   /// day carrying [minutes].
   List<DailyActivity> windowWithMeasuredDay(int minutes) {
@@ -242,17 +247,39 @@ void main() {
   ) async {
     // The ramp has to order the days rather than putting them all on one step.
     final measured = newest.subtract(const Duration(days: 2));
-    final alphas = <double>[];
+    final steps = <int>[];
     // 10, 90 and 150 minutes against a 180-minute busiest day land on three
     // different steps of the ramp (0.06, 0.50 and 0.83 of the busiest).
     for (final minutes in [10, 90, 150]) {
       await tester.pumpWidget(heatmapAt(windowWithMeasuredDay(minutes)));
       await tester.pumpAndSettle();
-      alphas.add(fillOfDay(tester, measured).a);
+      steps.add(stepOfDay(tester, measured));
     }
 
-    expect(alphas[2], greaterThan(alphas[1]), reason: '150 min vs 90 min');
-    expect(alphas[1], greaterThan(alphas[0]), reason: '90 min vs 10 min');
+    expect(steps[2], greaterThan(steps[1]), reason: '150 min vs 90 min');
+    expect(steps[1], greaterThan(steps[0]), reason: '90 min vs 10 min');
+    // And a studied day is never step 0, which is reserved for untouched.
+    for (final step in steps) {
+      expect(step, greaterThan(0), reason: 'a studied day painted as empty');
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an untouched cell is a hair off the card, not teal', (
+    tester,
+  ) async {
+    // Step 0 must read as "nothing here" and stay visibly different from
+    // every studied step, so the grid itself is legible.
+    await tester.pumpWidget(heatmapAt(windowWithMeasuredDay(30)));
+    await tester.pumpAndSettle();
+
+    final empty = fillOfDay(tester, newest.subtract(const Duration(days: 1)));
+    expect(empty, ChartColors.heatmapRamp[0]);
+
+    // Every other ramp step is a distinct colour: a grid where all studied
+    // cells share one tint says nothing.
+    final distinct = ChartColors.heatmapRamp.toSet();
+    expect(distinct.length, ChartColors.heatmapRamp.length);
     expect(tester.takeException(), isNull);
   });
 }

@@ -244,14 +244,6 @@ class _DayCellState extends State<_DayCell> {
   /// spreads across the scale instead of collapsing onto its darkest step.
   static const _thresholds = [0.0, 0.18, 0.42, 0.68];
 
-  /// Opacity per step, starting *above* zero for a studied day.
-  ///
-  /// The lowest step used to be 0.28 alpha of teal, which on a light card is
-  /// indistinguishable from an empty cell - a normal study week rendered as
-  /// an empty grid. A studied day now always reads as studied, and the
-  /// ramp carries the difference between a light day and a heavy one.
-  static const _alphas = [0.22, 0.42, 0.62, 0.82, 0.97];
-
   /// This day's time as a fraction of the busiest day in the window, 0..1.
   ///
   /// [busiest] is in **seconds** and [DailyActivity.totalSeconds] is too, so
@@ -264,8 +256,9 @@ class _DayCellState extends State<_DayCell> {
     return (widget.day?.totalSeconds ?? 0) / widget.busiest;
   }
 
-  /// Which of the five steps this day sits on. 0 is reserved for "no study",
-  /// so a day with any minutes always gets at least step 1.
+  /// Which of the five steps this day sits on. 0 is "no study", so a day with
+  /// any minutes always gets at least step 1 and can never be mistaken for an
+  /// untouched one.
   int get _step {
     if ((widget.day?.totalSeconds ?? 0) <= 0) return 0;
     final share = _share;
@@ -302,18 +295,24 @@ class _DayCellState extends State<_DayCell> {
           AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             decoration: BoxDecoration(
-              color: empty || step == 0
-                  ? colors.surfaceContainerHighest.withValues(alpha: 0.45)
-                  : ChartColors.teal.withValues(alpha: _alphas[step]),
+              // Five literal steps, not one hue at five opacities: an alpha
+              // ramp over teal bottoms out into the card on a light theme and
+              // every studied cell ends up the same tint. Step 0 (untouched)
+              // is a hair off the card so the grid is legible as a grid.
+              color: step == 0
+                  ? ChartColors.heatmapRamp[0]
+                  : ChartColors.heatmapRamp[step],
               borderRadius: BorderRadius.circular(9),
               border: Border.all(
-                // A teal border vanishes on the dense fills, so hot steps
-                // take a surface edge that reads on both themes.
+                // The today ring wins over every fill; the darkest step takes
+                // a surface edge so it reads on both themes.
                 color: widget.isNewest
-                    ? const Color(0xFFDE8A2E)
-                    : hot
-                        ? colors.surface.withValues(alpha: 0.5)
-                        : colors.outlineVariant.withValues(alpha: 0.45),
+                    ? ChartColors.amber
+                    : step == 0
+                        ? colors.outlineVariant
+                        : hot
+                            ? colors.surface.withValues(alpha: 0.5)
+                            : Colors.transparent,
                 width: widget.isNewest ? 2 : 1,
               ),
               boxShadow: hot

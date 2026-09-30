@@ -3,36 +3,53 @@ import 'package:flutter/material.dart';
 import '../../core/formatting/fa_format.dart';
 import '../../models/range_stats.dart';
 import '../../models/statistics.dart';
+import '../../theme/app_theme.dart';
+import 'range_selector.dart';
 
-/// The sticky summary strip.
+/// The page's single sticky control bar: the window selector and the three
+/// facts that describe "right now".
 ///
-/// Before this, "today" lived in three places at once - the hero, the pulse
-/// strip and an hour-bars page - and all of it scrolled away. The HUD keeps
-/// one authoritative reading of the current state pinned to the top, and
-/// fades in as the page scrolls so it costs no attention while reading.
+/// The HUD and the range selector used to be two stacked strips that ate
+/// ~260px of chrome above the first band, together with the per-band window
+/// caption repeating what the selector already said. They are one row now.
+///
+/// It carries only what nothing else on the page says: today's progress, the
+/// streak record, and whether anything is at risk. The peak hour and the
+/// risk count used to appear here *and* as tiles in the numbers band - the
+/// tiles are gone, so each fact has exactly one home.
 class HudBar extends StatelessWidget {
   const HudBar({
     super.key,
     required this.today,
     required this.goalMinutes,
-    required this.window,
+    required this.range,
+    required this.onRangeChanged,
     required this.longestStreak,
     required this.currentStreak,
-    required this.peakHour,
     required this.riskCount,
   });
 
   final PeriodSummary today;
   final int goalMinutes;
 
-  /// The active window, so the HUD can label what the numbers refer to.
-  final StatsRange window;
+  /// The active window and how to change it. Sticky with the facts, so the
+  /// control that re-scopes the whole page never scrolls out of reach.
+  final StatsRange range;
+  final ValueChanged<StatsRange> onRangeChanged;
+
   final int longestStreak;
   final int currentStreak;
-  final int? peakHour;
   final int riskCount;
 
   int get _studiedSeconds => today.totalSeconds;
+
+  /// Facts give up their labels below this width rather than overflowing: the
+  /// range selector is the control that must survive.
+  static const _factsFitWidth = 900.0;
+
+  /// The bar's own height, so the page can pin it as a sliver without
+  /// guessing. 56: a 40px ring plus 8px of padding either side.
+  static const double height = 56;
 
   @override
   Widget build(BuildContext context) {
@@ -45,74 +62,73 @@ class HudBar extends StatelessWidget {
 
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-        decoration: BoxDecoration(
-          color: colors.surface.withValues(alpha: 0.86),
-          border: Border(
-            bottom: BorderSide(
-              color: colors.outlineVariant.withValues(alpha: 0.6),
+      // Measured on the bar's *own* constraints, not the window's: the page
+      // sits beside a 300px sidebar, so the window width says nothing about
+      // how much room this row actually has.
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final showFacts = constraints.maxWidth >= _factsFitWidth;
+          return Container(
+            // Opaque: a sticky strip that the content shows through is worse than
+            // one that is simply there. The colour lives inside the decoration -
+            // Container takes one or the other, not both.
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              border: Border(bottom: BorderSide(color: colors.outlineVariant)),
             ),
-          ),
-        ),
-        child: Row(
-          children: [
-            _GoalRing(
-              progress: progress,
-              percentage: (progress * 100).round(),
-              complete: complete,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
+            child: Row(
+              children: [
+                RangeSelector(range: range, onChanged: onRangeChanged),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    // The window's own sentence, here once instead of in a caption
+                    // on all four band headers.
                     complete
                         ? 'هدف امروز کامل شد'
-                        : '${faNum(studied ~/ 60)} از ${faNum(goalMinutes)} دقیقه',
+                        : '${faNum(today.reviewCount)} مرور '
+                            '$kMiddleDot ${faNum(studied ~/ 60)} از '
+                            '${faNum(goalMinutes)} دقیقه',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'امروز $kMiddleDot ${faNum(today.reviewCount)} مرور',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                ),
+                if (showFacts) ...[
+                  const SizedBox(width: 8),
+                  _Fact(
+                    icon: Icons.local_fire_department_outlined,
+                    accent: ChartColors.interactive,
+                    value: '${faNum(longestStreak)} روز',
+                    label: currentStreak < longestStreak
+                        ? 'رکورد $kMiddleDot اکنون ${faNum(currentStreak)}'
+                        : 'رکورد',
+                  ),
+                  _Fact(
+                    icon: riskCount > 0
+                        ? Icons.warning_amber_rounded
+                        : Icons.check_circle_outline_rounded,
+                    accent: riskCount > 0
+                        ? ChartColors.negative
+                        : ChartColors.positive,
+                    value:
+                        riskCount > 0 ? '${faNum(riskCount)} درس' : 'همه امن',
+                    label: 'درس‌های در خطر',
                   ),
                 ],
-              ),
+                const SizedBox(width: 16),
+                _GoalRing(
+                  progress: progress,
+                  percentage: (progress * 100).round(),
+                  complete: complete,
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            _HudFact(
-              icon: Icons.local_fire_department_outlined,
-              iconColor: const Color(0xFF7C65C7),
-              value: '${faNum(longestStreak)} روز',
-              label: 'رکورد ۹۰ روز اخیر',
-              hint: currentStreak < longestStreak
-                  ? 'اکنون: ${faNum(currentStreak)} روز'
-                  : null,
-            ),
-            _HudFact(
-              icon: Icons.schedule_outlined,
-              iconColor: const Color(0xFF4C7D3B),
-              value: peakHour == null ? '—' : faTimeRangePeak(peakHour!),
-              label: 'بهترین ساعت',
-            ),
-            _HudFact(
-              icon: riskCount > 0
-                  ? Icons.warning_amber_rounded
-                  : Icons.check_circle_outline_rounded,
-              iconColor: riskCount > 0 ? colors.error : const Color(0xFF4C7D3B),
-              value: riskCount > 0 ? '${faNum(riskCount)} درس' : 'همه امن',
-              label: 'اکنون',
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -121,6 +137,58 @@ class HudBar extends StatelessWidget {
 /// «۰۴:۰۰» for a peak hour, LTR-pinned so the colon does not migrate.
 String faTimeRangePeak(int hour) =>
     ltr('${toPersianDigits(hour.toString().padLeft(2, '0'))}:۰۰');
+
+/// One reading in the bar: a value over its label, both on one line so the
+/// strip stays a single row at every width.
+class _Fact extends StatelessWidget {
+  const _Fact({
+    required this.icon,
+    required this.accent,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color accent;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: accent),
+          const SizedBox(width: 8),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                value,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+                maxLines: 1,
+              ),
+              Text(
+                label,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _GoalRing extends StatelessWidget {
   const _GoalRing({
@@ -136,52 +204,54 @@ class _GoalRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return SizedBox(
-      width: 46,
-      height: 46,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          RepaintBoundary(
-            child: CustomPaint(
-              size: const Size(46, 46),
-              painter: _HudRingPainter(progress: progress, complete: complete),
+    return Tooltip(
+      message: 'پیشرفت هدف امروز',
+      child: SizedBox(
+        width: 40,
+        height: 40,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            RepaintBoundary(
+              child: CustomPaint(
+                size: const Size(40, 40),
+                painter: _HudRingPainter(progress: progress),
+              ),
             ),
-          ),
-          Text(
-            complete ? '✓' : '${faNum(percentage)}٪',
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: theme.colorScheme.onSurface,
+            // The unit travels with the number: a bare «۴» in a ring read as a
+            // count of something.
+            Text(
+              complete ? '✓' : '${faNum(percentage)}٪',
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: theme.colorScheme.onSurface,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
 class _HudRingPainter extends CustomPainter {
-  _HudRingPainter({required this.progress, required this.complete});
+  _HudRingPainter({required this.progress});
 
   final double progress;
-  final bool complete;
-
-  static const _mint = Color(0xFF0F766E);
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    const radius = 20.0;
+    const radius = 17.0;
     final rect = Rect.fromCircle(center: center, radius: radius);
     canvas.drawCircle(
       center,
       radius,
       Paint()
-        ..color = _mint.withValues(alpha: 0.16)
+        ..color = ChartColors.teal.withValues(alpha: 0.16)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 5,
+        ..strokeWidth = 4,
     );
     if (progress <= 0) return;
     canvas.drawArc(
@@ -190,77 +260,14 @@ class _HudRingPainter extends CustomPainter {
       3.14159 * 2 * progress.clamp(0.0, 1.0),
       false,
       Paint()
-        ..color = _mint
+        ..color = ChartColors.teal
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
+        ..strokeWidth = 4
         ..strokeCap = StrokeCap.round,
     );
   }
 
   @override
   bool shouldRepaint(covariant _HudRingPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.complete != complete;
-}
-
-/// One HUD reading. Flexible rather than a fixed width: the facts carry
-/// Persian text of different lengths ("همه امن" beside "۰۴:۰۰"), and a fixed
-/// box either wastes space or clips the longer one.
-class _HudFact extends StatelessWidget {
-  const _HudFact({
-    required this.icon,
-    required this.iconColor,
-    required this.value,
-    required this.label,
-    this.hint,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String value;
-  final String label;
-  final String? hint;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Flexible(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 13, color: iconColor),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    value,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 1),
-            Text(
-              hint ?? label,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 10,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+      oldDelegate.progress != progress;
 }
