@@ -115,11 +115,12 @@ void main() {
   testWidgets('the y axis increases upward, and the mean line agrees', (
     tester,
   ) async {
-    // The axis used to map 0 / half / max onto Alignment -1 / -0.5 / 0, so
+    // The axis once mapped 0 / half / max onto Alignment -1 / -0.5 / 0, so
     // the largest label sat in the *middle* of the plot, the gridlines all
-    // bunched in the top half, and the mean line (drawn against the centre)
-    // landed next to the wrong number - while the bars themselves grew from
-    // the floor. Bigger was on top of the bars and at the bottom of the axis.
+    // bunched in the top half, and the mean line landed next to the wrong
+    // number. Later it mapped 0 to the top and max to the bottom, so bigger
+    // was on top of the bars and at the bottom of the axis. The axis must
+    // grow upward: max at the top, zero at the baseline.
     await pumpChart(tester, [
       session(0, 9), // 60 min at hour 9
       session(0, 14, 0, 30), // 30 min at hour 14
@@ -142,23 +143,23 @@ void main() {
       ticks.add(_Tick(value, tester.getCenter(found).dy));
     }
 
-    // Smallest value at the top, largest at the bottom: the order a bar
+    // Largest value at the top, zero at the baseline: the order a bar
     // chart's axis has to be read in.
     expect(
-      ticks[0].y,
+      ticks[2].y,
       lessThan(ticks[1].y),
-      reason: '${ticks[0].label} must sit above ${ticks[1].label}',
+      reason: '${ticks[2].label} must sit above ${ticks[1].label}',
     );
     expect(
       ticks[1].y,
-      lessThan(ticks[2].y),
-      reason: '${ticks[1].label} must sit above ${ticks[2].label}',
+      lessThan(ticks[0].y),
+      reason: '${ticks[1].label} must sit above ${ticks[0].label}',
     );
 
     // The mean line is drawn at the height its own number says: a mean of
     // (60+30)/24 = 4 minutes must sit just above the baseline, not in the
     // middle of the plot beside the mid label. On screen that means *below*
-    // the mid tick and above the bottom one.
+    // the mid tick and above the zero tick.
     final meanLine = tester.getCenter(find.text('میانگین ۴')).dy;
     expect(
       meanLine,
@@ -167,8 +168,8 @@ void main() {
     );
     expect(
       meanLine,
-      lessThan(ticks[2].y),
-      reason: 'a 4-minute mean must sit above the bottom tick',
+      lessThan(ticks[0].y),
+      reason: 'a 4-minute mean must sit above the zero tick',
     );
     expect(tester.takeException(), isNull);
   });

@@ -276,14 +276,14 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                 width: 30,
                                 child: Stack(
                                   children: [
-                                    // `-1 + step * 2`, not `-1 + step`: a
-                                    // step of 1.0 has to land on the baseline
-                                    // (Alignment(0, 1)) or the largest label
-                                    // sits in the middle of the plot and the
-                                    // axis reads bottom-heavy.
+                                    // `1 - step * 2`: step 0 (zero) lands on
+                                    // the baseline (Alignment(0, 1)) and step
+                                    // 1 (the ceiling) at the top
+                                    // (Alignment(0, -1)), so the axis grows
+                                    // upward like the bars.
                                     for (final step in const [0.0, 0.5, 1.0])
                                       Align(
-                                        alignment: Alignment(0, -1 + step * 2),
+                                        alignment: Alignment(0, 1 - step * 2),
                                         child: Text(
                                           faNum((gridTop * step).round()),
                                           style: theme.textTheme.labelSmall
@@ -300,10 +300,11 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                 child: Stack(
                                   children: [
                                     // Gridlines behind the bars, matching the
-                                    // axis: baseline at the bottom.
+                                    // axis: baseline at the bottom, ceiling
+                                    // at the top.
                                     for (final step in const [0.0, 0.5, 1.0])
                                       Align(
-                                        alignment: Alignment(0, -1 + step * 2),
+                                        alignment: Alignment(0, 1 - step * 2),
                                         child: Container(
                                           height: 1,
                                           color: colors.outlineVariant
@@ -315,13 +316,13 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                     // `1 - 2 * share` maps 0..1 of the scale
                                     // onto the baseline..top range, so the line
                                     // sits at the height its own number says.
-                                    if (mean > 0 && mean < maxValue)
+                                    if (mean > 0 && mean < gridTop)
                                       Align(
                                         alignment: Alignment(
                                           0,
                                           1 -
                                               2 *
-                                                  (mean / maxValue).clamp(0.0, 1.0),
+                                                  (mean / gridTop).clamp(0.0, 1.0),
                                         ),
                                         child: Row(
                                           children: [
@@ -366,7 +367,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                                 child: _HourBar(
                                                   value: values[h],
                                                   fraction:
-                                                      values[h] / maxValue,
+                                                      values[h] / gridTop,
                                                   isPeak: h == pagePeak,
                                                   hot: _hotHour == h,
                                                   onEnter: () => setState(
