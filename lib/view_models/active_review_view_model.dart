@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../data/exceptions.dart';
 import '../data/review_repository.dart';
 import '../models/lesson.dart';
+import '../services/active_review_draft_service.dart';
 import '../utils/time_utils.dart';
 
 /// Owns the single in-progress review session, including pauses. Only active
@@ -13,13 +14,16 @@ class ActiveReviewViewModel extends ChangeNotifier {
   ActiveReviewViewModel({
     required this.reviewRepository,
     DateTime Function()? clock,
-  }) : clock = clock ?? DateTime.now;
+    ActiveReviewDraftService? draftService,
+  })  : clock = clock ?? DateTime.now,
+        _drafts = draftService ?? const ActiveReviewDraftService();
 
   final ReviewRepository reviewRepository;
 
   /// Wall-clock source, injectable so tests advance time without real delays.
   /// Production passes nothing and gets [DateTime.now].
   final DateTime Function() clock;
+  final ActiveReviewDraftService _drafts;
 
   DateTime _now() => clock();
 
@@ -28,6 +32,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
   DateTime? _activeSegmentStartedAt;
   Duration _accumulated = Duration.zero;
   Timer? _ticker;
+  Timer? _autosaveTimer;
   final ValueNotifier<bool> _interactionLocked = ValueNotifier(false);
 
   /// The live elapsed time, published separately from [notifyListeners] so a
@@ -132,8 +137,34 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _elapsedNotifier.value = Duration.zero;
     _interactionLocked.value = true;
     _startTicker();
+    _startAutosave();
+    _writeDraft();
     _safeNotifyListeners();
   }
+
+  /// Rebuilds the in-memory timer from a persisted draft. Never writes a
+  /// database row, so the session is counted exactly once - on the later
+  /// [stop]. Always restores paused: time the app was dead must not inflate
+  /// the session, and the user resumes explicitly.
+  void restoreFromDraft(ActiveReviewDraft draft, Lesson lesson) {
+    if (_disposed || isRunning) return;
+    _lesson = lesson;
+    _sessionTitle = draft.title;
+    _countsAsReview = draft.countsAsReview;
+    _timedSourceSessionId = draft.sourceSessionId;
+    _sessionStartedAt = draft.sessionStartedAt;
+    final seconds = draft.activeSecondsAtSave.clamp(0, 1 << 31);
+    _accumulated = Duration(seconds: seconds);
+    _activeSegmentStartedAt = null;
+    _isPaused = true;
+    _elapsedNotifier.value = _accumulated;
+    _interactionLocked.value = true;
+    _startAutosave();
+    _writeDraft();
+    _safeNotifyListeners();
+  }
+
+  Future<void> clearDraft() => _drafts.clear();
 
   void pause() {
     final activeSegment = _activeSegmentStartedAt;
@@ -148,6 +179,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _ticker?.cancel();
     _ticker = null;
     _elapsedNotifier.value = _accumulated;
+    _writeDraft();
     _safeNotifyListeners();
   }
 
@@ -156,6 +188,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _activeSegmentStartedAt = _now();
     _isPaused = false;
     _startTicker();
+    _writeDraft();
     _safeNotifyListeners();
   }
 
@@ -171,7 +204,10 @@ class ActiveReviewViewModel extends ChangeNotifier {
   void cancel() {
     if (_saving) return;
     _timedSourceSessionId = null;
+    _stopAutosave();
     _clearSession();
+    // Best-effort: a discarded session must not be offered for recovery.
+    unawaited(_drafts.clear());
   }
 
   /// Saves the session. Paused time is excluded from [elapsed], while the
@@ -227,7 +263,10 @@ class ActiveReviewViewModel extends ChangeNotifier {
       );
       _lastSavedSessionId = saved.sessionId;
       _lastSavedCountsAsReview = countsAsReview;
+      _stopAutosave();
       _clearSession();
+      // The row now exists exactly once; the draft must not be offered again.
+      unawaited(_drafts.clear());
       return null;
     } on ValidationException catch (e) {
       _restoreAfterFailedSave();
@@ -246,6 +285,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
   void _clearSession() {
     _ticker?.cancel();
     _ticker = null;
+    _stopAutosave();
     _lesson = null;
     _sessionStartedAt = null;
     _activeSegmentStartedAt = null;
@@ -261,6 +301,39 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _safeNotifyListeners();
   }
 
+  /// A best-effort snapshot every 30s while a session exists, so killing the
+  /// app loses at most half a minute instead of the whole session.
+  void _startAutosave() {
+    _autosaveTimer?.cancel();
+    _autosaveTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _writeDraft(),
+    );
+  }
+
+  void _stopAutosave() {
+    _autosaveTimer?.cancel();
+    _autosaveTimer = null;
+  }
+
+  void _writeDraft() {
+    final lessonId = _lesson?.lessonId;
+    final startedAt = _sessionStartedAt;
+    if (_disposed || lessonId == null || startedAt == null) return;
+    final draft = ActiveReviewDraft(
+      lessonId: lessonId,
+      title: _sessionTitle,
+      countsAsReview: _countsAsReview,
+      sourceSessionId: _timedSourceSessionId,
+      sessionStartedAt: startedAt,
+      accumulatedSeconds: _accumulated.inSeconds,
+      isPaused: _isPaused,
+      activeSegmentStartedAt: _activeSegmentStartedAt,
+      draftSavedAt: _now(),
+    );
+    unawaited(_drafts.save(draft));
+  }
+
   /// Leaves the session on screen in a paused state so the user can retry the
   /// save instead of silently losing the recorded time.
   void _restoreAfterFailedSave() {
@@ -273,6 +346,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _ticker?.cancel();
+    _autosaveTimer?.cancel();
     _elapsedNotifier.dispose();
     _interactionLocked.dispose();
     super.dispose();

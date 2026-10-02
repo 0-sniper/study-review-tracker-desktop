@@ -10,6 +10,7 @@ import '../core/logging/app_logger.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
 import '../models/due_review.dart';
+import '../services/active_review_draft_service.dart';
 import '../services/auto_import_service.dart';
 import '../services/firestore_sync_service.dart';
 import '../view_models/active_review_view_model.dart';
@@ -133,7 +134,7 @@ class _HomeScreenState extends State<HomeScreen>
       onError: _showInfo,
       onSessionRated: _maybeAskQuality,
     );
-    _appViewModel.refresh();
+    unawaited(_appViewModel.refresh().then((_) => _maybeRecoverDraft()));
     unawaited(_overlayController.attach());
 
     WidgetsBinding.instance.addObserver(this);
@@ -271,6 +272,59 @@ class _HomeScreenState extends State<HomeScreen>
     await _appViewModel.refresh();
     await _settleTimedSource();
     await _maybeAskQuality();
+  }
+
+  /// Offers to restore a session that was autosaved before the app was
+  /// killed. Restoring never writes a row - the session is counted exactly
+  /// once, on the later stop - and always resumes paused, so time the app
+  /// was dead cannot inflate it.
+  Future<void> _maybeRecoverDraft() async {
+    if (!mounted || _activeReviewViewModel.isRunning) return;
+    final draft = await const ActiveReviewDraftService().load();
+    if (draft == null || !mounted) return;
+    if (draft.activeSecondsAtSave < 5) {
+      await const ActiveReviewDraftService().clear();
+      return;
+    }
+    final lessons = _appViewModel.lessons;
+    final matches = lessons.where((l) => l.lessonId == draft.lessonId).toList();
+    if (matches.isEmpty) {
+      await const ActiveReviewDraftService().clear();
+      return;
+    }
+    final lesson = matches.first;
+    final recover = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('بازیابی سشن ناتمام؟'),
+        content: Text(
+          '«${lesson.name}» ${faDuration(draft.activeSecondsAtSave)} '
+          'از ${faDate(draft.sessionStartedAt)} ناتمام ماند.\n'
+          'بازیابی می‌شود و در حالت مکث ادامه می‌دهید؛ '
+          'تا «پایان» را نزنید چیزی ثبت نمی‌شود.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('دور انداختن'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('بازیابی سشن'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (recover == true) {
+      _appViewModel.selectLesson(lesson.lessonId!);
+      _activeReviewViewModel.restoreFromDraft(draft, lesson);
+      _selectTab(0);
+      _showInfo('سشن ناتمام بازیابی شد و در حالت مکث است.');
+    } else {
+      await const ActiveReviewDraftService().clear();
+    }
   }
 
   void _focusSearch() {
