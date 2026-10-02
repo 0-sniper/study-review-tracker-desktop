@@ -156,35 +156,87 @@ class _MiniBars extends StatelessWidget {
       if (value > maxValue) maxValue = value;
     }
     final spacing = values.length > 16 ? 2.0 : 4.0;
-    return SizedBox(
-      height: _barArea,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (var i = values.length - 1; i >= 0; i--)
-            Expanded(
-              child: Padding(
-                padding:
-                    EdgeInsets.only(left: i == values.length - 1 ? 0 : spacing),
-                child: Container(
-                  height: maxValue <= 0
-                      ? 2
-                      : (2 + (values[i] / maxValue) * (_barArea - 2)).clamp(
-                          2.0,
-                          _barArea,
-                        ),
-                  decoration: BoxDecoration(
-                    color: values[i] > 0
-                        ? ChartColors.teal
-                        : baseline.withValues(alpha: 0.5),
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(3),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: _barArea,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = values.length - 1; i >= 0; i--)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      left: i == values.length - 1 ? 0 : spacing,
+                    ),
+                    child: _MiniBar(
+                      value: values[i],
+                      maxValue: maxValue,
+                      barArea: _barArea,
+                      baseline: baseline,
                     ),
                   ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          ),
+        ),
+        // Grounding line: without it the bars float, especially a single
+        // tall bar beside a flat rest (a month-to-date window).
+        Container(height: 1, color: baseline),
+      ],
+    );
+  }
+}
+
+/// One bar of the period shape: a vertical gradient (solid crown fading
+/// down) with a rounded top, over a hairline baseline. The peak day keeps
+/// full strength while the rest step back, so the eye finds the busiest day
+/// without reading a single number.
+class _MiniBar extends StatelessWidget {
+  const _MiniBar({
+    required this.value,
+    required this.maxValue,
+    required this.barArea,
+    required this.baseline,
+  });
+
+  final double value;
+  final double maxValue;
+  final double barArea;
+  final Color baseline;
+
+  @override
+  Widget build(BuildContext context) {
+    if (value <= 0 || maxValue <= 0) {
+      return Container(
+        height: 2,
+        decoration: BoxDecoration(
+          color: baseline.withValues(alpha: 0.5),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(2),
+          ),
+        ),
+      );
+    }
+    final peak = value >= maxValue;
+    final height =
+        (2 + (value / maxValue) * (barArea - 2)).clamp(2.0, barArea);
+    final strength = peak ? 1.0 : 0.72;
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            ChartColors.teal.withValues(alpha: strength),
+            ChartColors.teal.withValues(alpha: 0.30 * strength + 0.08),
+          ],
+        ),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(4),
+        ),
       ),
     );
   }
