@@ -483,7 +483,8 @@ class HistoryTabState extends State<HistoryTab> {
                 CircleAvatar(
                   radius: 15,
                   backgroundColor: lessonColor(session.lessonId),
-                  foregroundColor: Colors.white,
+                  foregroundColor:
+                      onLessonColor(lessonColor(session.lessonId)),
                   child: Text(
                     lessonInitial(session.lessonName ?? '?'),
                     style: const TextStyle(fontWeight: FontWeight.w800),
@@ -592,7 +593,8 @@ class HistoryTabState extends State<HistoryTab> {
               ),
               leading: CircleAvatar(
                 backgroundColor: lessonColor(session.lessonId),
-                foregroundColor: Colors.white,
+                foregroundColor:
+                    onLessonColor(lessonColor(session.lessonId)),
                 child: Text(
                   lessonInitial(session.lessonName ?? '?'),
                   style: const TextStyle(fontWeight: FontWeight.w700),
@@ -623,9 +625,12 @@ class HistoryTabState extends State<HistoryTab> {
                 ],
               ),
               subtitle: Text(
-                '${session.lessonName ?? ''}  $kMiddleDot  ${faDate(start)}  '
-                '$kMiddleDot ${faTimeRange(start, end)}  $kMiddleDot  '
-                '${faDuration(session.durationSeconds)}',
+                faDotJoin([
+                  session.lessonName ?? '',
+                  faDate(start),
+                  faTimeRange(start, end),
+                  faDuration(session.durationSeconds),
+                ]),
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -994,7 +999,7 @@ class JalaliDateTimeTile extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon),
       title: Text(label),
-      subtitle: Text('${faDate(value)} $kMiddleDot ${faTime(value)}'),
+      subtitle: Text(faDotJoin([faDate(value), faTime(value)])),
       trailing: const Icon(Icons.edit_calendar_outlined),
       onTap: () => _pick(context),
     );

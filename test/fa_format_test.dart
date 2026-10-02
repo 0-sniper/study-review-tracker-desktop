@@ -150,4 +150,40 @@ void main() {
       expect(ltr('x'), isNot(rtl('x')));
     });
   });
+
+  group('faDotJoin', () {
+    test('joins fragments with the shared dot under one RTL run', () {
+      expect(faDotJoin(['الف', 'ب']), rtl('الف $kMiddleDot ب'));
+    });
+
+    test('history subtitle keeps name, date, range, and duration in order', () {
+      final start = DateTime(2026, 9, 7, 8, 48);
+      final end = DateTime(2026, 9, 7, 9, 39);
+      final subtitle = faDotJoin([
+        'فیزیک',
+        faDate(start),
+        faTimeRange(start, end),
+        faDuration(600),
+      ]);
+      final name = subtitle.indexOf('فیزیک');
+      final date = subtitle.indexOf(faDatePlain(start));
+      final range = subtitle.indexOf('۰۸:۴۸');
+      final duration = subtitle.indexOf(faDurationPlain(600));
+      expect(name, greaterThanOrEqualTo(0));
+      expect(date, greaterThan(name));
+      expect(range, greaterThan(date));
+      expect(duration, greaterThan(range));
+    });
+
+    test('hud sentence keeps review count before the goal minutes', () {
+      final sentence = faDotJoin([
+        '${faNum(3)} مرور',
+        '${faNum(20)} از ${faNum(60)} دقیقه',
+      ]);
+      expect(
+        sentence.indexOf('${faNum(3)} مرور'),
+        lessThan(sentence.indexOf('${faNum(60)} دقیقه')),
+      );
+    });
+  });
 }

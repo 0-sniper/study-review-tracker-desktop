@@ -98,8 +98,10 @@ class PeriodCard extends StatelessWidget {
           // can easily exceed the dashboard's 28-day window, which read as a
           // contradiction next to the window total unless the card says so.
           Text(
-            '${period.windowLabel} $kMiddleDot '
-            '${faNum(period.currentReviews)} مرور',
+            faDotJoin([
+              period.windowLabel,
+              '${faNum(period.currentReviews)} مرور',
+            ]),
             style: StatsType.micro(context),
           ),
           const SizedBox(height: 2),

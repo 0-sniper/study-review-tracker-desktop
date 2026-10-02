@@ -87,9 +87,11 @@ class HudBar extends StatelessWidget {
                     // on all four band headers.
                     complete
                         ? 'هدف امروز کامل شد'
-                        : '${faNum(today.reviewCount)} مرور '
-                            '$kMiddleDot ${faNum(studied ~/ 60)} از '
-                            '${faNum(goalMinutes)} دقیقه',
+                        : faDotJoin([
+                            '${faNum(today.reviewCount)} مرور',
+                            '${faNum(studied ~/ 60)} از '
+                                '${faNum(goalMinutes)} دقیقه',
+                          ]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -104,7 +106,10 @@ class HudBar extends StatelessWidget {
                     accent: ChartColors.interactive,
                     value: '${faNum(longestStreak)} روز',
                     label: currentStreak < longestStreak
-                        ? 'رکورد $kMiddleDot اکنون ${faNum(currentStreak)}'
+                        ? faDotJoin([
+                            'رکورد',
+                            'اکنون ${faNum(currentStreak)}',
+                          ])
                         : 'رکورد',
                   ),
                   _Fact(
@@ -133,10 +138,6 @@ class HudBar extends StatelessWidget {
     );
   }
 }
-
-/// «۰۴:۰۰» for a peak hour, LTR-pinned so the colon does not migrate.
-String faTimeRangePeak(int hour) =>
-    ltr('${toPersianDigits(hour.toString().padLeft(2, '0'))}:۰۰');
 
 /// One reading in the bar: a value over its label, both on one line so the
 /// strip stays a single row at every width.

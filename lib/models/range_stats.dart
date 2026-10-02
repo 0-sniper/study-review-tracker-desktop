@@ -318,7 +318,10 @@ class RangeStats {
   /// One-line summary of the window, in the app's own voice.
   String get headline {
     if (activeDays == 0) return 'در این بازه هنوز جلسه‌ای ثبت نشده است';
-    return '${range.label}: $activeDays روز فعال $kMiddleDot $totalReviews مرور';
+    return faDotJoin([
+      '${range.label}: ${faNum(activeDays)} روز فعال',
+      '${faNum(totalReviews)} مرور',
+    ]);
   }
 
   static DateTime _earliest(Map<DateTime, _DayBucket> byDay) {

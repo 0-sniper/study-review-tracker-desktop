@@ -552,7 +552,7 @@ class _LessonHeader extends StatelessWidget {
         CircleAvatar(
           radius: 22,
           backgroundColor: accent,
-          foregroundColor: Colors.white,
+          foregroundColor: onLessonColor(accent),
           child: Text(
             lessonInitial(lesson.name),
             style: const TextStyle(fontWeight: FontWeight.w800),

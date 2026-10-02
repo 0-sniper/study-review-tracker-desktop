@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 class AppRadius {
@@ -102,6 +104,30 @@ const List<Color> lessonPalette = [
 Color lessonColor(int? lessonId) {
   if (lessonId == null) return lessonPalette.first;
   return lessonPalette[lessonId % lessonPalette.length];
+}
+
+/// Readable foreground for a lesson-colour background, from contrast.
+///
+/// White on the lighter palette entries measured as low as 2.5:1. One helper
+/// instead of a `Colors.white` literal at every avatar, so the contrast fix
+/// cannot drift per call site. Picks whichever of white / near-black
+/// contrasts more against [background] (WCAG relative luminance).
+Color onLessonColor(Color background) {
+  double channel(int byte) {
+    final s = byte / 255.0;
+    return s <= 0.03928 ? s / 12.92 : math.pow((s + 0.055) / 1.055, 2.4) as double;
+  }
+
+  final luminance = 0.2126 * channel((background.r * 255).round()) +
+      0.7152 * channel((background.g * 255).round()) +
+      0.0722 * channel((background.b * 255).round());
+  const whiteLuminance = 1.0;
+  const blackLuminance = 0.0;
+  final whiteContrast =
+      (whiteLuminance + 0.05) / (luminance + 0.05);
+  final blackContrast =
+      (luminance + 0.05) / (blackLuminance + 0.05);
+  return whiteContrast >= blackContrast ? Colors.white : Colors.black87;
 }
 
 String lessonInitial(String name) {

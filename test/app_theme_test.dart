@@ -44,4 +44,17 @@ void main() {
     expect(lessonInitial('  '), '?');
     expect(lessonInitial('فیزیک'), 'ف');
   });
+
+  test('onLessonColor picks the higher-contrast foreground', () {
+    expect(onLessonColor(const Color(0xFF247A73)), Colors.white);
+    expect(onLessonColor(const Color(0xFFBFE0DA)), Colors.black87);
+    expect(onLessonColor(Colors.black), Colors.white);
+    expect(onLessonColor(Colors.white), Colors.black87);
+    for (final color in lessonPalette) {
+      expect(
+        onLessonColor(color),
+        anyOf([Colors.white, Colors.black87]),
+      );
+    }
+  });
 }

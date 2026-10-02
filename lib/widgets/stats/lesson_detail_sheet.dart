@@ -163,8 +163,8 @@ class LessonDetailSheet extends StatelessWidget {
                       child: Center(
                         child: Text(
                           lesson.name.isEmpty ? '؟' : lesson.name[0],
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: onLessonColor(accent),
                             fontWeight: FontWeight.w800,
                             fontSize: 18,
                           ),
@@ -218,8 +218,10 @@ class LessonDetailSheet extends StatelessWidget {
                 Text('روند زمان', style: StatsType.chartTitle(context)),
                 const SizedBox(height: 2),
                 Text(
-                  '${faNum(activeDays)} روز فعال $kMiddleDot بهترین روز '
-                  '${faNum(best.round())} دقیقه',
+                  faDotJoin([
+                    '${faNum(activeDays)} روز فعال',
+                    'بهترین روز ${faNum(best.round())} دقیقه',
+                  ]),
                   style: StatsType.micro(context),
                 ),
                 const SizedBox(height: 10),

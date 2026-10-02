@@ -15,7 +15,6 @@ import '../lesson_radar_chart.dart';
 import 'bento_grid.dart';
 import 'band_header.dart';
 import 'hud_bar.dart';
-import 'insight_tile.dart';
 import 'lesson_detail_sheet.dart';
 import 'period_card.dart';
 import 'stat_tile.dart';
@@ -193,11 +192,7 @@ class _StatisticsTabState extends State<StatisticsTab>
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                    child: _NumbersBand(
-                      rangeStats: rangeStats,
-                      insights: insights,
-                      onOpenLesson: (lesson) => _openDetail(rangeStats, lesson),
-                    ),
+                    child: _NumbersBand(rangeStats: rangeStats),
                   ),
                 ),
               ],
@@ -640,25 +635,16 @@ class _TableRow extends StatelessWidget {
   }
 }
 
-/// The numbers band: one lead tile, two period cards, four compact totals
-/// and four insight tiles. Bento rather than a uniform grid, so a 1000px
-/// window gives four ~250px tiles instead of two 500px ones.
+/// The numbers band: one lead tile plus the two period cards.
+///
+/// Only the three headline figures stay on this page - the window total, this
+/// week, and this month. The review-count, busiest-lesson, consistency, and
+/// average tiles were removed: each fact gets one home, and the lesson table
+/// below already answers "which lesson" better than a tile can.
 class _NumbersBand extends StatelessWidget {
-  const _NumbersBand({
-    required this.rangeStats,
-    required this.insights,
-    this.onOpenLesson,
-  });
+  const _NumbersBand({required this.rangeStats});
 
   final RangeStats rangeStats;
-  final AnalyticsInsights? insights;
-
-  /// Opens a lesson's own story from the busiest-lesson tile.
-  final ValueChanged<LessonRangeStats>? onOpenLesson;
-
-  /// A coefficient of variation over fewer days than this is a sample, not a
-  /// habit. Below it the tile says «داده کافی نیست» instead of scoring.
-  static const int _minDaysForConsistency = 7;
 
   @override
   Widget build(BuildContext context) {
@@ -667,8 +653,6 @@ class _NumbersBand extends StatelessWidget {
     final dailyMinutes = [
       for (final day in rangeStats.dailySeries) day.totalSeconds / 60.0,
     ];
-    final top =
-        rangeStats.perLesson.isEmpty ? null : rangeStats.perLesson.first;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -681,80 +665,16 @@ class _NumbersBand extends StatelessWidget {
                 role: StatRole.total,
                 label: 'کل زمان مطالعه',
                 value: faDuration(rangeStats.totalSeconds),
-                caption: '${rangeStats.activeDays} روز فعال $kMiddleDot '
-                    '${faNum(rangeStats.totalReviews)} مرور',
+                caption: faDotJoin([
+                  '${faNum(rangeStats.activeDays)} روز فعال',
+                  '${faNum(rangeStats.totalReviews)} مرور',
+                ]),
                 spark: dailyMinutes,
                 lead: true,
               ),
             ),
             BentoTile(child: PeriodCard(period: rangeStats.thisWeek)),
             BentoTile(child: PeriodCard(period: rangeStats.thisMonth)),
-            BentoTile(
-              child: StatTile(
-                role: StatRole.reviews,
-                label: 'تعداد مرورها',
-                value: faNum(rangeStats.totalReviews),
-                numericValue: rangeStats.totalReviews,
-                caption:
-                    'میانگین ${faDuration(rangeStats.averageSessionSeconds)}',
-              ),
-            ),
-            BentoTile(
-              child: StatTile(
-                role: StatRole.lesson,
-                label: 'پرمراجعه‌ترین درس',
-                value: top?.name ?? '—',
-                caption: top == null ? null : faDuration(top.totalSeconds),
-                // The busiest lesson opens its own story; the review jump
-                // stays on the row itself, so neither gesture is hidden.
-                onTap: top == null || onOpenLesson == null
-                    ? null
-                    : () => onOpenLesson!(top),
-              ),
-            ),
-            if (insights != null) ...[
-              BentoTile(
-                child: InsightTile(
-                  // The streak record and the risk count live in the sticky
-                  // control bar now. They used to appear here *and* there,
-                  // which is two homes for one fact and two chances for them
-                  // to disagree.
-                  role: StatRole.rhythm,
-                  label: 'تداوم ۹۰روزه',
-                  // A consistency score built from a coefficient of variation
-                  // over *every* day in the window reads 0% whenever there is
-                  // more than one idle day - which is the normal case, and it
-                  // sat next to "۲۷ روز فعال" like a contradiction. Fewer than
-                  // 7 days of history is not a consistency, it is a sample:
-                  // say so rather than scoring it.
-                  value: insights!.observedDays < _minDaysForConsistency
-                      ? 'داده کافی نیست'
-                      : faPercent(insights!.consistencyScore),
-                  fraction: insights!.observedDays < _minDaysForConsistency
-                      ? null
-                      : insights!.consistencyScore / 100,
-                ),
-              ),
-              BentoTile(
-                child: InsightTile(
-                  role: StatRole.time,
-                  label: 'میانگین هر مرور',
-                  value: rangeStats.averageSessionSeconds <= 0
-                      ? '—'
-                      : '${faNum((rangeStats.averageSessionSeconds / 60).round())} دقیقه',
-                ),
-              ),
-              BentoTile(
-                child: InsightTile(
-                  role: StatRole.reviews,
-                  label: 'میانگین روز فعال',
-                  value: rangeStats.activeDays == 0
-                      ? '—'
-                      : '${faNum((rangeStats.averageDailySeconds / 60).round())} دقیقه',
-                  caption: '${faNum(rangeStats.activeDays)} روز فعال',
-                ),
-              ),
-            ],
           ],
         ),
         const SizedBox(height: 12),

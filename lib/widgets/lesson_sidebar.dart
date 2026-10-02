@@ -172,7 +172,7 @@ class _LessonSidebarState extends State<LessonSidebar> {
                           enabled: enabled,
                           leading: CircleAvatar(
                             backgroundColor: color,
-                            foregroundColor: Colors.white,
+                            foregroundColor: onLessonColor(color),
                             child: Text(
                               lessonInitial(lesson.name),
                               style:

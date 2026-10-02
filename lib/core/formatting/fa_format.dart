@@ -177,6 +177,15 @@ String faStudySummary({required num totalSeconds, required int reviewCount}) {
   );
 }
 
+/// Joins pre-formatted Persian fragments with the shared middle dot and pins
+/// the whole run RTL, so a lesson name beside dates/times cannot reorder.
+///
+/// Each fragment may already carry its own embedding ([faDate], [faTimeRange],
+/// [faDuration] do) - nesting an outer [rtl] run is safe and keeps the dot
+/// separators inside the Persian run instead of leaking into the LTR clock.
+String faDotJoin(List<String> parts) =>
+    rtl(parts.join(' $kMiddleDot '));
+
 /// `۰ دقیقه`, `۶۲ دقیقه`, `۱٬۴۳۳ دقیقه` - whole minutes, never seconds.
 ///
 /// Today/goal progress reads in the unit the goal is set in (minutes), so a
