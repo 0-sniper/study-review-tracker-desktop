@@ -282,4 +282,54 @@ void main() {
     expect(distinct.length, ChartColors.heatmapRamp.length);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a heavy day outside the window does not flatten the grid', (
+    tester,
+  ) async {
+    // The scale used to be the busiest day of the whole 90-day feed, so one
+    // heavy day two months ago pinned every recent cell to the lowest step
+    // and an active month rendered as one flat tint. The scale is the visible
+    // 4 weeks now.
+    final end = DateTime(2026, 9, 28);
+    final days = [
+      for (var i = 89; i >= 0; i--)
+        DailyActivity(
+          date: DateTime(end.year, end.month, end.day)
+              .subtract(Duration(days: i)),
+          reviewCount: 1,
+          totalSeconds: i == 60 ? 600 * 60 : 60 * 60,
+        ),
+    ];
+    await tester.pumpWidget(heatmapAt(days));
+    await tester.pumpAndSettle();
+
+    // A 60-minute day in the visible window, measured against the visible
+    // busiest (also 60 minutes): share 1.0, well above the lowest step.
+    expect(stepOfDay(tester, end), greaterThan(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the month tag speaks Jalali and never overlaps the grid', (
+    tester,
+  ) async {
+    // The tag used to print the Gregorian month ("سپتامبر") on a Jalali grid
+    // and overflow onto the row above. Sep 1..28 2026 spans Shahrivar 10 to
+    // Mehr 6, so exactly one row turns the Jalali month.
+    final end = DateTime(2026, 9, 28);
+    final days = [
+      for (var i = 27; i >= 0; i--)
+        DailyActivity(
+          date: DateTime(end.year, end.month, end.day)
+              .subtract(Duration(days: i)),
+          reviewCount: 1,
+          totalSeconds: 1800,
+        ),
+    ];
+    await tester.pumpWidget(heatmapAt(days));
+    await tester.pumpAndSettle();
+
+    expect(find.text('سپتامبر'), findsNothing);
+    expect(find.text('مهر'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

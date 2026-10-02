@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';
+import '../core/formatting/jalali.dart';
 import '../models/statistics.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
@@ -50,12 +51,19 @@ class ActivityHeatmap extends StatelessWidget {
 
     final newest = days.isEmpty ? null : days.last.date;
     final rows = _buildRows();
-    // One shared scale, so two cells with equal minutes never read as
-    // different intensities.
-    final busiest = days.fold<double>(
-      0,
-      (max, day) => day.totalSeconds > max ? day.totalSeconds.toDouble() : max,
-    );
+    // Scaled to the busiest day in the *visible* window, not the whole feed:
+    // a heavy day two months ago would otherwise pin every recent cell to the
+    // lowest step and a whole active month would render as one flat tint.
+    // Two cells with equal minutes still share one scale, so equal days
+    // always read as equal intensities.
+    var busiest = 0.0;
+    for (final row in rows) {
+      for (final day in row) {
+        if (day != null && day.totalSeconds > busiest) {
+          busiest = day.totalSeconds.toDouble();
+        }
+      }
+    }
 
     return Semantics(
       // The painted grid is a hover affordance; a screen reader gets the
@@ -170,7 +178,12 @@ class ActivityHeatmap extends StatelessWidget {
   bool _opensNewMonth(List<DailyActivity?> week) {
     final filled = week.whereType<DailyActivity>().toList();
     if (filled.length < 2) return false;
-    return filled.first.date.month != filled.last.date.month;
+    // Jalali boundary, not Gregorian: the app calendar is Jalali and a
+    // Gregorian tag ("سپتامبر") on a Jalali grid mislabels the month.
+    Jalali key(DateTime date) => Jalali.fromDateTime(date);
+    final first = key(filled.first.date);
+    final last = key(filled.last.date);
+    return first.year != last.year || first.month != last.month;
   }
 }
 
@@ -195,8 +208,27 @@ class _WeekRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The month the row turns into, read off its last filled day. The tag
+    // sits at the row's reading start but names the month being entered -
+    // labelling it with the first cell's (old) month would stamp every
+    // boundary row with the month it is leaving.
+    String? monthTag;
+    if (showMonthTag) {
+      for (var i = cells.length - 1; i >= 0; i--) {
+        final day = cells[i];
+        if (day != null) {
+          monthTag = Jalali.fromDateTime(day.date).monthName;
+          break;
+        }
+      }
+    }
+    // Room above the row for the month tag: it is positioned at top -13 over
+    // the cell, and without this headroom it lands on the row above.
     return Padding(
-      padding: const EdgeInsets.only(bottom: ActivityHeatmap._rowGap),
+      padding: EdgeInsets.only(
+        top: monthTag != null ? 14 : 0,
+        bottom: ActivityHeatmap._rowGap,
+      ),
       child: Row(
         children: [
           for (var i = 0; i < cells.length; i++)
@@ -207,7 +239,7 @@ class _WeekRow extends StatelessWidget {
                   day: cells[i],
                   busiest: busiest,
                   isNewest: cells[i] != null && cells[i]!.date == newest,
-                  showMonthTag: showMonthTag && i == 0,
+                  monthTag: i == 0 ? monthTag : null,
                   onTap: onDayTap,
                 ),
               ),
@@ -223,14 +255,17 @@ class _DayCell extends StatefulWidget {
     required this.day,
     required this.busiest,
     this.isNewest = false,
-    this.showMonthTag = false,
+    this.monthTag,
     this.onTap,
   });
 
   final DailyActivity? day;
   final double busiest;
   final bool isNewest;
-  final bool showMonthTag;
+
+  /// Jalali month label floated above the row's first cell. Null for rows
+  /// that stay inside one month.
+  final String? monthTag;
   final ValueChanged<DateTime>? onTap;
 
   @override
@@ -344,12 +379,12 @@ class _DayCellState extends State<_DayCell> {
                 ),
               ),
             ),
-          if (widget.showMonthTag)
+          if (widget.monthTag != null)
             Positioned(
               top: -13,
               right: 2,
               child: Text(
-                _monthName(day?.date),
+                widget.monthTag!,
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontSize: 9,
                   fontWeight: FontWeight.w800,
@@ -378,24 +413,5 @@ class _DayCellState extends State<_DayCell> {
         child: interactive,
       ),
     );
-  }
-
-  static String _monthName(DateTime? date) {
-    if (date == null) return '';
-    const names = [
-      'ژانویه',
-      'فوریه',
-      'مارس',
-      'آوریل',
-      'مه',
-      'ژوئن',
-      'ژوئیه',
-      'اوت',
-      'سپتامبر',
-      'اکتبر',
-      'نوامبر',
-      'دسامبر',
-    ];
-    return names[date.month - 1];
   }
 }
