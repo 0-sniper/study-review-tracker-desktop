@@ -709,22 +709,10 @@ class ReviewRepository {
     });
   }
 
-  Future<bool> existsWithStartTime(int lessonId, DateTime startTime) async {
-    final rows = await db.query(
-      'review_sessions',
-      columns: ['session_id'],
-      where: 'lesson_id = ? AND start_time = ? AND deleted_at IS NULL',
-      whereArgs: [lessonId, startTime.toUtc().toIso8601String()],
-      limit: 1,
-    );
-    return rows.isNotEmpty;
-  }
-
   /// Every recorded start time for one lesson, as stored (UTC ISO-8601).
   ///
-  /// Import used to call [existsWithStartTime] once per row, which is one
-  /// round trip per session in the file. One query per lesson plus in-memory
-  /// lookups gives the same duplicate-skipping guarantee.
+  /// Import used to query once per lesson plus in-memory lookups for the same
+  /// duplicate-skipping guarantee, instead of one round trip per session.
   Future<Set<String>> startTimesForLesson(int lessonId) async {
     final rows = await db.query(
       'review_sessions',

@@ -518,34 +518,6 @@ void main() {
     });
   });
 
-  group('existsWithStartTime', () {
-    test(
-      'matches on the stored UTC instant regardless of input zone',
-      () async {
-        final lessonId = await createLesson();
-        final start = DateTime.now().subtract(const Duration(hours: 3));
-        await reviews.create(
-          lessonId,
-          start,
-          start.add(const Duration(minutes: 10)),
-        );
-
-        expect(await reviews.existsWithStartTime(lessonId, start), isTrue);
-        expect(
-          await reviews.existsWithStartTime(lessonId, start.toUtc()),
-          isTrue,
-        );
-        expect(
-          await reviews.existsWithStartTime(
-            lessonId,
-            start.add(const Duration(seconds: 1)),
-          ),
-          isFalse,
-        );
-      },
-    );
-  });
-
   group('getSessionDigests', () {
     test(
         'carries lesson id, local start time, and duration for the '
