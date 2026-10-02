@@ -174,6 +174,65 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('bars stand on the zero line when the ceiling rounds up', (
+    tester,
+  ) async {
+    // The axis ceiling is rounded up to a friendly number, so a peak of 29
+    // sits on a 0..50 scale and the tallest bar is only 58% of the plot. The
+    // bar row used to be a non-positioned Stack child, so it was pinned to the
+    // top of the plot: every bar ended 42% of the plot height above the
+    // baseline and the tallest one poked past the 50 line. Both symptoms are
+    // invisible when the peak happens to equal the ceiling exactly.
+    await pumpChart(tester, [
+      session(0, 9, 0, 29), // peak 29 -> ceiling 50
+      session(0, 14, 0, 11),
+    ]);
+
+    double axisY(int value) => tester
+        .getCenter(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Text &&
+                widget.data == faNum(value) &&
+                widget.style?.fontSize == 10,
+          ),
+        )
+        .dy;
+
+    final zeroY = axisY(0);
+    final ceilingY = axisY(50);
+    expect(zeroY, greaterThan(ceilingY), reason: 'the axis grows upward');
+
+    final peakBar = find.byWidgetPredicate(
+      (widget) =>
+          widget is Tooltip && (widget.message?.contains('۹ تا ۱۰') ?? false),
+    );
+    expect(peakBar, findsOneWidget);
+    final peakRect = tester.getRect(peakBar);
+
+    // 29 of 50 is below the ceiling, so the tallest bar must stop short of it.
+    expect(
+      peakRect.top,
+      greaterThan(ceilingY),
+      reason: 'a 29-minute bar must not reach the 50-minute gridline',
+    );
+
+    // And it must reach down to the baseline, not hover above it. The zero
+    // label is a ~10px line of text centred on the plot floor, so the bar
+    // bottom lands a few pixels below its centre - never above it.
+    expect(
+      peakRect.bottom,
+      greaterThan(zeroY - 2),
+      reason: 'the bar must end on the zero line, not float above it',
+    );
+    expect(
+      peakRect.bottom - zeroY,
+      lessThan(20),
+      reason: 'the bar must end on the zero line, not float above it',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('chips switch to yesterday and the average', (tester) async {
     await pumpChart(tester, [
       session(0, 9), // today: 60

@@ -299,9 +299,21 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                   ],
                                 ),
                               ),
-                              Expanded(
+Expanded(
                                 child: Stack(
-                                  children: [
+                                    // The bar row is the only non-positioned
+                                    // child that does not fill the stack, so
+                                    // without this it was pinned to the top and
+                                    // the whole group floated: the row is only
+                                    // `peak / ceiling` tall, so on a day whose
+                                    // peak is not already a round number every
+                                    // bar stopped short of the baseline and the
+                                    // tallest one poked past the ceiling. The
+                                    // gridlines and the mean line are `Align`
+                                    // children that fill the stack, so they are
+                                    // unaffected.
+                                    alignment: Alignment.bottomCenter,
+                                    children: [
                                     // Gridlines behind the bars, matching the
                                     // axis: baseline at the bottom, ceiling
                                     // at the top.
