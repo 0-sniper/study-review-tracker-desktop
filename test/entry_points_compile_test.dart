@@ -14,6 +14,8 @@ import 'package:study_review_tracker/services/export_service.dart';
 import 'package:study_review_tracker/widgets/common/async_state_view.dart';
 import 'package:study_review_tracker/widgets/history_tab.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
+import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
+import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/sync_center_dialog.dart';
 import 'package:study_review_tracker/windows/review_overlay.dart';
 
@@ -59,5 +61,7 @@ void main() {
     expect(AdaptiveMemoryService, isNotNull);
     expect(AdaptiveIntervalSource.rated, isNotNull);
     expect(ActiveReviewDraftService, isNotNull);
+    expect(WeeklyBarsChart, isNotNull);
+    expect(MonthlyBarsChart, isNotNull);
   });
 }

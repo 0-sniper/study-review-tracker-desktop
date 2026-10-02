@@ -16,9 +16,11 @@ import 'bento_grid.dart';
 import 'band_header.dart';
 import 'hud_bar.dart';
 import 'lesson_detail_sheet.dart';
+import 'monthly_bars_chart.dart';
 import 'period_card.dart';
 import 'stat_tile.dart';
 import 'stats_type.dart';
+import 'weekly_bars_chart.dart';
 
 /// The statistics dashboard.
 ///
@@ -249,13 +251,34 @@ class _StatisticsTabState extends State<StatisticsTab>
             ),
 
             // --- Allocation ----------------------------------------------
-            // Last: it is the drill-down, and nothing after it should push it
-            // off the first screen of the page.
+            // Week and month day-charts first: they answer "which days", the
+            // radar and the table answer "which lessons". Each card takes its
+            // own height so a 31-row month never leaves dead space beside it.
             SliverMainAxisGroup(
               slivers: [
                 const SliverBandHeader(
                   icon: Icons.pie_chart_outline_rounded,
                   title: 'توزیع',
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                    child: _Card(
+                      child: WeeklyBarsChart(
+                        dailyMinutes: rangeStats.thisWeek.dailyMinutes,
+                      ),
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                    child: _Card(
+                      child: MonthlyBarsChart(
+                        dailyMinutes: rangeStats.thisMonth.dailyMinutes,
+                      ),
+                    ),
+                  ),
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
