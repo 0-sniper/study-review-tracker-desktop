@@ -40,11 +40,15 @@ class ChartColors {
   /// studied cell look the same on a light card - the grid said "you
   /// studied" and nothing about how much. Five literal steps also survive a
   /// theme change, and the darkest step is the same [teal] the charts use.
+  ///
+  /// Steps 1-3 are deliberately saturated. They used to start near-white,
+  /// which left an ordinary study week reading as a pale wash - barely
+  /// different from step 0 beside it on a white card.
   static const List<Color> heatmapRamp = [
     Color(0xFFE9EDF3), // untouched: a hair off the card, so the grid reads
-    Color(0xFFBFE0DA), // a light day
-    Color(0xFF7CC1B6), // a steady day
-    Color(0xFF3E9E93), // a heavy day
+    Color(0xFF9FD3C8), // a light day
+    Color(0xFF5CB3A4), // a steady day
+    Color(0xFF2E8C80), // a heavy day
     Color(0xFF0F766E), // the busiest day in the window
   ];
 

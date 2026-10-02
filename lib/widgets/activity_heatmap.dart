@@ -277,7 +277,11 @@ class _DayCellState extends State<_DayCell> {
 
   /// Five steps over the busiest day in the window, so a typical week
   /// spreads across the scale instead of collapsing onto its darkest step.
-  static const _thresholds = [0.0, 0.18, 0.42, 0.68];
+  ///
+  /// The cut points sit low. With the old 0.18 / 0.42 / 0.68 an ordinary week
+  /// piled most of its days onto steps 1 and 2 - the two palest ones - which
+  /// is what made the whole grid look like a flat wash.
+  static const _thresholds = [0.0, 0.10, 0.30, 0.58];
 
   /// This day's time as a fraction of the busiest day in the window, 0..1.
   ///
