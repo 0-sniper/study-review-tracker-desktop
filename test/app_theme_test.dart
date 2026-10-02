@@ -50,6 +50,9 @@ void main() {
     expect(onLessonColor(const Color(0xFFBFE0DA)), Colors.black87);
     expect(onLessonColor(Colors.black), Colors.white);
     expect(onLessonColor(Colors.white), Colors.black87);
+    // Regression: saturated orange keeps a white glyph (black read as
+    // "broken" on the small avatar even though it contrasts a hair more).
+    expect(onLessonColor(const Color(0xFFC06C3B)), Colors.white);
     for (final color in lessonPalette) {
       expect(
         onLessonColor(color),

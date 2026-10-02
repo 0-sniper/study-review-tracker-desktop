@@ -61,6 +61,12 @@ class ChartColors {
   /// Selected and interactive chrome only - the range selector, the focused
   /// chip. Indigo must never appear inside a data visual.
   static const Color interactive = Color(0xFF4A55A2);
+
+  /// Month-day bars: royal blue on light, sky on dark. A second data hue
+  /// reserved for the month chart so it cannot collide with the teal
+  /// everywhere-else on the page.
+  static const Color monthBlue = Color(0xFF2563EB);
+  static const Color monthBlueDark = Color(0xFF3B82F6);
 }
 
 /// The page's neutral text ramp, by role rather than by "grey N".
@@ -106,12 +112,12 @@ Color lessonColor(int? lessonId) {
   return lessonPalette[lessonId % lessonPalette.length];
 }
 
-/// Readable foreground for a lesson-colour background, from contrast.
+/// Readable foreground for a lesson-colour background.
 ///
-/// White on the lighter palette entries measured as low as 2.5:1. One helper
-/// instead of a `Colors.white` literal at every avatar, so the contrast fix
-/// cannot drift per call site. Picks whichever of white / near-black
-/// contrasts more against [background] (WCAG relative luminance).
+/// Bold glyphs on saturated colors read better in white even where black
+/// contrasts a hair more (white on `#C06C3B` still clears 3:1), so black is
+/// reserved for genuinely light fills. One helper instead of a `Colors.white`
+/// literal at every avatar, so the rule cannot drift per call site.
 Color onLessonColor(Color background) {
   double channel(int byte) {
     final s = byte / 255.0;
@@ -121,13 +127,7 @@ Color onLessonColor(Color background) {
   final luminance = 0.2126 * channel((background.r * 255).round()) +
       0.7152 * channel((background.g * 255).round()) +
       0.0722 * channel((background.b * 255).round());
-  const whiteLuminance = 1.0;
-  const blackLuminance = 0.0;
-  final whiteContrast =
-      (whiteLuminance + 0.05) / (luminance + 0.05);
-  final blackContrast =
-      (luminance + 0.05) / (blackLuminance + 0.05);
-  return whiteContrast >= blackContrast ? Colors.white : Colors.black87;
+  return luminance > 0.35 ? Colors.black87 : Colors.white;
 }
 
 String lessonInitial(String name) {
