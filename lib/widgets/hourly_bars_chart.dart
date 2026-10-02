@@ -234,7 +234,10 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
             ),
             const SizedBox(height: 12),
             SizedBox(
-              height: 210,
+              // 260, not 210: a 24-hour plot squeezed into 210 left the bars
+              // so short next to the 4-week heatmap beside it that the pair
+              // read as one dense card and one empty one.
+              height: 260,
               // LTR so hour 0 sits left and 23 right, matching the trend
               // chart's coordinate habit on this page.
               child: Directionality(

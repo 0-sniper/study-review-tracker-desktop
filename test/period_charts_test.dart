@@ -48,8 +48,11 @@ void main() {
 
     expect(find.text('نمای روزانهٔ ماه'), findsOneWidget);
     for (var day = 1; day <= 5; day++) {
-      expect(find.text('$day'), findsNothing,
-          reason: 'digits must be Persian, not $day');
+      expect(
+        find.text('$day'),
+        findsNothing,
+        reason: 'digits must be Persian, not $day',
+      );
     }
     expect(find.text('۱'), findsOneWidget);
     expect(find.text('۵'), findsOneWidget);
