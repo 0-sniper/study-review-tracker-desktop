@@ -511,6 +511,10 @@ class _HourBar extends StatelessWidget {
       builder: (context, constraints) {
         final height = (constraints.maxHeight * fraction.clamp(0.0, 1.0))
             .clamp(value > 0 ? 4.0 : 0.0, constraints.maxHeight);
+        // The hover lift stays inside the plot: an unclamped +6 overflows
+        // the row the moment the tallest bar is hovered.
+        final lifted =
+            hot ? (height + 6).clamp(0.0, constraints.maxHeight) : height;
         return Tooltip(
           message:
               'ساعت ${faNum(_hourOf(context))} تا ${faNum((_hourOf(context) + 1) % 24)}'
@@ -521,7 +525,7 @@ class _HourBar extends StatelessWidget {
             onExit: (_) => onExit(),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 150),
-              height: hot ? height + 6 : height,
+              height: lifted,
               decoration: BoxDecoration(
                 color: color,
                 borderRadius: BorderRadius.circular(4),
