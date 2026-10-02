@@ -5,13 +5,13 @@ import '../../core/formatting/jalali.dart';
 import '../../theme/app_theme.dart';
 import 'stats_type.dart';
 
-/// The current week as seven monochrome columns, Saturday to Friday.
+/// The current week as seven columns, Saturday to Friday.
 ///
-/// Monochrome ink (near-black on light, near-white on dark) keeps a 7-bar
-/// strip quiet beside the teal data charts: height alone carries the value.
-/// Hovering a bar lifts it to full ink while the rest step back. Days past
-/// today are the future, not zeros, so they render as blank slots with
-/// dimmed letters rather than flat "empty" bars.
+/// Teal, because teal is the app's study-data colour everywhere else - a
+/// monochrome ink strip read as heavy chrome next to the teal charts. Today
+/// takes the amber accent; hovering a bar lifts it to full strength while
+/// the rest step back. Days past today are the future, not zeros, so they
+/// render as blank slots with dimmed letters rather than flat "empty" bars.
 class WeeklyBarsChart extends StatefulWidget {
   const WeeklyBarsChart({super.key, required this.dailyMinutes});
 
@@ -30,9 +30,6 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final ink = Theme.of(context).brightness == Brightness.dark
-        ? AppText.primaryDark
-        : AppText.primaryLight;
     final values = widget.dailyMinutes.length > 7
         ? widget.dailyMinutes
             .sublist(widget.dailyMinutes.length - 7)
@@ -74,7 +71,8 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
                           minutes:
                               i < values.length ? values[i] : null,
                           maxValue: maxValue,
-                          ink: ink,
+                          // The last elapsed day is today.
+                          isToday: i == values.length - 1,
                           dimmed: _hot != null && _hot != i,
                           onEnter: () => setState(() => _hot = i),
                           onExit: () => setState(() => _hot = null),
@@ -95,9 +93,17 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
                         Jalali.weekDayNames[i][0],
                         style: theme.textTheme.labelSmall?.copyWith(
                           fontSize: 10,
-                          color: i < values.length
-                              ? colors.onSurfaceVariant
-                              : colors.onSurfaceVariant.withValues(alpha: 0.45),
+                          fontWeight:
+                              i == values.length - 1
+                                  ? FontWeight.w800
+                                  : null,
+                          color: i == values.length - 1
+                              ? ChartColors.amber
+                              : i < values.length
+                                  ? colors.onSurfaceVariant
+                                  : colors.onSurfaceVariant.withValues(
+                                      alpha: 0.45,
+                                    ),
                         ),
                       ),
                     ),
@@ -116,7 +122,7 @@ class _WeekSlot extends StatelessWidget {
     required this.weekday,
     required this.minutes,
     required this.maxValue,
-    required this.ink,
+    required this.isToday,
     required this.dimmed,
     required this.onEnter,
     required this.onExit,
@@ -127,7 +133,7 @@ class _WeekSlot extends StatelessWidget {
   /// Null for days past today: a blank slot, not a zero bar.
   final double? minutes;
   final double maxValue;
-  final Color ink;
+  final bool isToday;
   final bool dimmed;
   final VoidCallback onEnter;
   final VoidCallback onExit;
@@ -136,7 +142,8 @@ class _WeekSlot extends StatelessWidget {
   Widget build(BuildContext context) {
     // Days past today are blank slots, not zero bars.
     if (minutes == null) return const SizedBox.shrink();
-    final strength = dimmed ? 0.42 : 1.0;
+    final base = isToday ? ChartColors.amber : ChartColors.teal;
+    final strength = dimmed ? 0.40 : 1.0;
     final height = maxValue <= 0
         ? 2.0
         : (3 + (minutes! / maxValue) * 121).clamp(3.0, 124.0);
@@ -145,7 +152,7 @@ class _WeekSlot extends StatelessWidget {
             height: 2,
             width: double.infinity,
             decoration: BoxDecoration(
-              color: ink.withValues(alpha: 0.25),
+              color: base.withValues(alpha: 0.22),
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(2),
               ),
@@ -159,8 +166,8 @@ class _WeekSlot extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  ink.withValues(alpha: strength),
-                  ink.withValues(alpha: strength * 0.55),
+                  base.withValues(alpha: strength),
+                  base.withValues(alpha: strength * 0.62),
                 ],
               ),
               borderRadius: const BorderRadius.vertical(
