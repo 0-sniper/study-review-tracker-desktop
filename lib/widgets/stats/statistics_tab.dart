@@ -12,12 +12,10 @@ import '../activity_heatmap.dart';
 import '../forecast_fan_chart.dart';
 import '../hourly_bars_chart.dart';
 import '../lesson_radar_chart.dart';
-import 'bento_grid.dart';
 import 'band_header.dart';
 import 'hud_bar.dart';
 import 'lesson_detail_sheet.dart';
 import 'monthly_bars_chart.dart';
-import 'period_card.dart';
 import 'stat_tile.dart';
 import 'stats_type.dart';
 import 'weekly_bars_chart.dart';
@@ -658,12 +656,12 @@ class _TableRow extends StatelessWidget {
   }
 }
 
-/// The numbers band: one lead tile plus the two period cards.
+/// The numbers band: one full-width headline tile.
 ///
-/// Only the three headline figures stay on this page - the window total, this
-/// week, and this month. The review-count, busiest-lesson, consistency, and
-/// average tiles were removed: each fact gets one home, and the lesson table
-/// below already answers "which lesson" better than a tile can.
+/// «این هفته» / «این ماه» used to sit here as two more tiles. They are not
+/// repeated above their own day-charts any more - the week chart and the
+/// month chart below carry those periods, shape included - so the band keeps
+/// exactly one fact: the window total.
 class _NumbersBand extends StatelessWidget {
   const _NumbersBand({required this.rangeStats});
 
@@ -680,25 +678,16 @@ class _NumbersBand extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        BentoGrid(
-          children: [
-            BentoTile(
-              span: 2,
-              child: StatTile(
-                role: StatRole.total,
-                label: 'کل زمان مطالعه',
-                value: faDuration(rangeStats.totalSeconds),
-                caption: faDotJoin([
-                  '${faNum(rangeStats.activeDays)} روز فعال',
-                  '${faNum(rangeStats.totalReviews)} مرور',
-                ]),
-                spark: dailyMinutes,
-                lead: true,
-              ),
-            ),
-            BentoTile(child: PeriodCard(period: rangeStats.thisWeek)),
-            BentoTile(child: PeriodCard(period: rangeStats.thisMonth)),
-          ],
+        StatTile(
+          role: StatRole.total,
+          label: 'کل زمان مطالعه',
+          value: faDuration(rangeStats.totalSeconds),
+          caption: faDotJoin([
+            '${faNum(rangeStats.activeDays)} روز فعال',
+            '${faNum(rangeStats.totalReviews)} مرور',
+          ]),
+          spark: dailyMinutes,
+          lead: true,
         ),
         const SizedBox(height: 12),
         Text(

@@ -95,11 +95,14 @@ class StatTile extends StatelessWidget {
 
     final body = Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-      // Stretched, not min: a tile in a bento row shares that row's height, and
-      // `mainAxisSize.min` left a bare band under the shorter ones. The
-      // sparkline takes the slack, which is exactly the thing worth growing.
+      // Natural height, no flex child. The tile sits directly in a sliver,
+      // where the height is unbounded, and `Expanded`/`Spacer` throw there.
+      // It used to rely on the bento row's IntrinsicHeight for its height and
+      // stretch its sparkline into the slack; with one full-width tile there
+      // is no row to stretch into, so the sparkline keeps its own height.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
@@ -147,24 +150,14 @@ class StatTile extends StatelessWidget {
             ),
           ],
           if (series != null)
-            // The sparkline absorbs whatever height the row has left, so a
-            // short tile next to a tall one grows its chart instead of
-            // leaving an empty strip.
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: StatSparkline(
-                  values: series,
-                  color: sparkColor ?? accent,
-                  height: lead ? 46 : 28,
-                ),
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: StatSparkline(
+                values: series,
+                color: sparkColor ?? accent,
+                height: lead ? 46 : 28,
               ),
             ),
-          if (series == null)
-            // No sparkline to grow: let the caption sit on the bottom edge so
-            // a stretched tile still reads as a card rather than as a box
-            // with text at the top.
-            const Spacer(),
         ],
       ),
     );

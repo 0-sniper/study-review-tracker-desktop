@@ -7,12 +7,12 @@ import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/widgets/activity_heatmap.dart';
 import 'package:study_review_tracker/widgets/lesson_radar_chart.dart';
-import 'package:study_review_tracker/widgets/stats/bento_grid.dart';
 import 'package:study_review_tracker/widgets/stats/hud_bar.dart';
-import 'package:study_review_tracker/widgets/stats/period_card.dart';
+import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/stats/range_selector.dart';
 import 'package:study_review_tracker/widgets/stats/stat_tile.dart';
 import 'package:study_review_tracker/widgets/stats/statistics_tab.dart';
+import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
 
 /// The rebuilt dashboard: one range-scoped source, a pinned HUD, and a bento
 /// band instead of a uniform card wall.
@@ -256,7 +256,7 @@ void main() {
   });
 
   group('tiles', () {
-    testWidgets('the lead tile carries the window total and a sparkline', (
+    testWidgets('the numbers band is the window total and nothing else', (
       tester,
     ) async {
       await pumpTab(tester);
@@ -264,79 +264,36 @@ void main() {
       // The numbers band lives below the fold, so scroll it into view before
       // asserting on it.
       await tester.scrollUntilVisible(
-        find.byType(BentoGrid),
+        find.byType(StatTile),
         400,
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('کل زمان مطالعه'), findsOneWidget);
-      expect(find.text('این هفته'), findsOneWidget);
-      expect(find.text('این ماه'), findsOneWidget);
+      // The week and month figures live in their own charts further down, so
+      // they must not be repeated as tiles above them.
+      expect(find.text('این هفته'), findsNothing);
+      expect(find.text('این ماه'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a period card states its own comparison', (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 300,
-                child: PeriodCard(
-                  period: PeriodComparison(
-                    label: 'این هفته',
-                    currentSeconds: 7200,
-                    previousSeconds: 3600,
-                    currentReviews: 6,
-                    previousReviews: 3,
-                    dailyMinutes: [0, 30, 60, 90, 0, 45, 75],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      // faDuration and rtl() both pin their run with bidi control characters,
-      // so match on the visible content rather than the wrapped string.
-      expect(find.textContaining('۲س'), findsWidgets);
-      expect(find.textContaining('۱۰۰٪'), findsOneWidget);
-      expect(find.text('نسبت به هفتهٔ قبل'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('a period card with no history shows no delta chip', (
+    testWidgets('the week and month charts carry those periods instead', (
       tester,
     ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 300,
-                child: PeriodCard(
-                  period: PeriodComparison(
-                    label: 'این ماه',
-                    currentSeconds: 3600,
-                    previousSeconds: 0,
-                    currentReviews: 2,
-                    previousReviews: 0,
-                    dailyMinutes: [60, 0, 0],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
+      await pumpTab(tester);
 
-      expect(find.textContaining('↑'), findsNothing);
-      expect(find.textContaining('↓'), findsNothing);
-      // The card states its own window and review count together.
-      expect(find.textContaining('۲ مرور'), findsOneWidget);
-      expect(find.textContaining('۳ روز'), findsOneWidget);
+      for (final type in [WeeklyBarsChart, MonthlyBarsChart]) {
+        for (var step = 0; step < 40; step++) {
+          if (find.byType(type).evaluate().isNotEmpty) break;
+          await tester.drag(
+            find.byType(Scrollable).first,
+            const Offset(0, -300),
+          );
+          await tester.pump();
+        }
+        expect(find.byType(type), findsOneWidget, reason: '$type exists');
+      }
+      expect(find.text('نمای روزانهٔ هفته'), findsOneWidget);
+      expect(find.text('نمای روزانهٔ ماه'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -503,7 +460,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       await tester.scrollUntilVisible(
-        find.byType(BentoGrid),
+        find.byType(StatTile),
         400,
         scrollable: find.byType(Scrollable).first,
       );
@@ -692,7 +649,7 @@ void main() {
             .dy;
       }
 
-      final numbers = topOf(BentoGrid);
+      final numbers = topOf(StatTile);
       final rhythm = topOf(ActivityHeatmap);
       expect(rhythm, greaterThan(numbers), reason: 'ریتم sits below اعداد');
 
@@ -723,24 +680,25 @@ void main() {
   });
 
   group('numbers band copy', () {
-    testWidgets('keeps only the three headline tiles', (tester) async {
+    testWidgets('keeps only the window total', (tester) async {
       await pumpTab(tester);
 
       await tester.scrollUntilVisible(
-        find.byType(BentoGrid),
+        find.byType(StatTile),
         400,
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('کل زمان مطالعه'), findsOneWidget);
-      expect(find.text('این هفته'), findsOneWidget);
-      expect(find.text('این ماه'), findsOneWidget);
-      // One home per fact: the count, busiest-lesson, consistency, and
-      // average tiles are gone (the lesson table answers "which lesson").
+      // One home per fact: the count, busiest-lesson, consistency, average,
+      // week, and month tiles are all gone. The week and month figures are
+      // charts further down; "which lesson" is the table below them.
       expect(find.text('تعداد مرورها'), findsNothing);
       expect(find.text('پرمراجعه‌ترین درس'), findsNothing);
       expect(find.text('تداوم ۹۰روزه'), findsNothing);
       expect(find.text('میانگین هر مرور'), findsNothing);
       expect(find.text('میانگین روز فعال'), findsNothing);
+      expect(find.text('این هفته'), findsNothing);
+      expect(find.text('این ماه'), findsNothing);
       expect(
         find.text('اعداد بدون برچسب زمانی ثابت، تابع بازهٔ انتخابی‌اند.'),
         findsOneWidget,
