@@ -723,7 +723,7 @@ void main() {
   });
 
   group('numbers band copy', () {
-    testWidgets('uses the harmonized labels and footnote', (tester) async {
+    testWidgets('keeps only the three headline tiles', (tester) async {
       await pumpTab(tester);
 
       await tester.scrollUntilVisible(
@@ -731,14 +731,16 @@ void main() {
         400,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('تداوم ۹۰روزه'), findsOneWidget);
-      // The peak-hour, risk and streak tiles are gone: the control bar owns
-      // those facts, and one fact must have one home.
-      expect(find.text('بهترین ساعت مرور'), findsNothing);
-      expect(find.text('رکورد ۹۰ روز اخیر'), findsNothing);
-      // Replaced by figures the page did not state anywhere before.
-      expect(find.text('میانگین هر مرور'), findsOneWidget);
-      expect(find.text('میانگین روز فعال'), findsOneWidget);
+      expect(find.text('کل زمان مطالعه'), findsOneWidget);
+      expect(find.text('این هفته'), findsOneWidget);
+      expect(find.text('این ماه'), findsOneWidget);
+      // One home per fact: the count, busiest-lesson, consistency, and
+      // average tiles are gone (the lesson table answers "which lesson").
+      expect(find.text('تعداد مرورها'), findsNothing);
+      expect(find.text('پرمراجعه‌ترین درس'), findsNothing);
+      expect(find.text('تداوم ۹۰روزه'), findsNothing);
+      expect(find.text('میانگین هر مرور'), findsNothing);
+      expect(find.text('میانگین روز فعال'), findsNothing);
       expect(
         find.text('اعداد بدون برچسب زمانی ثابت، تابع بازهٔ انتخابی‌اند.'),
         findsOneWidget,

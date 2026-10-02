@@ -8,6 +8,7 @@ import 'package:study_review_tracker/core/platform/window_service.dart';
 import 'package:study_review_tracker/main.dart';
 import 'package:study_review_tracker/screens/home_screen.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
+import 'package:study_review_tracker/services/active_review_draft_service.dart';
 import 'package:study_review_tracker/services/adaptive_memory_service.dart';
 import 'package:study_review_tracker/services/export_service.dart';
 import 'package:study_review_tracker/widgets/common/async_state_view.dart';
@@ -57,5 +58,6 @@ void main() {
     // resolve-everything reasoning as above.
     expect(AdaptiveMemoryService, isNotNull);
     expect(AdaptiveIntervalSource.rated, isNotNull);
+    expect(ActiveReviewDraftService, isNotNull);
   });
 }

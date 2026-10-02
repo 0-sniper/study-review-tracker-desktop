@@ -4,7 +4,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
-## [Unreleased] - statistics dashboard rebuild
+## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed
 
@@ -224,7 +224,7 @@ shipped in a release build.
   scale already carries (grid height unaffected, fixed 4 rows).
 - Hourly bars gained a 1px grounding line so sparse days no longer float.
 
-## [1.5.14+34] - Unreleased
+## [1.5.14+34-draft] - superseded statistics draft (do not release)
 
 ### Added
 
