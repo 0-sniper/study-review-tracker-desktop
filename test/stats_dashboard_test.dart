@@ -154,7 +154,13 @@ void main() {
       await pumpTab(tester);
 
       expect(find.byType(HudBar), findsOneWidget);
-      // The selector moved into the sticky bar, so it is on the first screen.
+      // The selector lives in the total card now, below the fold - scroll it
+      // into view before asserting, since slivers build lazily.
+      await tester.scrollUntilVisible(
+        find.byType(RangeSelector),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.byType(RangeSelector), findsOneWidget);
       // Today's running total, in minutes against the goal, with the review
       // count beside it.
@@ -333,7 +339,12 @@ void main() {
       await pumpTab(tester);
 
       // The chips use the short form so four of them plus the facts fit one
-      // sticky row; the full «۷ روز اخیر» wording lives in prose.
+      // card row; the full «۷ روز اخیر» wording lives in prose.
+      await tester.scrollUntilVisible(
+        find.byType(RangeSelector),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
       for (final label in ['۷ روز', '۲۸ روز', '۹۰ روز', 'کل']) {
         expect(find.text(label), findsWidgets, reason: label);
       }
@@ -343,6 +354,11 @@ void main() {
     testWidgets('tapping a window re-scopes the numbers', (tester) async {
       await pumpTab(tester);
 
+      await tester.scrollUntilVisible(
+        find.byType(RangeSelector),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
       // The band header states the window, so a change is observable. Count
       // the occurrences rather than matching one: the same phrase appears in
       // the header and on the tiles.
@@ -392,14 +408,22 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('one row: the window selector, today, and two facts', (
+    testWidgets('one row: the window, today, and two facts', (
       tester,
     ) async {
       await pumpBarAt(tester);
 
-      // The selector lives in the bar now, not in a strip above it.
-      expect(find.byType(RangeSelector), findsOneWidget);
+      // The pills moved into the window-total card; the bar keeps the active
+      // window as text plus what nothing else says.
+      expect(
+        find.descendant(
+          of: find.byType(HudBar),
+          matching: find.byType(RangeSelector),
+        ),
+        findsNothing,
+      );
       expect(find.byType(HudBar), findsOneWidget);
+      expect(find.textContaining('بازه:'), findsOneWidget);
 
       // Today's progress, in minutes against the goal.
       expect(find.textContaining('۲ مرور'), findsOneWidget);
@@ -426,10 +450,10 @@ void main() {
     ) async {
       await pumpBarAt(tester, width: 700);
 
-      // The selector is the control that has to survive a narrow window, and
-      // the secondary facts step aside rather than pushing it off the row.
-      expect(find.byType(RangeSelector), findsOneWidget);
+      // Below 900px of content the secondary facts step aside so the window
+      // and today's progress stay readable; nothing overflows.
       expect(find.text('همه امن'), findsNothing);
+      expect(find.textContaining('بازه:'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -451,6 +475,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(HudBar), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byType(RangeSelector),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.byType(RangeSelector), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -632,14 +661,14 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the allocation band comes last, numbers first', (
+    testWidgets('the allocation band comes last, the total above the radar', (
       tester,
     ) async {
       await pumpTab(tester);
 
-      // Both اعداد and ریتم are in the first viewport, so their screen tops
-      // order them directly. توزیع is below the fold: scroll to it and check
-      // it lands past ریتم rather than being absent.
+      // Rhythm leads: the heatmap and the hourly chart are the first band and
+      // sit in the first viewport. The total moved down into the توزیع band,
+      // so it lands below the month chart and above the radar.
       double topOf(Type type) {
         final finder = find.byType(type);
         if (finder.evaluate().isEmpty) return double.infinity;
@@ -651,7 +680,7 @@ void main() {
 
       final numbers = topOf(StatTile);
       final rhythm = topOf(ActivityHeatmap);
-      expect(rhythm, greaterThan(numbers), reason: 'ریتم sits below اعداد');
+      expect(numbers, greaterThan(rhythm), reason: 'اعداد sits below ریتم');
 
       // Now walk down until the radar exists and confirm it is the last band.
       for (var step = 0; step < 40 && topOf(LessonRadarChart).isInfinite; step++) {
@@ -691,7 +720,7 @@ void main() {
       expect(find.text('کل زمان مطالعه'), findsOneWidget);
       // One home per fact: the count, busiest-lesson, consistency, average,
       // week, and month tiles are all gone. The week and month figures are
-      // charts further down; "which lesson" is the table below them.
+      // charts further up; "which lesson" is the table below.
       expect(find.text('تعداد مرورها'), findsNothing);
       expect(find.text('پرمراجعه‌ترین درس'), findsNothing);
       expect(find.text('تداوم ۹۰روزه'), findsNothing);
@@ -699,10 +728,117 @@ void main() {
       expect(find.text('میانگین روز فعال'), findsNothing);
       expect(find.text('این هفته'), findsNothing);
       expect(find.text('این ماه'), findsNothing);
+      // The scope disclaimer is gone too: the window is stated on the caption
+      // itself now, so there is nothing left to disclaim.
       expect(
         find.text('اعداد بدون برچسب زمانی ثابت، تابع بازهٔ انتخابی‌اند.'),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.textContaining('روز اخیر'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('window total placement', () {
+    testWidgets('the range selector lives in the total card, not the HUD', (
+      tester,
+    ) async {
+      await pumpTab(tester);
+
+      // The pills are the control that re-scopes the page. It lives in the
+      // total card now, not in the sticky bar, so the bar can stay a slim
+      // facts-only strip.
+      await tester.scrollUntilVisible(
+        find.byType(RangeSelector),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(HudBar),
+          matching: find.byType(RangeSelector),
+        ),
+        findsNothing,
+        reason: 'the sticky bar no longer holds the pills',
+      );
+      expect(find.byType(RangeSelector), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the total card sits after the month chart, before the radar', (
+      tester,
+    ) async {
+      await pumpTab(tester);
+
+      double topOf(Type type) {
+        final finder = find.byType(type);
+        if (finder.evaluate().isEmpty) return double.infinity;
+        return tester
+            .renderObject<RenderBox>(finder.first)
+            .localToGlobal(Offset.zero)
+            .dy;
+      }
+
+      // Scroll down until the monthly chart, the total tile and the radar all
+      // have been built, then check their screen tops put the total between
+      // the month chart and the radar.
+      for (var step = 0; step < 40; step++) {
+        await tester.drag(
+          find.byType(Scrollable).first,
+          const Offset(0, -200),
+        );
+        await tester.pump();
+        if (!topOf(LessonRadarChart).isInfinite &&
+            !topOf(StatTile).isInfinite &&
+            !topOf(MonthlyBarsChart).isInfinite) {
+          break;
+        }
+      }
+
+      final month = topOf(MonthlyBarsChart);
+      final total = topOf(StatTile);
+      final radar = topOf(LessonRadarChart);
+      expect(month, isNot(double.infinity), reason: 'month chart exists');
+      expect(total, isNot(double.infinity), reason: 'total tile exists');
+      expect(radar, isNot(double.infinity), reason: 'radar exists');
+      expect(
+        total,
+        greaterThan(month),
+        reason: 'the total sits below the month chart',
+      );
+      expect(
+        radar,
+        greaterThan(total),
+        reason: 'the radar sits below the total',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the total card stacks its side column on a narrow window', (
+      tester,
+    ) async {
+      // Below the side-by-side threshold the selector + sparkline column drops
+      // under the number instead of squeezing it.
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(520, 900);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatisticsTab(
+              stats: stats,
+              dailyActivity: const [],
+              sessionDigests: digestsAt(today),
+              lessons: lessons,
+              insights: insights,
+              dailyGoalMinutes: 250,
+              now: today,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
       expect(tester.takeException(), isNull);
     });
   });

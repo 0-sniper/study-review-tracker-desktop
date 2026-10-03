@@ -4,7 +4,7 @@ import '../../core/formatting/fa_format.dart';
 import '../../models/range_stats.dart';
 import '../../models/statistics.dart';
 import '../../theme/app_theme.dart';
-import 'range_selector.dart';
+import 'stats_type.dart';
 
 /// The page's single sticky control bar: the window selector and the three
 /// facts that describe "right now".
@@ -48,8 +48,15 @@ class HudBar extends StatelessWidget {
   static const _factsFitWidth = 900.0;
 
   /// The bar's own height, so the page can pin it as a sliver without
-  /// guessing. 56: a 40px ring plus 8px of padding either side.
-  static const double height = 56;
+  /// guessing.
+  ///
+  /// The row's height is set by its tallest child, and that is the two-line
+  /// `_Fact` (value over label, ~36px) - not the range pills, which were never
+  /// the tallest thing here. 52 is that 36 plus 7px of padding either side and
+  /// the 1px bottom border. The bar is 4px slimmer than the 56 it was when the
+  /// pills were still in it, and no thinner: the pills were not what made it
+  /// tall.
+  static const double height = 52;
 
   @override
   Widget build(BuildContext context) {
@@ -72,15 +79,27 @@ class HudBar extends StatelessWidget {
             // Opaque: a sticky strip that the content shows through is worse than
             // one that is simply there. The colour lives inside the decoration -
             // Container takes one or the other, not both.
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+            //
+            // The height is stated, not inferred: the delegate gives this sliver
+            // exactly [height], and a pinned header whose child comes out
+            // shorter leaves unpainted space the sliver asserts on.
+            height: height,
+            padding: const EdgeInsets.fromLTRB(24, 7, 24, 7),
             decoration: BoxDecoration(
               color: colors.surface,
               border: Border(bottom: BorderSide(color: colors.outlineVariant)),
             ),
             child: Row(
               children: [
-                RangeSelector(range: range, onChanged: onRangeChanged),
-                const SizedBox(width: 16),
+                // The pills live in the window-total card now, so the bar opens
+                // with the active window as text: the reader can always see
+                // which scope they are looking at, and the control itself sits
+                // with the number it re-scopes.
+                Text(
+                  'بازه: ${range.label}',
+                  style: StatsType.micro(context, muted: true),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     // The window's own sentence, here once instead of in a caption
@@ -208,14 +227,14 @@ class _GoalRing extends StatelessWidget {
     return Tooltip(
       message: 'پیشرفت هدف امروز',
       child: SizedBox(
-        width: 40,
-        height: 40,
+        width: 34,
+        height: 34,
         child: Stack(
           alignment: Alignment.center,
           children: [
             RepaintBoundary(
               child: CustomPaint(
-                size: const Size(40, 40),
+                size: const Size(34, 34),
                 painter: _HudRingPainter(progress: progress),
               ),
             ),
@@ -224,7 +243,7 @@ class _GoalRing extends StatelessWidget {
             Text(
               complete ? '✓' : '${faNum(percentage)}٪',
               style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w800,
                 color: theme.colorScheme.onSurface,
               ),
@@ -244,7 +263,7 @@ class _HudRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    const radius = 17.0;
+    const radius = 14.0;
     final rect = Rect.fromCircle(center: center, radius: radius);
     canvas.drawCircle(
       center,
@@ -252,7 +271,7 @@ class _HudRingPainter extends CustomPainter {
       Paint()
         ..color = ChartColors.teal.withValues(alpha: 0.16)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4,
+        ..strokeWidth = 3.5,
     );
     if (progress <= 0) return;
     canvas.drawArc(
@@ -263,7 +282,7 @@ class _HudRingPainter extends CustomPainter {
       Paint()
         ..color = ChartColors.teal
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
+        ..strokeWidth = 3.5
         ..strokeCap = StrokeCap.round,
     );
   }

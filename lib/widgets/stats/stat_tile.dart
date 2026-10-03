@@ -60,6 +60,7 @@ class StatTile extends StatelessWidget {
     this.onTap,
     this.lead = false,
     this.numericValue,
+    this.bordered = true,
   });
 
   final StatRole role;
@@ -85,6 +86,12 @@ class StatTile extends StatelessWidget {
   /// Lead tiles render at the bigger step of the scale and reserve room for
   /// the sparkline, so one tile can carry a whole band on its own.
   final bool lead;
+
+  /// Draw the tile's own card chrome. False when the tile is composed inside
+  /// another card (the window total sits inside the shared `_Card` beside the
+  /// range selector), so the page wears one card style rather than a card in
+  /// a card.
+  final bool bordered;
 
   @override
   Widget build(BuildContext context) {
@@ -161,6 +168,14 @@ class StatTile extends StatelessWidget {
         ],
       ),
     );
+
+    if (!bordered) {
+      if (onTap == null) return body;
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(onTap: onTap, child: body),
+      );
+    }
 
     final tile = Container(
       decoration: BoxDecoration(

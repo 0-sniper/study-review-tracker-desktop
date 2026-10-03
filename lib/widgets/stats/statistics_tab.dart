@@ -9,6 +9,7 @@ import '../../services/analytics_service.dart';
 import '../../services/stats_range_service.dart';
 import '../../theme/app_theme.dart';
 import '../activity_heatmap.dart';
+import '../common/stat_sparkline.dart';
 import '../forecast_fan_chart.dart';
 import '../hourly_bars_chart.dart';
 import '../lesson_radar_chart.dart';
@@ -16,6 +17,7 @@ import 'band_header.dart';
 import 'hud_bar.dart';
 import 'lesson_detail_sheet.dart';
 import 'monthly_bars_chart.dart';
+import 'range_selector.dart';
 import 'stat_tile.dart';
 import 'stats_type.dart';
 import 'weekly_bars_chart.dart';
@@ -179,25 +181,6 @@ class _StatisticsTabState extends State<StatisticsTab>
               ),
             ),
 
-            // --- Numbers --------------------------------------------------
-            // First band: the headline figures are what the page is opened
-            // for. They used to sit third, below two charts.
-            SliverMainAxisGroup(
-              slivers: [
-                SliverBandHeader(
-                  icon: Icons.tag_rounded,
-                  title: 'اعداد',
-                  trailing: rangeStats.headline,
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                    child: _NumbersBand(rangeStats: rangeStats),
-                  ),
-                ),
-              ],
-            ),
-
             // --- Rhythm ---------------------------------------------------
             // The heatmap always shows the last 4 weeks from the 90-day
             // activity feed, independent of the range - a 7-day window cannot
@@ -249,9 +232,10 @@ class _StatisticsTabState extends State<StatisticsTab>
             ),
 
             // --- Allocation ----------------------------------------------
-            // Week and month day-charts first: they answer "which days", the
-            // radar and the table answer "which lessons". Each card takes its
-            // own height so a 31-row month never leaves dead space beside it.
+            // Week and month day-charts, then the window total (which now
+            // carries the range pills), then the radar and table that answer
+            // "which lessons". Each card takes its own height so a 31-row month
+            // never leaves dead space beside it.
             SliverMainAxisGroup(
               slivers: [
                 const SliverBandHeader(
@@ -275,6 +259,16 @@ class _StatisticsTabState extends State<StatisticsTab>
                       child: MonthlyBarsChart(
                         dailyMinutes: rangeStats.thisMonth.dailyMinutes,
                       ),
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                    child: _NumbersBand(
+                      rangeStats: rangeStats,
+                      range: _range,
+                      onRangeChanged: _setRange,
                     ),
                   ),
                 ),
@@ -663,40 +657,79 @@ class _TableRow extends StatelessWidget {
 /// month chart below carry those periods, shape included - so the band keeps
 /// exactly one fact: the window total.
 class _NumbersBand extends StatelessWidget {
-  const _NumbersBand({required this.rangeStats});
+  const _NumbersBand({
+    required this.rangeStats,
+    required this.range,
+    required this.onRangeChanged,
+  });
 
   final RangeStats rangeStats;
+  final StatsRange range;
+  final ValueChanged<StatsRange> onRangeChanged;
+
+  /// Below this the selector and sparkline drop under the number rather than
+  /// squeezing it. Matches the reasoning in [_ChartPair].
+  static const _sideBySide = 560;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final dailyMinutes = [
       for (final day in rangeStats.dailySeries) day.totalSeconds / 60.0,
     ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final number = StatTile(
+      role: StatRole.total,
+      label: 'کل زمان مطالعه',
+      value: faDuration(rangeStats.totalSeconds),
+      caption: _caption(),
+      lead: true,
+      // The card below supplies the chrome and the sparkline, so this tile
+      // renders its number block only - one card style on the page.
+      bordered: false,
+    );
+
+    final side = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        StatTile(
-          role: StatRole.total,
-          label: 'کل زمان مطالعه',
-          value: faDuration(rangeStats.totalSeconds),
-          caption: faDotJoin([
-            '${faNum(rangeStats.activeDays)} روز فعال',
-            '${faNum(rangeStats.totalReviews)} مرور',
-          ]),
-          spark: dailyMinutes,
-          lead: true,
-        ),
+        RangeSelector(range: range, onChanged: onRangeChanged),
         const SizedBox(height: 12),
-        Text(
-          'اعداد بدون برچسب زمانی ثابت، تابع بازهٔ انتخابی‌اند.',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
+        // A bounded box, not a full-width ribbon: stretched across the page
+        // the sparkline flattened into a shapeless band.
+        SizedBox(
+          width: 300,
+          height: 64,
+          child: StatSparkline(values: dailyMinutes),
         ),
       ],
     );
+
+    return _Card(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < _sideBySide) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [number, const SizedBox(height: 16), side],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: number),
+              const SizedBox(width: 20),
+              side,
+            ],
+          );
+        },
+      ),
+    );
   }
+
+  /// The window is stated on the number itself, so the page does not need a
+  /// footnote explaining that the bare figures follow the chosen range.
+  String _caption() =>
+      '${faNum(rangeStats.activeDays)} روز فعال در '
+      '${range.label} اخیر، ${faNum(rangeStats.totalReviews)} مرور';
 }
