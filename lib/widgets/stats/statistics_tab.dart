@@ -681,7 +681,10 @@ class _NumbersBand extends StatelessWidget {
       role: StatRole.total,
       label: 'کل زمان مطالعه',
       value: faDuration(rangeStats.totalSeconds),
-      caption: _caption(),
+      // The window is stated on the number itself, so the page does not need
+      // a footnote explaining that the bare figures follow the chosen range.
+      // The model's line doubles as the empty state.
+      caption: rangeStats.headline,
       lead: true,
       // The card below supplies the chrome and the sparkline, so this tile
       // renders its number block only - one card style on the page.
@@ -726,10 +729,4 @@ class _NumbersBand extends StatelessWidget {
       ),
     );
   }
-
-  /// The window is stated on the number itself, so the page does not need a
-  /// footnote explaining that the bare figures follow the chosen range.
-  String _caption() =>
-      '${faNum(rangeStats.activeDays)} روز فعال در '
-      '${range.label} اخیر، ${faNum(rangeStats.totalReviews)} مرور';
 }

@@ -101,16 +101,14 @@ class HudBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    // The window's own sentence, here once instead of in a caption
-                    // on all four band headers.
-                    complete
-                        ? 'هدف امروز کامل شد'
-                        : faDotJoin([
-                            '${faNum(today.reviewCount)} مرور',
-                            '${faNum(studied ~/ 60)} از '
-                                '${faNum(goalMinutes)} دقیقه',
-                          ]),
+                child: Text(
+                  // One sentence with the facts in it, not two facts joined
+                  // by a dot: «۲ مرور، ۶۲ از ۲۵۰ دقیقهٔ امروز».
+                  complete
+                      ? 'هدف امروز کامل شد'
+                      : '${faNum(today.reviewCount)} مرور، '
+                          '${faNum(studied ~/ 60)} از '
+                          '${faNum(goalMinutes)} دقیقهٔ امروز',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -124,12 +122,11 @@ class HudBar extends StatelessWidget {
                     icon: Icons.local_fire_department_outlined,
                     accent: ChartColors.interactive,
                     value: '${faNum(longestStreak)} روز',
+                    // A clause with its own unit, not two fragments joined by
+                    // a dot: «اکنون ۱۲ روز».
                     label: currentStreak < longestStreak
-                        ? faDotJoin([
-                            'رکورد',
-                            'اکنون ${faNum(currentStreak)}',
-                          ])
-                        : 'رکورد',
+                        ? 'اکنون ${faNum(currentStreak)} روز'
+                        : 'بهترین رکورد',
                   ),
                   _Fact(
                     icon: riskCount > 0

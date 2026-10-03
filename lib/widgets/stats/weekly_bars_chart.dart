@@ -53,7 +53,9 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
             Text('نمای روزانهٔ هفته', style: StatsType.chartTitle(context)),
             const SizedBox(height: 2),
             Text(
-              'هر میله یک روز · شنبه تا جمعه',
+              // One separator definition for the whole page ($kMiddleDot) -
+              // this line used to carry the only raw '·' literal.
+              'هر میله یک روز $kMiddleDot شنبه تا جمعه',
               style: StatsType.micro(context),
             ),
             const SizedBox(height: 12),

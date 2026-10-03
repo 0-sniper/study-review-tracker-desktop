@@ -739,6 +739,37 @@ void main() {
     });
   });
 
+  group('sticky copy', () {
+    testWidgets('facts read as sentences, not dot-joined fragments', (
+      tester,
+    ) async {
+      await pumpTab(tester);
+
+      // The HUD sentence: «۲ مرور، ۶۲ از ۲۵۰ دقیقهٔ امروز».
+      expect(find.text('۲ مرور، ۶۲ از ۲۵۰ دقیقهٔ امروز'), findsOneWidget);
+      // The streak label carries its unit now, and reads as a clause.
+      expect(find.text('اکنون ۱۲ روز'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the total caption states the window outright', (
+      tester,
+    ) async {
+      await pumpTab(tester);
+
+      await tester.scrollUntilVisible(
+        find.byType(StatTile),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
+      // The scope disclaimer is gone; the caption says which window the
+      // number belongs to.
+      expect(find.textContaining('روز اخیر'), findsWidgets);
+      expect(find.text('کل زمان مطالعه'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('window total placement', () {
     testWidgets('the HUD is the only pinned strip', (tester) async {
       await pumpTab(tester);
