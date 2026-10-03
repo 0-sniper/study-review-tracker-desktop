@@ -740,6 +740,39 @@ void main() {
   });
 
   group('window total placement', () {
+    testWidgets('the HUD is the only pinned strip', (tester) async {
+      await pumpTab(tester);
+
+      // The band headers used to pin too, so three strips of equal weight
+      // stacked up while scrolling and the one real control read as one of
+      // three equals. A pinned strip holds its viewport position across
+      // drags; a scrolling one moves with the content.
+      final before = tester.getTopLeft(find.text('ریتم')).dy;
+      await tester.drag(
+        find.byType(Scrollable).first,
+        const Offset(0, -400),
+      );
+      await tester.pump();
+
+      final hudTop = tester.getTopLeft(find.byType(HudBar)).dy;
+      expect(hudTop, greaterThanOrEqualTo(0));
+      // Unpinned the header is either pushed off-screen (and its sliver
+      // unbuilds) or still mid-page but below where pinning would hold it.
+      // A pinned header could never be unbuilt here: it would sit right
+      // under the HUD in the viewport.
+      final header = find.text('ریتم');
+      if (header.evaluate().isNotEmpty) {
+        final after = tester.getTopLeft(header).dy;
+        expect(after, lessThan(before - 200));
+        expect(
+          after,
+          greaterThan(hudTop),
+          reason: 'no second pinned strip under the HUD',
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the range selector lives in the total card, not the HUD', (
       tester,
     ) async {

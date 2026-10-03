@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import 'stats_type.dart';
 
-/// A band title that pins to the top of the viewport while its section is
-/// open.
+/// A band title that reads as one line in the page, not as a strip.
 ///
-/// Cheap navigation: no jump bar, no drawer, no extra tap - the reader
-/// simply always knows which chapter of the dashboard they are in. The header
-/// is opaque from the first pixel so content never shows through it while
-/// pinning.
+/// The headers used to pin while their section was open, alongside the HUD -
+/// cheap navigation on paper, but three sticky strips of equal weight and the
+/// one real control ended up looking like one of three equals. The HUD is the
+/// page's only pinned strip now; the headers scroll away with their bands.
 class BandHeader extends StatelessWidget {
   const BandHeader({
     super.key,
@@ -80,11 +79,8 @@ class BandHeader extends StatelessWidget {
   }
 }
 
-/// A pinned [BandHeader], always opaque.
-///
-/// The header stays put while its band is open; no fade, no [IgnorePointer]
-/// dance - an opaque pinned bar never needs to get out of the way of the
-/// content sliding under it.
+/// A [BandHeader] in a sliver, kept for the delegate's fixed extent: the bar
+/// has one height and the [SliverMainAxisGroup] lays it out without guessing.
 class SliverBandHeader extends StatelessWidget {
   const SliverBandHeader({
     super.key,
@@ -100,7 +96,10 @@ class SliverBandHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SliverPersistentHeader(
-      pinned: true,
+      // Not pinned: the HUD is the page's one sticky strip, and a band header
+      // is a wayfinding mark rather than a wayfinding control. Pinning both
+      // made the control read as one strip of three equals.
+      pinned: false,
       delegate: _BandHeaderDelegate(
         icon: icon,
         title: title,
