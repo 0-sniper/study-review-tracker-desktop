@@ -181,8 +181,10 @@ class StatTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(AppRadius.md),
+        // Same hairline every card on the page wears: wherever a tile renders
+        // standalone, it must read as the same surface treatment.
         border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.6),
+          color: colors.outlineVariant.withValues(alpha: 0.45),
         ),
       ),
       clipBehavior: Clip.antiAlias,

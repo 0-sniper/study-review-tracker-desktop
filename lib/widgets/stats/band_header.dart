@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/app_theme.dart';
 import 'stats_type.dart';
 
 /// A band title that reads as one line in the page, not as a strip.
@@ -46,12 +45,14 @@ class BandHeader extends StatelessWidget {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              // Indigo is interactive chrome only, and a band header is a
-              // wayfinding mark rather than a wayfinding control.
-              color: ChartColors.interactive.withValues(alpha: 0.10),
+              // Neutral: Indigo is interactive chrome only, and a band header
+              // is a wayfinding mark rather than a wayfinding control. The old
+              // code carried a comment saying exactly this and then used the
+              // interactive colour anyway.
+              color: colors.onSurfaceVariant.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, size: 16, color: ChartColors.interactive),
+            child: Icon(icon, size: 16, color: colors.onSurfaceVariant),
           ),
           const SizedBox(width: 8),
           Text(title, style: StatsType.bandTitle(context)),

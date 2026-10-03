@@ -178,7 +178,19 @@ class _Fact extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: accent),
+          // The colour lives in the dot, not in the words: full-strength
+          // status green and red next to the teal data and the amber "now"
+          // made status compete with data. The meaning survives the softening
+          // because the icons themselves are unchanged.
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: accent.withValues(alpha: 0.20),
+            ),
+            child: Icon(icon, size: 15, color: accent),
+          ),
           const SizedBox(width: 8),
           Column(
             mainAxisSize: MainAxisSize.min,

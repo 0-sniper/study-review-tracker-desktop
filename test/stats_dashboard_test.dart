@@ -770,6 +770,44 @@ void main() {
     });
   });
 
+  group('card chrome', () {
+    testWidgets('the total tile renders without its own border in the card', (
+      tester,
+    ) async {
+      // The numbers card supplies the chrome; a second bordered tile inside
+      // it would be a card in a card.
+      await pumpTab(tester);
+      await tester.scrollUntilVisible(
+        find.byType(StatTile),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
+
+      final tile = tester.widget<StatTile>(find.byType(StatTile));
+      expect(tile.bordered, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('status icons sit in a tinted dot, not as bare full-strength icons', (
+      tester,
+    ) async {
+      await pumpTab(tester);
+
+      // The streak and risk facts keep their meaning but stop competing with
+      // the teal data and the amber "now": the icon wears the colour in a
+      // soft circle while the words stay neutral.
+      final riskIcon = find.byIcon(Icons.check_circle_outline_rounded);
+      expect(riskIcon, findsOneWidget);
+      final shapes = tester
+          .widgetList<Container>(
+            find.ancestor(of: riskIcon, matching: find.byType(Container)),
+          )
+          .map((container) => (container.decoration as BoxDecoration?)?.shape);
+      expect(shapes, contains(BoxShape.circle));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('window total placement', () {
     testWidgets('the HUD is the only pinned strip', (tester) async {
       await pumpTab(tester);

@@ -193,7 +193,7 @@ class _StatisticsTabState extends State<StatisticsTab>
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                     child: _ChartPair(
                       left: _Card(
                         child: HourlyBarsChart(
@@ -219,7 +219,7 @@ class _StatisticsTabState extends State<StatisticsTab>
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                     child: _Card(
                       child: ForecastFanChart(
                         days: _trailing(rangeStats.dailySeries, 7),
@@ -244,7 +244,7 @@ class _StatisticsTabState extends State<StatisticsTab>
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                     child: _Card(
                       child: WeeklyBarsChart(
                         dailyMinutes: rangeStats.thisWeek.dailyMinutes,
@@ -254,7 +254,7 @@ class _StatisticsTabState extends State<StatisticsTab>
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                     child: _Card(
                       child: MonthlyBarsChart(
                         dailyMinutes: rangeStats.thisMonth.dailyMinutes,
@@ -264,7 +264,7 @@ class _StatisticsTabState extends State<StatisticsTab>
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                     child: _NumbersBand(
                       rangeStats: rangeStats,
                       range: _range,
@@ -274,7 +274,7 @@ class _StatisticsTabState extends State<StatisticsTab>
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 160),
+                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 160),
                     child: _ChartPair(
                       left: _Card(
                         child: LessonRadarChart(
@@ -367,8 +367,11 @@ class _Card extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
+        // A hairline, not a rule: every card on the page wears this same
+        // border, so it reads as one surface treatment rather than seven
+        // competing frames.
         border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -399,6 +402,10 @@ class _ChartPair extends StatelessWidget {
   /// chart is narrower than a chart should be and the pair stacks.
   static const _sideBySide = 880;
 
+  // 20, not 16: the page's own spec makes negative space active, and paired
+  // cards need the gap to read as a pair rather than one split card.
+  static const _gap = 20.0;
+
   @override
   Widget build(BuildContext context) {
     // Measured on the card's own width, not the window's: the page sits beside
@@ -411,14 +418,14 @@ class _ChartPair extends StatelessWidget {
         if (!sideBySide) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [left, const SizedBox(height: 16), right],
+            children: [left, const SizedBox(height: _gap), right],
           );
         }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(child: left),
-            const SizedBox(width: 16),
+            const SizedBox(width: _gap),
             Expanded(child: right),
           ],
         );
