@@ -116,9 +116,11 @@ class StatTile extends StatelessWidget {
               Container(
                 width: 26,
                 height: 26,
+                // A circle like every other icon dot on the page (the HUD
+                // facts wear 30px ones): one shape language for icon badges.
                 decoration: BoxDecoration(
+                  shape: BoxShape.circle,
                   color: accent.withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(role.icon, size: 15, color: accent),
               ),

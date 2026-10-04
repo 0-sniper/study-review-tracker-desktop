@@ -347,4 +347,24 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the footer counts active days and their mean', (tester) async {
+    // 20 active days of 30 minutes in the 28-day window.
+    final days = [
+      for (var i = 27; i >= 0; i--)
+        DailyActivity(
+          date: newest.subtract(Duration(days: i)),
+          reviewCount: i < 20 ? 1 : 0,
+          totalSeconds: i < 20 ? 1800 : 0,
+        ),
+    ];
+    await tester.pumpWidget(heatmapAt(days));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('۲۰ از ۲۸ روز فعال، میانگین روز فعال ۳۰ دقیقه'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

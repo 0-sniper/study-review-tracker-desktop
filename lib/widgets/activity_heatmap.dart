@@ -38,7 +38,7 @@ class ActivityHeatmap extends StatelessWidget {
 
   /// Largest a cell may get. Past this the calendar reads as tiles rather
   /// than as a month, and a wide card would waste the extra width.
-  static const double _maxCell = 44;
+  static const double _maxCell = 52;
 
   /// Vertical gap between week rows, including the cell's own margin.
   static const double _rowGap = 6;
@@ -85,9 +85,11 @@ class ActivityHeatmap extends StatelessWidget {
           // The weekday header and the grid share one LayoutBuilder so each
           // letter lands exactly over its own column. They used to be laid
           // out independently - the header across the whole card, the grid
-          // centred and capped at 44px per cell - so on a wide card every
-          // letter was off by the width of the leftover margin and only the
-          // middle one lined up.
+          // centred and capped per cell - so on a wide card every letter was
+          // off by the width of the leftover margin and only the middle one
+          // lined up. Cells grow with the card up to 52px: on a narrow card
+          // they shrink instead of overflowing, on a wide one the grid fills
+          // the card instead of floating in its middle.
           LayoutBuilder(
             builder: (context, constraints) {
               final cell = ((constraints.maxWidth - 36) / 7).clamp(
@@ -138,6 +140,33 @@ class ActivityHeatmap extends StatelessWidget {
                         ),
                     ],
                   ),
+                ),
+              );
+            },
+          ),
+          // The window's own totals, under the grid they describe: how many
+          // of the visible days were active, and what an active day means in
+          // minutes. The grid shows shape; this line shows scale.
+          Builder(
+            builder: (context) {
+              var active = 0;
+              var seconds = 0;
+              for (final row in rows) {
+                for (final day in row) {
+                  if (day != null && day.totalSeconds > 0) {
+                    active++;
+                    seconds += day.totalSeconds;
+                  }
+                }
+              }
+              if (active <= 0) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  '${faNum(active)} از ${faNum(weeks * 7)} روز فعال، '
+                  'میانگین روز فعال ${faMinutes((seconds / active).round())}',
+                  style: StatsType.micro(context),
+                  textAlign: TextAlign.center,
                 ),
               );
             },
