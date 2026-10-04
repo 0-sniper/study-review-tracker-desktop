@@ -6,6 +6,7 @@ import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/widgets/activity_heatmap.dart';
+import 'package:study_review_tracker/widgets/hourly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/lesson_radar_chart.dart';
 import 'package:study_review_tracker/widgets/stats/hud_bar.dart';
 import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
@@ -698,12 +699,17 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('bands are grouped with their pinned headers', (
+    testWidgets('no band titles: the charts stand on their own', (
       tester,
     ) async {
       await pumpTab(tester);
 
-      expect(find.byType(SliverMainAxisGroup), findsWidgets);
+      // The ریتم/روند/توزیع strip titles are gone - each card carries its own
+      // title inside it, so a second label above the card would only repeat it.
+      expect(find.text('ریتم'), findsNothing);
+      expect(find.text('روند'), findsNothing);
+      expect(find.text('توزیع'), findsNothing);
+      expect(find.byType(SliverMainAxisGroup), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
@@ -812,11 +818,12 @@ void main() {
     testWidgets('the HUD is the only pinned strip', (tester) async {
       await pumpTab(tester);
 
-      // The band headers used to pin too, so three strips of equal weight
-      // stacked up while scrolling and the one real control read as one of
-      // three equals. A pinned strip holds its viewport position across
-      // drags; a scrolling one moves with the content.
-      final before = tester.getTopLeft(find.text('ریتم')).dy;
+      // The band headers are gone entirely now; before that they used to pin
+      // too, so three strips of equal weight stacked up while scrolling. A
+      // pinned strip holds its viewport position across drags; scrolling
+      // content moves with the drag. The hourly card stands in for the page
+      // content here.
+      final before = tester.getTopLeft(find.byType(HourlyBarsChart)).dy;
       await tester.drag(
         find.byType(Scrollable).first,
         const Offset(0, -400),
@@ -825,19 +832,10 @@ void main() {
 
       final hudTop = tester.getTopLeft(find.byType(HudBar)).dy;
       expect(hudTop, greaterThanOrEqualTo(0));
-      // Unpinned the header is either pushed off-screen (and its sliver
-      // unbuilds) or still mid-page but below where pinning would hold it.
-      // A pinned header could never be unbuilt here: it would sit right
-      // under the HUD in the viewport.
-      final header = find.text('ریتم');
-      if (header.evaluate().isNotEmpty) {
-        final after = tester.getTopLeft(header).dy;
+      final content = find.byType(HourlyBarsChart);
+      if (content.evaluate().isNotEmpty) {
+        final after = tester.getTopLeft(content).dy;
         expect(after, lessThan(before - 200));
-        expect(
-          after,
-          greaterThan(hudTop),
-          reason: 'no second pinned strip under the HUD',
-        );
       }
       expect(tester.takeException(), isNull);
     });

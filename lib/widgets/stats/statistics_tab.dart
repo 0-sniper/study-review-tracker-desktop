@@ -13,7 +13,6 @@ import '../common/stat_sparkline.dart';
 import '../forecast_fan_chart.dart';
 import '../hourly_bars_chart.dart';
 import '../lesson_radar_chart.dart';
-import 'band_header.dart';
 import 'hud_bar.dart';
 import 'lesson_detail_sheet.dart';
 import 'monthly_bars_chart.dart';
@@ -185,50 +184,34 @@ class _StatisticsTabState extends State<StatisticsTab>
             // The heatmap always shows the last 4 weeks from the 90-day
             // activity feed, independent of the range - a 7-day window cannot
             // fill a 4-week calendar, and scoping it would only blank cells.
-            SliverMainAxisGroup(
-              slivers: [
-                const SliverBandHeader(
-                  icon: Icons.auto_graph_rounded,
-                  title: 'ریتم',
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                    child: _ChartPair(
-                      left: _Card(
-                        child: HourlyBarsChart(
-                          digests: widget.sessionDigests,
-                          hoursForPage: rangeStats.hourlyPages,
-                        ),
-                      ),
-                      right: _Card(
-                        child: ActivityHeatmap(days: widget.dailyActivity),
-                      ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                child: _ChartPair(
+                  left: _Card(
+                    child: HourlyBarsChart(
+                      digests: widget.sessionDigests,
+                      hoursForPage: rangeStats.hourlyPages,
                     ),
                   ),
+                  right: _Card(
+                    child: ActivityHeatmap(days: widget.dailyActivity),
+                  ),
                 ),
-              ],
+              ),
             ),
 
             // --- Trend ----------------------------------------------------
-            SliverMainAxisGroup(
-              slivers: [
-                const SliverBandHeader(
-                  icon: Icons.show_chart_rounded,
-                  title: 'روند',
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                    child: _Card(
-                      child: ForecastFanChart(
-                        days: _trailing(rangeStats.dailySeries, 7),
-                        dailyGoalMinutes: widget.dailyGoalMinutes,
-                      ),
-                    ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                child: _Card(
+                  child: ForecastFanChart(
+                    days: _trailing(rangeStats.dailySeries, 7),
+                    dailyGoalMinutes: widget.dailyGoalMinutes,
                   ),
                 ),
-              ],
+              ),
             ),
 
             // --- Allocation ----------------------------------------------
@@ -236,61 +219,53 @@ class _StatisticsTabState extends State<StatisticsTab>
             // carries the range pills), then the radar and table that answer
             // "which lessons". Each card takes its own height so a 31-row month
             // never leaves dead space beside it.
-            SliverMainAxisGroup(
-              slivers: [
-                const SliverBandHeader(
-                  icon: Icons.pie_chart_outline_rounded,
-                  title: 'توزیع',
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                child: _Card(
+                  child: WeeklyBarsChart(
+                    dailyMinutes: rangeStats.thisWeek.dailyMinutes,
+                  ),
                 ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                    child: _Card(
-                      child: WeeklyBarsChart(
-                        dailyMinutes: rangeStats.thisWeek.dailyMinutes,
-                      ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                child: _Card(
+                  child: MonthlyBarsChart(
+                    dailyMinutes: rangeStats.thisMonth.dailyMinutes,
+                  ),
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                child: _NumbersBand(
+                  rangeStats: rangeStats,
+                  range: _range,
+                  onRangeChanged: _setRange,
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 160),
+                child: _ChartPair(
+                  left: _Card(
+                    child: LessonRadarChart(
+                      lessons: _radarLessons(rangeStats),
+                    ),
+                  ),
+                  right: _Card(
+                    child: _LessonTable(
+                      lessons: rangeStats.perLesson,
+                      onOpen: (lesson) => _openDetail(rangeStats, lesson),
                     ),
                   ),
                 ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                    child: _Card(
-                      child: MonthlyBarsChart(
-                        dailyMinutes: rangeStats.thisMonth.dailyMinutes,
-                      ),
-                    ),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                    child: _NumbersBand(
-                      rangeStats: rangeStats,
-                      range: _range,
-                      onRangeChanged: _setRange,
-                    ),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 160),
-                    child: _ChartPair(
-                      left: _Card(
-                        child: LessonRadarChart(
-                          lessons: _radarLessons(rangeStats),
-                        ),
-                      ),
-                      right: _Card(
-                        child: _LessonTable(
-                          lessons: rangeStats.perLesson,
-                          onOpen: (lesson) => _openDetail(rangeStats, lesson),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ],
         ),
