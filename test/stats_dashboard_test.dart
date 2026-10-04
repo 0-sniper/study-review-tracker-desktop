@@ -659,6 +659,9 @@ void main() {
       // «مجموع» appears twice on the page now - the lesson table's total row
       // and the hourly chart's own sum - so it is not a unique label.
       expect(find.text('مجموع'), findsWidgets);
+      // The checksum: largest-remainder shares add up to exactly 100, and the
+      // total row prints it. Per-row .round() once handed out 101 here.
+      expect(find.text('۱۰۰٪'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

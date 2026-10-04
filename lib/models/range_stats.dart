@@ -4,6 +4,7 @@ import 'lesson.dart';
 import 'session_digest.dart';
 import 'statistics.dart';
 import '../core/formatting/fa_format.dart';
+import '../core/formatting/jalali.dart';
 import '../utils/time_utils.dart';
 
 /// Which window the statistics dashboard is showing.
@@ -377,15 +378,19 @@ class RangeStats {
   /// window immediately before it.
   ///
   /// The week starts Saturday (see [startOfIranianWeek]); the month starts on
-  /// the 1st. Both end at today - a month-to-date total, not a full month
-  /// compared against a full month.
+  /// the Jalali 1st. Both end at today - a month-to-date total, not a full
+  /// month compared against a full month. The Gregorian 1st is the wrong
+  /// anchor in this app: on Oct 4 (12 Mehr) it would report 4 days and drop
+  /// the Sep 23-30 sessions that belong to Mehr.
   static PeriodComparison _period(
     List<SessionDigest> digests,
     DateTime today, {
     required bool week,
   }) {
     final currentStart =
-        week ? startOfIranianWeek(today) : DateTime(today.year, today.month, 1);
+        week
+            ? startOfIranianWeek(today)
+            : Jalali.fromDateTime(today).firstOfMonth.toDateTime();
     // Inclusive day count of the period so far, at least 1.
     final length = math.max(
       1,

@@ -3,11 +3,18 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';
+import '../core/formatting/jalali.dart';
 import '../core/painting/dashed_path.dart';
 import '../models/statistics.dart';
 import '../theme/app_theme.dart';
 import 'common/chart_chip.dart';
 import 'common/chart_tip_card.dart';
+
+/// The x-axis label for one history column: the Jalali day of the month, in
+/// Persian digits. `DateTime.day` is Gregorian and printed ۲۸ ۲۹ ۳۰ ۱ ۲ ۳ ۴
+/// under a Jalali calendar - the wrong month's days on every column.
+String fanDayLabel(DateTime date) =>
+    faNum(Jalali.fromDateTime(date).day);
 
 /// A study-tracker port of the beUI "price target fan": a trailing week of
 /// daily columns walks into a "now" dot, then three dashed projections fan
@@ -362,7 +369,7 @@ class _FanPainter extends CustomPainter {
       final isLast = i == data.dailyMinutes.length - 1;
       _text(
         canvas,
-        faNum(dayDates[i].day),
+        fanDayLabel(dayDates[i]),
         at: Offset(geo.historyX(i), geo.baseY + 12),
         align: TextAlign.center,
         size: 10,

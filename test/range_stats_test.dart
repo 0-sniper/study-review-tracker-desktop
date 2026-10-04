@@ -192,14 +192,36 @@ void main() {
     });
 
     test('this month compares against the month before it', () {
-      final stats = build([
-        session(lessonId: 1, at: DateTime(2026, 8, 10, 9), minutes: 40),
-        session(lessonId: 1, at: DateTime(2026, 7, 10, 9), minutes: 20),
-      ]);
+      // now is Aug 26 = 4 Shahrivar: the month is Aug 23-26, the previous
+      // 4-day stretch Aug 19-22. Sessions sit in each on purpose.
+      final stats = RangeStats.forRange(
+        range: StatsRange.month,
+        digests: [
+          session(lessonId: 1, at: DateTime(2026, 8, 24, 9), minutes: 40),
+          session(lessonId: 1, at: DateTime(2026, 8, 20, 9), minutes: 20),
+        ],
+        lessons: lessons,
+        now: DateTime(2026, 8, 26, 12),
+      );
       expect(stats.thisMonth.label, 'این ماه');
       expect(stats.thisMonth.currentSeconds, 2400);
       expect(stats.thisMonth.previousSeconds, 1200);
       expect(stats.thisMonth.timeDeltaPercent, 100);
+    });
+
+    test('this month starts on the Jalali 1st, not the Gregorian 1st', () {
+      // Oct 4, 2026 is 12 Mehr 1405: 1 Mehr is Sep 23, so 12 days elapsed.
+      // A Sep 30 session (8 Mehr) belongs to this month; starting at the
+      // Gregorian Oct 1 would drop it and report 4 days.
+      final stats = RangeStats.forRange(
+        range: StatsRange.month,
+        digests: [session(lessonId: 1, at: DateTime(2026, 9, 30, 9))],
+        lessons: lessons,
+        now: DateTime(2026, 10, 4, 12),
+      );
+      expect(stats.thisMonth.dailyMinutes.length, 12);
+      expect(stats.thisMonth.dailyMinutes[7], 60.0);
+      expect(stats.thisMonth.currentSeconds, 3600);
     });
 
     test('an empty previous period has no delta rather than infinity', () {

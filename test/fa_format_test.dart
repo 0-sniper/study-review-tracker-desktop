@@ -186,4 +186,22 @@ void main() {
       );
     });
   });
+
+  group('largestRemainderPercents', () {
+    test('shares always add up to exactly 100', () {
+      // The naive per-row .round() gives 34 + 31 + 19 + 17 = 101.
+      expect(largestRemainderPercents([340, 310, 190, 170]), [33, 31, 19, 17]);
+    });
+
+    test('an exact split is untouched', () {
+      expect(largestRemainderPercents([120, 60]), [67, 33]);
+      expect(largestRemainderPercents([50, 50]), [50, 50]);
+      expect(largestRemainderPercents([100]), [100]);
+    });
+
+    test('zero and empty inputs stay zero', () {
+      expect(largestRemainderPercents([0, 0]), [0, 0]);
+      expect(largestRemainderPercents([]), isEmpty);
+    });
+  });
 }

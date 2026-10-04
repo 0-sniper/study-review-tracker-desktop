@@ -204,7 +204,7 @@ class AnalyticsService {
       forgettingRiskLessons: _countAtRisk(summaryByLesson, referenceTime),
       efficiencyTrend: _calculateEfficiencyTrend(dailyActivity),
       averageSessionMinutes: _calculateAverageSessionMinutes(overallStats),
-      studyStreakDays: _calculateStreak(dailyActivity),
+      studyStreakDays: _calculateStreak(dailyActivity, referenceTime),
       longestStreakDays: _calculateLongestStreak(dailyActivity),
       weekOverWeekReviewChangePercent: _calculateWeekOverWeekChange(
         dailyActivity,
@@ -549,11 +549,22 @@ class AnalyticsService {
   }
 
   /// Counts consecutive days with reviews from the most recent day.
-  int _calculateStreak(List<DailyActivity> dailyActivity) {
+  ///
+  /// An empty today does not end the streak: the day has not ended yet, so
+  /// counting back starts from yesterday when today is still blank. Only one
+  /// day is ever skipped, and only when it is actually today - an empty
+  /// yesterday still breaks the run.
+  int _calculateStreak(List<DailyActivity> dailyActivity, DateTime now) {
     if (dailyActivity.isEmpty) return 0;
 
+    final today = DateTime(now.year, now.month, now.day);
+    var index = dailyActivity.length - 1;
+    final last = dailyActivity[index];
+    if (last.reviewCount == 0 && _isSameDay(last.date, today)) {
+      index--;
+    }
     var streak = 0;
-    for (var i = dailyActivity.length - 1; i >= 0; i--) {
+    for (var i = index; i >= 0; i--) {
       if (dailyActivity[i].reviewCount > 0) {
         streak++;
       } else {
@@ -562,6 +573,9 @@ class AnalyticsService {
     }
     return streak;
   }
+
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   /// The longest run of consecutive active days anywhere in the window -
   /// [dailyActivity] is oldest-first, so this is a single left-to-right scan.

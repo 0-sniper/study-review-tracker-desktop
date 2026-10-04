@@ -311,43 +311,43 @@ class _LessonRadarChartState extends State<LessonRadarChart>
     final top = ordered.isEmpty
         ? 0
         : ordered.map((lesson) => lesson.totalSeconds).reduce(math.max);
-    final total =
-        ordered.fold<int>(0, (sum, lesson) => sum + lesson.totalSeconds);
     _top = top <= 0 ? 1 : top;
-    int shareOf(int seconds) =>
-        total <= 0 ? 0 : (seconds / total * 100).round();
 
-    if (ordered.length <= _maxSpokes) {
-      return [
-        for (final lesson in ordered)
-          _Spoke(
-            lessonId: lesson.lessonId,
-            name: lesson.name,
-            seconds: lesson.totalSeconds,
-            share: shareOf(lesson.totalSeconds),
-          ),
-      ];
-    }
     // One aggregate spoke instead of a fourteenth sliver: the shape stays
     // readable when a user has twenty lessons.
-    final rest = ordered
-        .skip(_maxSpokes)
-        .fold<int>(0, (sum, lesson) => sum + lesson.totalSeconds);
-    return [
-      for (final lesson in ordered.take(_maxSpokes))
-        _Spoke(
-          lessonId: lesson.lessonId,
-          name: lesson.name,
-          seconds: lesson.totalSeconds,
-          share: shareOf(lesson.totalSeconds),
-        ),
-      _Spoke(
-        lessonId: null,
-        name: 'سایر درس‌ها',
-        seconds: rest,
-        share: shareOf(rest),
-      ),
+    final overflow =
+        ordered.length <= _maxSpokes
+            ? const <LessonStats>[]
+            : ordered.skip(_maxSpokes).toList();
+    final shown = ordered.take(_maxSpokes).toList();
+    final seconds = [
+      for (final lesson in shown) lesson.totalSeconds,
+      if (overflow.isNotEmpty)
+        overflow.fold<int>(0, (sum, lesson) => sum + lesson.totalSeconds),
     ];
+    // Largest remainder, like the lesson table: per-spoke .round() handed
+    // out 101 for 34/31/19/17, and the two must print the same shares.
+    final percents = largestRemainderPercents(seconds);
+    final spokes = [
+      for (var i = 0; i < shown.length; i++)
+        _Spoke(
+          lessonId: shown[i].lessonId,
+          name: shown[i].name,
+          seconds: shown[i].totalSeconds,
+          share: percents[i],
+        ),
+    ];
+    if (overflow.isNotEmpty) {
+      spokes.add(
+        _Spoke(
+          lessonId: null,
+          name: 'سایر درس‌ها',
+          seconds: seconds.last,
+          share: percents.last,
+        ),
+      );
+    }
+    return spokes;
   }
 
   void _hover(Offset local, Size size, List<_Spoke> spokes, double radius) {

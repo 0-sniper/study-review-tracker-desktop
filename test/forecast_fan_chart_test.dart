@@ -75,6 +75,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('x-axis days are Jalali, not Gregorian', () {
+    // Aug 24-30, 2026 is 2-8 Shahrivar. DateTime.day would print ۲۴..۳۰.
+    expect(fanDayLabel(DateTime(2026, 8, 24)), '۲');
+    expect(fanDayLabel(DateTime(2026, 8, 30)), '۸');
+    expect(fanDayLabel(DateTime(2026, 10, 4)), '۱۲');
+  });
+
   testWidgets('today is excluded from every pace', (tester) async {
     // A day still in progress is not a slow day. Reading it as one dragged
     // both the mean and the cautious scenario down and made the fan start

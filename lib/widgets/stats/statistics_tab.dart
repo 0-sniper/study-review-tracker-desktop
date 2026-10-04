@@ -435,6 +435,11 @@ class _LessonTable extends StatelessWidget {
         lessons.fold<int>(0, (sum, lesson) => sum + lesson.totalSeconds);
     final totalReviews =
         lessons.fold<int>(0, (sum, lesson) => sum + lesson.reviewCount);
+    // Largest remainder, computed once: per-row .round() handed out 101 for
+    // 34/31/19/17, and the radar below must print the same shares.
+    final percents = largestRemainderPercents([
+      for (final lesson in lessons) lesson.totalSeconds,
+    ]);
     final visible = lessons.length.clamp(0, _maxVisibleRows);
     // The body scrolls inside a fixed box: the card sits in a sliver, where
     // an Expanded list would be asked to fill an unbounded height.
@@ -505,7 +510,7 @@ class _LessonTable extends StatelessWidget {
               final lesson = lessons[index];
               return _TableRow(
                 lesson: lesson,
-                share: total <= 0 ? 0 : lesson.totalSeconds / total,
+                sharePercent: percents[index],
                 onOpen: onOpen == null ? null : () => onOpen!(lesson),
               );
             },
@@ -536,7 +541,18 @@ class _LessonTable extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
               ),
-              const Expanded(flex: 2, child: SizedBox()),
+              // The checksum: the column above adds up to exactly 100 because
+              // every share comes from [largestRemainderPercents].
+              Expanded(
+                flex: 2,
+                child: total > 0
+                    ? Text(
+                        faPercent(100),
+                        style: StatsType.label(context),
+                        textAlign: TextAlign.center,
+                      )
+                    : const SizedBox(),
+              ),
               const Expanded(flex: 3, child: SizedBox()),
             ],
           ),
@@ -547,12 +563,17 @@ class _LessonTable extends StatelessWidget {
 }
 
 class _TableRow extends StatelessWidget {
-  const _TableRow({required this.lesson, required this.share, this.onOpen});
+  const _TableRow({
+    required this.lesson,
+    required this.sharePercent,
+    this.onOpen,
+  });
 
   final LessonRangeStats lesson;
 
-  /// 0..1 share of the window total, for the سهم column.
-  final double share;
+  /// Whole-percent share of the window total, from [largestRemainderPercents],
+  /// so the column adds up to exactly 100.
+  final int sharePercent;
   final VoidCallback? onOpen;
 
   @override
@@ -604,7 +625,7 @@ class _TableRow extends StatelessWidget {
             Expanded(
               flex: 2,
               child: Text(
-                faPercent((share * 100).round()),
+                faPercent(sharePercent),
                 style: theme.textTheme.bodySmall,
                 textAlign: TextAlign.center,
               ),

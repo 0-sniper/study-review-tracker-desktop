@@ -424,6 +424,28 @@ void main() {
       expect(insights.longestStreakDays, 5);
     });
 
+    test('an empty today does not reset a live streak', () {
+      // 22 consecutive active days ending yesterday, today still empty.
+      // The day has not ended, so the streak is 22, not 0.
+      final today = DateTime(2026, 8, 28);
+      final activity = [
+        for (var i = 22; i >= 1; i--)
+          day(today.subtract(Duration(days: i)), reviewCount: 2),
+        day(today, reviewCount: 0),
+      ];
+
+      final insights = service.calculateInsights(
+        sessions: const [],
+        dailyActivity: activity,
+        overallStats: stats(reviews: 44, totalSeconds: 26400),
+        lessons: const [],
+        now: today,
+      );
+
+      expect(insights.studyStreakDays, 22);
+      expect(insights.longestStreakDays, 22);
+    });
+
     test('computes week-over-week review change from the trailing 14 days', () {
       final start = DateTime(2026, 8, 1);
       // Previous week: 2 reviews/day * 7 = 14. Current week: 3/day * 7 = 21.

@@ -74,6 +74,31 @@ String faNum(num value, {int fractionDigits = 0}) {
 /// `۴۸۰٪`. The percent sign is the Arabic one so it sits correctly in RTL.
 String faPercent(num value) => '${faNum(value)}٪';
 
+/// Whole-percent shares that always add up to exactly 100.
+///
+/// Rounding each row independently (`.round()` per share) can hand out 101 or
+/// 99 - the lesson table once read 34 + 31 + 19 + 17. Largest remainder
+/// floors every share and deals the leftover points to the largest fractions,
+/// so the column and the radar agree and the total row can honestly print 100.
+///
+/// Returns all zeros when the total is not positive.
+List<int> largestRemainderPercents(List<int> values) {
+  final total = values.fold<int>(0, (sum, value) => sum + value);
+  if (total <= 0) return List<int>.filled(values.length, 0);
+  final floors = [for (final value in values) (value * 100) ~/ total];
+  var leftover = 100 - floors.fold<int>(0, (sum, floor) => sum + floor);
+  final byFraction = List<int>.generate(values.length, (index) => index)
+    ..sort(
+      (a, b) => ((values[b] * 100) % total).compareTo(
+        (values[a] * 100) % total,
+      ),
+    );
+  for (var k = 0; k < leftover && k < byFraction.length; k++) {
+    floors[byFraction[k]]++;
+  }
+  return floors;
+}
+
 /// `۱۴۰۵/۰۶/۲۴`, pinned RTL so the slashes do not migrate.
 String faDate(DateTime dateTime) {
   final jalali = Jalali.fromDateTime(dateTime);
