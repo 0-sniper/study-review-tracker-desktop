@@ -43,6 +43,10 @@ void main() {
     expect(find.text('فیزیک'), findsWidgets);
     expect(find.text('شیمی'), findsWidgets);
     expect(find.text('سایر درس‌ها'), findsNothing);
+    // The window total lives in the header as a real widget - not painted
+    // over the polygon fill, where it fought the teal for contrast.
+    // 120 + 60 + 30 = 210 minutes = 3س ۳۰د.
+    expect(find.text('۳س ۳۰د'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

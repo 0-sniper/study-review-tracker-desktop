@@ -277,6 +277,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                             children: [
                               // Y axis, on the inline-start edge.
                               SizedBox(
+                                key: const ValueKey('hourlyYAxis'),
                                 width: 30,
                                 child: Stack(
                                   children: [
@@ -292,7 +293,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                           faNum((gridTop * step).round()),
                                           style: theme.textTheme.labelSmall
                                               ?.copyWith(
-                                            fontSize: 10,
+                                            fontSize: 11,
                                             color: colors.onSurfaceVariant,
                                           ),
                                         ),
@@ -368,7 +369,7 @@ Expanded(
                                                 style: theme
                                                     .textTheme.labelSmall
                                                     ?.copyWith(
-                                                  fontSize: 9,
+                                                  fontSize: 11,
                                                   fontWeight: FontWeight.w700,
                                                   color: ChartColors.tealBright,
                                                 ),

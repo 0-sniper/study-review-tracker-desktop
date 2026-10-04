@@ -227,7 +227,7 @@ class _WeekRow extends StatelessWidget {
     // so every inter-row gap stays exactly _rowGap. Reserving 14px above the
     // tagged row widened that one gap to ~20px against ~6px elsewhere.
     return Padding(
-      padding: EdgeInsets.only(bottom: ActivityHeatmap._rowGap),
+      padding: const EdgeInsets.only(bottom: ActivityHeatmap._rowGap),
       child: Row(
         children: [
           for (var i = 0; i < cells.length; i++)
@@ -373,7 +373,7 @@ class _DayCellState extends State<_DayCell> {
                     child: Text(
                       faNum((day.totalSeconds / 60).round()),
                       style: theme.textTheme.labelSmall?.copyWith(
-                        fontSize: 10,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
                         color: colors.onPrimary,
                       ),
@@ -386,7 +386,9 @@ class _DayCellState extends State<_DayCell> {
             // The month pill straddles the row boundary: 6px over the gap,
             // 6px over the cell, on a solid surface so it reads over either.
             // It takes no layout space of its own, which is what keeps every
-            // row gap uniform.
+            // row gap uniform. Deliberate exception to the 11px axis floor:
+            // at 11px the pill would need 16px of height and eat into both
+            // rows; a 9px tag inside a 12px pill is the smallest honest mark.
             Positioned(
               top: -6,
               right: 2,

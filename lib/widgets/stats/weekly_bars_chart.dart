@@ -98,7 +98,7 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
                         child: Text(
                           Jalali.weekDayNames[i][0],
                           style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight:
                                 i == values.length - 1
                                     ? FontWeight.w800

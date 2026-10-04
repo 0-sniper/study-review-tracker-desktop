@@ -386,7 +386,7 @@ class _FanPainter extends CustomPainter {
         faNum(rounded),
         at: Offset(FanChartGeometry.padLeft - 7, lineY),
         align: TextAlign.right,
-        size: 10,
+        size: 11,
       );
     }
 
@@ -405,7 +405,7 @@ class _FanPainter extends CustomPainter {
         isLast ? '${fanDayLabel(dayDates[i])} · امروز' : fanDayLabel(dayDates[i]),
         at: Offset(geo.historyX(i), geo.baseY + 12),
         align: TextAlign.center,
-        size: 10,
+        size: 11,
         weight: isLast ? FontWeight.w800 : FontWeight.w500,
         color: isLast ? _historyColor : null,
       );
@@ -425,7 +425,7 @@ class _FanPainter extends CustomPainter {
       '${faNum(horizonDays)} روز بعد',
       at: Offset(geo.endX, geo.baseY + 12),
       align: TextAlign.center,
-      size: 10,
+      size: 11,
     );
 
     // The user's own daily goal, on the same per-day scale as the columns -
@@ -450,9 +450,9 @@ class _FanPainter extends CustomPainter {
       _text(
         canvas,
         'هدف روزی ${faNum(data.goalPerDay.round())}',
-        at: Offset(geo.endX, goalY - 8),
+        at: Offset(geo.endX, goalY - 9),
         align: TextAlign.right,
-        size: 9.5,
+        size: 11,
         color: const Color(0xFFDE8A2E),
         weight: FontWeight.w800,
       );

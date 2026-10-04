@@ -116,6 +116,15 @@ class HudBar extends StatelessWidget {
                     ),
                   ),
                 ),
+                // The ring sits against its sentence, not at the far end of
+                // the bar: a progress ring 750px from the words it measures
+                // reads as a second, unrelated fact.
+                const SizedBox(width: 10),
+                _GoalRing(
+                  progress: progress,
+                  percentage: (progress * 100).round(),
+                  complete: complete,
+                ),
                 if (showFacts) ...[
                   const SizedBox(width: 8),
                   _Fact(
@@ -123,10 +132,13 @@ class HudBar extends StatelessWidget {
                     accent: ChartColors.interactive,
                     value: '${faNum(longestStreak)} روز',
                     // A clause with its own unit, not two fragments joined by
-                    // a dot: «اکنون ۱۲ روز».
-                    label: currentStreak < longestStreak
-                        ? 'اکنون ${faNum(currentStreak)} روز'
-                        : 'بهترین رکورد',
+                    // a dot: «اکنون ۱۲ روز». Zero is not a streak to announce,
+                    // so it falls back to the bare noun the value explains.
+                    label: currentStreak <= 0
+                        ? 'رکورد'
+                        : currentStreak < longestStreak
+                            ? 'اکنون ${faNum(currentStreak)} روز'
+                            : 'بهترین رکورد',
                   ),
                   _Fact(
                     icon: riskCount > 0
@@ -140,12 +152,6 @@ class HudBar extends StatelessWidget {
                     label: 'درس‌های در خطر',
                   ),
                 ],
-                const SizedBox(width: 16),
-                _GoalRing(
-                  progress: progress,
-                  percentage: (progress * 100).round(),
-                  complete: complete,
-                ),
               ],
             ),
           );

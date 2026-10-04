@@ -357,9 +357,17 @@ void main() {
 
       await tester.scrollUntilVisible(
         find.byType(RangeSelector),
-        500,
+        200,
         scrollable: find.byType(Scrollable).first,
       );
+      // scrollUntilVisible stops at the first visible pixel, which can leave
+      // the pill straddling the viewport edge where a tap misses. One more
+      // nudge centers it.
+      await tester.drag(
+        find.byType(Scrollable).first,
+        const Offset(0, -200),
+      );
+      await tester.pump();
       // The band header states the window, so a change is observable. Count
       // the occurrences rather than matching one: the same phrase appears in
       // the header and on the tiles.
@@ -382,6 +390,7 @@ void main() {
       WidgetTester tester, {
       int risk = 0,
       double width = 1200,
+      int currentStreak = 12,
     }) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = Size(width, 900);
@@ -400,7 +409,7 @@ void main() {
               range: StatsRange.month,
               onRangeChanged: (_) {},
               longestStreak: 19,
-              currentStreak: 12,
+              currentStreak: currentStreak,
               riskCount: risk,
             ),
           ),
@@ -466,6 +475,17 @@ void main() {
       expect(find.text('۳ درس'), findsOneWidget);
       expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
       expect(find.byIcon(Icons.check_circle_outline_rounded), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('zero streak reads as the noun, not as a zero-day run', (
+      tester,
+    ) async {
+      // «اکنون ۰ روز» announces the absence of a streak as if it were one.
+      await pumpBarAt(tester, currentStreak: 0);
+
+      expect(find.text('رکورد'), findsOneWidget);
+      expect(find.textContaining('اکنون'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
@@ -818,6 +838,21 @@ void main() {
   });
 
   group('window total placement', () {
+    testWidgets('the sparkline carries its endpoint dates', (tester) async {
+      // A dateless ridge reads as decoration. The 28-day window ending
+      // Aug 26 runs 8 Mordad to 4 Shahrivar.
+      await pumpTab(tester);
+      await tester.scrollUntilVisible(
+        find.byType(StatTile),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
+
+      expect(find.text('۸ مرداد'), findsOneWidget);
+      expect(find.text('۴ شهریور'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the HUD is the only pinned strip', (tester) async {
       await pumpTab(tester);
 

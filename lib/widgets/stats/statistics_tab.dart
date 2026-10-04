@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
+import '../../core/formatting/jalali.dart';
 import '../../models/lesson.dart';
 import '../../models/range_stats.dart';
 import '../../models/session_digest.dart';
@@ -396,6 +397,13 @@ class _ChartPair extends StatelessWidget {
             children: [left, const SizedBox(height: _gap), right],
           );
         }
+        // Natural heights, deliberately: forcing equal heights needs either
+        // IntrinsicHeight (throws - every chart below measures itself with a
+        // LayoutBuilder, which cannot return intrinsic dimensions) or a bare
+        // stretch (forces an infinite height in this unbounded sliver and
+        // throws). The pairs narrow the gap structurally instead - bigger
+        // heatmap cells, 42px table rows - so neighbours read as kin, not
+        // twins.
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -674,6 +682,13 @@ class _NumbersBand extends StatelessWidget {
   /// squeezing it. Matches the reasoning in [_ChartPair].
   static const _sideBySide = 560;
 
+  /// Day plus month name («۱۲ مهر»): enough to date a sparkline endpoint
+  /// inside one window, where the year never changes.
+  static String _shortDate(DateTime date) {
+    final jalali = Jalali.fromDateTime(date);
+    return '${faNum(jalali.day)} ${jalali.monthName}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final dailyMinutes = [
@@ -707,6 +722,29 @@ class _NumbersBand extends StatelessWidget {
           height: 64,
           child: StatSparkline(values: dailyMinutes),
         ),
+        // Endpoints, so the ridge reads as a dated series rather than a
+        // decoration. Day + month is enough at this width; the year never
+        // changes inside one window.
+        if (rangeStats.dailySeries.isNotEmpty)
+          SizedBox(
+            width: 300,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    _shortDate(rangeStats.dailySeries.first.date),
+                    style: StatsType.micro(context),
+                  ),
+                  Text(
+                    _shortDate(rangeStats.dailySeries.last.date),
+                    style: StatsType.micro(context),
+                  ),
+                ],
+              ),
+            ),
+          ),
       ],
     );
 

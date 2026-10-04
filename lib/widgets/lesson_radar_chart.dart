@@ -56,17 +56,12 @@ class _RadarPainter extends CustomPainter {
     required this.gridColor,
     required this.labelColor,
     required this.surfaceColor,
-    required this.totalText,
   });
 
   /// Time share per spoke (0..1 of the top lesson).
   final List<_Spoke> spokes;
   final List<double> fractions;
   final int? selectedIndex;
-
-  /// The window total, drawn in the middle so the shares add up to
-  /// something the reader can check.
-  final String totalText;
 
   /// 0..1 entrance (scale from center).
   final double progress;
@@ -99,7 +94,7 @@ class _RadarPainter extends CustomPainter {
     Offset at,
     double maxWidth, {
     bool bold = false,
-    double size = 10.5,
+    double size = 11,
     Color? color,
   }) {
     final painter = TextPainter(
@@ -244,17 +239,6 @@ class _RadarPainter extends CustomPainter {
         color: spokes[i].color,
       );
     }
-
-    // The total in the middle: the one number that makes the shares add up.
-    _label(
-      canvas,
-      totalText,
-      center,
-      120,
-      bold: true,
-      size: 13,
-      color: labelColor,
-    );
   }
 
   @override
@@ -391,11 +375,36 @@ class _LessonRadarChartState extends State<LessonRadarChart>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('نقشه زمانی درس‌ها', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 2),
-            Text(
-              'سهم هر درس از کل زمان مطالعه',
-              style: theme.textTheme.bodySmall,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'نقشه زمانی درس‌ها',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'سهم هر درس از کل زمان مطالعه',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                // The window total lives here, next to the title - not
+                // painted over the polygon fill, where it fought the teal
+                // for contrast and duplicated the table's own total row.
+                if (spokes.isNotEmpty && total > 0)
+                  Text(
+                    faDurationPlain(total),
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 8),
             if (spokes.isEmpty || total <= 0)
@@ -453,9 +462,6 @@ class _LessonRadarChartState extends State<LessonRadarChart>
                                       gridColor: colors.outlineVariant,
                                       labelColor: colors.onSurfaceVariant,
                                       surfaceColor: colors.surface,
-                                      totalText: total <= 0
-                                          ? '—'
-                                          : faDurationPlain(total),
                                     ),
                                   ),
                                 ),

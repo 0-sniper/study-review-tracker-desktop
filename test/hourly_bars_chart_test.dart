@@ -128,16 +128,15 @@ void main() {
 
     // The axis ceiling is rounded to a friendly 1/2/2.5/5 x 10^n, so read the
     // three tick labels off the axis lane instead of assuming 60. The hour
-    // ticks below the plot print the same numerals, so matches are told apart
-    // by the axis label's own 10px style.
+    // ticks below the plot print the same numerals at the same size, so the
+    // lane's key - not the font size - tells them apart.
+    final axis = find.byKey(const ValueKey('hourlyYAxis'));
     final ticks = <_Tick>[];
     for (var step = 0; step <= 2; step++) {
       final value = _niceCeiling(60).toInt() * step ~/ 2;
-      final found = find.byWidgetPredicate(
-        (widget) =>
-            widget is Text &&
-            widget.data == faNum(value) &&
-            widget.style?.fontSize == 10,
+      final found = find.descendant(
+        of: axis,
+        matching: find.text(faNum(value)),
       );
       expect(found, findsOneWidget, reason: 'one axis tick for $value');
       ticks.add(_Tick(value, tester.getCenter(found).dy));
@@ -215,11 +214,9 @@ void main() {
 
     double axisY(int value) => tester
         .getCenter(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is Text &&
-                widget.data == faNum(value) &&
-                widget.style?.fontSize == 10,
+          find.descendant(
+            of: find.byKey(const ValueKey('hourlyYAxis')),
+            matching: find.text(faNum(value)),
           ),
         )
         .dy;
