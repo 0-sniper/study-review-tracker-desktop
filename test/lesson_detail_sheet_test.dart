@@ -37,6 +37,22 @@ void main() {
   }
 
   group('StatSparkline', () {
+    test('one outlier does not flatten the rest', () {
+      // 74 ordinary days plus one monster day: the scale sits at the 95th
+      // percentile so the ordinary shape keeps its height.
+      final values = [for (var i = 0; i < 74; i++) 20.0, 600.0];
+      expect(sparklineScaleTop(values), 20.0);
+    });
+
+    test('small series keep their max', () {
+      expect(sparklineScaleTop([1, 4, 2, 8]), 8.0);
+    });
+
+    test('all zeros fall back to 1', () {
+      expect(sparklineScaleTop([0, 0]), 1.0);
+      expect(sparklineScaleTop([]), 1.0);
+    });
+
     testWidgets('paints an area, a line and the latest point', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(

@@ -93,7 +93,7 @@ class FanScenario {
 class FanChartData {
   FanChartData({
     required List<DailyActivity> days,
-    required int horizonDays,
+    required this.horizonDays,
     int dailyGoalMinutes = 0,
   }) {
     dailyMinutes = [
@@ -153,10 +153,11 @@ class FanChartData {
     // goal itself - previously a 3-day total, which could not line up with
     // the per-day columns at all.
     goalPerDay = dailyGoalMinutes.toDouble();
-    // The busiest single day and the daily goal are the only things that can
-    // set the ceiling now; a horizon total never enters the scale.
-    final ceiling = math.max(math.max(best, now), goalPerDay);
-    yMax = ceiling <= 0 ? 30.0 : ceiling * 1.1;
+    // The axis belongs to the data: the busiest completed day and the mean
+    // set the ceiling, never the goal. A 480-minute goal above a 60-minute
+    // week used to crush every column into the bottom eighth of the plot.
+    final dataCeiling = math.max(best, now);
+    yMax = dataCeiling <= 0 ? 30.0 : dataCeiling * 1.15;
   }
 
   late final List<double> dailyMinutes;
@@ -177,10 +178,21 @@ class FanChartData {
 
   /// The user's own daily goal in minutes per day, 0 when unset.
   late final double goalPerDay;
+
+  /// Horizon length in days, for splitting the plot between history columns
+  /// and future slots.
+  final int horizonDays;
+
+  /// True when the goal sits above the plotted axis. The painter then skips
+  /// the goal line - drawn off-chart it could never be compared with a
+  /// column - and the header names it instead.
+  bool get goalAboveChart => goalPerDay > yMax;
 }
 
-/// Pixel geometry for a concrete chart size. The history owns the left 56%
-/// of the plot width; the fan owns the rest.
+/// Pixel geometry for a concrete chart size. History takes one pitch per day
+/// and the fan one pitch per horizon day, so the future never reads longer
+/// than the past - the old 56/44 split gave 3 future slots nearly twice the
+/// room of 7 history days.
 ///
 /// Public so a test can assert "a taller day is drawn taller" as geometry
 /// rather than by sampling pixels.
@@ -199,8 +211,21 @@ class FanChartGeometry {
   /// and an inverted plot would mirror every coordinate.
   double get plotWidth => math.max(40.0, size.width - padLeft - padRight);
   double get plotHeight => math.max(40.0, size.height - padTop - padBottom);
-  double get historyWidth => plotWidth * 0.56;
-  double get nowX => padLeft + historyWidth;
+
+  /// One day's lane, shared by history columns and future slots alike.
+  double get _pitch {
+    final slots = data.dailyMinutes.length + data.horizonDays;
+    if (slots <= 0) return plotWidth;
+    return plotWidth / slots;
+  }
+
+  double get historyWidth => _pitch * data.dailyMinutes.length;
+
+  /// The fan springs from the last bar's own centre, not from half a slot
+  /// beside it - the guide, the dot and the column visibly agree on "now".
+  double get nowX => data.dailyMinutes.isEmpty
+      ? padLeft + historyWidth
+      : historyX(data.dailyMinutes.length - 1);
   double get endX => padLeft + plotWidth;
   double get baseY => size.height - padBottom;
 
@@ -220,6 +245,11 @@ class FanChartGeometry {
       data.dailyMinutes.isEmpty
           ? historyWidth
           : historyWidth / data.dailyMinutes.length;
+
+  /// Centre of one future day's slot, k = 0, 1, ... The fan curves are
+  /// continuous, but the slots give the axis its ticks and keep the future
+  /// honest about its length: one pitch each, like history.
+  double futureX(int k) => nowX + (k + 0.5) * _pitch;
 
   /// Column width, leaving a visible gap so a week of bars reads as seven
   /// separate days rather than one block.
@@ -369,7 +399,10 @@ class _FanPainter extends CustomPainter {
       final isLast = i == data.dailyMinutes.length - 1;
       _text(
         canvas,
-        fanDayLabel(dayDates[i]),
+        // The last column's own day number is its "today" mark: the guide,
+        // the dot and the column visibly agree, so a second «امروز» label
+        // half a slot beside it would only ask which one is today.
+        isLast ? '${fanDayLabel(dayDates[i])} · امروز' : fanDayLabel(dayDates[i]),
         at: Offset(geo.historyX(i), geo.baseY + 12),
         align: TextAlign.center,
         size: 10,
@@ -377,14 +410,16 @@ class _FanPainter extends CustomPainter {
         color: isLast ? _historyColor : null,
       );
     }
-    _text(
-      canvas,
-      'امروز',
-      at: Offset(geo.nowX, geo.baseY + 12),
-      align: TextAlign.center,
-      size: 10,
-      weight: FontWeight.w700,
-    );
+    // One tick per future day, on the same pitch as history.
+    for (var k = 0; k < data.horizonDays; k++) {
+      final tickX = geo.futureX(k);
+      if (tickX > geo.endX) break;
+      canvas.drawLine(
+        Offset(tickX, geo.baseY),
+        Offset(tickX, geo.baseY + 4),
+        grid,
+      );
+    }
     _text(
       canvas,
       '${faNum(horizonDays)} روز بعد',
@@ -394,8 +429,10 @@ class _FanPainter extends CustomPainter {
     );
 
     // The user's own daily goal, on the same per-day scale as the columns -
-    // so a bar either clears this line or it does not.
-    if (data.goalPerDay > 0) {
+    // so a bar either clears this line or it does not. Skipped when the goal
+    // sits above the axis: a line off-chart answers nothing, and the header
+    // names it instead.
+    if (data.goalPerDay > 0 && !data.goalAboveChart) {
       final goalY = geo.y(data.goalPerDay);
       canvas.drawPath(
         dashPath(
@@ -859,6 +896,29 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                       'روزی ≈${faNum(shown.pacePerDay.round())} دقیقه',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: shown.color,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                // The goal lives above the plotted axis: no line could show
+                // it, so the header says where it is instead. Same chip
+                // shape as the pace chip, in the goal line's own orange.
+                if (data.goalAboveChart)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(
+                        0xFFDE8A2E,
+                      ).withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text(
+                      'هدف ${faNum(data.goalPerDay.round())}، بالاتر از نمودار',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: const Color(0xFFDE8A2E),
                         fontWeight: FontWeight.w800,
                       ),
                     ),

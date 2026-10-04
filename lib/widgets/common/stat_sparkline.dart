@@ -2,6 +2,19 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+/// The vertical scale for a sparkline: the 95th percentile of the positive
+/// values, so one monster day stops flattening the other 74 into the
+/// baseline. Values above it clip at the top edge - the peak stays visible
+/// as a clipped tip rather than distorting the whole shape.
+double sparklineScaleTop(List<double> values) {
+  final positive = <double>[for (final value in values) if (value > 0) value]
+    ..sort();
+  if (positive.isEmpty) return 1.0;
+  final index = ((positive.length * 0.95).ceil() - 1)
+      .clamp(0, positive.length - 1);
+  return math.max(1.0, positive[index]);
+}
+
 /// The shared micro-chart of the statistics page: a filled area of a single
 /// series, drawn with no axes, no labels and no interaction.
 ///
@@ -20,7 +33,6 @@ class StatSparkline extends StatelessWidget {
     this.fill = true,
     this.baseline = true,
   });
-
   /// Oldest-first. A single value still draws (a dot on the right edge).
   final List<double> values;
   final Color color;
@@ -83,12 +95,9 @@ class _SparkPainter extends CustomPainter {
     }
     if (values.isEmpty || size.width <= 0 || size.height <= 0) return;
 
-    var maxValue = 0.0;
-    for (final value in values) {
-      if (value > maxValue) maxValue = value;
-    }
-    // A flat all-zero series: the floor keeps the line off the baseline.
-    final top = maxValue <= 0 ? 1.0 : maxValue;
+    // Winsorized scale: values above the 95th percentile clip at the top
+    // edge instead of rescaling the other 95% into the baseline.
+    final top = sparklineScaleTop(values);
     final usable = math.max(1.0, size.height - 2);
 
     Offset pointAt(int index) {
@@ -97,7 +106,8 @@ class _SparkPainter extends CustomPainter {
       final x = count <= 1
           ? size.width - 1.0
           : size.width - (index / (count - 1)) * (size.width - 2);
-      final y = size.height - 1 - (values[index] / top) * usable;
+      final ratio = (values[index] / top).clamp(0.0, 1.0);
+      final y = size.height - 1 - ratio * usable;
       return Offset(x, y);
     }
 

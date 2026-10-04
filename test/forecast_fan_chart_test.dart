@@ -1,4 +1,3 @@
-import 'dart:math' show max;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -278,68 +277,85 @@ void main() {
     );
   });
 
-  test('the goal line is the daily goal, not a 3-day total', () {
-    // A 480 minute/day goal over a 3-day horizon used to be drawn at 1440 -
-    // three times any real day in the week, so the goal line could never be
-    // compared with a column. The horizon must not multiply the goal.
-    final days = sampleDays();
-    // The ceiling follows the busiest *completed* day: today is excluded from
-    // every pace, so its 35 minutes must not set the scale either.
-    final busiest = days
-        .take(days.length - 1)
-        .map((day) => day.totalSeconds / 60)
-        .reduce(max);
+  test('future slots share the history pitch, and today sits on its bar', () {
+    // The fan used to own 44% of the plot for 3 slots while 7 history days
+    // shared 56% - the future read twice as long as the past. And the today
+    // guide sat half a slot right of the last bar, next to a second label.
+    final geo = geometry(const Size(600, 210));
+    final historyPitch = geo.historyX(1) - geo.historyX(0);
 
-    for (final horizon in [1, 3, 7]) {
-      final data = FanChartData(
-        days: days,
-        horizonDays: horizon,
-        dailyGoalMinutes: 480,
-      );
-      expect(data.goalPerDay, 480, reason: 'horizon: $horizon');
-      expect(data.yMax, closeTo(480 * 1.1, 0.001), reason: 'horizon: $horizon');
-      // 3 and 7 days must not stretch the axis past what 1 day needs: the
-      // whole point is that the line is comparable with a column.
-      for (final longer in [3, 7]) {
-        expect(
-          data.yMax,
-          lessThan(480 * longer),
-          reason: 'horizon: $horizon vs $longer',
-        );
-      }
-    }
+    // One pitch per future day, same as history.
+    expect(geo.futureX(1) - geo.futureX(0), closeTo(historyPitch, 0.001));
+    expect(geo.futureX(2) - geo.futureX(1), closeTo(historyPitch, 0.001));
+    // The fan starts where the last bar stands, not half a slot beside it.
+    final n = sampleDays().length;
+    expect(geo.nowX, closeTo(geo.historyX(n - 1), 0.001));
+  });
+
+  test('the axis belongs to the data, not the goal', () {
+    // A 480 minute/day goal over a 60-minute week used to set the ceiling at
+    // 528, crushing every column into the bottom eighth of the plot. The
+    // axis now follows the busiest completed day; the goal is named in the
+    // header instead of plotted off-chart.
+    final days = sampleDays();
+    final data = FanChartData(
+      days: days,
+      horizonDays: 3,
+      dailyGoalMinutes: 480,
+    );
+    expect(data.goalPerDay, 480);
+    expect(data.yMax, closeTo(60 * 1.15, 0.001));
+    expect(data.goalAboveChart, isTrue);
+
+    // A goal inside the range still belongs on the plot.
+    final inside = FanChartData(
+      days: days,
+      horizonDays: 3,
+      dailyGoalMinutes: 50,
+    );
+    expect(inside.goalAboveChart, isFalse);
 
     // With no goal the ceiling follows the busiest completed day.
     expect(
       FanChartData(days: days, horizonDays: 3).yMax,
-      closeTo(busiest * 1.1, 0.001),
-    );
-    // A goal under the busiest day never compresses the history.
-    expect(
-      FanChartData(
-        days: days,
-        horizonDays: 3,
-        dailyGoalMinutes: 10,
-      ).yMax,
-      closeTo(busiest * 1.1, 0.001),
+      closeTo(60 * 1.15, 0.001),
     );
   });
 
-  test('the goal sits inside the plot, so a column can be compared with it', () {
-    // If the goal line were drawn above yMax the reader could not tell whether
-    // a bar cleared it - which is the only reason the line is there.
-    final days = sampleDays();
-    final geo = FanChartGeometry(
-      data: FanChartData(days: days, horizonDays: 3, dailyGoalMinutes: 200),
-      size: const Size(600, 210),
+  test('an out-of-range goal is named, not plotted', () {
+    // Goal 200 over a 60-minute week: a line there would sit off-chart where
+    // no column could be compared with it. The painter must skip it and the
+    // header must say where it is instead.
+    final data = FanChartData(
+      days: sampleDays(),
+      horizonDays: 3,
+      dailyGoalMinutes: 200,
     );
-    final goalY = geo.y(200);
+    expect(data.goalAboveChart, isTrue);
+  });
 
-    expect(goalY, greaterThanOrEqualTo(FanChartGeometry.padTop.toDouble()));
-    expect(goalY, lessThanOrEqualTo(geo.baseY));
-    // The busiest day clears the top of the plot, so the goal is not the
-    // ceiling it was accidentally being read as.
-    expect(geo.y(200), lessThan(geo.barTop(3)));
+  testWidgets('the header names an off-chart goal', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: SizedBox(
+              width: 600,
+              child: ForecastFanChart(
+                days: sampleDays(),
+                dailyGoalMinutes: 480,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.textContaining('بالاتر از نمودار'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('every drawn column is proportional to that day own minutes', () {
