@@ -27,8 +27,8 @@ class MonthlyBarsChart extends StatefulWidget {
 class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
   int? _hot;
 
-  static const _rowGap = 4.0;
-  static const _barHeight = 11.0;
+  static const _rowGap = 6.0;
+  static const _barHeight = 22.0;
   static const _labelWidth = 30.0;
 
   @override
@@ -89,7 +89,7 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                 child: Text(
                                   faNum(i + 1),
                                   style: theme.textTheme.labelSmall?.copyWith(
-                                    fontSize: 10,
+                                    fontSize: 11,
                                     fontWeight:
                                         i == values.length - 1
                                             ? FontWeight.w800
@@ -119,20 +119,50 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                 bottom:
                                     i == values.length - 1 ? 0 : _rowGap,
                               ),
-                              child: _MonthRow(
-                                minutes: values[i],
-                                maxValue: maxValue,
-                                blue: blue,
-                                isToday: i == values.length - 1,
-                                dimmed: _hot != null && _hot != i,
-                                tooltip: faDotJoin([
-                                  'روز ${faNum(i + 1)}',
-                                  faMinutes((values[i] * 60).round()),
-                                ]),
-                                onEnter: () =>
-                                    setState(() => _hot = i),
-                                onExit: () =>
-                                    setState(() => _hot = null),
+                              // The value at the bar's end, not just in the
+                              // tooltip: without an axis the lengths are
+                              // uninterpretable in absolute terms. First in
+                              // the row so that in RTL it lands on the right,
+                              // where the bars fill from.
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 40,
+                                    child: Text(
+                                      faNum(values[i].round()),
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color:
+                                                i == values.length - 1
+                                                    ? ChartColors.amber
+                                                    : colors.onSurfaceVariant,
+                                          ),
+                                      textAlign: TextAlign.start,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: _MonthRow(
+                                      minutes: values[i],
+                                      maxValue: maxValue,
+                                      blue: blue,
+                                      isToday: i == values.length - 1,
+                                      dimmed: _hot != null && _hot != i,
+                                      tooltip: faDotJoin([
+                                        'روز ${faNum(i + 1)}',
+                                        faMinutes(
+                                          (values[i] * 60).round(),
+                                        ),
+                                      ]),
+                                      onEnter: () =>
+                                          setState(() => _hot = i),
+                                      onExit: () =>
+                                          setState(() => _hot = null),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                         ],

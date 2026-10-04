@@ -174,6 +174,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the mean line is dashed, as the subtitle promises', (
+    tester,
+  ) async {
+    // The subtitle says «خط چین، میانگین» while the line was a solid
+    // 1px Container. The dashed painter's runtime name pins it.
+    await pumpChart(tester, [
+      session(0, 9), // 60 min at hour 9
+      session(0, 14, 0, 30), // 30 min at hour 14
+    ]);
+
+    final paints = tester.widgetList<CustomPaint>(
+      find.descendant(
+        of: find.byType(HourlyBarsChart),
+        matching: find.byType(CustomPaint),
+      ),
+    );
+    expect(
+      paints
+          .where((paint) => paint.painter.runtimeType.toString() == '_DashedLine')
+          .length,
+      1,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('bars stand on the zero line when the ceiling rounds up', (
     tester,
   ) async {

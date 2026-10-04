@@ -59,58 +59,59 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
               style: StatsType.micro(context),
             ),
             const SizedBox(height: 12),
+            // Elapsed days only, as fixed-width columns centred as a group:
+            // seven full-width slots left 60% of the card blank early in the
+            // week and read as broken. Future days render nothing at all - not
+            // even a blank slot - so "no bar" always means "no study".
             SizedBox(
               height: 132,
+              child: Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (var i = 0; i < values.length; i++)
+                      _WeekSlot(
+                        weekday: Jalali.weekDayNames[i],
+                        minutes: values[i],
+                        maxValue: maxValue,
+                        // The last elapsed day is today.
+                        isToday: i == values.length - 1,
+                        dimmed: _hot != null && _hot != i,
+                        onEnter: () => setState(() => _hot = i),
+                        onExit: () => setState(() => _hot = null),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            Container(height: 1, color: colors.outlineVariant),
+            const SizedBox(height: 4),
+            Center(
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (var i = 0; i < 7; i++)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: _WeekSlot(
-                          weekday: Jalali.weekDayNames[i],
-                          minutes:
-                              i < values.length ? values[i] : null,
-                          maxValue: maxValue,
-                          // The last elapsed day is today.
-                          isToday: i == values.length - 1,
-                          dimmed: _hot != null && _hot != i,
-                          onEnter: () => setState(() => _hot = i),
-                          onExit: () => setState(() => _hot = null),
+                  for (var i = 0; i < values.length; i++)
+                    SizedBox(
+                      width: _WeekSlot.slotWidth,
+                      child: Center(
+                        child: Text(
+                          Jalali.weekDayNames[i][0],
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 10,
+                            fontWeight:
+                                i == values.length - 1
+                                    ? FontWeight.w800
+                                    : null,
+                            color: i == values.length - 1
+                                ? ChartColors.amber
+                                : colors.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
                 ],
               ),
-            ),
-            Container(height: 1, color: colors.outlineVariant),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(
-                    child: Center(
-                      child: Text(
-                        Jalali.weekDayNames[i][0],
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontSize: 10,
-                          fontWeight:
-                              i == values.length - 1
-                                  ? FontWeight.w800
-                                  : null,
-                          color: i == values.length - 1
-                              ? ChartColors.amber
-                              : i < values.length
-                                  ? colors.onSurfaceVariant
-                                  : colors.onSurfaceVariant.withValues(
-                                      alpha: 0.45,
-                                    ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
             ),
           ],
         ),
@@ -130,10 +131,20 @@ class _WeekSlot extends StatelessWidget {
     required this.onExit,
   });
 
+  /// One column's width. The bar inside is narrower and centred; the value
+  /// label above it needs the room more than the bar does.
+  static const double slotWidth = 56;
+
+  /// The bar itself: one width everywhere, so a Monday bar and a Saturday
+  /// bar read as the same unit. Full-column bars made one wide bar look
+  /// heavier than three narrow ones for no reason.
+  static const double barWidth = 28;
+
   final String weekday;
 
-  /// Null for days past today: a blank slot, not a zero bar.
-  final double? minutes;
+  /// Always set - the row only builds slots for elapsed days, so there is no
+  /// "future" case left to represent.
+  final double minutes;
   final double maxValue;
   final bool isToday;
   final bool dimmed;
@@ -142,17 +153,17 @@ class _WeekSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Days past today are blank slots, not zero bars.
-    if (minutes == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final base = isToday ? ChartColors.amber : ChartColors.teal;
     final strength = dimmed ? 0.40 : 1.0;
     final height = maxValue <= 0
         ? 2.0
-        : (3 + (minutes! / maxValue) * 121).clamp(3.0, 124.0);
-    final bar = minutes! <= 0
+        : (3 + (minutes / maxValue) * 103).clamp(3.0, 106.0);
+    final bar = minutes <= 0
         ? Container(
             height: 2,
-            width: double.infinity,
+            width: barWidth,
             decoration: BoxDecoration(
               color: base.withValues(alpha: 0.22),
               borderRadius: const BorderRadius.vertical(
@@ -162,7 +173,7 @@ class _WeekSlot extends StatelessWidget {
           )
         : Container(
             height: height,
-            width: double.infinity,
+            width: barWidth,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
@@ -181,15 +192,34 @@ class _WeekSlot extends StatelessWidget {
     return Tooltip(
       message: faDotJoin([
         weekday,
-        faMinutes((minutes! * 60).round()),
+        faMinutes((minutes * 60).round()),
       ]),
       waitDuration: const Duration(milliseconds: 250),
       child: MouseRegion(
         onEnter: (_) => onEnter(),
         onExit: (_) => onExit(),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: bar,
+        child: SizedBox(
+          width: slotWidth,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // The value on the bar, not just in the tooltip: without an
+              // axis the chart's only reader is this number.
+              Text(
+                faNum(minutes.round()),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: isToday
+                      ? ChartColors.amber
+                      : colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 4),
+              bar,
+            ],
+          ),
         ),
       ),
     );

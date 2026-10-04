@@ -330,6 +330,21 @@ void main() {
 
     expect(find.text('سپتامبر'), findsNothing);
     expect(find.text('مهر'), findsOneWidget);
+    // The tag is a pill straddling the boundary, not headroom above the row:
+    // no row reserves extra top space, so every inter-row gap is identical.
+    final paddings = tester.widgetList<Padding>(
+      find.descendant(
+        of: find.byType(ActivityHeatmap),
+        matching: find.byType(Padding),
+      ),
+    );
+    expect(
+      paddings.where(
+        (padding) =>
+            padding.padding == const EdgeInsets.only(top: 14, bottom: 6),
+      ),
+      isEmpty,
+    );
     expect(tester.takeException(), isNull);
   });
 }

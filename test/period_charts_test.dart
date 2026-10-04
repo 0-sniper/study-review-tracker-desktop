@@ -12,18 +12,25 @@ Widget _card(Widget child) => MaterialApp(
     );
 
 void main() {
-  testWidgets('week chart shows seven weekday slots, future stays blank', (
+  testWidgets('week chart shows elapsed days with values, no future slots', (
     tester,
   ) async {
-    // Four elapsed days (Sat..Tue), the rest of the week is the future.
+    // Four elapsed days (Sat..Tue): four letters, four values on the bars,
+    // and nothing at all for Wed..Fri - a blank slot used to read as broken.
     await tester.pumpWidget(
       _card(const WeeklyBarsChart(dailyMinutes: [30, 60, 0, 45])),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('نمای روزانهٔ هفته'), findsOneWidget);
-    for (final letter in ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج']) {
+    for (final letter in ['ش', 'ی', 'د', 'س']) {
       expect(find.text(letter), findsOneWidget, reason: 'letter $letter');
+    }
+    for (final letter in ['چ', 'پ', 'ج']) {
+      expect(find.text(letter), findsNothing, reason: 'future $letter');
+    }
+    for (final value in ['۳۰', '۶۰', '۰', '۴۵']) {
+      expect(find.text(value), findsOneWidget, reason: 'value $value');
     }
     expect(tester.takeException(), isNull);
   });
@@ -42,7 +49,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      _card(const MonthlyBarsChart(dailyMinutes: [10, 0, 30, 5, 20])),
+      _card(const MonthlyBarsChart(dailyMinutes: [10, 0, 30, 7, 20])),
     );
     await tester.pumpAndSettle();
 
@@ -56,6 +63,10 @@ void main() {
     }
     expect(find.text('۱'), findsOneWidget);
     expect(find.text('۵'), findsOneWidget);
+    // Each bar carries its own value at its filled end: without an axis the
+    // lengths alone say nothing absolute.
+    expect(find.text('۳۰'), findsOneWidget);
+    expect(find.text('۷'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -222,13 +222,12 @@ class _WeekRow extends StatelessWidget {
         }
       }
     }
-    // Room above the row for the month tag: it is positioned at top -13 over
-    // the cell, and without this headroom it lands on the row above.
+    // No headroom above the row for the month tag: the tag is a pill
+    // straddling the row boundary (half over the gap, half over the cell),
+    // so every inter-row gap stays exactly _rowGap. Reserving 14px above the
+    // tagged row widened that one gap to ~20px against ~6px elsewhere.
     return Padding(
-      padding: EdgeInsets.only(
-        top: monthTag != null ? 14 : 0,
-        bottom: ActivityHeatmap._rowGap,
-      ),
+      padding: EdgeInsets.only(bottom: ActivityHeatmap._rowGap),
       child: Row(
         children: [
           for (var i = 0; i < cells.length; i++)
@@ -384,15 +383,30 @@ class _DayCellState extends State<_DayCell> {
               ),
             ),
           if (widget.monthTag != null)
+            // The month pill straddles the row boundary: 6px over the gap,
+            // 6px over the cell, on a solid surface so it reads over either.
+            // It takes no layout space of its own, which is what keeps every
+            // row gap uniform.
             Positioned(
-              top: -13,
+              top: -6,
               right: 2,
-              child: Text(
-                widget.monthTag!,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
-                  color: colors.onSurfaceVariant,
+              child: Container(
+                height: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                child: Center(
+                  child: Text(
+                    widget.monthTag!,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
                 ),
               ),
             ),

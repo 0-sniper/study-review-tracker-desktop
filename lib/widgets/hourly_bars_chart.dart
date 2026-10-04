@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/formatting/fa_format.dart';
+import '../core/painting/dashed_path.dart';
 import '../models/session_digest.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
@@ -342,10 +343,20 @@ Expanded(
                                         child: Row(
                                           children: [
                                             Expanded(
-                                              child: Container(
-                                                height: 1,
-                                                color: ChartColors.tealBright
-                                                    .withValues(alpha: 0.9),
+                                              // Dashed 4/3, like every other
+                                              // reference line on the page:
+                                              // the subtitle promises
+                                              // «خط چین، میانگین».
+                                              child: CustomPaint(
+                                                size: const Size(
+                                                  double.infinity,
+                                                  1,
+                                                ),
+                                                painter: _DashedLine(
+                                                  color: ChartColors
+                                                      .tealBright
+                                                      .withValues(alpha: 0.9),
+                                                ),
                                               ),
                                             ),
                                             Padding(
@@ -568,4 +579,33 @@ class _HourScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_HourScope oldWidget) => oldWidget.hour != hour;
+}
+
+/// The mean line: dashed 4/3 in the shared rhythm, so the «خط چین» in the
+/// subtitle is true.
+class _DashedLine extends CustomPainter {
+  const _DashedLine({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(
+      dashPath(
+        Path()
+          ..moveTo(0, 0.5)
+          ..lineTo(size.width, 0.5),
+        4,
+        3,
+      ),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedLine oldDelegate) =>
+      oldDelegate.color != color;
 }
