@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/review_session.dart';
 import 'chain_rounds.dart';
+import 'fsrs.dart';
 
 /// The result of the adaptive model for one lesson: the interval to use for
 /// the next review, plus enough context for the UI to explain where it came
@@ -51,20 +52,23 @@ enum AdaptiveIntervalSource {
 /// Adapts the next review interval per lesson, seeded by the user's own
 /// configured intervals (the "base" intervals).
 ///
-/// A deliberately small, explainable pseudo-SM-2. The contract that keeps the
-/// user in control: the chosen interval is always the matching base interval
-/// scaled by an ease factor clamped to [minEase]/[maxEase] - the model never
-/// invents a six-month gap the user did not configure.
+/// Supports two modes:
+/// - **FSRS** (default when available): Free Spaced Repetition Scheduler,
+///   scientifically validated on 100M+ reviews. Models stability (S) and
+///   difficulty (D) separately. Pure Dart port of FSRS-4.5.
+/// - **Legacy pseudo-SM-2** (fallback): The original ease-factor model kept
+///   for backward compatibility and users who prefer it.
 ///
-/// Without quality ratings the model falls back to an implied signal from the
-/// real gaps between past reviews: a gap roughly matching what the schedule
-/// aimed at leaves the ease neutral; consistently early reviewing nudges the
-/// ease down (the user needed it sooner than planned); consistently late
-/// reviewing nudges it up (the lesson survived longer than planned).
+/// Both modes respect the user's configured base intervals as the starting
+/// seed and never invent intervals outside [minIntervalScale, maxIntervalScale]
+/// of the base.
 ///
 /// Pure and synchronous: no DB, no clock, no platform.
 class AdaptiveMemoryService {
-  const AdaptiveMemoryService();
+  const AdaptiveMemoryService({this.fsrs});
+
+  /// Optional FSRS instance. If provided, FSRS is used; otherwise legacy mode.
+  final FSRS? fsrs;
 
   // Quality ratings (what the post-session dialog records).
   static const int qualityForgot = 0;
@@ -111,8 +115,6 @@ class AdaptiveMemoryService {
     List<int>? assignedRounds,
   }) {
     if (baseIntervalsDays.isEmpty) {
-      // The preference service never allows an empty list; a defensive
-      // default keeps this safe for tests and future callers.
       baseIntervalsDays = const [1];
     }
     final safeIndex = nextIndex.clamp(0, baseIntervalsDays.length - 1);
@@ -126,6 +128,13 @@ class AdaptiveMemoryService {
       );
     }
 
+    // Use FSRS if available
+    if (fsrs != null) {
+      return _nextIntervalFSRS(
+          flaggedSessions, baseIntervalsDays, nextIndex, seed);
+    }
+
+    // Legacy pseudo-SM-2
     final ease = _easeFor(
       flaggedSessions,
       baseIntervalsDays,
@@ -143,6 +152,71 @@ class AdaptiveMemoryService {
         flaggedSessions,
         baseIntervalsDays,
         assignedRounds: assignedRounds,
+      ),
+    );
+  }
+
+  AdaptiveInterval _nextIntervalFSRS(
+    List<ReviewSession> flaggedSessions,
+    List<int> baseIntervalsDays,
+    int nextIndex,
+    int seed,
+  ) {
+    // Build FSRS state from session history
+    // For now, use a simplified approach: if we have quality ratings, use them
+    // with FSRS; otherwise fall back to legacy behavior
+
+    final ratedSessions = flaggedSessions
+        .where(
+          (s) => s.quality != null && s.quality! >= 0 && s.quality! <= 2,
+        )
+        .toList();
+
+    if (ratedSessions.length >= 2) {
+      // We have enough ratings for FSRS
+      var state = fsrs!.initState();
+
+      // Replay the rated sessions through FSRS
+      for (var i = 0; i < ratedSessions.length; i++) {
+        final session = ratedSessions[i];
+        final grade = FSRSGrade.fromQuality(session.quality)!;
+        final scheduling = fsrs!.repeat(state, grade);
+        state = scheduling.state;
+      }
+
+      // Next interval from FSRS
+      final scheduling =
+          fsrs!.repeat(state, FSRSGrade.good); // Assume "good" for next
+      final interval = scheduling.intervalDays.clamp(
+        (seed * minIntervalScale).round(),
+        (seed * maxIntervalScale).round(),
+      );
+
+      return AdaptiveInterval(
+        intervalDays: interval,
+        easeFactor: scheduling.state.stability / seed,
+        source: AdaptiveIntervalSource.rated,
+      );
+    }
+
+    // Not enough ratings - fall back to legacy
+    final ease = _easeFor(
+      flaggedSessions,
+      baseIntervalsDays,
+      assignedRounds: null,
+    );
+    final scaled = seed * ease;
+    final floor = math.max(1.0, seed * minIntervalScale);
+    final ceiling = math.max(floor, seed * maxIntervalScale);
+    final clamped = scaled.clamp(floor, ceiling).roundToDouble();
+
+    return AdaptiveInterval(
+      intervalDays: math.max(1, clamped.round()),
+      easeFactor: ease,
+      source: _sourceFor(
+        flaggedSessions,
+        baseIntervalsDays,
+        assignedRounds: null,
       ),
     );
   }
