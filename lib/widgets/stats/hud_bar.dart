@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/formatting/fa_format.dart';
 import '../../models/range_stats.dart';
 import '../../models/statistics.dart';
+import '../../services/burnout_predictor.dart';
 import '../../theme/app_theme.dart';
 import 'stats_type.dart';
 
@@ -27,6 +28,7 @@ class HudBar extends StatelessWidget {
     required this.longestStreak,
     required this.currentStreak,
     required this.riskCount,
+    this.burnout,
   });
 
   final PeriodSummary today;
@@ -40,6 +42,10 @@ class HudBar extends StatelessWidget {
   final int longestStreak;
   final int currentStreak;
   final int riskCount;
+
+  /// Burnout assessment for the streak fact's neighbor: shown only when the
+  /// risk is elevated, so a calm week adds no chrome to the bar.
+  final BurnoutRisk? burnout;
 
   int get _studiedSeconds => today.totalSeconds;
 
@@ -66,6 +72,7 @@ class HudBar extends StatelessWidget {
     final studied = _studiedSeconds;
     final progress = target <= 0 ? 0.0 : (studied / target).clamp(0.0, 1.0);
     final complete = target > 0 && studied >= target;
+    final burnoutLevel = burnout?.level;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -101,14 +108,14 @@ class HudBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                child: Text(
-                  // One sentence with the facts in it, not two facts joined
-                  // by a dot: «۲ مرور، ۶۲ از ۲۵۰ دقیقهٔ امروز».
-                  complete
-                      ? 'هدف امروز کامل شد'
-                      : '${faNum(today.reviewCount)} مرور، '
-                          '${faNum(studied ~/ 60)} از '
-                          '${faNum(goalMinutes)} دقیقهٔ امروز',
+                  child: Text(
+                    // One sentence with the facts in it, not two facts joined
+                    // by a dot: «۲ مرور، ۶۲ از ۲۵۰ دقیقهٔ امروز».
+                    complete
+                        ? 'هدف امروز کامل شد'
+                        : '${faNum(today.reviewCount)} مرور، '
+                            '${faNum(studied ~/ 60)} از '
+                            '${faNum(goalMinutes)} دقیقهٔ امروز',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -151,6 +158,18 @@ class HudBar extends StatelessWidget {
                         riskCount > 0 ? '${faNum(riskCount)} درس' : 'همه امن',
                     label: 'درس‌های در خطر',
                   ),
+                  if (burnoutLevel != null &&
+                      burnoutLevel != BurnoutRiskLevel.low)
+                    _Fact(
+                      icon: Icons.bedtime_outlined,
+                      accent: burnoutLevel == BurnoutRiskLevel.high
+                          ? ChartColors.negative
+                          : ChartColors.amber,
+                      value: burnoutLevel == BurnoutRiskLevel.high
+                          ? 'فرسودگی بالا'
+                          : 'فرسودگی متوسط',
+                      label: 'وضعیت مطالعه',
+                    ),
                 ],
               ],
             ),

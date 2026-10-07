@@ -1,8 +1,7 @@
-/// Smart "What to Study Next" recommendation engine.
-///
-/// Combines multiple signals into a ranked list of lessons with explanations.
-/// Pure Dart, configurable weights, explainable output.
-library smart_recommender;
+// Smart "What to Study Next" recommendation engine.
+//
+// Combines multiple signals into a ranked list of lessons with explanations.
+// Pure Dart, configurable weights, explainable output.
 
 import 'dart:math' as math;
 
@@ -192,20 +191,22 @@ class SmartRecommender {
       final explanation =
           _buildExplanation(lesson, signals, primary, insights, reference);
 
-      recommendations.add(SmartRecommendation(
-        lesson: lesson,
-        score: score,
-        signals: {
-          'retention': signals.retention,
-          'balance': signals.balance,
-          'dueSoon': signals.dueSoon,
-          'streak': signals.streak,
-          'goal': signals.goal,
-        },
-        primaryReason: primary,
-        explanation: explanation,
-        confidence: _confidence(signals),
-      ));
+      recommendations.add(
+        SmartRecommendation(
+          lesson: lesson,
+          score: score,
+          signals: {
+            'retention': signals.retention,
+            'balance': signals.balance,
+            'dueSoon': signals.dueSoon,
+            'streak': signals.streak,
+            'goal': signals.goal,
+          },
+          primaryReason: primary,
+          explanation: explanation,
+          confidence: _confidence(signals),
+        ),
+      );
     }
 
     recommendations.sort((a, b) => b.score.compareTo(a.score));
@@ -264,7 +265,9 @@ class SmartRecommender {
   }
 
   Map<int, double> _buildRetentionSignals(
-      AnalyticsInsights insights, Map<int, Lesson> lessonMap) {
+    AnalyticsInsights insights,
+    Map<int, Lesson> lessonMap,
+  ) {
     final result = <int, double>{};
     for (final rec in insights.recommendations) {
       if (rec.reason == RecommendationReason.forgetting) {
@@ -277,7 +280,9 @@ class SmartRecommender {
   }
 
   Map<int, double> _buildBalanceSignals(
-      AnalyticsInsights insights, Map<int, Lesson> lessonMap) {
+    AnalyticsInsights insights,
+    Map<int, Lesson> lessonMap,
+  ) {
     final result = <int, double>{};
     for (final rec in insights.recommendations) {
       if (rec.reason == RecommendationReason.balance) {
@@ -415,7 +420,8 @@ class SmartRecommender {
       int streakSessions = 0;
       for (final s in lessonSessions) {
         if (streakDates.contains(
-            DateTime(s.startedAt.year, s.startedAt.month, s.startedAt.day))) {
+          DateTime(s.startedAt.year, s.startedAt.month, s.startedAt.day),
+        )) {
           streakSessions++;
         }
       }
@@ -427,7 +433,9 @@ class SmartRecommender {
   }
 
   Map<int, double> _buildGoalSignals(
-      List<Lesson> lessons, List<SessionDigest> sessions) {
+    List<Lesson> lessons,
+    List<SessionDigest> sessions,
+  ) {
     // Placeholder - would integrate with user goals
     return {for (var l in lessons) l.lessonId!: 0.0};
   }

@@ -202,6 +202,7 @@ class AnalyticsService {
   /// - [fsrs]: FSRS instance for advanced spaced repetition
   /// - [adaptiveMemory]: legacy adaptive memory service (fallback)
   /// - [persona]: user's study persona for smart recommendations
+  /// - [dailyGoalMinutes]: the user's daily goal, for burnout adherence
   AnalyticsInsights calculateInsights({
     required List<SessionDigest> sessions,
     required List<DailyActivity> dailyActivity,
@@ -212,6 +213,7 @@ class AnalyticsService {
     FSRS? fsrs,
     AdaptiveMemoryService? adaptiveMemory,
     StudyPersona persona = StudyPersona.balanced,
+    int? dailyGoalMinutes,
   }) {
     final referenceTime = now ?? DateTime.now();
     final totalHours =
@@ -242,10 +244,11 @@ class AnalyticsService {
     );
 
     // AI: Burnout risk
-    final burnoutPredictor = BurnoutPredictor();
+    const burnoutPredictor = BurnoutPredictor();
     final burnoutRisk = burnoutPredictor.analyze(
       dailyActivity: dailyActivity,
       sessions: sessions,
+      dailyGoalMinutes: dailyGoalMinutes,
       insights: AnalyticsInsights(
         learningVelocity: _roundToTwoDecimals(velocity),
         consistencyScore: consistencyScore,

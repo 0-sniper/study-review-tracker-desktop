@@ -1,11 +1,11 @@
-/// Burnout / disengagement risk prediction from study patterns.
-///
-/// Pure Dart, no external dependencies. Computes a risk level from multiple
-/// behavioral signals available in the app's existing analytics data.
-library burnout_predictor;
+// Burnout / disengagement risk prediction from study patterns.
+//
+// Pure Dart, no external dependencies. Computes a risk level from multiple
+// behavioral signals available in the app's existing analytics data.
 
 import 'dart:math' as math;
 
+import '../core/formatting/fa_format.dart';
 import '../models/statistics.dart';
 import '../models/session_digest.dart';
 import '../services/analytics_service.dart';
@@ -60,11 +60,13 @@ class BurnoutPredictor {
   /// [dailyActivity] - 90-day daily activity series (oldest first)
   /// [sessions] - all session digests
   /// [insights] - precomputed analytics insights
+  /// [dailyGoalMinutes] - the user's daily goal, for adherence scoring
   /// [now] - reference time (defaults to now)
   BurnoutRisk analyze({
     required List<DailyActivity> dailyActivity,
     required List<SessionDigest> sessions,
     required AnalyticsInsights insights,
+    int? dailyGoalMinutes,
     DateTime? now,
   }) {
     final reference = now ?? DateTime.now();
@@ -90,8 +92,8 @@ class BurnoutPredictor {
     final varianceFactor = _sessionVarianceFactor(sessions);
     factors.add(varianceFactor);
 
-    // 5. Goal adherence (recent 7 days vs goal)
-    final goalFactor = _goalAdherenceFactor(dailyActivity, sessions);
+    // 6. Goal adherence (recent 7 days vs goal)
+    final goalFactor = _goalAdherenceFactor(dailyActivity, dailyGoalMinutes);
     factors.add(goalFactor);
 
     // Composite score (weighted average)
@@ -126,10 +128,10 @@ class BurnoutPredictor {
     return BurnoutRisk(
       level: level,
       factors: factors,
-      score: score.clamp(0.0, 1.0),
+      score: score.clamp(0.0, 1.0).toDouble(),
       recommendedAction: action,
       details: {
-        'analyzedAt': DateTime.now().toIso8601String(),
+        'analyzedAt': reference.toIso8601String(),
         'totalActiveDays':
             dailyActivity.where((d) => d.totalSeconds > 0).length,
         'totalSessions': sessions.length,
@@ -138,7 +140,9 @@ class BurnoutPredictor {
   }
 
   BurnoutFactor _streakBreakFactor(
-      AnalyticsInsights insights, List<DailyActivity> daily) {
+    AnalyticsInsights insights,
+    List<DailyActivity> daily,
+  ) {
     if (insights.observedDays < 14) {
       return const BurnoutFactor(
         name: 'streakBreaks',
@@ -203,17 +207,20 @@ class BurnoutPredictor {
     }
     // Negative change = disengagement
     double severity = 0.0;
-    if (pct <= -30)
+    if (pct <= -30) {
       severity = 0.9;
-    else if (pct <= -15)
+    } else if (pct <= -15) {
       severity = 0.6;
-    else if (pct <= -5)
+    } else if (pct <= -5) {
       severity = 0.3;
-    else if (pct <= 0) severity = 0.15;
+    } else if (pct <= 0) {
+      severity = 0.15;
+    }
 
     return BurnoutFactor(
       name: 'weekOverWeek',
-      description: 'تغییر هفتگی مرورها: ${pct > 0 ? '+' : ''}$pct٪',
+      description:
+          'تغییر هفتگی مرورها: ${pct > 0 ? '+' : ''}${faNum(pct.abs())}٪',
       severity: severity,
       value: pct / 100.0,
     );
@@ -234,18 +241,20 @@ class BurnoutPredictor {
     final ratio = zeroDays / recent30.length;
 
     double severity = 0.0;
-    if (ratio >= 0.6)
+    if (ratio >= 0.6) {
       severity = 0.9;
-    else if (ratio >= 0.4)
+    } else if (ratio >= 0.4) {
       severity = 0.6;
-    else if (ratio >= 0.25)
+    } else if (ratio >= 0.25) {
       severity = 0.3;
-    else if (ratio >= 0.15) severity = 0.15;
+    } else if (ratio >= 0.15) {
+      severity = 0.15;
+    }
 
     return BurnoutFactor(
       name: 'zeroDays',
       description:
-          'روزهای بدون مطالعه در ۳۰ روز اخیر: $zeroDays/${recent30.length} (${(ratio * 100).round()}٪)',
+          'روزهای بدون مطالعه در ۳۰ روز اخیر: ${faNum(zeroDays)} از ${faNum(recent30.length)} (${faNum((ratio * 100).round())}٪)',
       severity: severity,
       value: ratio,
     );
@@ -273,31 +282,66 @@ class BurnoutPredictor {
     final cv = mean > 0 ? stdDev / mean : 0.0; // coefficient of variation
 
     double severity = 0.0;
-    if (cv >= 1.5)
+    if (cv >= 1.5) {
       severity = 0.8;
-    else if (cv >= 1.0)
+    } else if (cv >= 1.0) {
       severity = 0.5;
-    else if (cv >= 0.7)
+    } else if (cv >= 0.7) {
       severity = 0.3;
-    else if (cv >= 0.5) severity = 0.15;
+    } else if (cv >= 0.5) {
+      severity = 0.15;
+    }
 
     return BurnoutFactor(
       name: 'sessionVariance',
-      description: 'تنوع طول جلسات (CV): ${cv.toStringAsFixed(2)}',
+      description: 'تنوع طول جلسات (CV): ${faNum(cv, fractionDigits: 2)}',
       severity: severity,
       value: cv,
     );
   }
 
+  /// How much of the recent week's goal the user actually studied.
   BurnoutFactor _goalAdherenceFactor(
-      List<DailyActivity> daily, List<SessionDigest> sessions) {
-    // Check if user has a daily goal - we don't have it here, so skip
-    // This would need the daily goal from settings
-    return const BurnoutFactor(
+    List<DailyActivity> daily,
+    int? dailyGoalMinutes,
+  ) {
+    if (dailyGoalMinutes == null || dailyGoalMinutes <= 0) {
+      return const BurnoutFactor(
+        name: 'goalAdherence',
+        description: 'بدون هدف روزانه',
+        severity: 0.0,
+        value: 0,
+      );
+    }
+    final recent7 = daily.length >= 7 ? daily.sublist(daily.length - 7) : daily;
+    if (recent7.isEmpty) {
+      return const BurnoutFactor(
+        name: 'goalAdherence',
+        description: 'دادهٔ ناکافی',
+        severity: 0.0,
+        value: 0,
+      );
+    }
+    final actual = recent7.fold<int>(0, (sum, d) => sum + d.totalSeconds) ~/ 60;
+    final target = dailyGoalMinutes * recent7.length;
+    final ratio = target <= 0 ? 1.0 : actual / target;
+
+    double severity = 0.0;
+    if (ratio < 0.3) {
+      severity = 0.9;
+    } else if (ratio < 0.5) {
+      severity = 0.6;
+    } else if (ratio < 0.7) {
+      severity = 0.3;
+    } else if (ratio < 0.9) {
+      severity = 0.15;
+    }
+
+    return BurnoutFactor(
       name: 'goalAdherence',
-      description: 'نیاز به هدف روزانه از تنظیمات',
-      severity: 0.0,
-      value: 0,
+      description: 'تحقق هدف ۷ روز اخیر: ${faNum((ratio * 100).round())}٪',
+      severity: severity,
+      value: ratio.clamp(0.0, 1.0).toDouble(),
     );
   }
 
@@ -309,7 +353,7 @@ class BurnoutPredictor {
     final primary = top.first.name;
     return switch (primary) {
       'streakBreaks' =>
-        'رکورد را بشکنید: حداقل ۱۰ دقیقه روزانه مطالعه کنید تا hábیت برقرار شود',
+        'حداقل ۱۰ دقیقه روزانه مطالعه کنید تا عادت برقرار بماند',
       'efficiencyTrend' =>
         'جلسات کوتاه‌تر و متمرکزتر بگذارید؛ تکنیک پومودورو امتحان کنید',
       'weekOverWeek' =>
@@ -333,7 +377,7 @@ class BurnoutPredictor {
       'weekOverWeek' => 'این هفته یک جلسه اضافه برای درس ضعیف برنامه بگذارید',
       'zeroDays' => 'برای روزهای آینده زمان مطالعه ثابت بگذارید',
       'sessionVariance' => 'برنامه‌ریزی جلسات با طول ثابت',
-      _ => 'روال obec را ادامه دهید',
+      _ => 'روال جاری را ادامه دهید',
     };
   }
 }

@@ -63,8 +63,9 @@ class AppViewModel extends ChangeNotifier {
   /// (via [reviewScheduleService]) and the analytics insights, so the plan
   /// and the recommendations can never disagree about memory state.
   final FSRS fsrs = const FSRS();
-  final ReviewScheduleService reviewScheduleService = ReviewScheduleService(
-    adaptiveMemoryService: AdaptiveMemoryService(fsrs: const FSRS()),
+  final ReviewScheduleService reviewScheduleService =
+      const ReviewScheduleService(
+    adaptiveMemoryService: AdaptiveMemoryService(fsrs: FSRS()),
   );
 
   /// Ranking persona for smart recommendations. Balanced until a settings UI
@@ -225,6 +226,7 @@ class AppViewModel extends ChangeNotifier {
         fsrs: fsrs,
         adaptiveMemory: AdaptiveMemoryService(fsrs: fsrs),
         persona: studyPersona,
+        dailyGoalMinutes: dailyGoalMinutes,
       );
       _rebuildSchedule(flaggedSessions);
 

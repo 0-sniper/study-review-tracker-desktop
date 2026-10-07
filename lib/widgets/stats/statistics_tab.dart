@@ -7,6 +7,7 @@ import '../../models/range_stats.dart';
 import '../../models/session_digest.dart';
 import '../../models/statistics.dart';
 import '../../services/analytics_service.dart';
+import '../../services/smart_recommender.dart';
 import '../../services/stats_range_service.dart';
 import '../../theme/app_theme.dart';
 import '../activity_heatmap.dart';
@@ -177,9 +178,25 @@ class _StatisticsTabState extends State<StatisticsTab>
                   longestStreak: insights?.longestStreakDays ?? 0,
                   currentStreak: insights?.studyStreakDays ?? 0,
                   riskCount: insights?.forgettingRiskLessons ?? 0,
+                  burnout: insights?.burnoutRisk,
                 ),
               ),
             ),
+
+            // --- Next read ------------------------------------------------
+            // The top smart recommendation, when the engine has one: a single
+            // line answering "what now" before the charts answer "how".
+            if (insights != null && insights.smartRecommendations.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                  child: _Card(
+                    child: _NextRead(
+                      recommendation: insights.smartRecommendations.first,
+                    ),
+                  ),
+                ),
+              ),
 
             // --- Rhythm ---------------------------------------------------
             // The heatmap always shows the last 4 weeks from the 90-day
@@ -356,6 +373,66 @@ class _Card extends StatelessWidget {
       // height is unbounded and a flex child would throw. Every child that
       // scrolls declares its own height.
       child: child,
+    );
+  }
+}
+
+/// The single next thing to read: the top smart recommendation with its
+/// reason attached, so the suggestion never reads as an unexplained order.
+class _NextRead extends StatelessWidget {
+  const _NextRead({required this.recommendation});
+
+  final SmartRecommendation recommendation;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: ChartColors.interactive.withValues(alpha: 0.20),
+          ),
+          child: const Icon(
+            Icons.auto_awesome_outlined,
+            size: 15,
+            color: ChartColors.interactive,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'بعدی بخوان',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                recommendation.lesson.name,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                recommendation.explanation,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
