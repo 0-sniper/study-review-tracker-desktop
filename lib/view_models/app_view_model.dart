@@ -8,8 +8,11 @@ import '../models/lesson.dart';
 import '../models/review_session.dart';
 import '../models/session_digest.dart';
 import '../models/statistics.dart';
+import '../services/adaptive_memory_service.dart';
 import '../services/analytics_service.dart';
 import '../services/daily_goal_service.dart';
+import '../services/fsrs.dart';
+import '../services/smart_recommender.dart';
 import '../services/import_service.dart';
 import '../services/review_schedule_preferences_service.dart';
 import '../services/review_schedule_service.dart';
@@ -55,8 +58,18 @@ class AppViewModel extends ChangeNotifier {
   final StatisticsService statisticsService;
   final AnalyticsService analyticsService = AnalyticsService();
   final DailyGoalService dailyGoalService = const DailyGoalService();
-  final ReviewScheduleService reviewScheduleService =
-      const ReviewScheduleService();
+
+  /// Shared FSRS config: one canonical instance drives both the review queue
+  /// (via [reviewScheduleService]) and the analytics insights, so the plan
+  /// and the recommendations can never disagree about memory state.
+  final FSRS fsrs = const FSRS();
+  final ReviewScheduleService reviewScheduleService = ReviewScheduleService(
+    adaptiveMemoryService: AdaptiveMemoryService(fsrs: const FSRS()),
+  );
+
+  /// Ranking persona for smart recommendations. Balanced until a settings UI
+  /// lets the user pick their own.
+  StudyPersona studyPersona = StudyPersona.balanced;
   final ReviewSchedulePreferencesService reviewSchedulePreferencesService =
       const ReviewSchedulePreferencesService();
   final ImportService importService;
@@ -198,15 +211,20 @@ class AppViewModel extends ChangeNotifier {
       overallStats = loadedStats;
       dailyActivity = loadedActivity;
       sessionDigests = digests;
+      dailyGoalMinutes = results[5] as int;
+      reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(
+        results[6] as List<int>,
+      );
       analyticsInsights = analyticsService.calculateInsights(
         sessions: digests,
         dailyActivity: loadedActivity,
         overallStats: loadedStats,
         lessons: loadedLessons,
-      );
-      dailyGoalMinutes = results[5] as int;
-      reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(
-        results[6] as List<int>,
+        now: _now(),
+        baseIntervalsDays: reviewIntervalsDays,
+        fsrs: fsrs,
+        adaptiveMemory: AdaptiveMemoryService(fsrs: fsrs),
+        persona: studyPersona,
       );
       _rebuildSchedule(flaggedSessions);
 

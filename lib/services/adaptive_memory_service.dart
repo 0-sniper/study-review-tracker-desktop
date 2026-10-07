@@ -131,7 +131,12 @@ class AdaptiveMemoryService {
     // Use FSRS if available
     if (fsrs != null) {
       return _nextIntervalFSRS(
-          flaggedSessions, baseIntervalsDays, nextIndex, seed);
+        flaggedSessions,
+        baseIntervalsDays,
+        nextIndex,
+        seed,
+        assignedRounds,
+      );
     }
 
     // Legacy pseudo-SM-2
@@ -161,11 +166,13 @@ class AdaptiveMemoryService {
     List<int> baseIntervalsDays,
     int nextIndex,
     int seed,
+    List<int>? assignedRounds,
   ) {
-    // Build FSRS state from session history
-    // For now, use a simplified approach: if we have quality ratings, use them
-    // with FSRS; otherwise fall back to legacy behavior
-
+    // FSRS path: replay the rated sessions with their real elapsed gaps so
+    // the curve sees time, not just order. Unrated or out-of-range sessions
+    // stay out of the replay (they cannot grade recall); with fewer than
+    // two rated sessions the history is too thin and we fall back to legacy.
+    final safeSeed = math.max(1, seed);
     final ratedSessions = flaggedSessions
         .where(
           (s) => s.quality != null && s.quality! >= 0 && s.quality! <= 2,
@@ -173,28 +180,36 @@ class AdaptiveMemoryService {
         .toList();
 
     if (ratedSessions.length >= 2) {
-      // We have enough ratings for FSRS
       var state = fsrs!.initState();
-
-      // Replay the rated sessions through FSRS
-      for (var i = 0; i < ratedSessions.length; i++) {
-        final session = ratedSessions[i];
+      DateTime? prevEnd;
+      for (final session in ratedSessions) {
+        final end = DateTime.tryParse(session.endTime);
+        if (prevEnd != null && end != null) {
+          final gap = end.difference(prevEnd).inDays;
+          state = state.copyWith(
+            elapsedDays: math.max(0, math.min(36500, gap)),
+          );
+        }
         final grade = FSRSGrade.fromQuality(session.quality)!;
-        final scheduling = fsrs!.repeat(state, grade);
-        state = scheduling.state;
+        state = fsrs!.repeat(state, grade).state;
+        if (end != null) prevEnd = end;
       }
 
-      // Next interval from FSRS
-      final scheduling =
-          fsrs!.repeat(state, FSRSGrade.good); // Assume "good" for next
-      final interval = scheduling.intervalDays.clamp(
-        (seed * minIntervalScale).round(),
-        (seed * maxIntervalScale).round(),
-      );
+      // Quote the next interval for a neutral "good" recall: the scheduler
+      // needs a grade to project forward, and the UI records the real grade
+      // when the review actually happens.
+      final scheduling = fsrs!.repeat(state, FSRSGrade.good);
+      final lo = (safeSeed * minIntervalScale).round();
+      final hi = (safeSeed * maxIntervalScale).round();
+      final interval =
+          math.max(1, math.min(hi, math.max(lo, scheduling.intervalDays)));
+      final ease = (scheduling.state.stability / safeSeed)
+          .clamp(minEase, maxEase)
+          .toDouble();
 
       return AdaptiveInterval(
         intervalDays: interval,
-        easeFactor: scheduling.state.stability / seed,
+        easeFactor: ease,
         source: AdaptiveIntervalSource.rated,
       );
     }
@@ -203,11 +218,11 @@ class AdaptiveMemoryService {
     final ease = _easeFor(
       flaggedSessions,
       baseIntervalsDays,
-      assignedRounds: null,
+      assignedRounds: assignedRounds,
     );
-    final scaled = seed * ease;
-    final floor = math.max(1.0, seed * minIntervalScale);
-    final ceiling = math.max(floor, seed * maxIntervalScale);
+    final scaled = safeSeed * ease;
+    final floor = math.max(1.0, safeSeed * minIntervalScale);
+    final ceiling = math.max(floor, safeSeed * maxIntervalScale);
     final clamped = scaled.clamp(floor, ceiling).roundToDouble();
 
     return AdaptiveInterval(
@@ -216,7 +231,7 @@ class AdaptiveMemoryService {
       source: _sourceFor(
         flaggedSessions,
         baseIntervalsDays,
-        assignedRounds: null,
+        assignedRounds: assignedRounds,
       ),
     );
   }

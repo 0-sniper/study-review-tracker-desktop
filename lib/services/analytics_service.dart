@@ -4,6 +4,11 @@ import '../core/formatting/fa_format.dart';
 import '../models/lesson.dart';
 import '../models/session_digest.dart';
 import '../models/statistics.dart';
+import '../models/range_stats.dart';
+import 'adaptive_memory_service.dart';
+import 'burnout_predictor.dart';
+import 'smart_recommender.dart';
+import 'fsrs.dart';
 
 /// Thresholds and constants for analytics calculations.
 class _AnalyticsConstants {
@@ -125,6 +130,8 @@ class AnalyticsInsights {
     required this.weekOverWeekReviewChangePercent,
     required this.recommendations,
     this.observedDays = 0,
+    this.burnoutRisk,
+    this.smartRecommendations = const [],
   });
 
   final double learningVelocity;
@@ -164,6 +171,12 @@ class AnalyticsInsights {
   /// synthesizing one, so display copy for the empty state stays with the
   /// other display copy in the widget layer.
   final List<LessonRecommendation> recommendations;
+
+  /// Burnout/disengagement risk assessment. Null if not computed.
+  final BurnoutRisk? burnoutRisk;
+
+  /// Smart "what to study next" recommendations. Empty if not computed.
+  final List<SmartRecommendation> smartRecommendations;
 }
 
 /// Per-lesson study summary the recommendation engine needs: how many times
@@ -183,12 +196,22 @@ class AnalyticsService {
   ///
   /// [lessons] supplies the display names for [AnalyticsInsights.recommendations]
   /// - the session digests alone only carry lesson ids.
+  ///
+  /// Optional AI parameters (when provided, enable advanced features):
+  /// - [baseIntervalsDays]: user's configured review intervals (for FSRS/AdaptiveMemory)
+  /// - [fsrs]: FSRS instance for advanced spaced repetition
+  /// - [adaptiveMemory]: legacy adaptive memory service (fallback)
+  /// - [persona]: user's study persona for smart recommendations
   AnalyticsInsights calculateInsights({
     required List<SessionDigest> sessions,
     required List<DailyActivity> dailyActivity,
     required OverallStats overallStats,
     required List<Lesson> lessons,
     DateTime? now,
+    List<int>? baseIntervalsDays,
+    FSRS? fsrs,
+    AdaptiveMemoryService? adaptiveMemory,
+    StudyPersona persona = StudyPersona.balanced,
   }) {
     final referenceTime = now ?? DateTime.now();
     final totalHours =
@@ -197,25 +220,97 @@ class AnalyticsService {
         totalHours > 0 ? overallStats.totalReviews / totalHours : 0.0;
     final summaryByLesson = _summarizeSessionsByLesson(sessions);
 
+    // Core insights (existing)
+    final consistencyScore = _calculateConsistency(dailyActivity);
+    final peakStudyHour = _findPeakHour(sessions);
+    final forgettingRiskLessons = _countAtRisk(summaryByLesson, referenceTime);
+    final efficiencyTrend = _calculateEfficiencyTrend(dailyActivity);
+    final averageSessionMinutes = _calculateAverageSessionMinutes(overallStats);
+    final studyStreakDays = _calculateStreak(dailyActivity, referenceTime);
+    final longestStreakDays = _calculateLongestStreak(dailyActivity);
+    final weekOverWeekReviewChangePercent = _calculateWeekOverWeekChange(
+      dailyActivity,
+    );
+    final observedDays = dailyActivity.length;
+
+    // Core recommendations (existing)
+    final recommendations = _buildRecommendations(
+      lessons: lessons,
+      sessions: sessions,
+      summaryByLesson: summaryByLesson,
+      referenceTime: referenceTime,
+    );
+
+    // AI: Burnout risk
+    final burnoutPredictor = BurnoutPredictor();
+    final burnoutRisk = burnoutPredictor.analyze(
+      dailyActivity: dailyActivity,
+      sessions: sessions,
+      insights: AnalyticsInsights(
+        learningVelocity: _roundToTwoDecimals(velocity),
+        consistencyScore: consistencyScore,
+        peakStudyHour: peakStudyHour,
+        forgettingRiskLessons: forgettingRiskLessons,
+        efficiencyTrend: efficiencyTrend,
+        averageSessionMinutes: averageSessionMinutes.toDouble(),
+        studyStreakDays: studyStreakDays,
+        longestStreakDays: longestStreakDays,
+        weekOverWeekReviewChangePercent: weekOverWeekReviewChangePercent,
+        observedDays: observedDays,
+        recommendations: [],
+      ),
+    );
+
+    // AI: Smart recommendations
+    final smartRecommender = SmartRecommender(
+      persona: persona,
+      fsrs: fsrs,
+      adaptiveMemory: adaptiveMemory,
+    );
+
+    // Build a minimal RangeStats for smart recommender
+    final rangeStats = RangeStats.forRange(
+      range: StatsRange.quarter,
+      digests: sessions,
+      lessons: lessons,
+      now: referenceTime,
+    );
+
+    final smartRecommendations = smartRecommender.recommend(
+      lessons: lessons,
+      sessions: sessions,
+      dailyActivity: dailyActivity,
+      rangeStats: rangeStats,
+      insights: AnalyticsInsights(
+        learningVelocity: _roundToTwoDecimals(velocity),
+        consistencyScore: consistencyScore,
+        peakStudyHour: peakStudyHour,
+        forgettingRiskLessons: forgettingRiskLessons,
+        efficiencyTrend: efficiencyTrend,
+        averageSessionMinutes: averageSessionMinutes.toDouble(),
+        studyStreakDays: studyStreakDays,
+        longestStreakDays: longestStreakDays,
+        weekOverWeekReviewChangePercent: weekOverWeekReviewChangePercent,
+        observedDays: observedDays,
+        recommendations: [],
+      ),
+      baseIntervalsDays: baseIntervalsDays ?? const [1, 3, 7, 14, 30],
+    );
+
     return AnalyticsInsights(
       learningVelocity: _roundToTwoDecimals(velocity),
-      consistencyScore: _calculateConsistency(dailyActivity),
-      peakStudyHour: _findPeakHour(sessions),
-      forgettingRiskLessons: _countAtRisk(summaryByLesson, referenceTime),
-      efficiencyTrend: _calculateEfficiencyTrend(dailyActivity),
-      averageSessionMinutes: _calculateAverageSessionMinutes(overallStats),
-      studyStreakDays: _calculateStreak(dailyActivity, referenceTime),
-      longestStreakDays: _calculateLongestStreak(dailyActivity),
-      weekOverWeekReviewChangePercent: _calculateWeekOverWeekChange(
-        dailyActivity,
-      ),
-      observedDays: dailyActivity.length,
-      recommendations: _buildRecommendations(
-        lessons: lessons,
-        sessions: sessions,
-        summaryByLesson: summaryByLesson,
-        referenceTime: referenceTime,
-      ),
+      consistencyScore: consistencyScore,
+      peakStudyHour: peakStudyHour,
+      forgettingRiskLessons: forgettingRiskLessons,
+      efficiencyTrend: efficiencyTrend,
+      averageSessionMinutes: averageSessionMinutes.toDouble(),
+      studyStreakDays: studyStreakDays,
+      longestStreakDays: longestStreakDays,
+      weekOverWeekReviewChangePercent: weekOverWeekReviewChangePercent,
+      observedDays: observedDays,
+      recommendations: recommendations,
+      burnoutRisk: burnoutRisk,
+      smartRecommendations: smartRecommendations,
     );
   }
 

@@ -1,0 +1,339 @@
+/// Burnout / disengagement risk prediction from study patterns.
+///
+/// Pure Dart, no external dependencies. Computes a risk level from multiple
+/// behavioral signals available in the app's existing analytics data.
+library burnout_predictor;
+
+import 'dart:math' as math;
+
+import '../models/statistics.dart';
+import '../models/session_digest.dart';
+import '../services/analytics_service.dart';
+
+/// Risk level for burnout/disengagement.
+enum BurnoutRiskLevel { low, medium, high }
+
+/// A factor contributing to burnout risk.
+class BurnoutFactor {
+  const BurnoutFactor({
+    required this.name,
+    required this.description,
+    required this.severity, // 0-1
+    required this.value, // raw numeric value
+  });
+
+  final String name;
+  final String description;
+  final double severity;
+  final double value;
+}
+
+/// Complete burnout risk assessment.
+class BurnoutRisk {
+  const BurnoutRisk({
+    required this.level,
+    required this.factors,
+    required this.score, // 0-1 composite
+    required this.recommendedAction,
+    this.details = const {},
+  });
+
+  final BurnoutRiskLevel level;
+  final List<BurnoutFactor> factors;
+  final double score;
+  final String recommendedAction;
+  final Map<String, dynamic> details;
+
+  bool get isElevated => level != BurnoutRiskLevel.low;
+
+  @override
+  String toString() =>
+      'BurnoutRisk($level, score=${score.toStringAsFixed(2)}, factors=${factors.length})';
+}
+
+/// Predicts burnout/disengagement risk from study data.
+class BurnoutPredictor {
+  const BurnoutPredictor();
+
+  /// Analyze study patterns and return burnout risk.
+  ///
+  /// [dailyActivity] - 90-day daily activity series (oldest first)
+  /// [sessions] - all session digests
+  /// [insights] - precomputed analytics insights
+  /// [now] - reference time (defaults to now)
+  BurnoutRisk analyze({
+    required List<DailyActivity> dailyActivity,
+    required List<SessionDigest> sessions,
+    required AnalyticsInsights insights,
+    DateTime? now,
+  }) {
+    final reference = now ?? DateTime.now();
+    final factors = <BurnoutFactor>[];
+
+    // 1. Streak break frequency
+    final streakFactor = _streakBreakFactor(insights, dailyActivity);
+    factors.add(streakFactor);
+
+    // 2. Efficiency trend
+    final efficiencyFactor = _efficiencyFactor(insights);
+    factors.add(efficiencyFactor);
+
+    // 3. Week-over-week change
+    final wowFactor = _weekOverWeekFactor(insights);
+    factors.add(wowFactor);
+
+    // 4. Zero-day ratio (recent 30 days)
+    final zeroDayFactor = _zeroDayFactor(dailyActivity);
+    factors.add(zeroDayFactor);
+
+    // 5. Session duration variance (recent 30 days)
+    final varianceFactor = _sessionVarianceFactor(sessions);
+    factors.add(varianceFactor);
+
+    // 5. Goal adherence (recent 7 days vs goal)
+    final goalFactor = _goalAdherenceFactor(dailyActivity, sessions);
+    factors.add(goalFactor);
+
+    // Composite score (weighted average)
+    final weights = {
+      'streakBreaks': 0.25,
+      'efficiencyTrend': 0.20,
+      'weekOverWeek': 0.15,
+      'zeroDays': 0.15,
+      'sessionVariance': 0.10,
+      'goalAdherence': 0.15,
+    };
+
+    final score = factors.fold<double>(0.0, (sum, f) {
+      final w = weights[f.name] ?? 0.0;
+      return sum + f.severity * w;
+    });
+
+    // Determine level
+    BurnoutRiskLevel level;
+    String action;
+    if (score >= 0.65) {
+      level = BurnoutRiskLevel.high;
+      action = _highRiskAction(factors);
+    } else if (score >= 0.35) {
+      level = BurnoutRiskLevel.medium;
+      action = _mediumRiskAction(factors);
+    } else {
+      level = BurnoutRiskLevel.low;
+      action = 'همه چیز در مسیره — ادامهٔ همین حالت';
+    }
+
+    return BurnoutRisk(
+      level: level,
+      factors: factors,
+      score: score.clamp(0.0, 1.0),
+      recommendedAction: action,
+      details: {
+        'analyzedAt': DateTime.now().toIso8601String(),
+        'totalActiveDays':
+            dailyActivity.where((d) => d.totalSeconds > 0).length,
+        'totalSessions': sessions.length,
+      },
+    );
+  }
+
+  BurnoutFactor _streakBreakFactor(
+      AnalyticsInsights insights, List<DailyActivity> daily) {
+    if (insights.observedDays < 14) {
+      return const BurnoutFactor(
+        name: 'streakBreaks',
+        description: 'دادهٔ ناکافی برای محاسبه',
+        severity: 0.0,
+        value: 0,
+      );
+    }
+
+    final activeDays = daily.where((d) => d.totalSeconds > 0).length;
+    final streakRatio = activeDays / insights.observedDays;
+    final breakRatio = 1.0 - streakRatio;
+
+    // If longest streak is much longer than current, frequent breaks
+    final streakGap = insights.longestStreakDays - insights.studyStreakDays;
+    final severity =
+        (breakRatio * 0.6 + (streakGap / 30.0).clamp(0.0, 1.0) * 0.4)
+            .clamp(0.0, 1.0);
+
+    return BurnoutFactor(
+      name: 'streakBreaks',
+      description:
+          'نسبت روزهای غیرفعال: ${(breakRatio * 100).round()}٪، شکاف رکورد: $streakGap روز',
+      severity: severity,
+      value: breakRatio,
+    );
+  }
+
+  BurnoutFactor _efficiencyFactor(AnalyticsInsights insights) {
+    double severity;
+    switch (insights.efficiencyTrend) {
+      case EfficiencyTrend.improving:
+        severity = 0.0;
+      case EfficiencyTrend.stable:
+        severity = 0.15;
+      case EfficiencyTrend.declining:
+        severity = 0.7;
+    }
+    return BurnoutFactor(
+      name: 'efficiencyTrend',
+      description: 'روند کارایی: ${_trendLabel(insights.efficiencyTrend)}',
+      severity: severity,
+      value: severity,
+    );
+  }
+
+  String _trendLabel(EfficiencyTrend t) => switch (t) {
+        EfficiencyTrend.improving => 'بهبودی',
+        EfficiencyTrend.stable => 'ثابت',
+        EfficiencyTrend.declining => 'کاهشی',
+      };
+
+  BurnoutFactor _weekOverWeekFactor(AnalyticsInsights insights) {
+    final pct = insights.weekOverWeekReviewChangePercent;
+    if (pct == null) {
+      return const BurnoutFactor(
+        name: 'weekOverWeek',
+        description: 'تاریخچهٔ ناکافی',
+        severity: 0.0,
+        value: 0,
+      );
+    }
+    // Negative change = disengagement
+    double severity = 0.0;
+    if (pct <= -30)
+      severity = 0.9;
+    else if (pct <= -15)
+      severity = 0.6;
+    else if (pct <= -5)
+      severity = 0.3;
+    else if (pct <= 0) severity = 0.15;
+
+    return BurnoutFactor(
+      name: 'weekOverWeek',
+      description: 'تغییر هفتگی مرورها: ${pct > 0 ? '+' : ''}$pct٪',
+      severity: severity,
+      value: pct / 100.0,
+    );
+  }
+
+  BurnoutFactor _zeroDayFactor(List<DailyActivity> daily) {
+    final recent30 =
+        daily.length >= 30 ? daily.sublist(daily.length - 30) : daily;
+    if (recent30.isEmpty) {
+      return const BurnoutFactor(
+        name: 'zeroDays',
+        description: 'دادهٔ ناکافی',
+        severity: 0.0,
+        value: 0,
+      );
+    }
+    final zeroDays = recent30.where((d) => d.totalSeconds == 0).length;
+    final ratio = zeroDays / recent30.length;
+
+    double severity = 0.0;
+    if (ratio >= 0.6)
+      severity = 0.9;
+    else if (ratio >= 0.4)
+      severity = 0.6;
+    else if (ratio >= 0.25)
+      severity = 0.3;
+    else if (ratio >= 0.15) severity = 0.15;
+
+    return BurnoutFactor(
+      name: 'zeroDays',
+      description:
+          'روزهای بدون مطالعه در ۳۰ روز اخیر: $zeroDays/${recent30.length} (${(ratio * 100).round()}٪)',
+      severity: severity,
+      value: ratio,
+    );
+  }
+
+  BurnoutFactor _sessionVarianceFactor(List<SessionDigest> sessions) {
+    final recent30 = sessions.length >= 30
+        ? sessions.sublist(sessions.length - 30)
+        : sessions;
+    if (recent30.length < 5) {
+      return const BurnoutFactor(
+        name: 'sessionVariance',
+        description: 'جلسات ناکافی',
+        severity: 0.0,
+        value: 0,
+      );
+    }
+    final durations =
+        recent30.map((s) => s.durationSeconds.toDouble()).toList();
+    final mean = durations.reduce((a, b) => a + b) / durations.length;
+    final variance =
+        durations.map((d) => (d - mean) * (d - mean)).reduce((a, b) => a + b) /
+            durations.length;
+    final stdDev = variance > 0 ? math.sqrt(variance) : 0.0;
+    final cv = mean > 0 ? stdDev / mean : 0.0; // coefficient of variation
+
+    double severity = 0.0;
+    if (cv >= 1.5)
+      severity = 0.8;
+    else if (cv >= 1.0)
+      severity = 0.5;
+    else if (cv >= 0.7)
+      severity = 0.3;
+    else if (cv >= 0.5) severity = 0.15;
+
+    return BurnoutFactor(
+      name: 'sessionVariance',
+      description: 'تنوع طول جلسات (CV): ${cv.toStringAsFixed(2)}',
+      severity: severity,
+      value: cv,
+    );
+  }
+
+  BurnoutFactor _goalAdherenceFactor(
+      List<DailyActivity> daily, List<SessionDigest> sessions) {
+    // Check if user has a daily goal - we don't have it here, so skip
+    // This would need the daily goal from settings
+    return const BurnoutFactor(
+      name: 'goalAdherence',
+      description: 'نیاز به هدف روزانه از تنظیمات',
+      severity: 0.0,
+      value: 0,
+    );
+  }
+
+  String _highRiskAction(List<BurnoutFactor> factors) {
+    final top = factors.where((f) => f.severity > 0.5).toList()
+      ..sort((a, b) => b.severity.compareTo(a.severity));
+    if (top.isEmpty) return 'هدف روزانه را کاهش دهید و یک روز استراحت بگذارید';
+
+    final primary = top.first.name;
+    return switch (primary) {
+      'streakBreaks' =>
+        'رکورد را بشکنید: حداقل ۱۰ دقیقه روزانه مطالعه کنید تا hábیت برقرار شود',
+      'efficiencyTrend' =>
+        'جلسات کوتاه‌تر و متمرکزتر بگذارید؛ تکنیک پومودورو امتحان کنید',
+      'weekOverWeek' =>
+        'این هفته برنامه‌ریزی ساده داشته باشید؛ فشرده‌سازی نباشد',
+      'zeroDays' => 'حداقل ۵ دقیقه روزانه وقت بگذارید؛ صفر روزها را بشکنید',
+      'sessionVariance' =>
+        'طول جلسات را یکسان کنید (مثلاً همهٔ جلسات ۲۵ دقیقه)',
+      _ => 'هدف روزانه را ۲۰٪ کاهش دهید و اولویت را با ثبات بدهید',
+    };
+  }
+
+  String _mediumRiskAction(List<BurnoutFactor> factors) {
+    final top = factors.where((f) => f.severity > 0.3).toList()
+      ..sort((a, b) => b.severity.compareTo(a.severity));
+    if (top.isEmpty) return 'روال خود را حفظ کنید، تغییر بزرگی لازم نیست';
+
+    return switch (top.first.name) {
+      'streakBreaks' => 'سعی کنید روزهای متوالی بیشتری مطالعه کنید',
+      'efficiencyTrend' =>
+        'روال رو به düşüş را رصد کنید؛ اگر ادامه داشت هدف را کاهش دهید',
+      'weekOverWeek' => 'این هفته یک جلسه اضافه برای درس ضعیف برنامه بگذارید',
+      'zeroDays' => 'برای روزهای آینده زمان مطالعه ثابت بگذارید',
+      'sessionVariance' => 'برنامه‌ریزی جلسات با طول ثابت',
+      _ => 'روال obec را ادامه دهید',
+    };
+  }
+}
