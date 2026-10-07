@@ -260,7 +260,7 @@ class AnalyticsService {
         longestStreakDays: longestStreakDays,
         weekOverWeekReviewChangePercent: weekOverWeekReviewChangePercent,
         observedDays: observedDays,
-        recommendations: [],
+        recommendations: recommendations,
       ),
     );
 
@@ -295,7 +295,7 @@ class AnalyticsService {
         longestStreakDays: longestStreakDays,
         weekOverWeekReviewChangePercent: weekOverWeekReviewChangePercent,
         observedDays: observedDays,
-        recommendations: [],
+        recommendations: recommendations,
       ),
       baseIntervalsDays: baseIntervalsDays ?? const [1, 3, 7, 14, 30],
     );

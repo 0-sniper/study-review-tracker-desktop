@@ -76,9 +76,36 @@ void main() {
 
   group('burnout levels', () {
     test('a collapsed habit reads as high risk', () {
+      final varied = [
+        SessionDigest(
+          lessonId: 1,
+          startedAt: DateTime(2026, 9, 1),
+          durationSeconds: 100,
+        ),
+        SessionDigest(
+          lessonId: 1,
+          startedAt: DateTime(2026, 9, 5),
+          durationSeconds: 900,
+        ),
+        SessionDigest(
+          lessonId: 1,
+          startedAt: DateTime(2026, 9, 12),
+          durationSeconds: 5000,
+        ),
+        SessionDigest(
+          lessonId: 1,
+          startedAt: DateTime(2026, 9, 20),
+          durationSeconds: 200,
+        ),
+        SessionDigest(
+          lessonId: 1,
+          startedAt: DateTime(2026, 9, 27),
+          durationSeconds: 3000,
+        ),
+      ];
       final risk = const BurnoutPredictor().analyze(
         dailyActivity: zeroDays(30),
-        sessions: uniformSessions(5),
+        sessions: varied,
         insights: insightsFor(
           trend: EfficiencyTrend.declining,
           streak: 0,
@@ -237,6 +264,94 @@ void main() {
       expect(text, contains('۱۰۰٪'));
       expect(text, contains('مرور بعدی'));
       expect(text, contains('رکورد فعلی'));
+    });
+  });
+
+  group('fix-pass: reviewer findings', () {
+    test('burnout factor copy leaks no Latin digits', () {
+      final risk = const BurnoutPredictor().analyze(
+        dailyActivity: zeroDays(30),
+        sessions: uniformSessions(5),
+        insights: insightsFor(
+          trend: EfficiencyTrend.declining,
+          streak: 0,
+          longest: 30,
+          wow: -50,
+        ),
+      );
+      for (final factor in risk.factors) {
+        expect(
+          RegExp(r'[0-9]').hasMatch(factor.description),
+          isFalse,
+          reason: 'factor ${factor.name}: ${factor.description}',
+        );
+      }
+    });
+
+    test('insights carry the forgetting signal into recommendations', () {
+      final sessions = [
+        SessionDigest(
+          lessonId: 2,
+          startedAt: DateTime(2026, 8, 1),
+          durationSeconds: 1800,
+        ),
+        SessionDigest(
+          lessonId: 2,
+          startedAt: DateTime(2026, 8, 3),
+          durationSeconds: 1800,
+        ),
+      ];
+      final insights = AnalyticsService().calculateInsights(
+        sessions: sessions,
+        dailyActivity: const [],
+        overallStats: const OverallStats(
+          totalLessons: 2,
+          totalReviews: 2,
+          totalSeconds: 3600,
+          mostReviewed: null,
+          perLesson: [],
+          today: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
+          thisWeek: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
+          thisMonth: PeriodSummary(
+            label: 'x',
+            reviewCount: 0,
+            totalSeconds: 0,
+          ),
+        ),
+        lessons: lessons,
+        now: DateTime(2026, 10, 1),
+      );
+      final chem = insights.smartRecommendations
+          .firstWhere((e) => e.lesson.lessonId == 2);
+      expect(chem.signals['retention'], 1.0);
+    });
+
+    test('a lesson studied today earns a streak signal', () {
+      final sessions = [
+        SessionDigest(
+          lessonId: 1,
+          startedAt: DateTime(2026, 10, 1, 9),
+          durationSeconds: 1800,
+        ),
+      ];
+      // A time-bearing reference, like production's DateTime.now(): the
+      // streak match must work on calendar days, not exact instants.
+      final out = SmartRecommender().recommend(
+        lessons: lessons,
+        sessions: sessions,
+        dailyActivity: activeDays(30),
+        rangeStats: RangeStats.forRange(
+          range: StatsRange.quarter,
+          digests: sessions,
+          lessons: lessons,
+          now: DateTime(2026, 10, 1, 15, 30),
+        ),
+        insights: insightsFor(streak: 30, longest: 30, observed: 30),
+        baseIntervalsDays: const [7],
+        now: DateTime(2026, 10, 1, 15, 30),
+      );
+      final math = out.firstWhere((e) => e.lesson.lessonId == 1);
+      expect(math.signals['streak'], greaterThan(0.0));
     });
   });
 }

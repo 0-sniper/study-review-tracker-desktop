@@ -165,7 +165,7 @@ class BurnoutPredictor {
     return BurnoutFactor(
       name: 'streakBreaks',
       description:
-          'نسبت روزهای غیرفعال: ${(breakRatio * 100).round()}٪، شکاف رکورد: $streakGap روز',
+          'نسبت روزهای غیرفعال: ${faNum((breakRatio * 100).round())}٪، شکاف رکورد: ${faNum(streakGap)} روز',
       severity: severity,
       value: breakRatio,
     );

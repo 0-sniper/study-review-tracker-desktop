@@ -399,14 +399,19 @@ class SmartRecommender {
     final activeDays = dailyActivity.where((d) => d.totalSeconds > 0).toList()
       ..sort((a, b) => b.date.compareTo(a.date)); // newest first
 
-    // Find current streak days
+    // Current streak in calendar days. An empty today does not reset a live
+    // streak (same grace as AnalyticsService._calculateStreak): matching
+    // compares dates, never instants, so a time-bearing reference works.
+    final today = DateTime(reference.year, reference.month, reference.day);
+    var cursor = today;
+    if (activeDays.isNotEmpty && activeDays.first.date != today) {
+      cursor = today.subtract(const Duration(days: 1));
+    }
     int streak = 0;
-    for (var i = 0; i < activeDays.length; i++) {
-      final expected = reference.subtract(Duration(days: i));
-      if (activeDays[i].date.isAtSameMomentAs(expected) ||
-          activeDays[i].date.isBefore(expected) &&
-              activeDays[i].date.difference(expected).inDays == -1) {
+    for (final day in activeDays) {
+      if (day.date == cursor) {
         streak++;
+        cursor = cursor.subtract(const Duration(days: 1));
       } else {
         break;
       }
