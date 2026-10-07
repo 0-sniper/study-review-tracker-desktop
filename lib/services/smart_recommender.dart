@@ -104,7 +104,9 @@ class SmartRecommendation {
   final Lesson lesson;
   final double score; // 0-1 composite
   final Map<String, double> signals; // Individual signal scores
-  final String primaryReason; // Top contributing signal
+  /// The signal that decided this lesson's rank, see
+  /// `SmartRecommender._primarySignal`.
+  final String primaryReason;
   final String explanation; // Human-readable Persian
   final double confidence; // How confident we are (0-1)
 
@@ -126,7 +128,18 @@ class SmartRecommender {
   final FSRS? fsrs;
   final AdaptiveMemoryService? adaptiveMemory;
 
+  /// Below this many graded reviews a lesson's graded replay has nothing to
+  /// say and the grade-blind digest replay runs instead. Mirrors
+  /// `AnalyticsService.minRatedSessionsForFsrs` and the rule
+  /// `AdaptiveMemoryService` applies to the same history.
+  static const int _minRatedSessionsForFsrs = 2;
+
   /// Generate ranked recommendations for what to study next.
+  ///
+  /// [ratedSessions] are the flagged sessions with the recall grade the user
+  /// recorded (quality 0-2). Digests carry no grade, so without these a
+  /// lesson's due signal must assume every past review was recalled "good";
+  /// with them the replay uses the real grades.
   ///
   /// Returns up to [maxResults] lessons, most recommended first.
   List<SmartRecommendation> recommend({
@@ -136,11 +149,13 @@ class SmartRecommender {
     required RangeStats rangeStats,
     required AnalyticsInsights insights,
     required List<int> baseIntervalsDays,
+    List<ReviewSession>? ratedSessions,
     int maxResults = 5,
     DateTime? now,
   }) {
     final reference = now ?? DateTime.now();
     final lessonMap = {for (var l in lessons) l.lessonId!: l};
+    final ratedByLesson = _groupRatedByLesson(ratedSessions);
 
     // Build signals for each lesson
     final lessonSignals = <int, _LessonSignals>{};
@@ -160,8 +175,13 @@ class SmartRecommender {
     }
 
     // 3. Due soon (from FSRS/AdaptiveMemoryService)
-    final dueSignals =
-        _buildDueSignals(lessons, sessions, baseIntervalsDays, reference);
+    final dueSignals = _buildDueSignals(
+      lessons,
+      sessions,
+      baseIntervalsDays,
+      reference,
+      ratedByLesson: ratedByLesson,
+    );
     for (final e in dueSignals.entries) {
       lessonSignals.putIfAbsent(e.key, () => _LessonSignals()).dueSoon =
           e.value;
@@ -180,36 +200,41 @@ class SmartRecommender {
       lessonSignals.putIfAbsent(e.key, () => _LessonSignals()).goal = e.value;
     }
 
-    // Score and rank
-    final recommendations = <SmartRecommendation>[];
+    // Score every lesson, rank them, then explain each one against the lesson
+    // it actually beat - explaining needs the final order, so the reason is
+    // built after the sort rather than while scoring.
+    final scored = <({Lesson lesson, double score, _LessonSignals signals})>[];
     for (final lesson in lessons) {
       final signals = lessonSignals[lesson.lessonId!] ?? _LessonSignals();
       final score = _computeScore(signals);
       if (score <= 0) continue;
+      scored.add((lesson: lesson, score: score, signals: signals));
+    }
+    scored.sort((a, b) => b.score.compareTo(a.score));
 
-      final primary = _primarySignal(signals);
-      final explanation =
-          _buildExplanation(lesson, signals, primary, insights, reference);
-
+    final recommendations = <SmartRecommendation>[];
+    for (var i = 0; i < scored.length; i++) {
+      final entry = scored[i];
+      final next = i + 1 < scored.length ? scored[i + 1].signals : null;
+      final reason = _primarySignal(entry.signals, next);
       recommendations.add(
         SmartRecommendation(
-          lesson: lesson,
-          score: score,
+          lesson: entry.lesson,
+          score: entry.score,
           signals: {
-            'retention': signals.retention,
-            'balance': signals.balance,
-            'dueSoon': signals.dueSoon,
-            'streak': signals.streak,
-            'goal': signals.goal,
+            'retention': entry.signals.retention,
+            'balance': entry.signals.balance,
+            'dueSoon': entry.signals.dueSoon,
+            'streak': entry.signals.streak,
+            'goal': entry.signals.goal,
           },
-          primaryReason: primary,
-          explanation: explanation,
-          confidence: _confidence(signals),
+          primaryReason: reason.signal,
+          explanation: _buildExplanation(entry.signals, reason),
+          confidence: _confidence(entry.signals),
         ),
       );
     }
 
-    recommendations.sort((a, b) => b.score.compareTo(a.score));
     return recommendations.take(maxResults).toList();
   }
 
@@ -221,15 +246,75 @@ class SmartRecommender {
         _weights.goalAlignment * s.goal;
   }
 
-  String _primarySignal(_LessonSignals s) {
-    final map = {
-      'retention': s.retention * _weights.retentionUrgency,
-      'balance': s.balance * _weights.balanceNeglect,
-      'dueSoon': s.dueSoon * _weights.dueSoon,
-      'streak': s.streak * _weights.streakContinuity,
-      'goal': s.goal * _weights.goalAlignment,
-    };
-    return map.entries.reduce((a, b) => a.value > b.value ? a : b).key;
+  /// What each signal contributes to [s]'s score, in the same weights
+  /// [_computeScore] sums - so a reason read off this map is a reason the
+  /// score was actually made of, unlike a raw signal threshold.
+  Map<String, double> _contributions(_LessonSignals s) => {
+        'retention': s.retention * _weights.retentionUrgency,
+        'balance': s.balance * _weights.balanceNeglect,
+        'dueSoon': s.dueSoon * _weights.dueSoon,
+        'streak': s.streak * _weights.streakContinuity,
+        'goal': s.goal * _weights.goalAlignment,
+      };
+
+  /// The raw, unweighted value behind a signal key (0 for an unknown one).
+  double _rawSignal(_LessonSignals s, String key) => switch (key) {
+        'retention' => s.retention,
+        'balance' => s.balance,
+        'dueSoon' => s.dueSoon,
+        'streak' => s.streak,
+        'goal' => s.goal,
+        _ => 0.0,
+      };
+
+  /// Why this lesson ranked where it did.
+  ///
+  /// [next] is the lesson ranked immediately below it (null for the last
+  /// one). The signal chosen is the largest weighted *margin* over [next] -
+  /// the part of the score the two lessons do not share, meaning the part that
+  /// decided the order between them - and `decisive` is true for that pick so
+  /// the caller can phrase it as a comparison instead of as an absolute claim.
+  /// A margin counts only when the signal itself differs by more than
+  /// [_decisiveMargin]; a hair's difference in a 0-1 signal is a rounding
+  /// artefact of the scoring, not a reason to show a user. When there is no
+  /// next lesson, or no margin clears that bar (the two are effectively tied),
+  /// the pick falls back to the largest weighted contribution with `decisive`
+  /// false.
+  ///
+  /// Ties inside each scan keep the earliest key in `_contributions` order
+  /// (retention, balance, dueSoon, streak, goal), so the same ranking always
+  /// explains itself the same way.
+  ({String signal, bool decisive}) _primarySignal(
+    _LessonSignals s,
+    _LessonSignals? next,
+  ) {
+    final mine = _contributions(s);
+    if (next != null) {
+      final theirs = _contributions(next);
+      var best = 'retention';
+      var bestMargin = 0.0;
+      for (final entry in mine.entries) {
+        final rawMargin =
+            _rawSignal(s, entry.key) - _rawSignal(next, entry.key);
+        if (rawMargin < _decisiveMargin) continue;
+        final margin = entry.value - (theirs[entry.key] ?? 0.0);
+        if (margin > bestMargin) {
+          bestMargin = margin;
+          best = entry.key;
+        }
+      }
+      if (bestMargin > 0) return (signal: best, decisive: true);
+    }
+
+    var top = 'retention';
+    var topValue = 0.0;
+    for (final entry in mine.entries) {
+      if (entry.value > topValue) {
+        topValue = entry.value;
+        top = entry.key;
+      }
+    }
+    return (signal: top, decisive: false);
   }
 
   double _confidence(_LessonSignals s) {
@@ -238,31 +323,95 @@ class SmartRecommender {
     return (nonZero / 5.0).clamp(0.3, 1.0);
   }
 
+  /// The sentence the stats card shows: why this lesson, then what else is
+  /// strong about it.
+  ///
+  /// The first clause is the signal that decided the rank. It is phrased as a
+  /// comparison when the pick won on its margin over the next lesson (the
+  /// margin is what justifies it, not the signal's own size), by strength when
+  /// the signal is genuinely strong, and softly when there was nothing to
+  /// compare against at all. The «دلایل:» clause lists only the remaining
+  /// signals that are strong in absolute terms - the threshold the labels were
+  /// written for - so the list cannot overclaim, and the clause is dropped
+  /// entirely when there are none (it used to render as a dangling «دلایل:»).
   String _buildExplanation(
-    Lesson lesson,
     _LessonSignals signals,
-    String primary,
-    AnalyticsInsights insights,
-    DateTime reference,
+    ({String signal, bool decisive}) reason,
   ) {
-    final parts = <String>[];
-    if (signals.retention > 0.3) parts.add('فراموشی بالا');
-    if (signals.dueSoon > 0.3) parts.add('به موعد نزدیک');
-    if (signals.balance > 0.3) parts.add('از نظر تعادل ضعیف');
-    if (signals.streak > 0.3) parts.add('رکورد را ادامه می‌دهد');
-    if (signals.goal > 0.3) parts.add('با هدف شما هم‌خوانی دارد');
-
-    final reasonText = switch (primary) {
-      'retention' => 'این درس در خطر فراموشی است',
-      'balance' => 'این هفته به این درس کمتر وقت داده شده',
-      'dueSoon' => 'مرور این درس به موعد رسیده',
-      'streak' => 'مطالعه این درس رکورد روزانه‌تان را حفظ می‌کند',
-      'goal' => 'با هدف مطالعه شما هم‌خوانی دارد',
-      _ => 'پیشنهاد شده',
-    };
-
-    return '$reasonText. دلایل: ${parts.join('، ')}';
+    final others = _contributions(signals).entries
+        .where(
+          (e) =>
+              e.key != reason.signal &&
+              _rawSignal(signals, e.key) > _strongSignal,
+        )
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final headline = _headline(signals, reason);
+    if (others.isEmpty) return headline;
+    final parts = [for (final e in others) _strongLabel[e.key]!];
+    return '$headline. دلایل: ${parts.join('، ')}';
   }
+
+  /// Above this, a signal is strong enough for the labels that claim it
+  /// outright - the threshold these strings were written against.
+  static const double _strongSignal = 0.3;
+
+  /// How far two lessons must differ on a signal's own 0-1 scale before that
+  /// difference is presented as the reason one outranks the other. Like
+  /// [_strongSignal], this is a judgement about what is worth telling a user,
+  /// not a fitted constant.
+  static const double _decisiveMargin = 0.05;
+
+  String _headline(
+    _LessonSignals signals,
+    ({String signal, bool decisive}) reason,
+  ) {
+    if (_rawSignal(signals, reason.signal) > _strongSignal) {
+      return _strongHeadline[reason.signal]!;
+    }
+    return reason.decisive
+        ? _comparativeHeadline[reason.signal]!
+        : _softHeadline[reason.signal]!;
+  }
+
+  /// Strong signal, claimed outright. 'goal' is unreachable while
+  /// [_buildGoalSignals] returns zero for every lesson; it is kept so a real
+  /// per-lesson goal does not need new copy.
+  static const Map<String, String> _strongHeadline = {
+    'retention': 'این درس در خطر فراموشی است',
+    'balance': 'این هفته به این درس کمتر وقت داده شده',
+    'dueSoon': 'مرور این درس به موعد رسیده',
+    'streak': 'مطالعه این درس رکورد روزانه‌تان را حفظ می‌کند',
+    'goal': 'با هدف مطالعه شما هم‌خوانی دارد',
+  };
+
+  /// Won on its margin over the next lesson, so the comparison is the claim.
+  static const Map<String, String> _comparativeHeadline = {
+    'retention': 'این درس نسبت به بقیه بیشتر در معرض فراموشی است',
+    'balance': 'این درس نسبت به بقیه کمتر دیده شده',
+    'dueSoon': 'مرور این درس نسبت به بقیه عقب‌تر افتاده',
+    'streak': 'این درس بیشتر از بقیه رکورد روزانه‌تان را حفظ می‌کند',
+    'goal': 'با هدف مطالعه شما هم‌خوانی دارد',
+  };
+
+  /// Nothing to compare against (last place, or a tie): state the signal at
+  /// its own size, without claiming it is the strongest.
+  static const Map<String, String> _softHeadline = {
+    'retention': 'کمی افت حافظه در این درس دیده می‌شود',
+    'balance': 'این درس این هفته کمتر دیده شده',
+    'dueSoon': 'کمی از موعد مرور این درس گذشته',
+    'streak': 'این درس در حفظ رکورد روزانه‌تان نقش دارد',
+    'goal': 'با هدف مطالعه شما هم‌خوانی دارد',
+  };
+
+  /// Short form of a strong signal, for the «دلایل:» list.
+  static const Map<String, String> _strongLabel = {
+    'retention': 'فراموشی بالا',
+    'balance': 'از نظر تعادل ضعیف',
+    'dueSoon': 'به موعد نزدیک',
+    'streak': 'رکورد را ادامه می‌دهد',
+    'goal': 'با هدف شما هم‌خوانی دارد',
+  };
 
   Map<int, double> _buildRetentionSignals(
     AnalyticsInsights insights,
@@ -297,8 +446,9 @@ class SmartRecommender {
     List<Lesson> lessons,
     List<SessionDigest> sessions,
     List<int> baseIntervalsDays,
-    DateTime reference,
-  ) {
+    DateTime reference, {
+    required Map<int, List<ReviewSession>> ratedByLesson,
+  }) {
     final result = <int, double>{};
 
     // Group sessions by lesson
@@ -317,16 +467,37 @@ class SmartRecommender {
       double dueScore = 0.0;
 
       if (fsrs != null) {
-        // Use FSRS if available
-        final state = _buildFSRSState(flagged, reference);
+        // Prefer the grades the user actually recorded. The digest-only
+        // replay has to assume every past review was recalled "good", which
+        // is what keeps stability high after a review the user marked
+        // "forgot"; a lesson with too little graded history keeps that
+        // assumption. Lower retrievability means more due.
+        final state = _buildFSRSState(
+              _ratedSteps(ratedByLesson[lesson.lessonId!]),
+              reference,
+            ) ??
+            _buildFSRSState(
+              [
+                for (final s in flagged)
+                  (start: s.startedAt, grade: FSRSGrade.good),
+              ],
+              reference,
+            );
         if (state != null) {
           final r = fsrs!.getRetrievability(state, state.elapsedDays);
-          dueScore = (1 - r)
-              .clamp(0.0, 1.0)
-              .toDouble(); // lower retrievability = more due
+          dueScore = (1 - r).clamp(0.0, 1.0).toDouble();
         }
       } else if (adaptiveMemory != null) {
-        // Fallback to adaptive memory service
+        // Fallback to adaptive memory service. Attach the recorded grades to
+        // the digests by start instant, otherwise the service's rated path is
+        // unreachable and it can only re-derive an interval from the gaps.
+        final qualityByStart = <int, int>{};
+        for (final s
+            in ratedByLesson[lesson.lessonId!] ?? const <ReviewSession>[]) {
+          final start = DateTime.tryParse(s.startTime);
+          if (start == null) continue;
+          qualityByStart[start.millisecondsSinceEpoch] = s.quality!;
+        }
         final interval = adaptiveMemory!.nextInterval(
           flaggedSessions: flagged.map((s) {
             final end = s.startedAt.add(Duration(seconds: s.durationSeconds));
@@ -336,6 +507,7 @@ class SmartRecommender {
               endTime: end.toIso8601String(),
               durationSeconds: s.durationSeconds,
               countsAsReview: true,
+              quality: qualityByStart[s.startedAt.millisecondsSinceEpoch],
               createdAt: DateTime.now().toIso8601String(),
             );
           }).toList(),
@@ -361,32 +533,80 @@ class SmartRecommender {
     return result;
   }
 
-  /// Replays a lesson's digests through FSRS with their real elapsed gaps.
-  /// Digests carry no recall grades, so every past review is replayed as
-  /// "good" (documented assumption); the resulting state's elapsedDays is
-  /// the days from the last session to [reference], so retrievability
-  /// reflects today. Returns null when there is no history to replay.
+  /// Replays a lesson's review steps through FSRS with the real elapsed gaps
+  /// between them. The resulting state's elapsedDays is the days from the
+  /// last step to [reference], so retrievability reflects today. Returns null
+  /// when there is nothing to replay.
   FSRSState? _buildFSRSState(
-    List<SessionDigest> sessions,
+    List<({DateTime start, FSRSGrade grade})> steps,
     DateTime reference,
   ) {
-    if (sessions.isEmpty || fsrs == null) return null;
+    if (steps.isEmpty || fsrs == null) return null;
     var state = fsrs!.initState();
     DateTime? prev;
-    for (final digest in sessions) {
+    for (final step in steps) {
       if (prev != null) {
-        final gap = digest.startedAt.difference(prev).inDays;
+        final gap = step.start.difference(prev).inDays;
         state = state.copyWith(
           elapsedDays: math.max(0, math.min(36500, gap)),
         );
       }
-      state = fsrs!.repeat(state, FSRSGrade.good).state;
-      prev = digest.startedAt;
+      state = fsrs!.repeat(state, step.grade).state;
+      prev = step.start;
     }
-    final sinceLast = reference.difference(sessions.last.startedAt).inDays;
+    final sinceLast = reference.difference(steps.last.start).inDays;
     return state.copyWith(
       elapsedDays: math.max(0, math.min(36500, sinceLast)),
     );
+  }
+
+  /// The lesson's graded reviews as FSRS replay steps, oldest first, or empty
+  /// when the lesson has fewer than [_minRatedSessionsForFsrs] of them - one
+  /// rating is too noisy to move the model.
+  ///
+  /// The elapsed time runs from the last *graded* review, mirroring
+  /// `AnalyticsService._fsrsRetention` so both the analytics pass and this
+  /// ranking read the same history the same way.
+  List<({DateTime start, FSRSGrade grade})> _ratedSteps(
+    List<ReviewSession>? rated,
+  ) {
+    if (rated == null || rated.length < _minRatedSessionsForFsrs) {
+      return const [];
+    }
+    final steps = <({DateTime start, FSRSGrade grade})>[];
+    for (final session in rated) {
+      final start = DateTime.tryParse(session.startTime);
+      final grade = FSRSGrade.fromQuality(session.quality);
+      if (start == null || grade == null) continue;
+      steps.add((start: start, grade: grade));
+    }
+    return steps;
+  }
+
+  /// Groups the sessions the user actually graded (quality 0-2) by lesson,
+  /// oldest first. A session without a usable grade cannot grade recall and
+  /// stays out, exactly as in AdaptiveMemoryService.
+  Map<int, List<ReviewSession>> _groupRatedByLesson(
+    List<ReviewSession>? ratedSessions,
+  ) {
+    final byLesson = <int, List<ReviewSession>>{};
+    if (ratedSessions == null) return byLesson;
+    for (final session in ratedSessions) {
+      final quality = session.quality;
+      if (quality == null || quality < 0 || quality > 2) continue;
+      byLesson
+          .putIfAbsent(session.lessonId, () => <ReviewSession>[])
+          .add(session);
+    }
+    for (final list in byLesson.values) {
+      list.sort((a, b) {
+        final at = DateTime.tryParse(a.startTime);
+        final bt = DateTime.tryParse(b.startTime);
+        if (at == null || bt == null) return 0;
+        return at.compareTo(bt);
+      });
+    }
+    return byLesson;
   }
 
   Map<int, double> _buildStreakSignals(
@@ -437,11 +657,18 @@ class SmartRecommender {
     return result;
   }
 
+  /// Goal alignment is not computable from what the app stores: the only goal
+  /// the user can set is a daily *minutes* target (`DailyGoalService`,
+  /// `daily_study_goal_minutes`), which has no per-lesson dimension, and no
+  /// per-lesson goal exists anywhere in the data model. So the signal stays a
+  /// flat zero rather than being invented: the goalAlignment weight below is
+  /// consequently dead weight, and it also caps `_confidence` (one of its five
+  /// inputs can never be non-zero). Reviving it needs a product decision, not
+  /// a formula.
   Map<int, double> _buildGoalSignals(
     List<Lesson> lessons,
     List<SessionDigest> sessions,
   ) {
-    // Placeholder - would integrate with user goals
     return {for (var l in lessons) l.lessonId!: 0.0};
   }
 }

@@ -145,6 +145,60 @@ void main() {
       expect(chem.first.signals['dueSoon'], greaterThan(0.0));
     });
 
+    test('the insights pass ranks on the clock it is given', () {
+      const stats = OverallStats(
+        totalLessons: 1,
+        totalReviews: 2,
+        totalSeconds: 3600,
+        mostReviewed: null,
+        perLesson: [],
+        today: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
+        thisWeek: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
+        thisMonth: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
+      );
+      final sessions = [
+        SessionDigest(
+          lessonId: 1,
+          startedAt: DateTime(2026, 9, 1),
+          durationSeconds: 1800,
+        ),
+        SessionDigest(
+          lessonId: 1,
+          startedAt: DateTime(2026, 9, 3),
+          durationSeconds: 1800,
+        ),
+      ];
+      final graded = [
+        session('2026-09-01T09:00:00', quality: 0),
+        session('2026-09-03T09:00:00', quality: 0),
+      ];
+
+      // The caller's reference is the only clock in the pass: AppViewModel
+      // passes its own injectable clock, and the recommendation must read the
+      // same instant the rest of the insights were computed at.
+      double dueAt(DateTime now) => AnalyticsService()
+          .calculateInsights(
+            sessions: sessions,
+            dailyActivity: const [],
+            overallStats: stats,
+            lessons: [lessons.first],
+            now: now,
+            baseIntervalsDays: const [7],
+            fsrs: const FSRS(),
+            ratedSessions: graded,
+          )
+          .smartRecommendations
+          .single
+          .signals['dueSoon']!;
+
+      // Mid-day references: the elapsed measure is whole days, so a reference
+      // earlier in the day than the last review still reads as zero days.
+      final dayOne = dueAt(DateTime(2026, 9, 4, 12));
+      final daySixty = dueAt(DateTime(2026, 11, 2, 12));
+      expect(dayOne, greaterThan(0));
+      expect(daySixty, greaterThan(dayOne));
+    });
+
     test('persona changes the composite score for the same input', () {
       const stats = OverallStats(
         totalLessons: 2,

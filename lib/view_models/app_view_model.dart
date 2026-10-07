@@ -225,6 +225,9 @@ class AppViewModel extends ChangeNotifier {
         baseIntervalsDays: reviewIntervalsDays,
         fsrs: fsrs,
         adaptiveMemory: AdaptiveMemoryService(fsrs: fsrs),
+        // The same graded sessions the review queue schedules from: without
+        // them the retention estimate cannot use FSRS.
+        ratedSessions: flaggedSessions,
         persona: studyPersona,
         dailyGoalMinutes: dailyGoalMinutes,
       );

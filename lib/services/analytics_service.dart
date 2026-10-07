@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../core/formatting/fa_format.dart';
 import '../models/lesson.dart';
+import '../models/review_session.dart';
 import '../models/session_digest.dart';
 import '../models/statistics.dart';
 import '../models/range_stats.dart';
@@ -22,16 +23,22 @@ class _AnalyticsConstants {
 
   // --- Retention / recommendation model ---
   //
-  // A simplified Ebbinghaus-style exponential decay: retention falls off with
-  // days since the last review, and each additional past review widens the
-  // assumed memory "half-life" (stabilityDays). This is deliberately a rough,
-  // explainable heuristic for *ranking* lessons by urgency - not a rigorous
-  // spaced-repetition model like SM-2 or FSRS, which would need per-review
-  // recall-quality ratings this app does not collect.
+  // The **fallback** retention model: a simplified Ebbinghaus-style decay in
+  // which each past review widens the assumed memory "half-life"
+  // (stabilityDays). It now applies only to lessons without enough graded
+  // history - when the caller supplies the recall grades this app does
+  // collect, the estimate comes from FSRS instead: the same calibrated model
+  // the review queue already schedules with, so the plan and the
+  // recommendations cannot disagree about one lesson's memory state.
   //
   // stabilityDays = retentionBaseStabilityDays * (1 + sqrt(reviewCount))
   // retention     = exp(-daysSinceLastReview / stabilityDays)
   static const double retentionBaseStabilityDays = 2.0;
+
+  /// Graded reviews a lesson needs before FSRS replaces the fallback above.
+  /// Two, matching AdaptiveMemoryService: with less than that the replay has
+  /// nothing to learn from, and both paths switch models at the same point.
+  static const int minRatedSessionsForFsrs = 2;
 
   /// Below this estimated retention, a lesson is "at risk of being forgotten"
   /// - this is what forgettingRiskLessons now counts, replacing the old flat
@@ -201,6 +208,9 @@ class AnalyticsService {
   /// - [baseIntervalsDays]: user's configured review intervals (for FSRS/AdaptiveMemory)
   /// - [fsrs]: FSRS instance for advanced spaced repetition
   /// - [adaptiveMemory]: legacy adaptive memory service (fallback)
+  /// - [ratedSessions]: the flagged sessions with their recall grades
+  ///   (quality 0-2). Digests carry no grade, so without these the retention
+  ///   estimate cannot leave the fallback heuristic.
   /// - [persona]: user's study persona for smart recommendations
   /// - [dailyGoalMinutes]: the user's daily goal, for burnout adherence
   AnalyticsInsights calculateInsights({
@@ -212,6 +222,7 @@ class AnalyticsService {
     List<int>? baseIntervalsDays,
     FSRS? fsrs,
     AdaptiveMemoryService? adaptiveMemory,
+    List<ReviewSession>? ratedSessions,
     StudyPersona persona = StudyPersona.balanced,
     int? dailyGoalMinutes,
   }) {
@@ -221,11 +232,17 @@ class AnalyticsService {
     final velocity =
         totalHours > 0 ? overallStats.totalReviews / totalHours : 0.0;
     final summaryByLesson = _summarizeSessionsByLesson(sessions);
+    final ratedByLesson = _groupRatedSessionsByLesson(ratedSessions);
 
     // Core insights (existing)
     final consistencyScore = _calculateConsistency(dailyActivity);
     final peakStudyHour = _findPeakHour(sessions);
-    final forgettingRiskLessons = _countAtRisk(summaryByLesson, referenceTime);
+    final forgettingRiskLessons = _countAtRisk(
+      summaryByLesson,
+      referenceTime,
+      ratedByLesson: ratedByLesson,
+      fsrs: fsrs,
+    );
     final efficiencyTrend = _calculateEfficiencyTrend(dailyActivity);
     final averageSessionMinutes = _calculateAverageSessionMinutes(overallStats);
     final studyStreakDays = _calculateStreak(dailyActivity, referenceTime);
@@ -240,6 +257,8 @@ class AnalyticsService {
       lessons: lessons,
       sessions: sessions,
       summaryByLesson: summaryByLesson,
+      ratedByLesson: ratedByLesson,
+      fsrs: fsrs,
       referenceTime: referenceTime,
     );
 
@@ -276,7 +295,6 @@ class AnalyticsService {
       range: StatsRange.quarter,
       digests: sessions,
       lessons: lessons,
-      now: referenceTime,
     );
 
     final smartRecommendations = smartRecommender.recommend(
@@ -298,6 +316,11 @@ class AnalyticsService {
         recommendations: recommendations,
       ),
       baseIntervalsDays: baseIntervalsDays ?? const [1, 3, 7, 14, 30],
+      ratedSessions: ratedSessions,
+      // The pass owns one clock: the caller already fixed the reference
+      // time (AppViewModel passes its injectable clock), and the recommender
+      // must rank on the same instant the rest of these insights used.
+      now: referenceTime,
     );
 
     return AnalyticsInsights(
@@ -380,8 +403,9 @@ class AnalyticsService {
     return summaryByLesson;
   }
 
-  /// A simplified exponential-decay retention estimate for one lesson - see
-  /// the constants above for the model this implements and its limits.
+  /// The fallback exponential-decay retention estimate for one lesson - see
+  /// the constants above. Used only when a lesson has too little graded
+  /// history for [_fsrsRetention] to say anything.
   double _retentionEstimate({
     required int reviewCount,
     required int daysSinceLastReview,
@@ -391,16 +415,118 @@ class AnalyticsService {
     return math.exp(-daysSinceLastReview / stabilityDays);
   }
 
-  int _countAtRisk(
-    Map<int, _LessonReviewSummary> summaryByLesson,
+  /// Groups the graded reviews (quality 0-2) by lesson, oldest first.
+  ///
+  /// A session with a missing or out-of-range grade cannot grade recall and
+  /// stays out of the replay, exactly as in AdaptiveMemoryService. Sorting is
+  /// needed because the digest query and the flagged-session query order rows
+  /// independently.
+  Map<int, List<ReviewSession>> _groupRatedSessionsByLesson(
+    List<ReviewSession>? ratedSessions,
+  ) {
+    final byLesson = <int, List<ReviewSession>>{};
+    if (ratedSessions == null) return byLesson;
+    for (final session in ratedSessions) {
+      final quality = session.quality;
+      if (quality == null || quality < 0 || quality > 2) continue;
+      byLesson
+          .putIfAbsent(session.lessonId, () => <ReviewSession>[])
+          .add(session);
+    }
+    for (final list in byLesson.values) {
+      list.sort(_byStartTime);
+    }
+    return byLesson;
+  }
+
+  /// Chronological order by parsed start time; unparsable rows keep their
+  /// relative position instead of jumping to the front of the replay.
+  static int _byStartTime(ReviewSession a, ReviewSession b) {
+    final at = DateTime.tryParse(a.startTime);
+    final bt = DateTime.tryParse(b.startTime);
+    if (at == null || bt == null) return 0;
+    return at.compareTo(bt);
+  }
+
+  /// Retention for one lesson: FSRS when the lesson has enough graded
+  /// history, the fallback heuristic otherwise.
+  double _retentionForLesson(
+    int lessonId,
+    _LessonReviewSummary summary,
+    Map<int, List<ReviewSession>> ratedByLesson,
+    FSRS? fsrs,
     DateTime referenceTime,
   ) {
+    final rated = ratedByLesson[lessonId];
+    if (fsrs != null &&
+        rated != null &&
+        rated.length >= _AnalyticsConstants.minRatedSessionsForFsrs) {
+      final viaFsrs = _fsrsRetention(fsrs, rated, referenceTime);
+      if (viaFsrs != null) return viaFsrs;
+    }
+    final daysSince = referenceTime.difference(summary.lastReviewedAt).inDays;
+    return _retentionEstimate(
+      reviewCount: summary.count,
+      daysSinceLastReview: daysSince < 0 ? 0 : daysSince,
+    );
+  }
+
+  /// Retrievability today for a lesson whose graded reviews replay through
+  /// FSRS, or null when no session in the history carries a usable timestamp.
+  ///
+  /// The replay mirrors AdaptiveMemoryService._nextIntervalFSRS - the same
+  /// grade mapping, the same real elapsed gaps between reviews - so the
+  /// scheduling plan and this analytics pass share one memory model rather
+  /// than two that can disagree about the same lesson. Gaps here run
+  /// start-to-start, the basis [daysSinceLastReview] already uses and the one
+  /// the recommendation message quotes; the scheduler measures end-to-end, a
+  /// difference bounded by one session length.
+  double? _fsrsRetention(
+    FSRS fsrs,
+    List<ReviewSession> ratedSessions,
+    DateTime referenceTime,
+  ) {
+    var state = fsrs.initState();
+    DateTime? prevStart;
+    for (final session in ratedSessions) {
+      final start = DateTime.tryParse(session.startTime);
+      if (start == null) continue;
+      if (prevStart != null) {
+        state = state.copyWith(
+          elapsedDays: _clampDays(start.difference(prevStart).inDays),
+        );
+      }
+      final grade = FSRSGrade.fromQuality(session.quality);
+      if (grade == null) continue;
+      state = fsrs.repeat(state, grade).state;
+      prevStart = start;
+    }
+    if (prevStart == null) return null;
+    final elapsed = _clampDays(referenceTime.difference(prevStart).inDays);
+    return fsrs.getRetrievability(state, elapsed);
+  }
+
+  /// Days, clamped to FSRS's own sane range (the model caps intervals at
+  /// 36500 days; a negative gap means clock skew, not the past).
+  int _clampDays(int days) {
+    if (days < 0) return 0;
+    return days > 36500 ? 36500 : days;
+  }
+
+  int _countAtRisk(
+    Map<int, _LessonReviewSummary> summaryByLesson,
+    DateTime referenceTime, {
+    required Map<int, List<ReviewSession>> ratedByLesson,
+    FSRS? fsrs,
+  }) {
     var count = 0;
-    for (final summary in summaryByLesson.values) {
-      final daysSince = referenceTime.difference(summary.lastReviewedAt).inDays;
-      final retention = _retentionEstimate(
-        reviewCount: summary.count,
-        daysSinceLastReview: daysSince < 0 ? 0 : daysSince,
+    for (final entry in summaryByLesson.entries) {
+      final retention = _retentionForLesson(
+        entry.key,
+        entry.value,
+        ratedByLesson,
+        fsrs,
+        referenceTime,
       );
       if (retention < _AnalyticsConstants.criticalRetentionThreshold) count++;
     }
@@ -419,7 +545,9 @@ class AnalyticsService {
     required List<Lesson> lessons,
     required List<SessionDigest> sessions,
     required Map<int, _LessonReviewSummary> summaryByLesson,
+    required Map<int, List<ReviewSession>> ratedByLesson,
     required DateTime referenceTime,
+    FSRS? fsrs,
   }) {
     final lessonNameById = <int, String>{
       for (final lesson in lessons)
@@ -436,9 +564,12 @@ class AnalyticsService {
       final daysSince =
           referenceTime.difference(entry.value.lastReviewedAt).inDays;
       final safeDays = daysSince < 0 ? 0 : daysSince;
-      final retention = _retentionEstimate(
-        reviewCount: entry.value.count,
-        daysSinceLastReview: safeDays,
+      final retention = _retentionForLesson(
+        entry.key,
+        entry.value,
+        ratedByLesson,
+        fsrs,
+        referenceTime,
       );
       if (retention >= _AnalyticsConstants.moderateRetentionThreshold) continue;
 
@@ -476,6 +607,8 @@ class AnalyticsService {
       lessonNameById: lessonNameById,
       summaryByLesson: summaryByLesson,
       sessions: sessions,
+      ratedByLesson: ratedByLesson,
+      fsrs: fsrs,
       referenceTime: referenceTime,
       // A lesson with a forgetting-based concern of its own - critical or
       // just moderate, cut from the final list or not - never also gets a
@@ -531,7 +664,9 @@ class AnalyticsService {
     required Map<int, String> lessonNameById,
     required Map<int, _LessonReviewSummary> summaryByLesson,
     required List<SessionDigest> sessions,
+    required Map<int, List<ReviewSession>> ratedByLesson,
     required DateTime referenceTime,
+    FSRS? fsrs,
     required Set<int> excludeLessonIds,
   }) {
     if (summaryByLesson.length < 2) return null;
@@ -595,9 +730,12 @@ class AnalyticsService {
     return LessonRecommendation(
       lessonId: neglectedId,
       lessonName: neglectedName,
-      retentionEstimate: _retentionEstimate(
-        reviewCount: neglectedSummary.count,
-        daysSinceLastReview: safeDays,
+      retentionEstimate: _retentionForLesson(
+        neglectedId,
+        neglectedSummary,
+        ratedByLesson,
+        fsrs,
+        referenceTime,
       ),
       daysSinceLastReview: safeDays,
       reviewCount: neglectedSummary.count,
