@@ -12,6 +12,7 @@ import '../services/adaptive_memory_service.dart';
 import '../services/analytics_service.dart';
 import '../services/daily_goal_service.dart';
 import '../services/fsrs.dart';
+import '../services/fsrs_optimizer.dart';
 import '../services/smart_recommender.dart';
 import '../services/import_service.dart';
 import '../services/review_schedule_preferences_service.dart';
@@ -62,11 +63,33 @@ class AppViewModel extends ChangeNotifier {
   /// Shared FSRS config: one canonical instance drives both the review queue
   /// (via [reviewScheduleService]) and the analytics insights, so the plan
   /// and the recommendations can never disagree about memory state.
-  final FSRS fsrs = const FSRS();
-  final ReviewScheduleService reviewScheduleService =
-      const ReviewScheduleService(
+  ///
+  /// Rebuilt from [memoryCalibration] when the user's own graded reviews
+  /// justify personal parameters; the published FSRS defaults otherwise.
+  FSRS get fsrs => _fsrs;
+  FSRS _fsrs = const FSRS();
+
+  ReviewScheduleService get reviewScheduleService => _reviewScheduleService;
+  ReviewScheduleService _reviewScheduleService = const ReviewScheduleService(
     adaptiveMemoryService: AdaptiveMemoryService(fsrs: FSRS()),
   );
+
+  /// Fits the memory model to this user's own recorded grades - see
+  /// [FsrsOptimizer]. Pure and deterministic, so where it runs does not
+  /// change what it returns; the refresh runs it off the UI isolate via
+  /// [fitMemoryModelOffThread].
+  final FsrsOptimizer fsrsOptimizer = const FsrsOptimizer();
+
+  /// The latest calibration attempt: what the scheduler and the analytics
+  /// pass are running on, and the evidence for it (or the reason the
+  /// published parameters were kept). Null until the first aggregates load
+  /// completes.
+  FsrsCalibration? memoryCalibration;
+
+  /// The graded history [memoryCalibration] was fitted to, as the exact
+  /// signature of [gradedHistorySignature]. A `String`, not a hash: a
+  /// colliding hash would silently keep a stale fit.
+  String? _calibrationSignature;
 
   /// Ranking persona for smart recommendations. Balanced until a settings UI
   /// lets the user pick their own.
@@ -216,6 +239,13 @@ class AppViewModel extends ChangeNotifier {
       reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(
         results[6] as List<int>,
       );
+      // The memory model is refit before anything reads it: the insights
+      // pass below and the plan rebuilt after it must run on the same
+      // parameters, or the warnings and the due dates would disagree. The
+      // fit itself runs on a background isolate, so the awaits around it keep
+      // that ordering without blocking a frame.
+      await _calibrateMemoryModel(flaggedSessions, token);
+      if (_disposed || token != _aggregateToken) return;
       analyticsInsights = analyticsService.calculateInsights(
         sessions: digests,
         dailyActivity: loadedActivity,
@@ -297,6 +327,42 @@ class AppViewModel extends ChangeNotifier {
         _safeNotifyListeners();
       }
     }
+  }
+
+  /// Refits the memory model when the graded history changed, off the UI
+  /// isolate.
+  ///
+  /// Keyed rather than run on every load: a refit is a search over sixteen
+  /// parameters, and its answer depends on nothing but the recorded grades.
+  /// The key is [gradedHistorySignature] - the graded history compared
+  /// exactly, not through a hash that could collide and leave a fit from a
+  /// history the user has already changed in place.
+  ///
+  /// The fit is CPU-bound: at the 600-review cap the optimizer allows it
+  /// costs ~0.42 s (measured - `dart run tool/fsrs_calibration_backtest.dart
+  /// bench`), which is ~25 frames of frozen window when it runs inline on the
+  /// UI isolate. [fitMemoryModelOffThread] moves the identical computation to
+  /// a background isolate.
+  ///
+  /// [token] is the aggregate token of the refresh that asked: a refresh
+  /// superseded while the isolate ran must not install parameters computed
+  /// from a history the newer refresh has already moved past.
+  Future<void> _calibrateMemoryModel(
+    List<ReviewSession> flaggedSessions,
+    int token,
+  ) async {
+    final signature = gradedHistorySignature(flaggedSessions);
+    if (signature == _calibrationSignature) return;
+
+    final calibration = await fitMemoryModelOffThread(flaggedSessions);
+    if (_disposed || token != _aggregateToken) return;
+
+    _calibrationSignature = signature;
+    memoryCalibration = calibration;
+    _fsrs = FSRS(calibration.parameters);
+    _reviewScheduleService = ReviewScheduleService(
+      adaptiveMemoryService: AdaptiveMemoryService(fsrs: _fsrs),
+    );
   }
 
   void _rebuildSchedule(List<ReviewSession> flaggedSessions) {
@@ -615,4 +681,45 @@ class AppViewModel extends ChangeNotifier {
       return 'انجام این کار با خطای غیرمنتظره روبه‌رو شد: $e';
     }
   }
+}
+
+/// The refit's off-thread half: the same pure, deterministic fit on a
+/// background isolate, returning exactly what the synchronous call returns.
+/// Visible so a test can check the two paths agree on one history.
+///
+/// A short-lived isolate (`compute` -> `Isolate.run`) is the right shape: the
+/// Flutter guidance is to move anything longer than a frame gap off the main
+/// isolate, this fit is measured at ~0.4 s, and long-lived workers only pay
+/// off for repeated computation - a refit runs only when the graded history
+/// changes, and the measured round trip hides the spawn inside the fit.
+@visibleForTesting
+Future<FsrsCalibration> fitMemoryModelOffThread(
+  List<ReviewSession> gradedSessions,
+) =>
+    compute(_calibrateInIsolate, gradedSessions);
+
+FsrsCalibration _calibrateInIsolate(List<ReviewSession> gradedSessions) =>
+    const FsrsOptimizer().calibrate(gradedSessions: gradedSessions);
+
+/// Exact digest of the graded history: every graded session's start instant,
+/// lesson and grade, sorted and joined - a value, not a hash.
+///
+/// The cache key has to be injective in everything the fit reads. It used to
+/// be a 32-bit fold (`Object.hash` over a running `31 * hash + field`), which
+/// two different histories can share; the cache would then skip the refit and
+/// the app would keep scheduling from a model fitted to a history the user
+/// has since re-rated. An exact string makes that collision impossible by
+/// construction. The cost is a few kilobytes held for one refresh (600
+/// reviews x ~30 chars), against a refit measured in hundreds of
+/// milliseconds.
+@visibleForTesting
+String gradedHistorySignature(List<ReviewSession> sessions) {
+  final entries = <String>[];
+  for (final session in sessions) {
+    final quality = session.quality;
+    if (quality == null || quality < 0 || quality > 2) continue;
+    entries.add('${session.startTime}|${session.lessonId}|$quality');
+  }
+  entries.sort();
+  return '${entries.length}|${entries.join(';')}';
 }

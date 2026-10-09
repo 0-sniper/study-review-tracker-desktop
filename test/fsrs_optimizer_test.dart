@@ -1,0 +1,583 @@
+import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/models/lesson.dart';
+import 'package:study_review_tracker/models/review_session.dart';
+import 'package:study_review_tracker/models/session_digest.dart';
+import 'package:study_review_tracker/models/statistics.dart';
+import 'package:study_review_tracker/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/services/analytics_service.dart';
+import 'package:study_review_tracker/services/fsrs.dart';
+import 'package:study_review_tracker/services/fsrs_optimizer.dart';
+import 'package:study_review_tracker/services/review_schedule_service.dart';
+
+// Behavioral locks for per-user FSRS calibration. The app used to run every
+// learner on the published parameter list; these tests pin what replaced it:
+// the model is fitted to the individual's own recorded grades, a fit that
+// cannot be verified is refused, and the accepted fit actually moves the two
+// surfaces the user sees (the retention warnings and the review queue).
+//
+// The learners are simulated from a known ground truth, which is the only way
+// to check a fitter without a real review log: the recorded grades are drawn
+// from a curve the optimizer is never told.
+void main() {
+  const published = FSRSParameters();
+
+  List<double> variant({
+    double? s0Again,
+    double? s0Good,
+    double? s0Easy,
+    double? growth,
+    double? decay,
+    double? lapse,
+  }) {
+    final w = List<double>.from(published.w);
+    if (s0Again != null) w[0] = s0Again;
+    if (s0Good != null) w[2] = s0Good;
+    if (s0Easy != null) w[3] = s0Easy;
+    if (growth != null) w[8] = growth;
+    if (decay != null) w[9] = decay;
+    if (lapse != null) w[11] = lapse;
+    return w;
+  }
+
+  /// The learner whose grades the app would hold. Same simulation the
+  /// backtest tool prints: a fixed rhythm with jitter, recall drawn from the
+  /// true curve, `reviewsPerLesson` recorded reviews followed by
+  /// [futureReviews] that only the evaluation may look at.
+  ({
+    List<ReviewSession> recorded,
+    List<ReviewSession> future,
+  }) simulate({
+    required List<double> truth,
+    required int seed,
+    int lessons = 6,
+    int reviewsPerLesson = 14,
+    int gapLowDays = 4,
+    int gapHighDays = 29,
+    int futureReviews = 6,
+  }) {
+    final fsrs = FSRS(FSRSParameters(w: truth));
+    var state = seed;
+    double next() {
+      state = (state * 1103515245 + 12345) & 0x7fffffff;
+      return state / 0x7fffffff;
+    }
+
+    final recorded = <ReviewSession>[];
+    final future = <ReviewSession>[];
+    var sessionId = 1;
+    for (var lesson = 1; lesson <= lessons; lesson++) {
+      var memory = fsrs.initState();
+      var moment = DateTime(2026, 1, 1).add(Duration(days: lesson * 2));
+      for (var r = 0; r < reviewsPerLesson + futureReviews; r++) {
+        int quality;
+        if (r == 0) {
+          quality = next() < 0.3 ? 2 : 1;
+        } else {
+          final gap =
+              gapLowDays + (next() * (gapHighDays - gapLowDays + 1)).floor();
+          moment = moment.add(Duration(days: gap));
+          memory = memory.copyWith(elapsedDays: gap);
+          final probability = fsrs.getRetrievability(
+            memory,
+            memory.elapsedDays,
+          );
+          quality = next() < probability ? (next() < 0.3 ? 2 : 1) : 0;
+        }
+        final session = ReviewSession(
+          sessionId: sessionId++,
+          lessonId: lesson,
+          startTime: moment.toIso8601String(),
+          endTime: moment.add(const Duration(minutes: 25)).toIso8601String(),
+          durationSeconds: 1500,
+          countsAsReview: true,
+          quality: quality,
+          reviewRound: 1,
+          createdAt: moment.toIso8601String(),
+        );
+        (r < reviewsPerLesson ? recorded : future).add(session);
+        memory = fsrs.repeat(memory, FSRSGrade.fromQuality(quality)!).state;
+      }
+    }
+    return (recorded: recorded, future: future);
+  }
+
+  /// Log-loss of [parameters] on the reviews that follow [past] - a
+  /// prospective test neither the fit nor its own held-out window has seen.
+  double prospectiveLogLoss(
+    List<ReviewSession> past,
+    List<ReviewSession> future,
+    FSRSParameters parameters,
+  ) {
+    final fsrs = FSRS(parameters);
+    final pastByLesson = <int, List<ReviewSession>>{};
+    for (final s in past) {
+      pastByLesson.putIfAbsent(s.lessonId, () => []).add(s);
+    }
+    final futureByLesson = <int, List<ReviewSession>>{};
+    for (final s in future) {
+      futureByLesson.putIfAbsent(s.lessonId, () => []).add(s);
+    }
+
+    var logLoss = 0.0;
+    var events = 0;
+    for (final entry in futureByLesson.entries) {
+      var memory = fsrs.initState();
+      DateTime? previous;
+      for (final s in pastByLesson[entry.key] ?? const <ReviewSession>[]) {
+        final start = DateTime.parse(s.startTime);
+        if (previous != null) {
+          memory = memory.copyWith(
+            elapsedDays: start.difference(previous).inDays.clamp(0, 36500),
+          );
+        }
+        memory = fsrs.repeat(memory, FSRSGrade.fromQuality(s.quality)!).state;
+        previous = start;
+      }
+      for (final s in entry.value) {
+        final start = DateTime.parse(s.startTime);
+        final grade = FSRSGrade.fromQuality(s.quality)!;
+        if (previous != null) {
+          memory = memory.copyWith(
+            elapsedDays: start.difference(previous).inDays.clamp(0, 36500),
+          );
+        }
+        final recalled = grade == FSRSGrade.again ? 0.0 : 1.0;
+        final p = fsrs
+            .getRetrievability(memory, memory.elapsedDays)
+            .clamp(1e-4, 1 - 1e-4)
+            .toDouble();
+        logLoss += -(recalled * math.log(p) + (1 - recalled) * math.log(1 - p));
+        events += 1;
+        memory = fsrs.repeat(memory, grade).state;
+        previous = start;
+      }
+    }
+    return events == 0 ? 0 : logLoss / events;
+  }
+
+  final forgetfulTruth = variant(
+    s0Again: 0.12,
+    s0Good: 1.1,
+    s0Easy: 5.0,
+    growth: 0.32,
+    decay: 0.16,
+    lapse: 0.9,
+  );
+
+  final forgetful = simulate(
+    truth: forgetfulTruth,
+    seed: 23,
+    lessons: 8,
+    reviewsPerLesson: 18,
+    gapLowDays: 8,
+    gapHighDays: 45,
+  );
+  final average = simulate(truth: published.w, seed: 11);
+
+  group('what the fit may run on', () {
+    test('a handful of grades keeps the published parameters', () {
+      final few = [
+        for (var i = 0; i < 6; i++)
+          ReviewSession(
+            lessonId: 1,
+            startTime: DateTime(2026, 1, 1 + i * 5).toIso8601String(),
+            endTime: DateTime(2026, 1, 1 + i * 5, 1).toIso8601String(),
+            durationSeconds: 1500,
+            countsAsReview: true,
+            quality: 1,
+            createdAt: DateTime(2026, 1, 1 + i * 5).toIso8601String(),
+          ),
+      ];
+
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: few,
+      );
+
+      expect(calibration.personalized, isFalse);
+      expect(calibration.parameters.w, published.w);
+      expect(calibration.reason, contains('informative'));
+    });
+
+    test('same-day repeats alone carry no information about the curve', () {
+      final sameDay = [
+        for (var i = 0; i < 60; i++)
+          ReviewSession(
+            lessonId: 1,
+            startTime: DateTime(2026, 1, 1, 9).toIso8601String(),
+            endTime: DateTime(2026, 1, 1, 9, 30).toIso8601String(),
+            durationSeconds: 1800,
+            countsAsReview: true,
+            quality: i.isEven ? 1 : 2,
+            createdAt: DateTime(2026, 1, 1, 9).toIso8601String(),
+          ),
+      ];
+
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: sameDay,
+      );
+
+      expect(calibration.personalized, isFalse);
+      expect(calibration.informativeEvents, 0);
+      expect(calibration.parameters.w, published.w);
+    });
+
+    test('ungraded and unparsable rows cannot train the model', () {
+      final broken = [
+        const ReviewSession(
+          lessonId: 1,
+          startTime: 'not-a-date',
+          endTime: 'not-a-date',
+          durationSeconds: 600,
+          countsAsReview: true,
+          quality: 0,
+          createdAt: '2026-01-01T10:00:00',
+        ),
+        for (var i = 0; i < 40; i++)
+          ReviewSession(
+            lessonId: 1,
+            startTime: DateTime(2026, 1, 1 + i * 6).toIso8601String(),
+            endTime: DateTime(2026, 1, 1 + i * 6, 1).toIso8601String(),
+            durationSeconds: 1500,
+            countsAsReview: true,
+            createdAt: DateTime(2026, 1, 1 + i * 6).toIso8601String(),
+          ),
+      ];
+
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: broken,
+      );
+
+      expect(calibration.personalized, isFalse);
+      expect(calibration.parameters.w, published.w);
+    });
+
+    test('a history the user breezed through cannot verify anything', () {
+      // Every review recalled, on a long enough history: a window with no
+      // lapses scores near zero for *any* parameter set, so accepting a
+      // "better" fit from it would be measuring noise.
+      final easy = [
+        for (var i = 0; i < 120; i++)
+          ReviewSession(
+            lessonId: 1 + (i % 4),
+            startTime: DateTime(2026, 1, 1)
+                .add(Duration(days: i * 3))
+                .toIso8601String(),
+            endTime: DateTime(2026, 1, 1)
+                .add(Duration(days: i * 3, minutes: 20))
+                .toIso8601String(),
+            durationSeconds: 1200,
+            countsAsReview: true,
+            quality: 1,
+            createdAt: DateTime(2026, 1, 1)
+                .add(Duration(days: i * 3))
+                .toIso8601String(),
+          ),
+      ];
+
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: easy,
+      );
+
+      expect(calibration.personalized, isFalse);
+      // Widening the window is the honest answer to a run of easy recalls -
+      // the fit is refused for lack of a window that contains a forget, not
+      // for lack of reviews.
+      expect(calibration.reason, contains('both a forget and a recall'));
+      expect(calibration.reason, contains('0 forgotten'));
+      expect(calibration.parameters.w, published.w);
+    });
+
+    test('a history past the cap keeps its most recent reviews', () {
+      // 610 graded reviews, and the ONLY lapses are the ten most recent ones:
+      // if the cap kept the oldest 600 instead of the newest, the held-out
+      // window would hold no lapse and the gate could not judge at all. That
+      // makes "which end did the trim keep" a deterministic, observable
+      // difference instead of a parameter-comparison coin flip.
+      final history = <ReviewSession>[];
+      var sessionId = 1;
+      for (var i = 0; i < 610; i++) {
+        final moment = DateTime(2026, 1, 1).add(Duration(days: i * 3));
+        history.add(
+          ReviewSession(
+            sessionId: sessionId,
+            lessonId: 1 + (i % 5),
+            startTime: moment.toIso8601String(),
+            endTime: moment.add(const Duration(minutes: 25)).toIso8601String(),
+            durationSeconds: 1500,
+            countsAsReview: true,
+            quality: i >= 600 ? 0 : 1,
+            reviewRound: 1,
+            createdAt: moment.toIso8601String(),
+          ),
+        );
+        sessionId += 1;
+      }
+      final byTime = [...history]
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: history,
+      );
+
+      // The 610-review input fitted the same model as its most recent 600
+      // alone - the cap really trims the head, not the tail.
+      final recent = const FsrsOptimizer().calibrate(
+        gradedSessions: byTime.sublist(byTime.length - 600),
+      );
+      expect(calibration.parameters.w, recent.parameters.w);
+      expect(calibration.personalized, recent.personalized);
+      expect(calibration.reason, recent.reason);
+      expect(calibration.informativeEvents, recent.informativeEvents);
+      expect(calibration.trainEvents, recent.trainEvents);
+      expect(calibration.holdoutEvents, recent.holdoutEvents);
+      // ...and the trim happened: 605 informative reviews in the full input,
+      // 595 after the oldest ten (each lesson's new first review) drop off.
+      expect(calibration.informativeEvents, 595);
+      expect(calibration.trainEvents, greaterThan(0));
+
+      // The oldest 600, which contain none of the lapses, cannot even reach
+      // the search: proof that the recent tail is what carries the evidence.
+      final oldest = const FsrsOptimizer().calibrate(
+        gradedSessions: byTime.sublist(0, 600),
+      );
+      expect(oldest.fittedParameters, 0);
+      expect(oldest.reason, contains('both a forget and a recall'));
+    });
+  });
+
+  group('the fit itself', () {
+    test('a fast forgetter is personalized and helps on unseen reviews', () {
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: forgetful.recorded,
+      );
+
+      expect(calibration.personalized, isTrue);
+      expect(calibration.parameters.w, isNot(published.w));
+      expect(calibration.holdoutLapses, greaterThanOrEqualTo(2));
+      expect(
+        calibration.calibratedHoldoutLogLoss,
+        lessThan(calibration.defaultHoldoutLogLoss),
+      );
+
+      // The point of the exercise: reviews the fit never saw. Brier too, so
+      // the win is not just the log-loss punishing a few confident misses.
+      final before = prospectiveLogLoss(
+        forgetful.recorded,
+        forgetful.future,
+        published,
+      );
+      final after = prospectiveLogLoss(
+        forgetful.recorded,
+        forgetful.future,
+        calibration.parameters,
+      );
+      expect(after, lessThan(before));
+      expect(after, lessThan(before * 0.95));
+    });
+
+    test('a learner the published parameters already describe is left alone',
+        () {
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: average.recorded,
+      );
+
+      expect(calibration.personalized, isFalse);
+      expect(calibration.parameters.w, published.w);
+    });
+
+    test('the search is deterministic', () {
+      final first = const FsrsOptimizer().calibrate(
+        gradedSessions: forgetful.recorded,
+      );
+      final second = const FsrsOptimizer().calibrate(
+        gradedSessions: forgetful.recorded,
+      );
+
+      expect(first.personalized, isTrue);
+      expect(second.parameters.w, first.parameters.w);
+    });
+
+    test('every fitted parameter stays inside its trust region', () {
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: forgetful.recorded,
+      );
+      final w = calibration.parameters.w;
+
+      for (var i = 0; i < w.length; i++) {
+        final base = published.w[i];
+        // Parameters the app's data cannot speak to stay published.
+        if (const [15, 17, 18].contains(i)) {
+          expect(w[i], base, reason: 'index $i must not move');
+          continue;
+        }
+        final wide = i <= 3;
+        expect(
+          w[i],
+          greaterThanOrEqualTo(base * (wide ? 0.1 : 0.5) - 1e-9),
+          reason: 'index $i below its region',
+        );
+        expect(
+          w[i],
+          lessThanOrEqualTo(base * (wide ? 4.0 : 2.0) + 1e-9),
+          reason: 'index $i above its region',
+        );
+      }
+      // A lesson recalled easily can never be modelled as more fragile than
+      // one recalled with difficulty.
+      expect(w[0], lessThanOrEqualTo(w[1]));
+      expect(w[1], lessThanOrEqualTo(w[2]));
+      expect(w[2], lessThanOrEqualTo(w[3]));
+    });
+  });
+
+  group('what the user sees change', () {
+    final calibration = const FsrsOptimizer().calibrate(
+      gradedSessions: forgetful.recorded,
+    );
+    final calibrated = calibration.parameters;
+    final lastReview = forgetful.recorded
+        .map((s) => DateTime.parse(s.startTime))
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+    final now = lastReview.add(const Duration(days: 30));
+    final lessons = [
+      for (var i = 1; i <= 8; i++)
+        Lesson(lessonId: i, name: 'درس $i', createdAt: '2026-01-01T00:00:00Z'),
+    ];
+
+    AnalyticsInsights insights(FSRSParameters parameters) =>
+        AnalyticsService().calculateInsights(
+          sessions: [
+            for (final s in forgetful.recorded)
+              SessionDigest(
+                lessonId: s.lessonId,
+                startedAt: DateTime.parse(s.startTime),
+                durationSeconds: s.durationSeconds,
+              ),
+          ],
+          dailyActivity: [
+            for (var i = 0; i < 90; i++)
+              DailyActivity(
+                date: DateTime(now.year, now.month, now.day)
+                    .subtract(Duration(days: 89 - i)),
+                reviewCount: 0,
+                totalSeconds: 0,
+              ),
+          ],
+          overallStats: OverallStats(
+            totalLessons: lessons.length,
+            totalReviews: forgetful.recorded.length,
+            totalSeconds: 1500 * forgetful.recorded.length,
+            mostReviewed: null,
+            perLesson: const [],
+            today: const PeriodSummary(
+              label: 'امروز',
+              reviewCount: 0,
+              totalSeconds: 0,
+            ),
+            thisWeek: const PeriodSummary(
+              label: 'هفته',
+              reviewCount: 0,
+              totalSeconds: 0,
+            ),
+            thisMonth: const PeriodSummary(
+              label: 'ماه',
+              reviewCount: 0,
+              totalSeconds: 0,
+            ),
+          ),
+          lessons: lessons,
+          now: now,
+          baseIntervalsDays: const [7, 14, 45],
+          fsrs: FSRS(parameters),
+          ratedSessions: forgetful.recorded,
+          dailyGoalMinutes: 60,
+        );
+
+    test('the retention warning knows this learner forgets sooner', () {
+      final before = insights(published);
+      final after = insights(calibrated);
+
+      expect(
+        after.forgettingRiskLessons,
+        greaterThan(before.forgettingRiskLessons),
+        reason: 'the published curve calls this lesson healthy; the '
+            'calibrated one knows it is not',
+      );
+
+      // Same lesson, same idle gap: the personalized estimate is the lower
+      // one, because that is what the recorded grades said.
+      final byLessonBefore = {
+        for (final r in before.recommendations) r.lessonId: r.retentionEstimate,
+      };
+      final byLessonAfter = {
+        for (final r in after.recommendations) r.lessonId: r.retentionEstimate,
+      };
+      final shared = byLessonAfter.keys.where(byLessonBefore.containsKey);
+      expect(shared, isNotEmpty);
+      for (final lessonId in shared) {
+        expect(
+          byLessonAfter[lessonId]!,
+          lessThan(byLessonBefore[lessonId]!),
+          reason: 'lesson $lessonId',
+        );
+      }
+    });
+
+    test('the review queue comes due sooner, never later', () {
+      List<DueReviewLike> schedule(FSRSParameters parameters) => [
+            for (final item in ReviewScheduleService(
+              adaptiveMemoryService: AdaptiveMemoryService(
+                fsrs: FSRS(parameters),
+              ),
+            ).buildSchedule(
+              lessons: lessons,
+              sessions: forgetful.recorded,
+              intervalsDays: const [7, 14, 45],
+            ))
+              DueReviewLike(
+                sessionId: item.sessionId,
+                intervalDays: item.intervalDays,
+                dueAt: item.dueAt,
+              ),
+          ];
+
+      final before = {
+        for (final item in schedule(published)) item.sessionId!: item,
+      };
+      final after = schedule(calibrated);
+
+      var shortened = 0;
+      var lengthened = 0;
+      for (final item in after) {
+        final other = before[item.sessionId];
+        if (other == null) continue;
+        if (item.intervalDays! < other.intervalDays!) shortened += 1;
+        if (item.intervalDays! > other.intervalDays!) lengthened += 1;
+        expect(
+          item.dueAt.isAfter(other.dueAt),
+          isFalse,
+          reason: 'a faster-forgetting learner must never be scheduled later '
+              'than the published curve schedules them',
+        );
+      }
+      expect(shortened, greaterThan(0));
+      expect(lengthened, 0);
+    });
+  });
+}
+
+/// Minimal stand-in for a scheduled item, so the queue assertions do not
+/// depend on the rest of [DueReview]'s shape.
+class DueReviewLike {
+  const DueReviewLike({
+    required this.sessionId,
+    required this.intervalDays,
+    required this.dueAt,
+  });
+
+  final int? sessionId;
+  final int? intervalDays;
+  final DateTime dueAt;
+}

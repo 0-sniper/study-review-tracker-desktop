@@ -1,0 +1,348 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:study_review_tracker/data/app_database.dart';
+import 'package:study_review_tracker/data/lesson_repository.dart';
+import 'package:study_review_tracker/data/review_repository.dart';
+import 'package:study_review_tracker/models/review_session.dart';
+import 'package:study_review_tracker/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/services/fsrs.dart';
+import 'package:study_review_tracker/services/fsrs_optimizer.dart';
+import 'package:study_review_tracker/services/review_schedule_service.dart';
+import 'package:study_review_tracker/view_models/app_view_model.dart';
+
+// The calibration must reach the app, not just exist: one graded history in,
+// the scheduler and the analytics pass both running on the fitted parameters,
+// and no refit while the history stands still.
+void main() {
+  sqfliteFfiInit();
+
+  late AppDatabase appDatabase;
+  late AppViewModel viewModel;
+
+  /// Frozen "today": every simulated review below sits in the past, so no run
+  /// can race midnight.
+  late DateTime now;
+
+  setUp(() async {
+    appDatabase = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    now = DateTime(2027, 3, 1, 12);
+    viewModel = AppViewModel(
+      lessonRepository: LessonRepository(appDatabase.db),
+      reviewRepository: ReviewRepository(appDatabase.db),
+      clock: () => now,
+    );
+  });
+
+  tearDown(() async {
+    viewModel.dispose();
+    await appDatabase.close();
+  });
+
+  /// The learner's grades: a fast forgetter's reviews, simulated from a curve
+  /// the app is never told. Same shape as the one the backtest tool prints.
+  Future<List<int>> seedFastForgetter() async {
+    final truth = List<double>.from(const FSRSParameters().w);
+    truth[0] = 0.12; // again
+    truth[2] = 1.1; // good
+    truth[3] = 5.0; // easy
+    truth[8] = 0.32; // stability growth
+    truth[9] = 0.16; // growth decay
+    truth[11] = 0.9; // stability after a lapse
+    final fsrs = FSRS(FSRSParameters(w: truth));
+
+    var state = 23;
+    double next() {
+      state = (state * 1103515245 + 12345) & 0x7fffffff;
+      return state / 0x7fffffff;
+    }
+
+    final sessionIds = <int>[];
+    for (var lesson = 1; lesson <= 8; lesson++) {
+      final lessonId = (await viewModel.lessonRepository.create(
+        'درس $lesson',
+        null,
+        null,
+      ))
+          .lessonId!;
+      var memory = fsrs.initState();
+      var moment = DateTime(2026, 1, 1).add(Duration(days: lesson * 2));
+      for (var r = 0; r < 18; r++) {
+        int quality;
+        if (r == 0) {
+          quality = next() < 0.3 ? 2 : 1;
+        } else {
+          final gap = 8 + (next() * 38).floor();
+          moment = moment.add(Duration(days: gap));
+          memory = memory.copyWith(elapsedDays: gap);
+          final probability = fsrs.getRetrievability(
+            memory,
+            memory.elapsedDays,
+          );
+          quality = next() < probability ? (next() < 0.3 ? 2 : 1) : 0;
+        }
+        final session = await viewModel.reviewRepository.create(
+          lessonId,
+          moment,
+          moment.add(const Duration(minutes: 25)),
+          countsAsReview: true,
+          quality: quality,
+        );
+        sessionIds.add(session.sessionId!);
+        memory = fsrs.repeat(memory, FSRSGrade.fromQuality(quality)!).state;
+      }
+    }
+    return sessionIds;
+  }
+
+  test('the graded history personalizes the model the app runs on', () async {
+    final sessionIds = await seedFastForgetter();
+
+    await viewModel.refresh();
+
+    final calibration = viewModel.memoryCalibration;
+    expect(calibration, isNotNull);
+    expect(
+      calibration!.personalized,
+      isTrue,
+      reason: 'a lapse-rich history from a curve unlike the published one '
+          'must personalize',
+    );
+    expect(
+      viewModel.fsrs.parameters.w,
+      isNot(const FSRSParameters().w),
+      reason: 'the shared FSRS instance must carry the fitted parameters',
+    );
+
+    // ...and the queue really was built from those parameters, not from a
+    // second default-configured scheduler left behind.
+    final withFitted = ReviewScheduleService(
+      adaptiveMemoryService: AdaptiveMemoryService(
+        fsrs: FSRS(calibration.parameters),
+      ),
+    ).buildSchedule(
+      lessons: viewModel.lessons,
+      sessions: await viewModel.reviewRepository.getFlaggedSessions(),
+      intervalsDays: viewModel.reviewIntervalsDays,
+    );
+    expect(viewModel.scheduledReviews, hasLength(withFitted.length));
+    for (var i = 0; i < withFitted.length; i++) {
+      expect(
+        viewModel.scheduledReviews[i].intervalDays,
+        withFitted[i].intervalDays,
+      );
+    }
+
+    final withPublished = {
+      for (final item in const ReviewScheduleService(
+        adaptiveMemoryService: AdaptiveMemoryService(fsrs: FSRS()),
+      ).buildSchedule(
+        lessons: viewModel.lessons,
+        sessions: await viewModel.reviewRepository.getFlaggedSessions(),
+        intervalsDays: viewModel.reviewIntervalsDays,
+      ))
+        item.sessionId!: item.intervalDays!,
+    };
+    var shortened = 0;
+    for (final item in viewModel.scheduledReviews) {
+      final published = withPublished[item.sessionId];
+      if (published == null) continue;
+      if (item.intervalDays! < published) shortened += 1;
+      expect(
+        item.intervalDays!,
+        lessThanOrEqualTo(published),
+        reason: 'a faster-forgetting history must never be scheduled later '
+            'than the published curve schedules it',
+      );
+    }
+    expect(shortened, greaterThan(0));
+
+    // The rated sessions are the ones the fit read.
+    expect(sessionIds, isNotEmpty);
+  });
+
+  test('a standing history is not refitted, a changed grade is', () async {
+    final sessionIds = await seedFastForgetter();
+    await viewModel.refresh();
+
+    final first = viewModel.memoryCalibration;
+    expect(first, isNotNull);
+
+    await viewModel.refreshAggregates();
+    expect(
+      identical(viewModel.memoryCalibration, first),
+      isTrue,
+      reason: 'the fit depends only on the graded history, so an unchanged '
+          'history must not pay for another search',
+    );
+
+    // Re-grading one review changes what the fit reads, so it runs again.
+    await viewModel.rateReview(sessionIds.last, 0);
+    expect(viewModel.memoryCalibration, isNotNull);
+    expect(
+      identical(viewModel.memoryCalibration, first),
+      isFalse,
+      reason: 'a changed grade must invalidate the cached calibration',
+    );
+  });
+
+  test('the off-thread refit returns exactly the synchronous one', () async {
+    await seedFastForgetter();
+    final graded = await viewModel.reviewRepository.getFlaggedSessions();
+
+    final sync = const FsrsOptimizer().calibrate(gradedSessions: graded);
+    final offThread = await fitMemoryModelOffThread(graded);
+
+    // A real search, not the empty-history shortcut, so the equality below
+    // covers the whole fit.
+    expect(sync.personalized, isTrue);
+    expect(offThread.parameters.w, sync.parameters.w);
+    expect(offThread.personalized, sync.personalized);
+    expect(offThread.reason, sync.reason);
+    expect(offThread.informativeEvents, sync.informativeEvents);
+    expect(offThread.trainEvents, sync.trainEvents);
+    expect(offThread.holdoutEvents, sync.holdoutEvents);
+
+    // ...and the parameters the app installed came from that path.
+    await viewModel.refresh();
+    expect(viewModel.memoryCalibration!.parameters.w, sync.parameters.w);
+    expect(viewModel.fsrs.parameters.w, sync.parameters.w);
+  });
+
+  test('an ungraded history keeps the published parameters', () async {
+    final lessonId = (await viewModel.lessonRepository.create(
+      'ریاضی',
+      null,
+      null,
+    ))
+        .lessonId!;
+    for (var i = 0; i < 40; i++) {
+      final start = DateTime(2026, 1, 1).add(Duration(days: i * 4));
+      await viewModel.reviewRepository.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 20)),
+        countsAsReview: true,
+      );
+    }
+
+    await viewModel.refresh();
+
+    final calibration = viewModel.memoryCalibration;
+    expect(calibration, isNotNull);
+    expect(calibration!.personalized, isFalse);
+    expect(viewModel.fsrs.parameters.w, const FSRSParameters().w);
+    expect(viewModel.scheduledReviews, isNotEmpty);
+  });
+
+  group('the calibration cache key', () {
+    ReviewSession graded(int lessonId, String start, int quality) =>
+        ReviewSession(
+          lessonId: lessonId,
+          startTime: start,
+          endTime: start,
+          durationSeconds: 1500,
+          countsAsReview: true,
+          quality: quality,
+          createdAt: start,
+        );
+
+    /// The key the wiring used to compute: a 32-bit fold over the graded
+    /// history. Re-implemented here (test-only) to exhibit the collision it
+    /// admits. `Object.hash` is a function of its arguments, so two histories
+    /// with the same count and the same fold necessarily get the same value.
+    int legacyKey(List<ReviewSession> sessions) {
+      var hash = 17;
+      var count = 0;
+      for (final session in sessions) {
+        final quality = session.quality;
+        if (quality == null || quality < 0 || quality > 2) continue;
+        count += 1;
+        hash = 31 * hash + session.lessonId;
+        hash = 31 * hash + quality;
+        hash = 31 * hash + session.startTime.hashCode;
+      }
+      return Object.hash(count, hash);
+    }
+
+    test('distinct graded histories get distinct keys', () {
+      final keys = <String>{};
+      var histories = 0;
+      final base = DateTime(2026, 1, 1);
+      for (var lesson = 1; lesson <= 6; lesson++) {
+        for (var quality = 0; quality <= 2; quality++) {
+          for (var day = 1; day <= 12; day++) {
+            final start = base.add(Duration(days: day)).toIso8601String();
+            expect(
+              keys.add(
+                gradedHistorySignature([graded(lesson, start, quality)]),
+              ),
+              isTrue,
+              reason: 'two distinct histories shared the cache key',
+            );
+            histories += 1;
+          }
+        }
+      }
+      expect(histories, 216);
+    });
+
+    test('the order of the graded sessions does not change the key', () {
+      final first = [
+        graded(1, '2026-01-01T00:00:00.000', 0),
+        graded(2, '2026-01-02T00:00:00.000', 1),
+      ];
+      final reversed = [first[1], first[0]];
+
+      expect(
+        gradedHistorySignature(first),
+        gradedHistorySignature(reversed),
+        reason: 'the fit sorts by time internally, so the key must too',
+      );
+    });
+
+    test('a collision under the old fold cannot hide a changed history', () {
+      // The old fold ends in `startTime.hashCode`, so two DIFFERENT instants
+      // whose String hash codes are equal give the same old key for otherwise
+      // identical histories (same count, lesson and grade). Search for such a
+      // pair in this isolate, then check the exact key still tells them apart:
+      // a re-rated history can no longer leave a stale calibration in place.
+      final base = DateTime(2026, 1, 1);
+      final firstSeen = <int, String>{};
+      String? first;
+      String? second;
+      for (var minute = 0; minute < 600000 && second == null; minute++) {
+        final candidate = base.add(Duration(minutes: minute)).toIso8601String();
+        final hash = candidate.hashCode;
+        final seen = firstSeen[hash];
+        if (seen != null && seen != candidate) {
+          first = seen;
+          second = candidate;
+          break;
+        }
+        firstSeen[hash] = candidate;
+      }
+      expect(
+        first,
+        isNotNull,
+        reason: 'no String.hashCode collision among 600000 instants',
+      );
+      expect(second, isNotNull);
+
+      final before = [graded(1, first!, 1)];
+      final after = [graded(1, second!, 1)];
+      expect(
+        legacyKey(before),
+        legacyKey(after),
+        reason: 'the pair must actually collide under the old fold',
+      );
+      expect(
+        gradedHistorySignature(before),
+        isNot(gradedHistorySignature(after)),
+        reason: 'the exact key must distinguish two different histories',
+      );
+    });
+  });
+}

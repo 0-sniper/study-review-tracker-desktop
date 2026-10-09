@@ -13,6 +13,7 @@ import 'package:study_review_tracker/services/adaptive_memory_service.dart';
 import 'package:study_review_tracker/services/burnout_predictor.dart';
 import 'package:study_review_tracker/services/export_service.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
+import 'package:study_review_tracker/services/fsrs_optimizer.dart';
 import 'package:study_review_tracker/services/insight_generator.dart';
 import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/widgets/common/async_state_view.dart';
@@ -68,6 +69,10 @@ void main() {
     // same resolve-everything reasoning as above.
     expect(FSRS, isNotNull);
     expect(FSRSGrade.good, isNotNull);
+    // The per-user calibration of that scheduler - same resolve-everything
+    // reasoning as above.
+    expect(FsrsOptimizer, isNotNull);
+    expect(FsrsCalibration, isNotNull);
     expect(BurnoutPredictor, isNotNull);
     expect(BurnoutRiskLevel.low, isNotNull);
     expect(SmartRecommender, isNotNull);

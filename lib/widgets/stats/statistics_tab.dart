@@ -183,16 +183,23 @@ class _StatisticsTabState extends State<StatisticsTab>
               ),
             ),
 
-            // --- Next read ------------------------------------------------
-            // The top smart recommendation, when the engine has one: a single
-            // line answering "what now" before the charts answer "how".
-            if (insights != null && insights.smartRecommendations.isNotEmpty)
+            // --- Advice ---------------------------------------------------
+            // The smart engine's top pick answers "what now"; the analytics
+            // recommendations answer "why", with the numbers attached (days
+            // since the last review, this week's share of attention). Both
+            // were computed on every refresh; only the first had a surface.
+            if (insights != null &&
+                (insights.smartRecommendations.isNotEmpty ||
+                    insights.recommendations.isNotEmpty))
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                   child: _Card(
-                    child: _NextRead(
-                      recommendation: insights.smartRecommendations.first,
+                    child: _Advice(
+                      top: insights.smartRecommendations.isEmpty
+                          ? null
+                          : insights.smartRecommendations.first,
+                      recommendations: insights.recommendations,
                     ),
                   ),
                 ),
@@ -377,59 +384,154 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// The single next thing to read: the top smart recommendation with its
-/// reason attached, so the suggestion never reads as an unexplained order.
-class _NextRead extends StatelessWidget {
-  const _NextRead({required this.recommendation});
+/// The advice the analytics pass computes, finally shown: the smart engine's
+/// top pick ("what now") with the reason behind it, and the rest of the
+/// lesson recommendations under it ("which lessons need attention, and why").
+///
+/// The two engines overlap by design - the smart recommender ranks the
+/// analytics recommendations among its own signals - so each lesson is shown
+/// once: the top pick's lesson carries the analytics sentence when one exists
+/// (it is the quantified one: how many days since the last review, what share
+/// of this week's attention the lesson got), and the remaining analytics
+/// recommendations follow underneath. Nothing computed is dropped, and
+/// nothing is said twice.
+class _Advice extends StatelessWidget {
+  const _Advice({this.top, required this.recommendations});
 
-  final SmartRecommendation recommendation;
+  /// The highest-ranked smart recommendation, or null when its engine has
+  /// nothing to say (an empty history, for instance).
+  final SmartRecommendation? top;
+
+  /// Every lesson recommendation the analytics pass produced, ranked most
+  /// urgent first and already capped by the service.
+  final List<LessonRecommendation> recommendations;
+
+  /// The analytics sentence about [lessonId], when the pass wrote one. In
+  /// that case it is the head's reason: it carries the same "needs attention"
+  /// verdict as the smart explanation, with the measurements that produced it.
+  String? _messageFor(int? lessonId) {
+    if (lessonId == null) return null;
+    for (final recommendation in recommendations) {
+      if (recommendation.lessonId == lessonId) return recommendation.message;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final head = top;
+    final headLessonId = head?.lesson.lessonId;
+    final headReason = _messageFor(headLessonId) ?? head?.explanation;
+    final rest = [
+      for (final recommendation in recommendations)
+        if (recommendation.lessonId != headLessonId) recommendation,
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: ChartColors.interactive.withValues(alpha: 0.20),
+              ),
+              child: Icon(
+                head == null
+                    ? Icons.list_alt_outlined
+                    : Icons.auto_awesome_outlined,
+                size: 15,
+                color: ChartColors.interactive,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    head == null ? 'پیشنهادهای مرور' : 'بعدی بخوان',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (head != null) ...[
+                    Text(
+                      head.lesson.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      headReason ?? '',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (rest.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Divider(
+            height: 1,
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+          ),
+          const SizedBox(height: 8),
+          for (var i = 0; i < rest.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _AdviceRow(recommendation: rest[i]),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+/// One analytics recommendation. The service already wrote the whole
+/// sentence - lesson name, urgency and reason included - so the row adds
+/// only the colour that tells a forgetting risk from a balance nudge.
+class _AdviceRow extends StatelessWidget {
+  const _AdviceRow({required this.recommendation});
+
+  final LessonRecommendation recommendation;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final critical = recommendation.urgency == RetentionUrgency.critical;
+    final accent = critical ? ChartColors.negative : ChartColors.amber;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 30,
-          height: 30,
+          width: 8,
+          height: 8,
+          margin: const EdgeInsets.only(top: 5),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: ChartColors.interactive.withValues(alpha: 0.20),
-          ),
-          child: const Icon(
-            Icons.auto_awesome_outlined,
-            size: 15,
-            color: ChartColors.interactive,
+            color: accent,
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'بعدی بخوان',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                recommendation.lesson.name,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(
-                recommendation.explanation,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+          child: Text(
+            recommendation.message,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       ],

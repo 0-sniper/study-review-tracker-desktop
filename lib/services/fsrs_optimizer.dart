@@ -1,0 +1,708 @@
+// Per-user calibration of the FSRS memory model.
+//
+// The scheduler has always run on the published FSRS-4.5 parameter list, which
+// is a fit to a public corpus - one average learner. `FSRSParameters` was even
+// documented as "can be personalized per user via parameter optimization", but
+// nothing did the optimization, so every user's intervals and forgetting-risk
+// estimates came from the same population average.
+//
+// This file does the optimization with what the app already stores: the
+// post-session recall grades (quality 0-2) and the real timestamps of the
+// reviews. It replays the user's own history through FSRS and searches for the
+// parameters under which the grades the user actually reported were the most
+// likely - i.e. it minimizes the log-loss of "predicted recall against
+// recorded recall", the standard scoring rule for a probabilistic memory
+// model.
+//
+// Three properties keep this honest:
+//
+// 1. **Bounded.** Each fitted parameter stays inside a trust region around its
+//    published value, so a fit from a few dozen noisy self-reports cannot
+//    invent an absurd forgetting curve.
+// 2. **Held out.** A parameter set is only accepted when it beats the
+//    published parameters on the most recent reviews, which the search never
+//    trained on. A fit that merely memorized the training history is rejected
+//    and the app keeps the defaults.
+// 3. **Identifiable-only.** Only the parameters this app's data can speak to
+//    are fitted: the grade is never "hard" (quality 0/1/2 map to
+//    Again/Good/Easy, see [FSRSGrade.fromQuality]), and same-day repeats are
+//    excluded because the model's curve says R(t=0) == 1 for every parameter
+//    set - those events carry no information about it.
+//
+// Pure Dart, no Flutter, no clock, no RNG: the same history always produces the
+// same parameters.
+
+import 'dart:math' as math;
+
+import '../models/review_session.dart';
+import 'fsrs.dart';
+
+/// Outcome of one calibration attempt, including the evidence for it.
+///
+/// [parameters] is always safe to hand to [FSRS]: the fitted vector when
+/// [personalized] is true, the published defaults otherwise.
+class FsrsCalibration {
+  const FsrsCalibration({
+    required this.parameters,
+    required this.personalized,
+    required this.reason,
+    required this.informativeEvents,
+    required this.trainEvents,
+    required this.holdoutEvents,
+    required this.holdoutLapses,
+    required this.fittedParameters,
+    required this.defaultHoldoutLogLoss,
+    required this.calibratedHoldoutLogLoss,
+    required this.defaultHoldoutBrier,
+    required this.calibratedHoldoutBrier,
+  });
+
+  /// The parameters to run [FSRS] with.
+  final FSRSParameters parameters;
+
+  /// Whether the fitted vector beat the published one on held-out reviews.
+  final bool personalized;
+
+  /// Why the fit was accepted or rejected. Human-readable English, for logs
+  /// and tests - not UI copy.
+  final String reason;
+
+  /// Graded reviews that could speak to the curve (a whole-day gap behind
+  /// them). Zero means the history has nothing to fit.
+  final int informativeEvents;
+
+  final int trainEvents;
+  final int holdoutEvents;
+
+  /// How many of the held-out reviews the user reported forgetting. Zero
+  /// means the window cannot tell a calibrated curve from an over-optimistic
+  /// one, and the fit is refused.
+  final int holdoutLapses;
+
+  /// How many parameters the search was allowed to move, from the size of the
+  /// training set. Two on a thin history, fifteen once enough reviews exist
+  /// to support the full identifiable set.
+  final int fittedParameters;
+
+  /// Mean log-loss on the held-out reviews: what the app's memory model
+  /// "cost" when predicting the user's recorded recalls. Lower is better.
+  final double defaultHoldoutLogLoss;
+  final double calibratedHoldoutLogLoss;
+
+  /// The same comparison under the Brier score, which weights by how far the
+  /// predicted probability missed rather than by surprise alone.
+  final double defaultHoldoutBrier;
+  final double calibratedHoldoutBrier;
+
+  /// Fractional reduction in held-out log-loss (0 when nothing was gained).
+  double get logLossImprovement => defaultHoldoutLogLoss <= 0
+      ? 0
+      : (defaultHoldoutLogLoss - calibratedHoldoutLogLoss) /
+          defaultHoldoutLogLoss;
+
+  @override
+  String toString() => 'FsrsCalibration(personalized=$personalized, '
+      'events=$informativeEvents, train=$trainEvents, holdout=$holdoutEvents, '
+      'params=$fittedParameters, '
+      'logLoss=${defaultHoldoutLogLoss.toStringAsFixed(4)} -> '
+      '${calibratedHoldoutLogLoss.toStringAsFixed(4)}, reason="$reason")';
+}
+
+/// One review in a lesson's graded chain, ready for a FSRS replay.
+class _Step {
+  const _Step({
+    required this.start,
+    required this.elapsedDays,
+    required this.grade,
+  });
+
+  final DateTime start;
+
+  /// Whole days since the previous graded review of the same lesson, clamped
+  /// to the range FSRS itself accepts.
+  final int elapsedDays;
+  final FSRSGrade grade;
+}
+
+/// A lesson's graded reviews, oldest first.
+class _Chain {
+  _Chain(this.steps);
+
+  final List<_Step> steps;
+}
+
+/// One scored review: the model predicts recall here, the user answered here.
+class _Event {
+  const _Event({required this.chain, required this.step});
+
+  final int chain;
+  final int step;
+}
+
+/// Mean log-loss and Brier score over a set of events.
+class _Score {
+  const _Score(this.logLoss, this.brier);
+
+  static const _Score zero = _Score(0, 0);
+
+  final double logLoss;
+  final double brier;
+}
+
+/// Fits [FSRSParameters] to one user's own graded review history.
+///
+/// Deterministic and dependency-free. Search is a bounded coordinate descent
+/// (coarse scan, then golden-section refinement) over the parameters the
+/// history can identify, with a held-out gate on acceptance - see the file
+/// header for why each of those is there.
+class FsrsOptimizer {
+  const FsrsOptimizer({
+    this.minInformativeEvents = 12,
+    this.minHoldoutEvents = 4,
+    this.minHoldoutLapses = 1,
+    this.minHoldoutRecalls = 2,
+    this.minRelativeImprovement = 0.01,
+    this.holdoutShare = 0.33,
+    this.maxHoldoutShare = 0.6,
+    this.sweeps = 3,
+    this.coarseSteps = 9,
+    this.refineSteps = 18,
+    this.maxGradedSessions = 600,
+  }) : assert(coarseSteps >= 2, 'a coarse scan needs two endpoints');
+
+  /// Below this many informative graded reviews there is nothing to attempt.
+  /// The gap has to be a whole day - a same-day repeat has R == 1 under every
+  /// parameter set, so it can neither train nor test the curve - and the rest
+  /// of the floor follows from [_reviewsPerParameter] and [minHoldoutEvents].
+  final int minInformativeEvents;
+
+  /// Reviews the acceptance gate reads. Below this the "improvement" is one
+  /// lucky event, not evidence.
+  final int minHoldoutEvents;
+
+  /// Forgotten reviews the held-out window must contain. Below this the
+  /// window is a run of easy recalls and cannot test the forgetting curve.
+  final int minHoldoutLapses;
+
+  /// Remembered reviews the held-out window must contain, so the gate cannot
+  /// be passed by a model that predicts forgetting for everything.
+  final int minHoldoutRecalls;
+
+  /// How much better than the published parameters the fit must be on the
+  /// held-out reviews before it replaces them. Small but non-zero: it keeps a
+  /// coin-flip difference from counting as personalization.
+  final double minRelativeImprovement;
+
+  /// Fraction of the most recent informative reviews held out.
+  final double holdoutShare;
+
+  /// How far the held-out window may grow backwards while it still contains
+  /// neither a forget nor a recall. A thin history rarely has both in a fixed
+  /// tail; widening the *evidence* is honest, weakening the test is not.
+  final double maxHoldoutShare;
+
+  /// Coordinate-descent passes over the fitted parameters.
+  final int sweeps;
+
+  /// Points evaluated per parameter in the coarse pass of each sweep.
+  final int coarseSteps;
+
+  /// Golden-section iterations applied inside the best coarse bracket.
+  final int refineSteps;
+
+  /// Most recent graded reviews the fit may use. A heavy history keeps its
+  /// recent shape (which is what the model is asked to predict forward), and
+  /// the search stays bounded: the measured cost is ~2 ms per review at the
+  /// default settings (~0.3 s for 144 reviews), paid only when the graded
+  /// history actually changes. A chain's trimmed head is re-treated as the
+  /// first review of that lesson, so a years-long history is fitted slightly
+  /// optimistically - acceptable for a model whose job is the next interval,
+  /// not a reconstruction of the past.
+  final int maxGradedSessions;
+
+  /// Parameters the fit may search, most supportable first, by index into the
+  /// 19-value list. The list is a *priority* order, not a fixed set: how many
+  /// of these the search actually touches follows from the size of the
+  /// training set (see [_fittedFor]), so a thin history fits two numbers
+  /// instead of fifteen.
+  ///
+  /// `w1` (Hard) and `w15` (the hard bonus) never move: this app records no
+  /// "hard" grade at all, so those two cannot change a prediction in any
+  /// history it can produce, and a search dimension nothing can move is only
+  /// a way to fit noise. `w17`/`w18` are absent for the same reason - they
+  /// only fire on the zero-day gaps the fit excludes.
+  static const List<int> _bySupport = [
+    2, 8, 9, // initial stability for "good", then how a success grows it
+    0, 3, 10, // the "again" and "easy" seeds, then growth damping
+    4, 5, 11, // initial difficulty, then stability after a lapse
+    6, 7, 12, 13, 14, // difficulty update, remaining lapse terms
+    16, // easy bonus
+  ];
+
+  /// Graded reviews the search wants behind each parameter it fits. A
+  /// 12-event history supports two numbers; a 60-event one, fifteen.
+  static const int _reviewsPerParameter = 4;
+
+  /// Reviews at which the model has earned the full trust region: one full
+  /// parameter set's worth ([_reviewsPerParameter] x 15).
+  static const int _richHistoryEvents = _reviewsPerParameter * 15;
+
+  List<int> _fittedFor(int trainEvents) => _bySupport
+      .take(math.min(_bySupport.length, trainEvents ~/ _reviewsPerParameter))
+      .toList(growable: false);
+
+  /// How far the search may move a parameter, as a fraction of its trust
+  /// region. Shrinkage toward the published values: full width once the
+  /// history is rich, a third of it while the fit rests on a handful of
+  /// reviews, so a thin history can nudge the curve rather than redraw it.
+  double _leashFor(int trainEvents) =>
+      (trainEvents / _richHistoryEvents).clamp(0.35, 1.0);
+
+  /// Trust region around each published value, as a fraction of it. Initial
+  /// stabilities differ most between people (a lesson that takes one learner
+  /// days to encode takes hours for another), so they get the wider region;
+  /// the shape parameters move less.
+  static const double _wideLow = 0.1;
+  static const double _wideHigh = 4.0;
+  static const double _narrowLow = 0.5;
+  static const double _narrowHigh = 2.0;
+  FsrsCalibration calibrate({
+    required List<ReviewSession> gradedSessions,
+    FSRSParameters defaults = const FSRSParameters(),
+  }) {
+    final chains = _buildChains(gradedSessions);
+    final events = _buildEvents(chains);
+    final all = _indexRange(events.length);
+
+    if (events.length < minInformativeEvents) {
+      return _rejected(
+        defaults,
+        chains,
+        events,
+        all,
+        'only ${events.length} informative graded reviews '
+        '(need $minInformativeEvents)',
+      );
+    }
+
+    // Hold out the most recent reviews: the fit is judged on exactly the part
+    // of the history it was not allowed to train on. A window the user
+    // breezed through cannot judge anything - a model that predicts "recalled"
+    // for everything scores a near-zero loss there, and any tweak that keeps
+    // it near zero looks like a win - so the window widens backwards, never
+    // into the training set, until it holds both a forget and a recall (or
+    // reaches [maxHoldoutShare], where the honest answer is that this history
+    // cannot verify a fit at all).
+    var holdoutCount = math.max(
+      minHoldoutEvents,
+      (events.length * holdoutShare).round(),
+    );
+    final maxHoldout = math.max(
+      minHoldoutEvents,
+      (events.length * maxHoldoutShare).round(),
+    );
+    late List<int> holdoutIndices;
+    late int holdoutLapses;
+    late int holdoutRecalls;
+    while (true) {
+      if (holdoutCount >= events.length) {
+        return _rejected(
+          defaults,
+          chains,
+          events,
+          all,
+          'every informative review would be held out',
+        );
+      }
+      holdoutIndices = all.sublist(events.length - holdoutCount);
+      holdoutLapses =
+          holdoutIndices.where((i) => _forgot(events[i], chains)).length;
+      holdoutRecalls = holdoutIndices.length - holdoutLapses;
+      if (holdoutLapses >= minHoldoutLapses &&
+          holdoutRecalls >= minHoldoutRecalls) {
+        break;
+      }
+      if (holdoutCount >= maxHoldout) {
+        return _rejected(
+          defaults,
+          chains,
+          events,
+          all,
+          'no held-out window up to $maxHoldout reviews holds both a forget '
+          'and a recall ($holdoutRecalls recalled, $holdoutLapses forgotten)',
+        );
+      }
+      holdoutCount = math.min(
+        maxHoldout,
+        math.max(holdoutCount + 1, (holdoutCount * 3) ~/ 2),
+      );
+    }
+
+    final trainIndices = all.sublist(0, events.length - holdoutCount);
+    final tier = _fittedFor(trainIndices.length);
+    if (tier.isEmpty) {
+      return _rejected(
+        defaults,
+        chains,
+        events,
+        all,
+        'only ${trainIndices.length} reviews left to fit on (need '
+        '$_reviewsPerParameter per parameter)',
+      );
+    }
+
+    final fittedW = _fit(
+      chains: chains,
+      events: events,
+      trainIndices: trainIndices,
+      defaults: defaults.w,
+      fitted: tier,
+      leash: _leashFor(trainIndices.length),
+    );
+
+    final baseline = _score(defaults.w, chains, events, holdoutIndices);
+    final fitted = _score(fittedW, chains, events, holdoutIndices);
+    // Both scores must improve: log-loss punishes confident mistakes, Brier
+    // punishes being wrong on the events the model was unsure about. A fit
+    // that only games one of them is not a calibration.
+    final improved =
+        fitted.logLoss < baseline.logLoss * (1 - minRelativeImprovement) &&
+            fitted.brier < baseline.brier;
+
+    return FsrsCalibration(
+      parameters:
+          improved ? FSRSParameters(w: fittedW) : FSRSParameters(w: defaults.w),
+      personalized: improved,
+      reason: improved
+          ? 'fitted on ${trainIndices.length} reviews; held-out log-loss '
+              'improved by '
+              '${_percent(baseline.logLoss, fitted.logLoss)}%, Brier by '
+              '${_percent(baseline.brier, fitted.brier)}% '
+              '($holdoutRecalls recalled, $holdoutLapses forgotten)'
+          : 'fitted parameters did not beat the published ones on the '
+              'held-out reviews ($holdoutRecalls recalled, '
+              '$holdoutLapses forgotten)',
+      informativeEvents: events.length,
+      trainEvents: trainIndices.length,
+      holdoutEvents: holdoutIndices.length,
+      holdoutLapses: holdoutLapses,
+      fittedParameters: tier.length,
+      defaultHoldoutLogLoss: baseline.logLoss,
+      calibratedHoldoutLogLoss: improved ? fitted.logLoss : baseline.logLoss,
+      defaultHoldoutBrier: baseline.brier,
+      calibratedHoldoutBrier: improved ? fitted.brier : baseline.brier,
+    );
+  }
+
+  static String _percent(double before, double after) => before <= 0
+      ? '0.0'
+      : ((before - after) / before * 100).toStringAsFixed(1);
+
+  bool _forgot(_Event event, List<_Chain> chains) =>
+      chains[event.chain].steps[event.step].grade == FSRSGrade.again;
+
+  FsrsCalibration _rejected(
+    FSRSParameters defaults,
+    List<_Chain> chains,
+    List<_Event> events,
+    List<int> indices,
+    String reason,
+  ) {
+    final score = _score(defaults.w, chains, events, indices);
+    return FsrsCalibration(
+      parameters: FSRSParameters(w: defaults.w),
+      personalized: false,
+      reason: reason,
+      informativeEvents: events.length,
+      trainEvents: 0,
+      holdoutEvents: 0,
+      holdoutLapses: 0,
+      fittedParameters: 0,
+      defaultHoldoutLogLoss: score.logLoss,
+      calibratedHoldoutLogLoss: score.logLoss,
+      defaultHoldoutBrier: score.brier,
+      calibratedHoldoutBrier: score.brier,
+    );
+  }
+
+  // --- History shaping ---------------------------------------------------
+
+  /// Groups graded reviews into per-lesson chains, oldest first. Sessions
+  /// without a usable grade or timestamp cannot train the model and are
+  /// dropped - the same rows [AdaptiveMemoryService] and [AnalyticsService]
+  /// leave out of their replays.
+  ///
+  /// Events are indexed in chain-then-time order and the held-out tail is the
+  /// tail of that order: chains are walked oldest first, so the last events
+  /// are the lesson's most recent reviews. See [_orderedEvents].
+  List<_Chain> _buildChains(List<ReviewSession> sessions) {
+    final byLesson = <int, List<({DateTime start, FSRSGrade grade})>>{};
+    for (final session in sessions) {
+      final grade = FSRSGrade.fromQuality(session.quality);
+      if (grade == null) continue;
+      final start = DateTime.tryParse(session.startTime);
+      if (start == null) continue;
+      byLesson
+          .putIfAbsent(session.lessonId, () => [])
+          .add((start: start, grade: grade));
+    }
+
+    // Keep the most recent graded reviews when the history is very long.
+    var total = 0;
+    for (final list in byLesson.values) {
+      total += list.length;
+    }
+    if (total > maxGradedSessions) {
+      final flat = <({int lessonId, DateTime start, FSRSGrade grade})>[];
+      for (final entry in byLesson.entries) {
+        for (final item in entry.value) {
+          flat.add((lessonId: entry.key, start: item.start, grade: item.grade));
+        }
+      }
+      flat.sort((a, b) => a.start.compareTo(b.start));
+      final kept = flat.sublist(flat.length - maxGradedSessions);
+      byLesson.clear();
+      for (final item in kept) {
+        byLesson
+            .putIfAbsent(item.lessonId, () => [])
+            .add((start: item.start, grade: item.grade));
+      }
+    }
+
+    final chains = <_Chain>[];
+    for (final entries in byLesson.values) {
+      entries.sort((a, b) => a.start.compareTo(b.start));
+      final steps = <_Step>[];
+      DateTime? previous;
+      for (final entry in entries) {
+        steps.add(
+          _Step(
+            start: entry.start,
+            elapsedDays: previous == null
+                ? 0
+                : _clampDays(entry.start.difference(previous).inDays),
+            grade: entry.grade,
+          ),
+        );
+        previous = entry.start;
+      }
+      chains.add(_Chain(steps));
+    }
+    return chains;
+  }
+
+  int _clampDays(int days) => days < 0 ? 0 : (days > 36500 ? 36500 : days);
+
+  /// Every review that can score the curve: a whole day or more after the
+  /// previous review of the same lesson. Ordered by time across lessons, so
+  /// the held-out tail really is the most recent work.
+  List<_Event> _buildEvents(List<_Chain> chains) {
+    final events = <_Event>[];
+    for (var c = 0; c < chains.length; c++) {
+      final steps = chains[c].steps;
+      for (var k = 1; k < steps.length; k++) {
+        if (steps[k].elapsedDays < 1) continue;
+        events.add(_Event(chain: c, step: k));
+      }
+    }
+    events.sort((a, b) {
+      final at = chains[a.chain].steps[a.step].start;
+      final bt = chains[b.chain].steps[b.step].start;
+      return at.compareTo(bt);
+    });
+    return events;
+  }
+
+  List<int> _indexRange(int length) =>
+      List<int>.generate(length, (i) => i, growable: false);
+
+  // --- Scoring ----------------------------------------------------------
+
+  /// Replays every chain once under [w] and returns the mean log-loss and
+  /// Brier score of the recall each event actually recorded.
+  ///
+  /// The replay is the app's own: seed from the first grade, advance by the
+  /// real whole-day gap, read retrievability before the next review. That is
+  /// what `AnalyticsService._fsrsRetention` does for warnings, so a fitted
+  /// vector improves the model the app actually consults.
+  _Score _score(
+    List<double> w,
+    List<_Chain> chains,
+    List<_Event> events,
+    List<int> indices,
+  ) {
+    if (indices.isEmpty) return _Score.zero;
+    final fsrs = FSRS(FSRSParameters(w: w));
+    final wanted = indices.toSet();
+    final eventsByChain = <int, List<int>>{};
+    for (var i = 0; i < events.length; i++) {
+      if (!wanted.contains(i)) continue;
+      eventsByChain.putIfAbsent(events[i].chain, () => []).add(i);
+    }
+
+    var logLoss = 0.0;
+    var brier = 0.0;
+    var count = 0;
+    for (final entry in eventsByChain.entries) {
+      final steps = chains[entry.key].steps;
+      final atStep = <int, List<int>>{};
+      for (final i in entry.value) {
+        atStep.putIfAbsent(events[i].step, () => []).add(i);
+      }
+      var state = fsrs.initState();
+      for (var k = 0; k < steps.length; k++) {
+        if (k > 0) {
+          state = state.copyWith(elapsedDays: steps[k].elapsedDays);
+        }
+        final here = atStep[k];
+        if (here != null) {
+          final p = _probability(fsrs, state);
+          final recalled = steps[k].grade == FSRSGrade.again ? 0.0 : 1.0;
+          logLoss +=
+              -(recalled * math.log(p) + (1 - recalled) * math.log(1 - p));
+          brier += (p - recalled) * (p - recalled);
+          count += 1;
+        }
+        state = fsrs.repeat(state, steps[k].grade).state;
+      }
+    }
+    if (count == 0) return _Score.zero;
+    return _Score(logLoss / count, brier / count);
+  }
+
+  /// Probability that a review due now is recalled, clamped away from 0 and 1
+  /// so an event the model is sure about cannot produce an infinite loss.
+  double _probability(FSRS fsrs, FSRSState state) {
+    final r = fsrs.getRetrievability(state, state.elapsedDays);
+    return r.clamp(1e-4, 1 - 1e-4).toDouble();
+  }
+
+  // --- Search -----------------------------------------------------------
+
+  /// Bounded coordinate descent on the training log-loss.
+  ///
+  /// Deterministic: fixed sweep order, fixed grid, golden-section refinement
+  /// inside the best bracket, no randomness anywhere. The same history always
+  /// yields the same parameters, so a refit cannot flip a user's schedule on
+  /// its own.
+  ///
+  /// [fitted] is the tier the training set paid for and [leash] shrinks every
+  /// region toward the published values, so a thin history searches few
+  /// numbers and moves them little.
+  List<double> _fit({
+    required List<_Chain> chains,
+    required List<_Event> events,
+    required List<int> trainIndices,
+    required List<double> defaults,
+    required List<int> fitted,
+    required double leash,
+  }) {
+    final current = List<double>.from(defaults);
+    var best = _score(current, chains, events, trainIndices).logLoss;
+
+    double lossWith(int index, double value) {
+      final probe = List<double>.from(current);
+      probe[index] = value;
+      return _score(probe, chains, events, trainIndices).logLoss;
+    }
+
+    for (var sweep = 0; sweep < sweeps; sweep++) {
+      for (final index in fitted) {
+        final region = _region(index, current, defaults, leash: leash);
+        if (region.high - region.low < 1e-9) continue;
+        final candidate = _minimise(
+          (value) => lossWith(index, value),
+          region.low,
+          region.high,
+        );
+        final loss = lossWith(index, candidate);
+        if (loss < best) {
+          best = loss;
+          current[index] = candidate;
+        }
+      }
+    }
+    return current;
+  }
+
+  /// Trust region for one parameter, narrowed by [leash] and intersected with
+  /// the monotonicity constraint on the initial stabilities (S0 must not
+  /// *decrease* with a better grade, or the model would call an
+  /// easily-recalled lesson more fragile than a hard one).
+  ({double low, double high}) _region(
+    int index,
+    List<double> current,
+    List<double> defaults, {
+    required double leash,
+  }) {
+    final base = defaults[index];
+    final wide = index <= 3;
+    final lowest = base * (wide ? _wideLow : _narrowLow);
+    final highest = base * (wide ? _wideHigh : _narrowHigh);
+    var low = math.max(1e-4, base - (base - lowest) * leash);
+    var high = math.max(low * 1.0001, base + (highest - base) * leash);
+    if (index >= 1 && index <= 3) {
+      low = math.max(low, current[index - 1]);
+    }
+    if (index <= 2) {
+      high = math.min(high, current[index + 1]);
+    }
+    if (high <= low) high = low;
+    return (low: low, high: high);
+  }
+
+  /// Coarse scan of `[low, high]`, then a golden-section refinement of the
+  /// best bracket. A few dozen evaluations per parameter, which is all a
+  /// history this size can support.
+  double _minimise(double Function(double) f, double low, double high) {
+    var bestValue = low;
+    var bestScore = f(low);
+    final step = (high - low) / (coarseSteps - 1);
+    for (var i = 1; i < coarseSteps; i++) {
+      final value = low + step * i;
+      final score = f(value);
+      if (score < bestScore) {
+        bestScore = score;
+        bestValue = value;
+      }
+    }
+    final bracketLow = math.max(low, bestValue - step);
+    final bracketHigh = math.min(high, bestValue + step);
+    return _goldenSection(f, bracketLow, bracketHigh, refineSteps);
+  }
+
+  /// Golden-section search on the (assumed unimodal) bracket around the best
+  /// coarse sample. Returns the midpoint of the final interval so the result
+  /// is a stable value rather than whichever endpoint happened to be probed
+  /// last.
+  double _goldenSection(
+    double Function(double) f,
+    double a,
+    double b,
+    int iterations,
+  ) {
+    const phi = 0.6180339887498949;
+    var lower = a;
+    var upper = b;
+    var c = upper - (upper - lower) * phi;
+    var d = lower + (upper - lower) * phi;
+    var fc = f(c);
+    var fd = f(d);
+    for (var i = 0; i < iterations; i++) {
+      if (fc < fd) {
+        upper = d;
+        d = c;
+        fd = fc;
+        c = upper - (upper - lower) * phi;
+        fc = f(c);
+      } else {
+        lower = c;
+        c = d;
+        fc = fd;
+        d = lower + (upper - lower) * phi;
+        fd = f(d);
+      }
+    }
+    return (lower + upper) / 2;
+  }
+}

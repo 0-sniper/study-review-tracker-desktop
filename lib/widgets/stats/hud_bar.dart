@@ -169,6 +169,12 @@ class HudBar extends StatelessWidget {
                           ? 'فرسودگی بالا'
                           : 'فرسودگی متوسط',
                       label: 'وضعیت مطالعه',
+                      // The assessor computes a concrete next step with the
+                      // level; the bar shows the level, the hover shows the
+                      // step, so the bar keeps its single-row height.
+                      tooltip: burnout!.recommendedAction.trim().isEmpty
+                          ? null
+                          : burnout!.recommendedAction,
                     ),
                 ],
               ],
@@ -188,6 +194,7 @@ class _Fact extends StatelessWidget {
     required this.accent,
     required this.value,
     required this.label,
+    this.tooltip,
   });
 
   final IconData icon;
@@ -195,10 +202,14 @@ class _Fact extends StatelessWidget {
   final String value;
   final String label;
 
+  /// The full sentence behind a fact, when the bar itself only has room for
+  /// its headline - the burnout action, for instance. Null adds no tooltip.
+  final String? tooltip;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
+    final fact = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -241,6 +252,9 @@ class _Fact extends StatelessWidget {
         ],
       ),
     );
+    final message = tooltip;
+    if (message == null) return fact;
+    return Tooltip(message: message, child: fact);
   }
 }
 
