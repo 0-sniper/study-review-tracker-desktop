@@ -3,6 +3,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
 import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/data/review_repository.dart';
+import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/view_models/app_view_model.dart';
 
 /// `refresh()` is fired from many places, including fire-and-forget calls in
@@ -520,6 +521,59 @@ void main() {
       expect(viewModel.historySessions.single.countsAsReview, isTrue);
 
       viewModel.dispose();
+    });
+  });
+
+  group('graded history signature', () {
+    ReviewSession graded(String start, String end, {int quality = 1}) {
+      return ReviewSession(
+        lessonId: 1,
+        startTime: start,
+        endTime: end,
+        durationSeconds: 900,
+        countsAsReview: true,
+        quality: quality,
+        createdAt: start,
+      );
+    }
+
+    test('editing a duration changes the signature', () {
+      final before = [graded('2026-08-01T09:00:00', '2026-08-01T09:30:00')];
+      final after = [graded('2026-08-01T09:00:00', '2026-08-01T10:30:00')];
+      expect(
+        gradedHistorySignature(after),
+        isNot(equals(gradedHistorySignature(before))),
+        reason: 'the fit reads endTime gaps, so the key must cover them',
+      );
+    });
+
+    test('reordering history keeps the signature', () {
+      final a = graded('2026-08-01T09:00:00', '2026-08-01T09:30:00');
+      final b = graded(
+        '2026-08-03T09:00:00',
+        '2026-08-03T09:30:00',
+        quality: 2,
+      );
+      expect(
+        gradedHistorySignature([a, b]),
+        gradedHistorySignature([b, a]),
+      );
+    });
+
+    test('unrated sessions do not participate', () {
+      final rated = [graded('2026-08-01T09:00:00', '2026-08-01T09:30:00')];
+      final unrated = const ReviewSession(
+        lessonId: 2,
+        startTime: '2026-08-02T09:00:00',
+        endTime: '2026-08-02T09:30:00',
+        durationSeconds: 900,
+        countsAsReview: true,
+        createdAt: '2026-08-02T09:00:00',
+      );
+      expect(
+        gradedHistorySignature([...rated, unrated]),
+        gradedHistorySignature(rated),
+      );
     });
   });
 }

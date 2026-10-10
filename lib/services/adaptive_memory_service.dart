@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../models/review_session.dart';
 import 'chain_rounds.dart';
 import 'fsrs.dart';
+import 'fsrs_replay.dart';
 
 /// The result of the adaptive model for one lesson: the interval to use for
 /// the next review, plus enough context for the UI to explain where it came
@@ -172,6 +173,9 @@ class AdaptiveMemoryService {
     // the curve sees time, not just order. Unrated or out-of-range sessions
     // stay out of the replay (they cannot grade recall); with fewer than
     // two rated sessions the history is too thin and we fall back to legacy.
+    // Every gap comes from [fsrsGapDays], the one contract the scheduler,
+    // the stats pass, the recommender and the calibration fit all share:
+    // completion to completion, the axis the queue's due dates advance by.
     final safeSeed = math.max(1, seed);
     final ratedSessions = flaggedSessions
         .where(
@@ -184,10 +188,10 @@ class AdaptiveMemoryService {
       DateTime? prevEnd;
       for (final session in ratedSessions) {
         final end = DateTime.tryParse(session.endTime);
-        if (prevEnd != null && end != null) {
-          final gap = end.difference(prevEnd).inDays;
+        final last = prevEnd;
+        if (last != null && end != null) {
           state = state.copyWith(
-            elapsedDays: math.max(0, math.min(36500, gap)),
+            elapsedDays: fsrsGapDays(previousEnd: last, nextEnd: end),
           );
         }
         final grade = FSRSGrade.fromQuality(session.quality)!;

@@ -36,6 +36,7 @@ import 'dart:math' as math;
 
 import '../models/review_session.dart';
 import 'fsrs.dart';
+import 'fsrs_replay.dart';
 
 /// Outcome of one calibration attempt, including the evidence for it.
 ///
@@ -432,19 +433,25 @@ class FsrsOptimizer {
   /// dropped - the same rows [AdaptiveMemoryService] and [AnalyticsService]
   /// leave out of their replays.
   ///
+  /// Each step's elapsed time is [fsrsGapDays] - the previous review's
+  /// completion to this one's - so the fit is trained on the same wait the
+  /// queue's due dates advance by and the other replays measure.
+  ///
   /// Events are indexed in chain-then-time order and the held-out tail is the
   /// tail of that order: chains are walked oldest first, so the last events
   /// are the lesson's most recent reviews. See [_orderedEvents].
   List<_Chain> _buildChains(List<ReviewSession> sessions) {
-    final byLesson = <int, List<({DateTime start, FSRSGrade grade})>>{};
+    final byLesson =
+        <int, List<({DateTime start, DateTime end, FSRSGrade grade})>>{};
     for (final session in sessions) {
       final grade = FSRSGrade.fromQuality(session.quality);
       if (grade == null) continue;
       final start = DateTime.tryParse(session.startTime);
-      if (start == null) continue;
+      final end = DateTime.tryParse(session.endTime);
+      if (start == null || end == null) continue;
       byLesson
           .putIfAbsent(session.lessonId, () => [])
-          .add((start: start, grade: grade));
+          .add((start: start, end: end, grade: grade));
     }
 
     // Keep the most recent graded reviews when the history is very long.
@@ -453,10 +460,18 @@ class FsrsOptimizer {
       total += list.length;
     }
     if (total > maxGradedSessions) {
-      final flat = <({int lessonId, DateTime start, FSRSGrade grade})>[];
+      final flat =
+          <({int lessonId, DateTime start, DateTime end, FSRSGrade grade})>[];
       for (final entry in byLesson.entries) {
         for (final item in entry.value) {
-          flat.add((lessonId: entry.key, start: item.start, grade: item.grade));
+          flat.add(
+            (
+              lessonId: entry.key,
+              start: item.start,
+              end: item.end,
+              grade: item.grade,
+            ),
+          );
         }
       }
       flat.sort((a, b) => a.start.compareTo(b.start));
@@ -465,7 +480,7 @@ class FsrsOptimizer {
       for (final item in kept) {
         byLesson
             .putIfAbsent(item.lessonId, () => [])
-            .add((start: item.start, grade: item.grade));
+            .add((start: item.start, end: item.end, grade: item.grade));
       }
     }
 
@@ -473,25 +488,24 @@ class FsrsOptimizer {
     for (final entries in byLesson.values) {
       entries.sort((a, b) => a.start.compareTo(b.start));
       final steps = <_Step>[];
-      DateTime? previous;
+      DateTime? previousEnd;
       for (final entry in entries) {
+        final last = previousEnd;
         steps.add(
           _Step(
             start: entry.start,
-            elapsedDays: previous == null
+            elapsedDays: last == null
                 ? 0
-                : _clampDays(entry.start.difference(previous).inDays),
+                : fsrsGapDays(previousEnd: last, nextEnd: entry.end),
             grade: entry.grade,
           ),
         );
-        previous = entry.start;
+        previousEnd = entry.end;
       }
       chains.add(_Chain(steps));
     }
     return chains;
   }
-
-  int _clampDays(int days) => days < 0 ? 0 : (days > 36500 ? 36500 : days);
 
   /// Every review that can score the curve: a whole day or more after the
   /// previous review of the same lesson. Ordered by time across lessons, so

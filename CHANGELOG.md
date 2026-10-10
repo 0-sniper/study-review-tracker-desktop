@@ -125,6 +125,19 @@ shipped in a release build.
   its colour.
 - Minutes are formatted in minutes wherever they are read against a daily
   goal, never as `۳۷۲۰ث`; the `·` separator is one shared constant.
+- **The four FSRS replays measure one interval now.** The review queue's
+  scheduler counted elapsed days between review *completions* - the axis
+  every due date is anchored on (`dueAt = session.end + interval`) - while the
+  stats pass, the recommender and the calibration fit counted start-to-start.
+  On the audited history the two axes disagreed on 2 of its 21 graded pairs,
+  which moved one lesson's retention estimate by 0.078 (0.840 -> 0.762) and
+  left the queue and the warnings describing different learners. All four go
+  through `fsrsGapDays` now (`tool/ai_replay_contract_audit.dart` is the
+  read-only evidence, `test/fsrs_replay_contract_test.dart` the lock). Seen
+  honestly: the fit's input changed with it, so a history whose reviews can
+  finish less than a whole day apart (this device: 11 informative graded
+  reviews against the 12-review floor) keeps the published parameters instead
+  of a personalized fit one same-day event used to carry.
 
 ### Removed
 

@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
+import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/services/burnout_predictor.dart';
+import 'package:study_review_tracker/services/fsrs.dart';
 import 'package:study_review_tracker/services/insight_generator.dart';
 import 'package:study_review_tracker/services/smart_recommender.dart';
 
@@ -268,6 +270,76 @@ void main() {
   });
 
   group('fix-pass: reviewer findings', () {
+    test('thin graded history falls back to the assume-good replay', () {
+      final digests = [
+        SessionDigest(
+          lessonId: 1,
+          startedAt: DateTime(2026, 8, 1),
+          durationSeconds: 1800,
+        ),
+        SessionDigest(
+          lessonId: 1,
+          startedAt: DateTime(2026, 8, 3),
+          durationSeconds: 1800,
+        ),
+      ];
+      final rangeStats = RangeStats.forRange(
+        range: StatsRange.quarter,
+        digests: digests,
+        lessons: lessons,
+        now: DateTime(2026, 10, 1),
+      );
+      const insights = AnalyticsInsights(
+        learningVelocity: 0,
+        consistencyScore: 0,
+        peakStudyHour: null,
+        forgettingRiskLessons: 0,
+        efficiencyTrend: EfficiencyTrend.stable,
+        averageSessionMinutes: 0,
+        studyStreakDays: 0,
+        longestStreakDays: 0,
+        weekOverWeekReviewChangePercent: null,
+        observedDays: 0,
+        recommendations: [],
+      );
+
+      double dueSoonWith(List<ReviewSession>? rated) {
+        final out = SmartRecommender(fsrs: const FSRS()).recommend(
+          lessons: lessons,
+          sessions: digests,
+          dailyActivity: const [],
+          rangeStats: rangeStats,
+          insights: insights,
+          baseIntervalsDays: const [7],
+          ratedSessions: rated,
+          now: DateTime(2026, 10, 1),
+        );
+        return out
+            .firstWhere((e) => e.lesson.lessonId == 1)
+            .signals['dueSoon']!;
+      }
+
+      ReviewSession rated(String end, {int? quality = 1}) {
+        return ReviewSession(
+          lessonId: 1,
+          startTime: end,
+          endTime: end,
+          durationSeconds: 1800,
+          countsAsReview: true,
+          quality: quality,
+          createdAt: end,
+        );
+      }
+
+      // Two rated rows, but one has an unparsable end: only one usable step,
+      // below the thin-history floor, so the answer must equal having no
+      // graded history at all (assume-good digest replay).
+      final thin = [
+        rated('2026-08-01T09:00:00'),
+        rated('not-a-date'),
+      ];
+      expect(dueSoonWith(thin), equals(dueSoonWith(null)));
+    });
     test('burnout factor copy leaks no Latin digits', () {
       final risk = const BurnoutPredictor().analyze(
         dailyActivity: zeroDays(30),

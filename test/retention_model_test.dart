@@ -239,11 +239,12 @@ void main() {
     });
 
     test('the estimate is the FSRS curve at the elapsed gap, not a re-fit', () {
-      // Two graded reviews three days apart, then 70 idle days - long enough
+      // Two graded reviews three days apart, then ~70 idle days - long enough
       // that the estimate drops under the moderate threshold and the service
       // reports the number instead of calling the lesson healthy.
       final first = now.subtract(const Duration(days: 73));
       final second = now.subtract(const Duration(days: 70));
+      final secondCompleted = second.add(const Duration(minutes: 30));
       final digests = [digest(first), digest(second)];
       final insights = insightsFor(
         digests: digests,
@@ -254,13 +255,17 @@ void main() {
       );
 
       // The same replay the scheduler performs: seed on the first grade, then
-      // the long-term update across the real 3-day gap, then read the curve at
-      // the 70-day gap to today.
+      // the long-term update across the real completion-to-completion gap
+      // (three days; both sessions are half an hour long), then read the curve
+      // at the completion-to-today gap.
       var expected = fsrs.initState();
       expected = fsrs.repeat(expected, FSRSGrade.good).state;
       expected = expected.copyWith(elapsedDays: 3);
       expected = fsrs.repeat(expected, FSRSGrade.good).state;
-      final retrievability = fsrs.getRetrievability(expected, 70);
+      final retrievability = fsrs.getRetrievability(
+        expected,
+        now.difference(secondCompleted).inDays,
+      );
 
       expect(
         insights.recommendations.single.retentionEstimate,

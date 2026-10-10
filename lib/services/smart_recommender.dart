@@ -3,8 +3,6 @@
 // Combines multiple signals into a ranked list of lessons with explanations.
 // Pure Dart, configurable weights, explainable output.
 
-import 'dart:math' as math;
-
 import '../models/lesson.dart';
 import '../models/session_digest.dart';
 import '../models/statistics.dart';
@@ -13,6 +11,7 @@ import '../models/range_stats.dart';
 import '../services/analytics_service.dart';
 import 'adaptive_memory_service.dart';
 import 'fsrs.dart';
+import 'fsrs_replay.dart';
 
 /// User persona affecting recommendation weights.
 enum StudyPersona {
@@ -338,7 +337,8 @@ class SmartRecommender {
     _LessonSignals signals,
     ({String signal, bool decisive}) reason,
   ) {
-    final others = _contributions(signals).entries
+    final others = _contributions(signals)
+        .entries
         .where(
           (e) =>
               e.key != reason.signal &&
@@ -479,7 +479,13 @@ class SmartRecommender {
             _buildFSRSState(
               [
                 for (final s in flagged)
-                  (start: s.startedAt, grade: FSRSGrade.good),
+                  (
+                    start: s.startedAt,
+                    // The digest's own session length, so the wait can be
+                    // measured from this review's end like every other replay.
+                    end: s.startedAt.add(Duration(seconds: s.durationSeconds)),
+                    grade: FSRSGrade.good,
+                  ),
               ],
               reference,
             );
@@ -537,26 +543,32 @@ class SmartRecommender {
   /// between them. The resulting state's elapsedDays is the days from the
   /// last step to [reference], so retrievability reflects today. Returns null
   /// when there is nothing to replay.
+  ///
+  /// The gaps come from [fsrsGapDays] / [fsrsDaysSinceReview] - completion to
+  /// completion, and [reference] minus the last completion - the same contract
+  /// `AnalyticsService._fsrsRetention` and the queue's due dates use.
   FSRSState? _buildFSRSState(
-    List<({DateTime start, FSRSGrade grade})> steps,
+    List<({DateTime start, DateTime end, FSRSGrade grade})> steps,
     DateTime reference,
   ) {
     if (steps.isEmpty || fsrs == null) return null;
     var state = fsrs!.initState();
-    DateTime? prev;
+    DateTime? prevEnd;
     for (final step in steps) {
-      if (prev != null) {
-        final gap = step.start.difference(prev).inDays;
+      final last = prevEnd;
+      if (last != null) {
         state = state.copyWith(
-          elapsedDays: math.max(0, math.min(36500, gap)),
+          elapsedDays: fsrsGapDays(previousEnd: last, nextEnd: step.end),
         );
       }
       state = fsrs!.repeat(state, step.grade).state;
-      prev = step.start;
+      prevEnd = step.end;
     }
-    final sinceLast = reference.difference(steps.last.start).inDays;
     return state.copyWith(
-      elapsedDays: math.max(0, math.min(36500, sinceLast)),
+      elapsedDays: fsrsDaysSinceReview(
+        endedAt: steps.last.end,
+        now: reference,
+      ),
     );
   }
 
@@ -564,22 +576,27 @@ class SmartRecommender {
   /// when the lesson has fewer than [_minRatedSessionsForFsrs] of them - one
   /// rating is too noisy to move the model.
   ///
-  /// The elapsed time runs from the last *graded* review, mirroring
+  /// Each step carries the session's start *and* end: the start orders the
+  /// chain, the end anchors the wait (see [fsrsGapDays]). The elapsed time
+  /// runs from the last *graded* review, mirroring
   /// `AnalyticsService._fsrsRetention` so both the analytics pass and this
   /// ranking read the same history the same way.
-  List<({DateTime start, FSRSGrade grade})> _ratedSteps(
+  List<({DateTime start, DateTime end, FSRSGrade grade})> _ratedSteps(
     List<ReviewSession>? rated,
   ) {
-    if (rated == null || rated.length < _minRatedSessionsForFsrs) {
-      return const [];
-    }
-    final steps = <({DateTime start, FSRSGrade grade})>[];
+    // Filter first, count after: the floor is about *usable* steps. A row
+    // with an unparsable date or grade cannot anchor a wait, so two rated
+    // rows with one bad date are thin history, not a one-step replay.
+    final steps = <({DateTime start, DateTime end, FSRSGrade grade})>[];
+    if (rated == null) return steps;
     for (final session in rated) {
       final start = DateTime.tryParse(session.startTime);
+      final end = DateTime.tryParse(session.endTime);
       final grade = FSRSGrade.fromQuality(session.quality);
-      if (start == null || grade == null) continue;
-      steps.add((start: start, grade: grade));
+      if (start == null || end == null || grade == null) continue;
+      steps.add((start: start, end: end, grade: grade));
     }
+    if (steps.length < _minRatedSessionsForFsrs) return const [];
     return steps;
   }
 

@@ -25,8 +25,7 @@ void main() {
     Lesson(lessonId: 2, name: 'زیست', createdAt: '2026-01-01T00:00:00Z'),
   ];
 
-  DateTime at(int lessonId, int day) =>
-      base.add(Duration(days: day));
+  DateTime at(int lessonId, int day) => base.add(Duration(days: day));
 
   List<SessionDigest> digestsFor(List<int> days) => [
         for (final lesson in lessons)
@@ -182,21 +181,25 @@ void main() {
   double dueOf(List<SmartRecommendation> out, int lessonId) =>
       out.firstWhere((r) => r.lesson.lessonId == lessonId).signals['dueSoon']!;
 
-  /// Replays [grades] over the same start-to-start gaps and forward projection
-  /// the recommender documents, straight through the FSRS class.
+  /// Replays [grades] over the same completion-to-completion gaps and forward
+  /// projection the recommender documents, straight through the FSRS class.
+  ///
+  /// Every session below is half an hour long, so both ends of a session
+  /// advance together; the wait still ends at the completion, which is the
+  /// instant a due date is anchored on (see `fsrsGapDays`).
   double replayedDue(List<int> grades) {
     var state = fsrs.initState();
-    var start = at(1, 0);
+    final last =
+        at(1, 10 * (grades.length - 1)).add(const Duration(minutes: 30));
     for (var i = 0; i < grades.length; i++) {
       if (i > 0) {
-        start = at(1, 10 * i);
         state = state.copyWith(
           elapsedDays: 10,
         );
       }
       state = fsrs.repeat(state, FSRSGrade.fromQuality(grades[i])!).state;
     }
-    final elapsed = reference.difference(start).inDays;
+    final elapsed = reference.difference(last).inDays;
     final r = fsrs.getRetrievability(state, elapsed);
     return (1 - r).clamp(0.0, 1.0).toDouble();
   }
@@ -249,7 +252,15 @@ void main() {
         if (day != 0) state = state.copyWith(elapsedDays: 10);
         state = fsrs.repeat(state, FSRSGrade.good).state;
       }
-      final expected = 1 - fsrs.getRetrievability(state, 20);
+      // The digest is half an hour long (its own durationSeconds), and the
+      // wait is counted from that completion - 19 whole days before the
+      // reference, not 20 from the review's start.
+      final completion = at(1, 20).add(const Duration(minutes: 30));
+      final expected = 1 -
+          fsrs.getRetrievability(
+            state,
+            reference.difference(completion).inDays,
+          );
       expect(dueOf(before, 1), closeTo(expected, 1e-9));
     });
 

@@ -8,6 +8,7 @@ import '../models/statistics.dart';
 import '../models/range_stats.dart';
 import 'adaptive_memory_service.dart';
 import 'burnout_predictor.dart';
+import 'fsrs_replay.dart';
 import 'smart_recommender.dart';
 import 'fsrs.dart';
 
@@ -295,6 +296,7 @@ class AnalyticsService {
       range: StatsRange.quarter,
       digests: sessions,
       lessons: lessons,
+      now: referenceTime,
     );
 
     final smartRecommendations = smartRecommender.recommend(
@@ -477,40 +479,38 @@ class AnalyticsService {
   /// The replay mirrors AdaptiveMemoryService._nextIntervalFSRS - the same
   /// grade mapping, the same real elapsed gaps between reviews - so the
   /// scheduling plan and this analytics pass share one memory model rather
-  /// than two that can disagree about the same lesson. Gaps here run
-  /// start-to-start, the basis [daysSinceLastReview] already uses and the one
-  /// the recommendation message quotes; the scheduler measures end-to-end, a
-  /// difference bounded by one session length.
+  /// than two that can disagree about the same lesson.
+  ///
+  /// Every gap, including the one from the last graded review to
+  /// [referenceTime], goes through [fsrsGapDays] / [fsrsDaysSinceReview]: the
+  /// app's single contract, measured completion to completion - the same wait
+  /// the queue's due dates advance by.
   double? _fsrsRetention(
     FSRS fsrs,
     List<ReviewSession> ratedSessions,
     DateTime referenceTime,
   ) {
     var state = fsrs.initState();
-    DateTime? prevStart;
+    DateTime? prevEnd;
     for (final session in ratedSessions) {
-      final start = DateTime.tryParse(session.startTime);
-      if (start == null) continue;
-      if (prevStart != null) {
+      final end = DateTime.tryParse(session.endTime);
+      final last = prevEnd;
+      if (last != null && end != null) {
         state = state.copyWith(
-          elapsedDays: _clampDays(start.difference(prevStart).inDays),
+          elapsedDays: fsrsGapDays(previousEnd: last, nextEnd: end),
         );
       }
       final grade = FSRSGrade.fromQuality(session.quality);
       if (grade == null) continue;
       state = fsrs.repeat(state, grade).state;
-      prevStart = start;
+      // A row whose completion cannot be read still grades the recall; it just
+      // cannot anchor the next wait - exactly how the scheduler replays it.
+      if (end != null) prevEnd = end;
     }
-    if (prevStart == null) return null;
-    final elapsed = _clampDays(referenceTime.difference(prevStart).inDays);
+    final last = prevEnd;
+    if (last == null) return null;
+    final elapsed = fsrsDaysSinceReview(endedAt: last, now: referenceTime);
     return fsrs.getRetrievability(state, elapsed);
-  }
-
-  /// Days, clamped to FSRS's own sane range (the model caps intervals at
-  /// 36500 days; a negative gap means clock skew, not the past).
-  int _clampDays(int days) {
-    if (days < 0) return 0;
-    return days > 36500 ? 36500 : days;
   }
 
   int _countAtRisk(
