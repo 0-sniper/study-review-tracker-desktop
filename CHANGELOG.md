@@ -103,6 +103,14 @@ shipped in a release build.
   ticks, so seventeen elements stop sharing a single visual voice.
 - **Minutes inside heatmap cells** on the busiest days, so a light day reads
   as a number and not only as a tint.
+- **«مرور» tag on history rows** - a session born as a queue completion
+  (a chain link, `reviewRound != null`) carries a small tag beside the
+  lesson name in both history layouts, so a real review is never confused
+  with a plain study reading - even after the anchor is settled and
+  unflagged. Sits beside the existing flag icon, never instead of it.
+  Seen honestly: rows numbered by the v9 migration or arriving with a
+  round over sync wear the tag too; the model itself counts them as chain
+  members, so they are indistinguishable from queue-born rows.
 
 ### Changed
 

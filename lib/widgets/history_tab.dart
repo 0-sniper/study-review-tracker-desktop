@@ -451,6 +451,35 @@ class HistoryTabState extends State<HistoryTab> {
     );
   }
 
+  /// Small "مرور" tag for rows born as queue completions (a chain link:
+  /// `reviewRound != null`), so a real review is never confused with a
+  /// plain study reading - even after the anchor is settled and unflagged.
+  /// Beside the existing flag icon, never instead of it.
+  Widget _reviewTag(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 6),
+      child: Tooltip(
+        message: 'از طریق صف مرور',
+        excludeFromSemantics: true,
+        child: Chip(
+          label: const Text('مرور'),
+          labelStyle: theme.textTheme.labelSmall?.copyWith(
+            color: colors.onPrimaryContainer,
+            fontWeight: FontWeight.w700,
+          ),
+          backgroundColor: colors.primaryContainer,
+          padding: EdgeInsets.zero,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          side: BorderSide.none,
+        ),
+      ),
+    );
+  }
+
   Widget _desktopRow(BuildContext context, ReviewSession session) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -483,8 +512,7 @@ class HistoryTabState extends State<HistoryTab> {
                 CircleAvatar(
                   radius: 15,
                   backgroundColor: lessonColor(session.lessonId),
-                  foregroundColor:
-                      onLessonColor(lessonColor(session.lessonId)),
+                  foregroundColor: onLessonColor(lessonColor(session.lessonId)),
                   child: Text(
                     lessonInitial(session.lessonName ?? '?'),
                     style: const TextStyle(fontWeight: FontWeight.w800),
@@ -500,6 +528,7 @@ class HistoryTabState extends State<HistoryTab> {
                     ),
                   ),
                 ),
+                if (session.reviewRound != null) _reviewTag(context),
               ],
             ),
           ),
@@ -593,8 +622,7 @@ class HistoryTabState extends State<HistoryTab> {
               ),
               leading: CircleAvatar(
                 backgroundColor: lessonColor(session.lessonId),
-                foregroundColor:
-                    onLessonColor(lessonColor(session.lessonId)),
+                foregroundColor: onLessonColor(lessonColor(session.lessonId)),
                 child: Text(
                   lessonInitial(session.lessonName ?? '?'),
                   style: const TextStyle(fontWeight: FontWeight.w700),
@@ -605,10 +633,13 @@ class HistoryTabState extends State<HistoryTab> {
                   if (session.countsAsReview)
                     Padding(
                       padding: const EdgeInsetsDirectional.only(end: 6),
-                      child: Icon(
-                        Icons.event_repeat_rounded,
-                        size: 15,
-                        color: theme.colorScheme.primary,
+                      child: Tooltip(
+                        message: 'در صف مرور',
+                        child: Icon(
+                          Icons.event_repeat_rounded,
+                          size: 15,
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
                     ),
                   Expanded(
@@ -622,6 +653,7 @@ class HistoryTabState extends State<HistoryTab> {
                       ),
                     ),
                   ),
+                  if (session.reviewRound != null) _reviewTag(context),
                 ],
               ),
               subtitle: Text(
