@@ -451,30 +451,34 @@ class HistoryTabState extends State<HistoryTab> {
     );
   }
 
-  /// Small "مرور" tag for rows born as queue completions (a chain link:
-  /// `reviewRound != null`), so a real review is never confused with a
-  /// plain study reading - even after the anchor is settled and unflagged.
-  /// Beside the existing flag icon, never instead of it.
+  /// Sharp outlined "مرور" tag for rows born as queue completions (a chain
+  /// link: `reviewRound != null`), so a real review is never confused with
+  /// a plain study reading - even after the anchor is settled and unflagged.
+  /// Outlined and sharp-cornered on purpose: it must not read as another
+  /// filled pill next to it. Beside the existing flag icon, never instead
+  /// of it.
   Widget _reviewTag(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 6),
+      padding: const EdgeInsetsDirectional.only(start: 10),
       child: Tooltip(
         message: 'از طریق صف مرور',
         excludeFromSemantics: true,
-        child: Chip(
-          label: const Text('مرور'),
-          labelStyle: theme.textTheme.labelSmall?.copyWith(
-            color: colors.onPrimaryContainer,
-            fontWeight: FontWeight.w700,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+            color: Colors.transparent,
+            border: Border.all(color: colors.primary, width: 1.5),
+            borderRadius: BorderRadius.circular(3),
           ),
-          backgroundColor: colors.primaryContainer,
-          padding: EdgeInsets.zero,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-          visualDensity: VisualDensity.compact,
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          side: BorderSide.none,
+          child: Text(
+            'مرور',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colors.primary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
       ),
     );
