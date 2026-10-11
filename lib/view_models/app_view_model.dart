@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/logging/app_logger.dart';
 import '../data/exceptions.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
@@ -186,6 +187,7 @@ class AppViewModel extends ChangeNotifier {
     // Concurrent refreshes would race on the field assignments below and a
     // slower one could overwrite fresher data, so only the newest wins.
     final token = ++_aggregateToken;
+    final stopwatch = Stopwatch()..start();
     isLoading = true;
     _safeNotifyListeners();
 
@@ -277,6 +279,9 @@ class AppViewModel extends ChangeNotifier {
     } finally {
       if (!_disposed && token == _aggregateToken) {
         isLoading = false;
+        AppLogger.instance.info(
+          'Refresh: aggregates in ${stopwatch.elapsedMilliseconds}ms',
+        );
         _safeNotifyListeners();
       }
     }

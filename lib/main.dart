@@ -19,6 +19,7 @@ import 'widgets/common/async_state_view.dart';
 import 'windows/review_overlay.dart';
 
 Future<void> main() async {
+  final startupStopwatch = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
 
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
@@ -38,6 +39,9 @@ Future<void> main() async {
   // already a dependency but only the overlay used it, so the main window reset
   // to 1280x720 at (10,10) on every launch.
   await WindowService.instance.initialize();
+  AppLogger.instance.info(
+    'Startup: window ready in ${startupStopwatch.elapsedMilliseconds}ms',
+  );
 
   if (SyncConfig.isConfigured) {
     try {
@@ -72,7 +76,13 @@ Future<void> main() async {
 }
 
 Future<AppDatabase> _openDatabaseWithTimeout() {
-  return AppDatabase.open().timeout(
+  final stopwatch = Stopwatch()..start();
+  return AppDatabase.open().then((db) {
+    AppLogger.instance.info(
+      'Startup: database opened in ${stopwatch.elapsedMilliseconds}ms',
+    );
+    return db;
+  }).timeout(
     const Duration(seconds: 20),
     onTimeout: () => throw TimeoutException(
       'باز کردن پایگاه داده بیش از ۲۰ ثانیه طول کشید.\n\n'

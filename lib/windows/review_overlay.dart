@@ -57,6 +57,23 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
       }
       return null;
     });
+    // The main window pushes state immediately after show(), but this engine
+    // registers its handler asynchronously during boot - pushes that land
+    // first were rejected with CHANNEL_UNREGISTERED for a month. Signal
+    // readiness so the main window waits instead of pushing into the void.
+    try {
+      final all = await WindowController.getAll();
+      final mainWindow = all
+          .where((window) => window.arguments != 'review-overlay')
+          .firstOrNull;
+      await mainWindow?.invokeMethod(
+        'overlay_ready',
+        {'windowId': controller.windowId},
+      );
+    } catch (_) {
+      // Best-effort: without the signal the main window still pushes after
+      // its ready timeout, so a missed signal only costs the first ticks.
+    }
     const options = WindowOptions(
       size: Size(380, 100),
       minimumSize: Size(380, 100),

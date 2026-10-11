@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
+import 'package:flutter/foundation.dart';
 
 import '../core/logging/app_logger.dart';
 import '../view_models/active_review_view_model.dart';
@@ -37,7 +38,22 @@ class ReviewOverlayController {
   final void Function(String message) onError;
 
   static bool get isSupported =>
-      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+      debugForceSupported ??
+      (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
+  /// Test-only override so the channel logic runs on Linux CI too.
+  @visibleForTesting
+  static bool? debugForceSupported;
+
+  /// How long a fresh overlay engine gets to signal `overlay_ready` before a
+  /// push goes out best-effort anyway. Short in tests, seconds in production.
+  @visibleForTesting
+  Duration readyTimeout = const Duration(seconds: 2);
+
+  /// Window ids whose engines have finished booting and registered their
+  /// `review_state` handler. A push that lands before that registration is
+  /// rejected with `CHANNEL_UNREGISTERED` - the month of paired log spam.
+  final Set<String> _readyWindowIds = {};
 
   WindowController? _overlayWindow;
   bool _visible = false;
@@ -64,6 +80,7 @@ class ReviewOverlayController {
   Future<void> detach() async {
     if (!isSupported) return;
     _detached = true;
+    _readyWindowIds.clear();
     viewModel.removeListener(_scheduleSync);
     viewModel.elapsedListenable.removeListener(_scheduleSync);
     try {
@@ -80,6 +97,11 @@ class ReviewOverlayController {
   Future<void> _installCommandHandler() async {
     final mainWindow = await WindowController.fromCurrentEngine();
     await mainWindow.setWindowMethodHandler((call) async {
+      if (call.method == 'overlay_ready') {
+        final windowId = (call.arguments as Map?)?['windowId'];
+        if (windowId is String) _readyWindowIds.add(windowId);
+        return null;
+      }
       if (call.method != 'review_command') return null;
       // The handler outlives a detach() that happens mid-call otherwise, and
       // touching a disposed ChangeNotifier throws.
@@ -125,22 +147,44 @@ class ReviewOverlayController {
   }
 
   Future<void> _pushState() async {
-    if (!viewModel.isRunning) {
-      await _hideAll();
-      return;
-    }
+    try {
+      if (!viewModel.isRunning) {
+        await _hideAll();
+        return;
+      }
 
-    final overlay = await _ensureSingleOverlay();
-    if (!_visible) {
-      await overlay.show();
-      _visible = true;
+      final overlay = await _ensureSingleOverlay();
+      if (!_visible) {
+        await overlay.show();
+        _visible = true;
+      }
+      if (!_readyWindowIds.contains(overlay.windowId)) {
+        await _waitForReady(overlay.windowId);
+      }
+      await overlay.invokeMethod('review_state', {
+        'lessonName': viewModel.lesson?.name ?? 'مرور',
+        'sessionTitle': viewModel.sessionTitle,
+        'elapsedSeconds': viewModel.elapsed.inSeconds,
+        'paused': viewModel.isPaused,
+      });
+    } on WindowChannelException catch (e) {
+      // The overlay engine boots asynchronously after create()/show(), so a
+      // push can land before its handler is registered. That push is lost,
+      // not fatal: the next tick retries. Logged, never escaping as an
+      // uncaught platform error the way it used to.
+      AppLogger.instance.warning('Review overlay update failed', error: e);
     }
-    await overlay.invokeMethod('review_state', {
-      'lessonName': viewModel.lesson?.name ?? 'مرور',
-      'sessionTitle': viewModel.sessionTitle,
-      'elapsedSeconds': viewModel.elapsed.inSeconds,
-      'paused': viewModel.isPaused,
-    });
+  }
+
+  /// Polls the ready set until the overlay engine signals `overlay_ready`
+  /// or the budget runs out - then the push goes out best-effort anyway so
+  /// an overlay that never signals cannot stall the serial push queue.
+  Future<void> _waitForReady(String windowId) async {
+    final deadline = DateTime.now().add(readyTimeout);
+    while (!_readyWindowIds.contains(windowId) &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
   }
 
   Future<WindowController> _ensureSingleOverlay() async {
@@ -160,6 +204,9 @@ class ReviewOverlayController {
         arguments: overlayArgument,
         hiddenAtLaunch: true,
       ),
+    );
+    _readyWindowIds.retainAll(
+      overlays.map((window) => window.windowId),
     );
 
     for (final overlay in overlays) {
