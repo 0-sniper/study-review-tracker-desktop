@@ -735,6 +735,7 @@ class _HomeScreenState extends State<HomeScreen>
           lessons: _appViewModel.lessons,
           insights: _appViewModel.analyticsInsights,
           dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
+          backtest: _appViewModel.latestBacktest,
         ),
       ],
     );

@@ -36,6 +36,32 @@ void main() {
     await appDatabase.close();
   });
 
+  test('refresh does not run the backtest on ungraded flagged sessions',
+      () async {
+    final lessonId = (await viewModel.lessonRepository.create(
+      'شیمی',
+      null,
+      null,
+    ))
+        .lessonId!;
+    final start = now.subtract(const Duration(hours: 2));
+    // counts_as_review rows without a grade carry the schedule but give the
+    // backtest nothing to score against.
+    await viewModel.reviewRepository.create(
+      lessonId,
+      start,
+      start.add(const Duration(minutes: 30)),
+      countsAsReview: true,
+    );
+
+    await viewModel.refresh();
+
+    expect(viewModel.loadError, isNull);
+    expect(viewModel.latestBacktest.isEmpty, isTrue);
+
+    viewModel.dispose();
+  });
+
   test('refresh loads lessons, stats, history, and the schedule', () async {
     final lessonId = (await viewModel.lessonRepository.create(
       'ریاضی',
@@ -70,6 +96,43 @@ void main() {
     expect(viewModel.scheduledReviews, hasLength(1));
     // A lesson auto-selects so the review tab is immediately usable.
     expect(viewModel.selectedLessonId, lessonId);
+
+    viewModel.dispose();
+  });
+
+  test('refresh runs the backtest on graded flagged sessions', () async {
+    final lessonId = (await viewModel.lessonRepository.create(
+      'ریاضی',
+      null,
+      null,
+    ))
+        .lessonId!;
+    // Inserted newest-first on purpose: the replay must be ordered by the
+    // repository's end_time clause, not by insertion order.
+    final laterStart = now.subtract(const Duration(hours: 2));
+    final earlierStart = now.subtract(const Duration(days: 3));
+    await viewModel.reviewRepository.create(
+      lessonId,
+      laterStart,
+      laterStart.add(const Duration(minutes: 30)),
+      countsAsReview: true,
+      quality: 1,
+    );
+    await viewModel.reviewRepository.create(
+      lessonId,
+      earlierStart,
+      earlierStart.add(const Duration(hours: 1)),
+      countsAsReview: true,
+      quality: 0,
+    );
+
+    await viewModel.refresh();
+
+    expect(viewModel.loadError, isNull);
+    final backtest = viewModel.latestBacktest;
+    expect(backtest.isEmpty, isFalse);
+    expect(backtest.totalReviews, 2);
+    expect(backtest.actualCorrect, 1);
 
     viewModel.dispose();
   });

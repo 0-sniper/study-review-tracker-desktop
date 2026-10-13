@@ -4,6 +4,22 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
+## [Unreleased]
+
+### Added
+
+- **Backtest card on the statistics page** - the scheduler's own FSRS
+  parameters are now scored against the published defaults on the same recent
+  graded history (30-day window): expected-correct accuracy plus the two
+  verdict measures (log-loss and Brier) displayed for both parameter sets, so
+  the verdict band's basis is always on screen; the verdict messages name
+  those two penalties rather than accuracy (which has no vote), and an exact
+  tie of both measures
+  reads "تفاوت قابل اندازه‌گیری نیست" instead of falsely crediting the
+  defaults. The replay runs on every aggregates refresh, so the evidence
+  follows the user's history without a separate action. Empty state shows "داده کافی برای ارزیابی نیست" until there is
+  graded history to score.
+
 ## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed

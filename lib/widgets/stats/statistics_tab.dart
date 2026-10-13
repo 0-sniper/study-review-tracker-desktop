@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../core/formatting/jalali.dart';
+import '../../models/backtest_result.dart';
 import '../../models/lesson.dart';
 import '../../models/range_stats.dart';
 import '../../models/session_digest.dart';
@@ -15,6 +16,7 @@ import '../common/stat_sparkline.dart';
 import '../forecast_fan_chart.dart';
 import '../hourly_bars_chart.dart';
 import '../lesson_radar_chart.dart';
+import 'backtest_card.dart';
 import 'hud_bar.dart';
 import 'lesson_detail_sheet.dart';
 import 'monthly_bars_chart.dart';
@@ -43,6 +45,7 @@ class StatisticsTab extends StatefulWidget {
     required this.insights,
     required this.dailyGoalMinutes,
     this.now,
+    this.backtest,
   });
 
   final OverallStats? stats;
@@ -62,6 +65,12 @@ class StatisticsTab extends StatefulWidget {
 
   final AnalyticsInsights? insights;
   final int dailyGoalMinutes;
+
+  /// The latest backtest outcome (default vs fitted parameters on recent
+  /// graded reviews). Starts as [BacktestResult.empty] and shows the empty
+  /// state until the first aggregates refresh replaces it; null hides the
+  /// card entirely (most tests do that).
+  final BacktestResult? backtest;
 
   @override
   State<StatisticsTab> createState() => _StatisticsTabState();
@@ -202,6 +211,21 @@ class _StatisticsTabState extends State<StatisticsTab>
                       recommendations: insights.recommendations,
                     ),
                   ),
+                ),
+              ),
+
+            // --- Backtest -----------------------------------------------
+            // The scheduler's own parameters scored against the published
+            // defaults on the same recent graded history - the user-facing
+            // evidence for "your fit helps". The app always supplies a result
+            // (BacktestResult.empty before the first refresh), so the card
+            // shows its empty state, not nothing, until there is graded
+            // history to score.
+            if (widget.backtest != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                  child: BacktestCard(result: widget.backtest!),
                 ),
               ),
 

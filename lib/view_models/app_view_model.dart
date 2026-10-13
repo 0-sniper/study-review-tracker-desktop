@@ -4,6 +4,7 @@ import '../core/logging/app_logger.dart';
 import '../data/exceptions.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
+import '../models/backtest_result.dart';
 import '../models/due_review.dart';
 import '../models/lesson.dart';
 import '../models/review_session.dart';
@@ -13,6 +14,7 @@ import '../services/adaptive_memory_service.dart';
 import '../services/analytics_service.dart';
 import '../services/daily_goal_service.dart';
 import '../services/fsrs.dart';
+import '../services/fsrs_backtest_service.dart';
 import '../services/fsrs_optimizer.dart';
 import '../services/smart_recommender.dart';
 import '../services/import_service.dart';
@@ -80,6 +82,16 @@ class AppViewModel extends ChangeNotifier {
   /// change what it returns; the refresh runs it off the UI isolate via
   /// [fitMemoryModelOffThread].
   final FsrsOptimizer fsrsOptimizer = const FsrsOptimizer();
+
+  /// Replays the graded history through both parameter sets and scores the
+  /// predictions - see [FsrsBacktestService]. Pure and synchronous, so it
+  /// runs inline on the same flagged sessions the calibration just consumed.
+  final FsrsBacktestService fsrsBacktestService = const FsrsBacktestService();
+
+  /// The latest backtest outcome: how the scheduler's own parameters predict
+  /// the user's actual recall grades against the published defaults. Empty
+  /// until the first aggregates load completes.
+  BacktestResult latestBacktest = BacktestResult.empty;
 
   /// The latest calibration attempt: what the scheduler and the analytics
   /// pass are running on, and the evidence for it (or the reason the
@@ -248,6 +260,15 @@ class AppViewModel extends ChangeNotifier {
       // that ordering without blocking a frame.
       await _calibrateMemoryModel(flaggedSessions, token);
       if (_disposed || token != _aggregateToken) return;
+      // Score the fitted parameters against the published defaults on the same
+      // graded history - the evidence for "your fit helps" shown on the stats
+      // page. Pure in-memory replay, so it adds no await of its own.
+      latestBacktest = fsrsBacktestService.runBacktest(
+        sessions: flaggedSessions,
+        defaultParams: const FSRSParameters(),
+        calibratedParams:
+            memoryCalibration?.parameters ?? const FSRSParameters(),
+      );
       analyticsInsights = analyticsService.calculateInsights(
         sessions: digests,
         dailyActivity: loadedActivity,
