@@ -19,6 +19,7 @@ import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/widgets/common/async_state_view.dart';
 import 'package:study_review_tracker/widgets/history_tab.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
+import 'package:study_review_tracker/widgets/stats/backtest_card.dart';
 import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/sync_center_dialog.dart';
@@ -81,5 +82,8 @@ void main() {
     expect(ActiveReviewDraftService, isNotNull);
     expect(WeeklyBarsChart, isNotNull);
     expect(MonthlyBarsChart, isNotNull);
+    // The calibration-evidence card on the statistics page - same
+    // resolve-everything reasoning as above.
+    expect(BacktestCard, isNotNull);
   });
 }

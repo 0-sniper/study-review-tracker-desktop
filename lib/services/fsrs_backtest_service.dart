@@ -36,48 +36,54 @@ class FsrsBacktestService {
     required FSRSParameters calibratedParams,
     int windowDays = 30,
   }) {
-    // Filter to graded sessions only.
-    final graded = sessions.where((s) => s.quality != null).toList();
+    // Keep only rows the replay can actually read: a usable recall grade
+    // (exactly what the optimizer fits on) and a parseable completion time.
+    // A malformed timestamp or an out-of-range quality must never abort the
+    // whole backtest - those rows simply cannot grade recall.
+    final valid = <({ReviewSession session, DateTime end})>[];
+    for (final s in sessions) {
+      if (FSRSGrade.fromQuality(s.quality) == null) continue;
+      final end = DateTime.tryParse(s.endTime);
+      if (end == null) continue;
+      valid.add((session: s, end: end));
+    }
 
-    if (graded.isEmpty) {
+    if (valid.isEmpty) {
       return BacktestResult.empty;
     }
 
     // Anchor the window on the most recent review, not the last list
     // element: the repository's ORDER BY is a courtesy, not a contract the
     // service may rely on.
-    var lastReview = DateTime.parse(graded.last.endTime);
-    for (final s in graded) {
-      final end = DateTime.parse(s.endTime);
-      if (end.isAfter(lastReview)) lastReview = end;
+    var lastReview = valid.first.end;
+    for (final v in valid) {
+      if (v.end.isAfter(lastReview)) lastReview = v.end;
     }
     final windowStart = lastReview.subtract(Duration(days: windowDays));
-    final windowSessions = graded
-        .where((s) => DateTime.parse(s.endTime).isAfter(windowStart))
-        .toList();
+    bool inWindow(DateTime end) => end.isAfter(windowStart);
 
-    if (windowSessions.isEmpty) {
+    if (!valid.any((v) => inWindow(v.end))) {
       return BacktestResult.empty;
     }
 
     // Replay through both parameter sets.
     final defaultMetrics = _computeMetrics(
-      sessions: graded,
-      windowSessions: windowSessions,
+      valid: valid,
+      inWindow: inWindow,
       params: defaultParams,
     );
 
     final calibratedMetrics = _computeMetrics(
-      sessions: graded,
-      windowSessions: windowSessions,
+      valid: valid,
+      inWindow: inWindow,
       params: calibratedParams,
     );
 
     return BacktestResult(
-      totalReviews: windowSessions.length,
+      totalReviews: defaultMetrics.scored,
       defaultPredictedCorrect: defaultMetrics.expectedCorrect,
       calibratedPredictedCorrect: calibratedMetrics.expectedCorrect,
-      actualCorrect: windowSessions.where((s) => s.quality! > 0).length,
+      actualCorrect: defaultMetrics.actualCorrect,
       defaultLogLoss: defaultMetrics.logLoss,
       calibratedLogLoss: calibratedMetrics.logLoss,
       defaultBrier: defaultMetrics.brier,
@@ -88,101 +94,88 @@ class FsrsBacktestService {
 
   /// Compute accuracy metrics for one parameter set.
   _Metrics _computeMetrics({
-    required List<ReviewSession> sessions,
-    required List<ReviewSession> windowSessions,
+    required List<({ReviewSession session, DateTime end})> valid,
+    required bool Function(DateTime) inWindow,
     required FSRSParameters params,
   }) {
     final fsrs = FSRS(params);
-    double expectedCorrect = 0.0;
-    double logLossSum = 0.0;
-    double brierSum = 0.0;
+    var scored = 0;
+    var actualCorrect = 0;
+    var expectedCorrect = 0.0;
+    var logLossSum = 0.0;
+    var brierSum = 0.0;
 
     // Group by lesson for stateful replay.
-    final byLesson = <int, List<ReviewSession>>{};
-    for (final s in sessions) {
-      byLesson.putIfAbsent(s.lessonId, () => []).add(s);
+    final byLesson = <int, List<({ReviewSession session, DateTime end})>>{};
+    for (final v in valid) {
+      byLesson.putIfAbsent(v.session.lessonId, () => []).add(v);
     }
-
-    final windowSet = windowSessions.toSet();
 
     for (final entry in byLesson.entries) {
       // Replay each lesson chronologically no matter how the rows arrived.
-      final lessonSessions = entry.value
-        ..sort(
-          (a, b) =>
-              DateTime.parse(a.endTime).compareTo(DateTime.parse(b.endTime)),
-        );
-      FSRSState state = fsrs.initState();
+      final chain = entry.value..sort((a, b) => a.end.compareTo(b.end));
+      var state = fsrs.initState();
+      DateTime? prevEnd;
 
-      for (int i = 0; i < lessonSessions.length; i++) {
-        final session = lessonSessions[i];
-        final grade = FSRSGrade.fromQuality(session.quality!);
-        if (grade == null) continue; // Should not happen (filtered above)
+      for (final step in chain) {
+        final elapsedDays = prevEnd == null
+            ? 0
+            : fsrsGapDays(previousEnd: prevEnd, nextEnd: step.end);
+        state = state.copyWith(elapsedDays: elapsedDays);
 
-        // Compute elapsed days from previous review.
-        int elapsedDays = 0;
-        if (i > 0) {
-          elapsedDays = fsrsGapDays(
-            previousEnd: DateTime.parse(lessonSessions[i - 1].endTime),
-            nextEnd: DateTime.parse(session.endTime),
-          );
-        }
-
-        // Update state.elapsedDays before getting retrievability.
-        state = FSRSState(
-          stability: state.stability,
-          difficulty: state.difficulty,
-          elapsedDays: elapsedDays,
-          scheduledDays: state.scheduledDays,
-          reps: state.reps,
-          lapses: state.lapses,
-          lastReview: state.lastReview,
-        );
+        // Validated upfront, so a grade always exists here.
+        final grade = FSRSGrade.fromQuality(step.session.quality)!;
 
         // Get retrievability BEFORE updating state.
         final r = fsrs.getRetrievability(state, elapsedDays);
 
-        // If this session is in the backtest window, score it.
-        if (windowSet.contains(session)) {
-          expectedCorrect += r;
-
-          // Log-loss: -log(p) where p is the predicted probability of the
-          // observed outcome (recall or lapse).
-          final recalled = session.quality! > 0; // quality 1 or 2
-          final p = recalled ? r : (1.0 - r);
-          logLossSum += -math.log(math.max(p, 1e-15));
-
-          // Brier score: squared error.
+        // Score in-window reviews, except the chain's first: a fresh card
+        // has stability 0 (so R == 0 under every parameter set) and no
+        // elapsed-time information, which would price every recalled
+        // first review at -log(1e-15) for both models alike. It still
+        // advances the chain below.
+        if (inWindow(step.end) && state.reps > 0) {
+          // One two-sided-clamped probability per review, used for every
+          // score - the same clamp the optimizer fits with, so a
+          // sure-but-wrong model pays 9.21, not infinity.
+          final p = r.clamp(1e-4, 1 - 1e-4).toDouble();
+          final recalled = step.session.quality! > 0; // quality 1 or 2
           final outcome = recalled ? 1.0 : 0.0;
-          brierSum += math.pow(r - outcome, 2).toDouble();
+          final q = recalled ? p : 1.0 - p;
+          expectedCorrect += p;
+          logLossSum += -math.log(q);
+          brierSum += math.pow(p - outcome, 2).toDouble();
+          scored++;
+          if (recalled) actualCorrect++;
         }
 
         // Update state for next review.
-        final info = fsrs.repeat(
-          state,
-          grade,
-          now: DateTime.parse(session.endTime),
-        );
-        state = info.state;
+        state = fsrs.repeat(state, grade, now: step.end).state;
+        prevEnd = step.end;
       }
     }
 
-    final count = windowSessions.length;
     return _Metrics(
+      scored: scored,
+      actualCorrect: actualCorrect,
       expectedCorrect: expectedCorrect,
-      logLoss: count > 0 ? logLossSum / count : 0.0,
-      brier: count > 0 ? brierSum / count : 0.0,
+      logLoss: scored > 0 ? logLossSum / scored : 0.0,
+      brier: scored > 0 ? brierSum / scored : 0.0,
     );
   }
 }
 
 class _Metrics {
   const _Metrics({
+    required this.scored,
+    required this.actualCorrect,
     required this.expectedCorrect,
     required this.logLoss,
     required this.brier,
   });
 
+  final int scored;
+  final int actualCorrect;
   final double expectedCorrect;
   final double logLoss;
   final double brier;

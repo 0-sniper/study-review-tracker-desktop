@@ -8,17 +8,25 @@ shipped in a release build.
 
 ### Added
 
-- **Backtest card on the statistics page** - the scheduler's own FSRS
-  parameters are now scored against the published defaults on the same recent
-  graded history (30-day window): expected-correct accuracy plus the two
-  verdict measures (log-loss and Brier) displayed for both parameter sets, so
-  the verdict band's basis is always on screen; the verdict messages name
-  those two penalties rather than accuracy (which has no vote), and an exact
-  tie of both measures
-  reads "تفاوت قابل اندازه‌گیری نیست" instead of falsely crediting the
-  defaults. The replay runs on every aggregates refresh, so the evidence
-  follows the user's history without a separate action. Empty state shows "داده کافی برای ارزیابی نیست" until there is
-  graded history to score.
+- **Backtest card on the statistics page** - the calibration's own held-out
+  evidence, shown to the user: default vs fitted log-loss and Brier on the
+  most recent graded reviews, which the fit never trained on. The verdict
+  mirrors the calibration's own decision (personalized or defaults-confirmed)
+  instead of re-judging, so the message and the columns cannot disagree; a
+  rejected fit shows "هنوز دادهٔ کافی برای شخصی‌سازی نیست" rather than a
+  defaults-vs-defaults comparison. The footnote states the held-out count and
+  lapses ("قضاوت روی N مرور اخیر که فیت آن‌ها را ندیده است").
+
+### Fixed
+
+- **Backtest replay correctness** - the in-sample replay (kept as a tested
+  utility for the future A/B phase; the card no longer runs it) no longer
+  scores each chain's first review (a fresh card has no elapsed-time
+  information, and scoring it priced every recalled first review at -log(1e-15)
+  for both models alike), clamps predictions two-sided to [1e-4, 1-1e-4]
+  exactly like the optimizer instead of a one-sided floor, and skips
+  malformed timestamps and out-of-range grades instead of aborting or
+  miscounting them.
 
 ## [1.5.31+51] - statistics dashboard rebuild
 

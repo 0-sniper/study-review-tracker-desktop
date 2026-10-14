@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../core/formatting/jalali.dart';
-import '../../models/backtest_result.dart';
+import '../../services/fsrs_optimizer.dart';
 import '../../models/lesson.dart';
 import '../../models/range_stats.dart';
 import '../../models/session_digest.dart';
@@ -45,7 +45,7 @@ class StatisticsTab extends StatefulWidget {
     required this.insights,
     required this.dailyGoalMinutes,
     this.now,
-    this.backtest,
+    this.calibration,
   });
 
   final OverallStats? stats;
@@ -66,11 +66,11 @@ class StatisticsTab extends StatefulWidget {
   final AnalyticsInsights? insights;
   final int dailyGoalMinutes;
 
-  /// The latest backtest outcome (default vs fitted parameters on recent
-  /// graded reviews). Starts as [BacktestResult.empty] and shows the empty
-  /// state until the first aggregates refresh replaces it; null hides the
-  /// card entirely (most tests do that).
-  final BacktestResult? backtest;
+  /// The latest calibration outcome, whose held-out window (the most recent
+  /// graded reviews, never trained on) the card prints as the evidence for
+  /// the fit. Null hides the card entirely (most tests do that); a rejected
+  /// fit shows the card's not-enough-data state instead of nothing.
+  final FsrsCalibration? calibration;
 
   @override
   State<StatisticsTab> createState() => _StatisticsTabState();
@@ -215,17 +215,15 @@ class _StatisticsTabState extends State<StatisticsTab>
               ),
 
             // --- Backtest -----------------------------------------------
-            // The scheduler's own parameters scored against the published
-            // defaults on the same recent graded history - the user-facing
-            // evidence for "your fit helps". The app always supplies a result
-            // (BacktestResult.empty before the first refresh), so the card
-            // shows its empty state, not nothing, until there is graded
-            // history to score.
-            if (widget.backtest != null)
+            // The calibration's own held-out evidence for "your fit helps":
+            // default vs fitted penalties on the recent reviews the search
+            // never trained on. Null hides the card; a rejected fit shows
+            // the card's not-enough-data state instead of nothing.
+            if (widget.calibration != null)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                  child: BacktestCard(result: widget.backtest!),
+                  child: BacktestCard(calibration: widget.calibration),
                 ),
               ),
 

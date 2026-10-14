@@ -1,26 +1,29 @@
-// The backtest card: how well the scheduler's own parameters predict the
-// user's actual recall grades, measured against the published defaults.
+// The backtest card: the calibration's own held-out evidence, shown to the
+// user.
 //
-// This is the user-facing evidence for "your fit helps" - the optimizer's
-// own held-out validation is a fitting-time diagnostic, while this card
-// replays the recent graded history and counts what the predictions got
-// right. Two columns compare the parameter sets on the same reviews, and
-// the verdict band says which one won on the two displayed penalties.
+// The optimizer fits the scheduler's parameters on the older graded reviews
+// and judges the fit on the most recent ones, which the search never trained
+// on. This card prints that held-out comparison - default vs fitted log-loss
+// and Brier - and states the decision the app already made from it
+// ([FsrsCalibration.personalized]). It runs no replay of its own, so the
+// numbers here can never disagree with the scheduler about the fit.
 
 import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
-import '../../models/backtest_result.dart';
+import '../../services/fsrs_optimizer.dart';
 import '../../theme/app_theme.dart';
 
 class BacktestCard extends StatelessWidget {
-  const BacktestCard({super.key, required this.result});
+  const BacktestCard({super.key, required this.calibration});
 
-  final BacktestResult result;
+  /// The latest calibration outcome, or null before the first fit attempt.
+  final FsrsCalibration? calibration;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fit = calibration;
 
     return Container(
       decoration: BoxDecoration(
@@ -31,13 +34,13 @@ class BacktestCard extends StatelessWidget {
         ),
       ),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      child: result.isEmpty
-          ? _emptyState(theme)
-          : _results(theme, result.totalReviews),
+      child: fit == null || fit.holdoutEvents == 0
+          ? _emptyState(theme, fit == null)
+          : _results(theme, fit),
     );
   }
 
-  Widget _emptyState(ThemeData theme) {
+  Widget _emptyState(ThemeData theme, bool neverRan) {
     return Row(
       children: [
         Container(
@@ -66,7 +69,9 @@ class BacktestCard extends StatelessWidget {
                 ),
               ),
               Text(
-                'داده کافی برای ارزیابی نیست',
+                neverRan
+                    ? 'داده کافی برای ارزیابی نیست'
+                    : 'هنوز دادهٔ کافی برای شخصی‌سازی نیست',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -78,7 +83,7 @@ class BacktestCard extends StatelessWidget {
     );
   }
 
-  Widget _results(ThemeData theme, int total) {
+  Widget _results(ThemeData theme, FsrsCalibration fit) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -114,7 +119,7 @@ class BacktestCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                '${faNum(total)} مرور در ${faNum(result.windowDays)} روز',
+                '${faNum(fit.holdoutEvents)} مرور اخیر',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -129,9 +134,8 @@ class BacktestCard extends StatelessWidget {
             Expanded(
               child: _Column(
                 label: 'شخصی‌سازی‌شده',
-                accuracy: result.calibratedAccuracy,
-                logLoss: result.calibratedLogLoss,
-                brier: result.calibratedBrier,
+                logLoss: fit.calibratedHoldoutLogLoss,
+                brier: fit.calibratedHoldoutBrier,
                 emphasized: true,
               ),
             ),
@@ -139,42 +143,43 @@ class BacktestCard extends StatelessWidget {
             Expanded(
               child: _Column(
                 label: 'پیش‌فرض',
-                accuracy: result.defaultAccuracy,
-                logLoss: result.defaultLogLoss,
-                brier: result.defaultBrier,
+                logLoss: fit.defaultHoldoutLogLoss,
+                brier: fit.defaultHoldoutBrier,
                 emphasized: false,
               ),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        _verdict(theme),
+        _verdict(theme, fit),
+        const SizedBox(height: 8),
+        Text(
+          'قضاوت روی ${faNum(fit.holdoutEvents)} مرور اخیر که فیت آن‌ها را '
+          'ندیده است (شامل ${faNum(fit.holdoutLapses)} فراموشی).',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
       ],
     );
   }
 
-  /// Three exactly-partitioned states: the calibrated model won, the
-  /// defaults won, or no parameter set is measurably better on these data.
-  /// The verdict decides on the two penalties the columns print
-  /// (log-loss and Brier), and each message names exactly that basis -
-  /// accuracy is displayed but only ever summarizes; it has no vote, so no
-  /// message may quote it.
-  Widget _verdict(ThemeData theme) {
+  /// The verdict mirrors the calibration's own decision
+  /// ([FsrsCalibration.personalized]), which was computed on these same
+  /// held-out numbers - the card states the outcome, it does not re-judge it,
+  /// so the message and the columns cannot disagree about the basis.
+  Widget _verdict(ThemeData theme, FsrsCalibration fit) {
     final String message;
     final IconData icon;
     final Color accent;
-    if (result.calibratedIsBetter) {
+    if (fit.personalized) {
+      final improvement = (fit.logLossImprovement * 100).round();
       message =
-          'مدل شخصی‌سازی‌شده در هر دو خطای نمایش‌داده‌شده بهتر پیش‌بینی می‌کند';
+          'مدل شخصی‌سازی‌شده خطای لگاریتمی را ${faPercent(improvement)} کم کرد';
       icon = Icons.trending_up;
       accent = ChartColors.interactive;
-    } else if (result.defaultIsBetter) {
-      message =
-          'پارامترهای پیش‌فرض در هر دو خطای نمایش‌داده‌شده بهتر پیش‌بینی می‌کنند';
-      icon = Icons.info_outline;
-      accent = theme.colorScheme.onSurfaceVariant;
     } else {
-      message = 'تفاوت قابل اندازه‌گیری نیست';
+      message = 'پارامترهای پیش‌فرض روی مرورهای کنارگذاشته‌شده تأیید شدند';
       icon = Icons.info_outline;
       accent = theme.colorScheme.onSurfaceVariant;
     }
@@ -207,14 +212,12 @@ class BacktestCard extends StatelessWidget {
 class _Column extends StatelessWidget {
   const _Column({
     required this.label,
-    required this.accuracy,
     required this.logLoss,
     required this.brier,
     required this.emphasized,
   });
 
   final String label;
-  final double accuracy;
   final double logLoss;
   final double brier;
   final bool emphasized;
@@ -239,16 +242,10 @@ class _Column extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          faPercent((accuracy * 100).round()),
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w800,
-            color: accent,
-          ),
-        ),
-        Text(
           'خطای لگاریتمی: ${faNum(logLoss, fractionDigits: 2)}',
           style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+            color: accent,
+            fontWeight: FontWeight.w600,
           ),
         ),
         Text(

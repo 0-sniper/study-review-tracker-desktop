@@ -123,8 +123,10 @@ void main() {
         windowDays: 30,
       );
 
-      expect(result.totalReviews, 20);
-      expect(result.actualCorrect, 15);
+      // The first review of the chain seeds the model but carries no
+      // elapsed-time information, so it is replayed but never scored.
+      expect(result.totalReviews, 19);
+      expect(result.actualCorrect, 14);
       // Default and calibrated are the same, so accuracy should match.
       expect(result.defaultAccuracy, result.calibratedAccuracy);
       expect(result.calibratedIsBetter, false);
@@ -208,11 +210,12 @@ void main() {
         windowDays: 30,
       );
 
-      expect(result.totalReviews, 20);
-      expect(result.actualCorrect, 10); // Only lesson 1 recalled.
+      // Each lesson's first review seeds its chain and is never scored.
+      expect(result.totalReviews, 18);
+      expect(result.actualCorrect, 9); // Only lesson 1 recalled.
     });
 
-    test('accuracy metrics are bounded [0, 1]', () {
+    test('drops the first review of each chain from scoring', () {
       final now = DateTime(2026, 10, 11);
       final sessions = <ReviewSession>[
         ReviewSession(
@@ -233,8 +236,108 @@ void main() {
         windowDays: 30,
       );
 
+      // A lone first review seeds the chain but scores nothing: the model
+      // has no elapsed-time information for a card it has never seen.
+      expect(result.totalReviews, 0);
+      expect(result.actualCorrect, 0);
+      expect(result.defaultLogLoss, 0.0);
+    });
+
+    test('clamps a confident mistake instead of overflowing', () {
+      final now = DateTime(2026, 10, 11);
+      final sessions = <ReviewSession>[
+        ReviewSession(
+          sessionId: 1,
+          lessonId: 1,
+          startTime: now.toIso8601String(),
+          endTime: now.toIso8601String(),
+          durationSeconds: 600,
+          createdAt: '2026-10-11T00:00:00',
+          quality: 1,
+        ),
+        // Same-day second review: elapsed 0 means R == 1 under every
+        // parameter set, so forgetting it is the model's worst surprise.
+        ReviewSession(
+          sessionId: 2,
+          lessonId: 1,
+          startTime: now.toIso8601String(),
+          endTime: now.toIso8601String(),
+          durationSeconds: 600,
+          createdAt: '2026-10-11T00:00:00',
+          quality: 0,
+        ),
+      ];
+
+      final result = service.runBacktest(
+        sessions: sessions,
+        defaultParams: defaultParams,
+        calibratedParams: defaultParams,
+        windowDays: 30,
+      );
+
+      expect(result.totalReviews, 1);
+      expect(result.defaultLogLoss.isFinite, isTrue);
+      // -log(1e-4): the same two-sided clamp the optimizer scores with.
+      expect(result.defaultLogLoss, closeTo(9.2103, 1e-2));
       expect(result.defaultAccuracy, inInclusiveRange(0.0, 1.0));
       expect(result.calibratedAccuracy, inInclusiveRange(0.0, 1.0));
+    });
+
+    test('skips malformed timestamps and out-of-range quality', () {
+      final now = DateTime(2026, 10, 11);
+      final day = now.subtract(const Duration(days: 1));
+      final sessions = <ReviewSession>[
+        ReviewSession(
+          sessionId: 1,
+          lessonId: 1,
+          startTime: day.toIso8601String(),
+          endTime: day.toIso8601String(),
+          durationSeconds: 600,
+          createdAt: '2026-10-11T00:00:00',
+          quality: 1,
+        ),
+        // Malformed endTime: must not abort the whole backtest.
+        ReviewSession(
+          sessionId: 2,
+          lessonId: 1,
+          startTime: now.toIso8601String(),
+          endTime: 'not-a-date',
+          durationSeconds: 600,
+          createdAt: '2026-10-11T00:00:00',
+          quality: 1,
+        ),
+        // Out-of-range grade: no FSRS grade exists for it.
+        ReviewSession(
+          sessionId: 3,
+          lessonId: 1,
+          startTime: now.toIso8601String(),
+          endTime: now.toIso8601String(),
+          durationSeconds: 600,
+          createdAt: '2026-10-11T00:00:00',
+          quality: 3,
+        ),
+        ReviewSession(
+          sessionId: 4,
+          lessonId: 1,
+          startTime: now.toIso8601String(),
+          endTime: now.toIso8601String(),
+          durationSeconds: 600,
+          createdAt: '2026-10-11T00:00:00',
+          quality: 1,
+        ),
+      ];
+
+      final result = service.runBacktest(
+        sessions: sessions,
+        defaultParams: defaultParams,
+        calibratedParams: defaultParams,
+        windowDays: 30,
+      );
+
+      // Only the two valid reviews score (session 1 seeds, session 4 scores).
+      expect(result.totalReviews, 1);
+      expect(result.actualCorrect, 1);
+      expect(result.defaultLogLoss.isFinite, isTrue);
     });
   });
 

@@ -36,7 +36,7 @@ void main() {
     await appDatabase.close();
   });
 
-  test('refresh does not run the backtest on ungraded flagged sessions',
+  test('refresh leaves the fit unpersonalized on ungraded flagged sessions',
       () async {
     final lessonId = (await viewModel.lessonRepository.create(
       'شیمی',
@@ -46,7 +46,7 @@ void main() {
         .lessonId!;
     final start = now.subtract(const Duration(hours: 2));
     // counts_as_review rows without a grade carry the schedule but give the
-    // backtest nothing to score against.
+    // calibration nothing to fit on.
     await viewModel.reviewRepository.create(
       lessonId,
       start,
@@ -57,7 +57,10 @@ void main() {
     await viewModel.refresh();
 
     expect(viewModel.loadError, isNull);
-    expect(viewModel.latestBacktest.isEmpty, isTrue);
+    final calibration = viewModel.memoryCalibration;
+    expect(calibration, isNotNull);
+    expect(calibration!.personalized, isFalse);
+    expect(calibration.holdoutEvents, 0);
 
     viewModel.dispose();
   });
@@ -100,7 +103,8 @@ void main() {
     viewModel.dispose();
   });
 
-  test('refresh runs the backtest on graded flagged sessions', () async {
+  test('refresh records a rejected calibration on thin graded history',
+      () async {
     final lessonId = (await viewModel.lessonRepository.create(
       'ریاضی',
       null,
@@ -129,10 +133,13 @@ void main() {
     await viewModel.refresh();
 
     expect(viewModel.loadError, isNull);
-    final backtest = viewModel.latestBacktest;
-    expect(backtest.isEmpty, isFalse);
-    expect(backtest.totalReviews, 2);
-    expect(backtest.actualCorrect, 1);
+    // Two graded reviews are far below the calibration floor, so the fit is
+    // attempted and rejected: the card must show not-enough-data, never a
+    // defaults-vs-defaults comparison.
+    final calibration = viewModel.memoryCalibration;
+    expect(calibration, isNotNull);
+    expect(calibration!.personalized, isFalse);
+    expect(calibration.holdoutEvents, 0);
 
     viewModel.dispose();
   });

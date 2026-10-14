@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/backtest_result.dart';
+import 'package:study_review_tracker/services/fsrs.dart';
+import 'package:study_review_tracker/services/fsrs_optimizer.dart';
 import 'package:study_review_tracker/widgets/stats/backtest_card.dart';
 
 /// Every string the card renders, so the Persian-digit guarantee can be
@@ -16,34 +17,38 @@ bool leaksLatinDigits(List<String> texts) {
   return texts.any((text) => RegExp(r'[0-9]').hasMatch(text));
 }
 
-BacktestResult result({
-  required double defaultAccuracy,
-  required double calibratedAccuracy,
-  required double defaultLogLoss,
-  required double calibratedLogLoss,
-  required double defaultBrier,
-  required double calibratedBrier,
-  int totalReviews = 24,
+/// A calibration whose held-out window the fit never trained on.
+FsrsCalibration calibration({
+  required bool personalized,
+  int holdoutEvents = 6,
+  int holdoutLapses = 2,
+  double defaultLogLoss = 0.42,
+  double calibratedLogLoss = 0.31,
+  double defaultBrier = 0.24,
+  double calibratedBrier = 0.19,
 }) {
-  return BacktestResult(
-    totalReviews: totalReviews,
-    defaultPredictedCorrect: defaultAccuracy * totalReviews,
-    calibratedPredictedCorrect: calibratedAccuracy * totalReviews,
-    actualCorrect: 18,
-    defaultLogLoss: defaultLogLoss,
-    calibratedLogLoss: calibratedLogLoss,
-    defaultBrier: defaultBrier,
-    calibratedBrier: calibratedBrier,
-    windowDays: 30,
+  return FsrsCalibration(
+    parameters: FSRSParameters.defaultParams(),
+    personalized: personalized,
+    reason: 'test',
+    informativeEvents: 18,
+    trainEvents: 12,
+    holdoutEvents: holdoutEvents,
+    holdoutLapses: holdoutLapses,
+    fittedParameters: 2,
+    defaultHoldoutLogLoss: defaultLogLoss,
+    calibratedHoldoutLogLoss: calibratedLogLoss,
+    defaultHoldoutBrier: defaultBrier,
+    calibratedHoldoutBrier: calibratedBrier,
   );
 }
 
-Future<void> pumpCard(WidgetTester tester, BacktestResult result) async {
+Future<void> pumpCard(WidgetTester tester, FsrsCalibration? calibration) async {
   await tester.binding.setSurfaceSize(const Size(1400, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(body: BacktestCard(result: result)),
+      home: Scaffold(body: BacktestCard(calibration: calibration)),
     ),
   );
   await tester.pump();
@@ -51,8 +56,8 @@ Future<void> pumpCard(WidgetTester tester, BacktestResult result) async {
 
 void main() {
   group('BacktestCard', () {
-    testWidgets('empty state says there is nothing to score', (tester) async {
-      await pumpCard(tester, BacktestResult.empty);
+    testWidgets('null calibration shows the empty state', (tester) async {
+      await pumpCard(tester, null);
 
       expect(find.text('ارزیابی مدل پیش‌بینی'), findsOneWidget);
       expect(find.text('داده کافی برای ارزیابی نیست'), findsOneWidget);
@@ -60,120 +65,77 @@ void main() {
       expect(find.text('پیش‌فرض'), findsNothing);
     });
 
-    testWidgets('shows both parameter columns and the window badge', (
+    testWidgets('rejected fit says there is not enough data yet', (
       tester,
     ) async {
       await pumpCard(
         tester,
-        result(
-          defaultAccuracy: 0.6,
-          calibratedAccuracy: 0.75,
-          defaultLogLoss: 0.42,
-          calibratedLogLoss: 0.31,
-          defaultBrier: 0.24,
-          calibratedBrier: 0.19,
-        ),
+        calibration(personalized: false, holdoutEvents: 0, holdoutLapses: 0),
       );
+
+      expect(find.text('ارزیابی مدل پیش‌بینی'), findsOneWidget);
+      expect(
+        find.text('هنوز دادهٔ کافی برای شخصی‌سازی نیست'),
+        findsOneWidget,
+      );
+      expect(find.text('شخصی‌سازی‌شده'), findsNothing);
+      expect(leaksLatinDigits(visibleText(tester)), isFalse);
+    });
+
+    testWidgets('shows both holdout columns and the window badge', (
+      tester,
+    ) async {
+      await pumpCard(tester, calibration(personalized: true));
 
       expect(find.text('شخصی‌سازی‌شده'), findsOneWidget);
       expect(find.text('پیش‌فرض'), findsOneWidget);
-      expect(find.text('۲۴ مرور در ۳۰ روز'), findsOneWidget);
-      expect(find.text('۶۰٪'), findsOneWidget);
-      expect(find.text('۷۵٪'), findsOneWidget);
-      // Both decision measures are visible in both columns, so the verdict
-      // band can never cite a basis the card refuses to display.
+      expect(find.text('۶ مرور اخیر'), findsOneWidget);
       expect(find.text('خطای لگاریتمی: ۰٫۳۱'), findsOneWidget);
       expect(find.text('خطای لگاریتمی: ۰٫۴۲'), findsOneWidget);
       expect(find.text('خطای مربعی: ۰٫۱۹'), findsOneWidget);
       expect(find.text('خطای مربعی: ۰٫۲۴'), findsOneWidget);
     });
 
-    testWidgets('equal parameter sets declare no measurable difference', (
+    testWidgets('personalized verdict states the log-loss improvement', (
       tester,
     ) async {
-      await pumpCard(
-        tester,
-        result(
-          defaultAccuracy: 0.6,
-          calibratedAccuracy: 0.6,
-          defaultLogLoss: 0.42,
-          calibratedLogLoss: 0.42,
-          defaultBrier: 0.24,
-          calibratedBrier: 0.24,
-        ),
-      );
+      await pumpCard(tester, calibration(personalized: true));
 
-      expect(find.text('تفاوت قابل اندازه‌گیری نیست'), findsOneWidget);
+      // (0.42 - 0.31) / 0.42 = 26%.
       expect(
-        find.text(
-          'پارامترهای پیش‌فرض در هر دو خطای نمایش‌داده‌شده بهتر پیش‌بینی می‌کنند',
-        ),
-        findsNothing,
-      );
-    });
-
-    testWidgets('calibrated verdict names the displayed penalties', (
-      tester,
-    ) async {
-      await pumpCard(
-        tester,
-        result(
-          defaultAccuracy: 0.6,
-          calibratedAccuracy: 0.75,
-          defaultLogLoss: 0.42,
-          calibratedLogLoss: 0.31,
-          defaultBrier: 0.24,
-          calibratedBrier: 0.19,
-        ),
-      );
-
-      expect(
-        find.text(
-          'مدل شخصی‌سازی‌شده در هر دو خطای نمایش‌داده‌شده بهتر پیش‌بینی می‌کند',
-        ),
+        find.text('مدل شخصی‌سازی‌شده خطای لگاریتمی را ۲۶٪ کم کرد'),
         findsOneWidget,
       );
-      // Even when accuracy improves, the verdict must not quote it - the
-      // decision basis is the two penalties, so a case where accuracy
-      // regressed yet the penalties won must still read the same message.
-      await pumpCard(
-        tester,
-        result(
-          defaultAccuracy: 0.8,
-          calibratedAccuracy: 0.6,
-          defaultLogLoss: 0.42,
-          calibratedLogLoss: 0.31,
-          defaultBrier: 0.24,
-          calibratedBrier: 0.19,
-        ),
-      );
       expect(
         find.text(
-          'مدل شخصی‌سازی‌شده در هر دو خطای نمایش‌داده‌شده بهتر پیش‌بینی می‌کند',
+          'قضاوت روی ۶ مرور اخیر که فیت آن‌ها را ندیده است (شامل ۲ فراموشی).',
         ),
         findsOneWidget,
       );
       expect(leaksLatinDigits(visibleText(tester)), isFalse);
     });
 
-    testWidgets('default verdict says the defaults win for now', (
+    testWidgets('confirmed defaults say so without claiming a fit', (
       tester,
     ) async {
       await pumpCard(
         tester,
-        result(
-          defaultAccuracy: 0.75,
-          calibratedAccuracy: 0.6,
+        calibration(
+          personalized: false,
           defaultLogLoss: 0.31,
-          calibratedLogLoss: 0.42,
+          calibratedLogLoss: 0.31,
           defaultBrier: 0.19,
-          calibratedBrier: 0.24,
+          calibratedBrier: 0.19,
         ),
       );
 
       expect(
+        find.text('پارامترهای پیش‌فرض روی مرورهای کنارگذاشته‌شده تأیید شدند'),
+        findsOneWidget,
+      );
+      expect(
         find.text(
-          'پارامترهای پیش‌فرض در هر دو خطای نمایش‌داده‌شده بهتر پیش‌بینی می‌کنند',
+          'قضاوت روی ۶ مرور اخیر که فیت آن‌ها را ندیده است (شامل ۲ فراموشی).',
         ),
         findsOneWidget,
       );
@@ -181,19 +143,12 @@ void main() {
     });
 
     testWidgets('renders without overflow at 1366 and at 360', (tester) async {
-      final card = result(
-        defaultAccuracy: 0.6,
-        calibratedAccuracy: 0.75,
-        defaultLogLoss: 0.42,
-        calibratedLogLoss: 0.31,
-        defaultBrier: 0.24,
-        calibratedBrier: 0.19,
-      );
+      final card = calibration(personalized: true);
 
       for (final size in [const Size(1366, 720), const Size(360, 640)]) {
         await tester.binding.setSurfaceSize(size);
         await tester.pumpWidget(
-          MaterialApp(home: Scaffold(body: BacktestCard(result: card))),
+          MaterialApp(home: Scaffold(body: BacktestCard(calibration: card))),
         );
         await tester.pump();
 
