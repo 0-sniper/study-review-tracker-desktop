@@ -398,6 +398,30 @@ void main() {
       expect(win.verdict, CalibrationVerdict.personalizedWin);
     });
 
+    test('an improvement exactly at the threshold is still a win', () {
+      // Pins the >= on [FsrsCalibration.significanceThreshold]: exactly 2.0%
+      // is claimed, a hair under is not.
+      final at = fit(
+        personalized: true,
+        defaultLogLoss: 0.50,
+        calibratedLogLoss: 0.49, // relative gain exactly 2.0%
+        defaultBrier: 0.40,
+        calibratedBrier: 0.39, // relative gain 2.5%
+      );
+      expect(at.logLossImprovement, moreOrLessEquals(0.02, epsilon: 1e-9));
+      expect(at.verdict, CalibrationVerdict.personalizedWin);
+
+      final under = fit(
+        personalized: true,
+        defaultLogLoss: 0.50,
+        calibratedLogLoss: 0.4901, // relative gain 1.98% - no winner
+        defaultBrier: 0.40,
+        calibratedBrier: 0.38, // relative gain 5%
+      );
+      expect(under.logLossImprovement, moreOrLessEquals(0.0198, epsilon: 1e-9));
+      expect(under.verdict, CalibrationVerdict.notMeasurable);
+    });
+
     test('marginal real-database gains read as noise, not a win', () {
       // Exactly what the previous live proof measured: accepted fit, ~0.18%
       // log-loss and ~0.69% Brier improvement.

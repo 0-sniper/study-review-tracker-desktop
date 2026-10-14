@@ -131,14 +131,16 @@ void main() {
       expect(leaksLatinDigits(visibleText(tester)), isFalse);
     });
 
-    testWidgets('personalized verdict states the log-loss improvement', (
+    testWidgets('personalized verdict names both displayed penalties', (
       tester,
     ) async {
       await pumpCard(tester, calibration(personalized: true));
 
-      // (0.42 - 0.31) / 0.42 = 26%.
+      // log-loss: (0.42 - 0.31) / 0.42 = 26%. Brier: (0.24 - 0.19) / 0.24 = 21%.
       expect(
-        find.text('مدل شخصی‌سازی‌شده خطای لگاریتمی را ۲۶٪ کم کرد'),
+        find.text(
+          'مدل شخصی‌سازی‌شده خطای لگاریتمی را ۲۶٪ و خطای مربعی را ۲۱٪ کم کرد',
+        ),
         findsOneWidget,
       );
       expect(

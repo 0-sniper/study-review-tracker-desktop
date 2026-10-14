@@ -167,18 +167,22 @@ class BacktestCard extends StatelessWidget {
   /// The verdict is computed once, in [FsrsCalibration.verdict] - the single
   /// owner of the significance call - and the card only renders the copy.
   /// A win is named only when both held-out penalties clear the calibration
-  /// significance threshold; a thin *accepted* fit reads not-measurable (the
-  /// scheduler may still run it, but this text claims nothing); a rejected
-  /// fit confirms the defaults.
+  /// significance threshold, and the message names exactly both displayed
+  /// penalties - no claim may name a basis the columns never printed. A
+  /// thin *accepted* fit reads not-measurable (the scheduler may still run
+  /// it, but this text claims nothing); a rejected fit confirms the
+  /// defaults.
   Widget _verdict(ThemeData theme, FsrsCalibration fit) {
     final String message;
     final IconData icon;
     final Color accent;
     switch (fit.verdict) {
       case CalibrationVerdict.personalizedWin:
-        final improvement = (fit.logLossImprovement * 100).round();
+        final logLossGain = (fit.logLossImprovement * 100).round();
+        final brierGain = (fit.brierImprovement * 100).round();
         message =
-            'مدل شخصی‌سازی‌شده خطای لگاریتمی را ${faPercent(improvement)} کم کرد';
+            'مدل شخصی‌سازی‌شده خطای لگاریتمی را ${faPercent(logLossGain)} '
+            'و خطای مربعی را ${faPercent(brierGain)} کم کرد';
         icon = Icons.trending_up;
         accent = ChartColors.interactive;
       case CalibrationVerdict.notMeasurable:
