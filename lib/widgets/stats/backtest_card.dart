@@ -25,6 +25,8 @@ class BacktestCard extends StatelessWidget {
     final theme = Theme.of(context);
     final fit = calibration;
 
+    // Every state decision lives in [FsrsCalibration] - the widget only
+    // maps the calibration's state to its copy and its numbers.
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
@@ -34,9 +36,11 @@ class BacktestCard extends StatelessWidget {
         ),
       ),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      child: fit == null || fit.holdoutEvents == 0
-          ? _emptyState(theme, fit == null)
-          : _results(theme, fit),
+      child: switch (fit.cardVerdict) {
+        CalibrationVerdict.notAttempted => _emptyState(theme, true),
+        CalibrationVerdict.notEnoughData => _emptyState(theme, false),
+        _ => _results(theme, fit!),
+      },
     );
   }
 
@@ -178,11 +182,9 @@ class BacktestCard extends StatelessWidget {
     final Color accent;
     switch (fit.verdict) {
       case CalibrationVerdict.personalizedWin:
-        final logLossGain = (fit.logLossImprovement * 100).round();
-        final brierGain = (fit.brierImprovement * 100).round();
-        message =
-            'مدل شخصی‌سازی‌شده خطای لگاریتمی را ${faPercent(logLossGain)} '
-            'و خطای مربعی را ${faPercent(brierGain)} کم کرد';
+        message = 'مدل شخصی‌سازی‌شده خطای لگاریتمی را '
+            '${faPercent(fit.displayedLogLossGain)} و خطای مربعی را '
+            '${faPercent(fit.displayedBrierGain)} کم کرد';
         icon = Icons.trending_up;
         accent = ChartColors.interactive;
       case CalibrationVerdict.notMeasurable:
@@ -193,6 +195,12 @@ class BacktestCard extends StatelessWidget {
         message = 'پارامترهای پیش‌فرض روی مرورهای کنارگذاشته‌شده تأیید شدند';
         icon = Icons.info_outline;
         accent = theme.colorScheme.onSurfaceVariant;
+      // Not reachable through [FsrsCalibrationCard.cardVerdict] - the two
+      // no-evidence states render as the empty state above this branch -
+      // but the switch stays explicit so the compiler pins the exhaustion.
+      case CalibrationVerdict.notEnoughData:
+      case CalibrationVerdict.notAttempted:
+        throw StateError('no-evidence states render via _emptyState');
     }
 
     return Container(

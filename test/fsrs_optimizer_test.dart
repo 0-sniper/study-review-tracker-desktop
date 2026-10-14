@@ -354,6 +354,7 @@ void main() {
       required double calibratedLogLoss,
       required double defaultBrier,
       required double calibratedBrier,
+      int holdoutEvents = 6,
     }) {
       return FsrsCalibration(
         parameters: FSRSParameters.defaultParams(),
@@ -361,7 +362,7 @@ void main() {
         reason: 'test',
         informativeEvents: 18,
         trainEvents: 12,
-        holdoutEvents: 6,
+        holdoutEvents: holdoutEvents,
         holdoutLapses: 2,
         fittedParameters: 2,
         defaultHoldoutLogLoss: defaultLogLoss,
@@ -448,6 +449,25 @@ void main() {
         calibratedBrier: 0.10,
       );
       expect(rejected.verdict, CalibrationVerdict.defaultsConfirmed);
+    });
+
+    test('a zero-holdout rejection is notEnoughData, not a judgment', () {
+      // What the optimizer's _rejected path ships: no held-out window, so
+      // no verdict on the curve exists to print.
+      final noWindow = fit(
+        personalized: false,
+        holdoutEvents: 0,
+        defaultLogLoss: 0.40,
+        calibratedLogLoss: 0.40,
+        defaultBrier: 0.30,
+        calibratedBrier: 0.30,
+      );
+      expect(noWindow.verdict, CalibrationVerdict.notEnoughData);
+    });
+
+    test('no attempt yet is owned by the same enum, not the widget', () {
+      FsrsCalibration? neverRan;
+      expect(neverRan.cardVerdict, CalibrationVerdict.notAttempted);
     });
   });
 

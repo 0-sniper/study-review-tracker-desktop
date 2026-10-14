@@ -38,8 +38,11 @@ import '../models/review_session.dart';
 import 'fsrs.dart';
 import 'fsrs_replay.dart';
 
-/// What the held-out evidence is allowed to say, and the only three things
-/// it honestly can.
+/// Every state the calibration evidence card can be in, in one place - the
+/// card only renders what this enum says, so no state decision is duplicated
+/// in the widget. The first three are judgments on held-out evidence;
+/// [notEnoughData] is a rejected fit with no held-out comparison to show;
+/// [notAttempted] means no calibration attempt has been seen yet.
 enum CalibrationVerdict {
   /// The fitted parameters beat the published ones by more than
   /// [FsrsCalibration.significanceThreshold] on both held-out penalties.
@@ -53,6 +56,14 @@ enum CalibrationVerdict {
   /// The fit never beat the published parameters on the held-out reviews;
   /// the scheduler runs the defaults.
   defaultsConfirmed,
+
+  /// The fit was refused before any held-out comparison existed - there is
+  /// nothing on the curve the window could test (no forget, no data
+  /// whatever), so there is no verdict to print, only the gap.
+  notEnoughData,
+
+  /// No calibration has been attempted in this app run yet.
+  notAttempted,
 }
 
 /// Outcome of one calibration attempt, including the evidence for it.
@@ -135,17 +146,28 @@ class FsrsCalibration {
       ? 0
       : (defaultHoldoutBrier - calibratedHoldoutBrier) / defaultHoldoutBrier;
 
-  /// The one judgment the card renders: which of the three honest outcomes
-  /// these held-out numbers support. This getter is the single owner of the
-  /// significance call - a winner is claimed only when *both* penalties
-  /// clear [significanceThreshold]. A fit the optimizer accepted but that
-  /// sits inside the threshold is [CalibrationVerdict.notMeasurable]: the
-  /// scheduler may still run it, but nothing here may sell it as a
-  /// prediction improvement. When the fit was rejected this reads
-  /// [CalibrationVerdict.defaultsConfirmed] regardless of the stored
-  /// numbers, because on a rejection the optimizer replaces them with the
-  /// defaults (an identity comparison) - the decision owns the state.
+  /// The two holdout gains exactly as they are displayed, rounded once by
+  /// the owner of the numbers so the card merely prints them.
+  int get displayedLogLossGain => (logLossImprovement * 100).round();
+  int get displayedBrierGain => (brierImprovement * 100).round();
+
+  /// The one judgment the card renders: which of the honest outcomes these
+  /// held-out numbers support. This getter is the single owner of the whole
+  /// state decision - nothing else decides between the states. A winner is
+  /// claimed only when *both* penalties clear [significanceThreshold]; a fit
+  /// the optimizer accepted but that sits inside the threshold is
+  /// [CalibrationVerdict.notMeasurable]: the scheduler may still run it, but
+  /// nothing here may sell it as a prediction improvement. When the fit was
+  /// rejected this reads [CalibrationVerdict.defaultsConfirmed] regardless
+  /// of the stored numbers, because on a rejection the optimizer replaces
+  /// them with the defaults (an identity comparison) - the decision owns the
+  /// state. A rejection that never reached a held-out comparison at all
+  /// ([FsrsOptimizer]'s `_rejected` path stores zero holdout reviews) is
+  /// [CalibrationVerdict.notEnoughData]: no evidence, no verdict.
   CalibrationVerdict get verdict {
+    if (holdoutEvents == 0) {
+      return CalibrationVerdict.notEnoughData;
+    }
     if (!personalized) {
       return CalibrationVerdict.defaultsConfirmed;
     }
@@ -162,6 +184,19 @@ class FsrsCalibration {
       'params=$fittedParameters, '
       'logLoss=${defaultHoldoutLogLoss.toStringAsFixed(4)} -> '
       '${calibratedHoldoutLogLoss.toStringAsFixed(4)}, reason="$reason")';
+}
+
+/// The card's read of a calibration attempt, including the attempts that
+/// never produced one. Lives beside the fitted evidence because nothing
+/// else may decide what the evidence card shows.
+extension FsrsCalibrationCard on FsrsCalibration? {
+  CalibrationVerdict get cardVerdict {
+    final fit = this;
+    if (fit == null) {
+      return CalibrationVerdict.notAttempted;
+    }
+    return fit.verdict;
+  }
 }
 
 /// One review in a lesson's graded chain, ready for a FSRS replay.
