@@ -96,6 +96,41 @@ void main() {
       expect(find.text('خطای مربعی: ۰٫۲۴'), findsOneWidget);
     });
 
+    testWidgets('a marginal accepted fit reads not measurable, not a win',
+        (tester) async {
+      // The numbers measured on the user's real database: the fit beat the
+      // defaults by ~0.2% log-loss and ~0.7% Brier on the held-out window -
+      // real but inside the significance threshold, so nothing may be
+      // claimed.
+      await pumpCard(
+        tester,
+        calibration(
+          personalized: true,
+          defaultLogLoss: 3.5586,
+          calibratedLogLoss: 3.5521,
+          defaultBrier: 0.1597,
+          calibratedBrier: 0.1586,
+        ),
+      );
+
+      expect(find.text('تفاوت قابل اندازه‌گیری نیست'), findsOneWidget);
+      // The card between the two extremes: neither message may fire.
+      expect(
+        find.textContaining(
+          'مدل شخصی‌سازی‌شده',
+        ),
+        findsNothing,
+      );
+      expect(
+        find.text('پارامترهای پیش‌فرض روی مرورهای کنارگذاشته‌شده تأیید شدند'),
+        findsNothing,
+      );
+      // The columns still print - a honest card shows evidence, not a
+      // verdict only.
+      expect(find.textContaining('خطای لگاریتمی'), findsNWidgets(2));
+      expect(leaksLatinDigits(visibleText(tester)), isFalse);
+    });
+
     testWidgets('personalized verdict states the log-loss improvement', (
       tester,
     ) async {

@@ -38,6 +38,23 @@ import '../models/review_session.dart';
 import 'fsrs.dart';
 import 'fsrs_replay.dart';
 
+/// What the held-out evidence is allowed to say, and the only three things
+/// it honestly can.
+enum CalibrationVerdict {
+  /// The fitted parameters beat the published ones by more than
+  /// [FsrsCalibration.significanceThreshold] on both held-out penalties.
+  personalizedWin,
+
+  /// The fit was accepted and runs the scheduler, but its edge over the
+  /// defaults is thinner than the threshold on this window - calling it
+  /// "better" would sell noise to the user.
+  notMeasurable,
+
+  /// The fit never beat the published parameters on the held-out reviews;
+  /// the scheduler runs the defaults.
+  defaultsConfirmed,
+}
+
 /// Outcome of one calibration attempt, including the evidence for it.
 ///
 /// [parameters] is always safe to hand to [FSRS]: the fitted vector when
@@ -95,11 +112,49 @@ class FsrsCalibration {
   final double defaultHoldoutBrier;
   final double calibratedHoldoutBrier;
 
+  /// A holdout difference below this relative improvement is noise, not a
+  /// calibration. The fit's own acceptance floor
+  /// ([FsrsOptimizer.minRelativeImprovement], 1% on log-loss) already keeps
+  /// losing fits out of the scheduler; twice that floor is the smallest
+  /// edge on *both* penalties the card may credit as a personalization win.
+  /// The value is 2% because the differences measured on the user's real
+  /// database (~0.2% log-loss, ~0.7% Brier) are indistinguishable from
+  /// re-fit luck below it, and a larger bar would demand held-out history
+  /// most users never accumulate.
+  static const double significanceThreshold = 0.02;
+
   /// Fractional reduction in held-out log-loss (0 when nothing was gained).
   double get logLossImprovement => defaultHoldoutLogLoss <= 0
       ? 0
       : (defaultHoldoutLogLoss - calibratedHoldoutLogLoss) /
           defaultHoldoutLogLoss;
+
+  /// The same comparison under Brier, so a win must hold on surprise *and*
+  /// on raw distance, not just one of them.
+  double get brierImprovement => defaultHoldoutBrier <= 0
+      ? 0
+      : (defaultHoldoutBrier - calibratedHoldoutBrier) / defaultHoldoutBrier;
+
+  /// The one judgment the card renders: which of the three honest outcomes
+  /// these held-out numbers support. This getter is the single owner of the
+  /// significance call - a winner is claimed only when *both* penalties
+  /// clear [significanceThreshold]. A fit the optimizer accepted but that
+  /// sits inside the threshold is [CalibrationVerdict.notMeasurable]: the
+  /// scheduler may still run it, but nothing here may sell it as a
+  /// prediction improvement. When the fit was rejected this reads
+  /// [CalibrationVerdict.defaultsConfirmed] regardless of the stored
+  /// numbers, because on a rejection the optimizer replaces them with the
+  /// defaults (an identity comparison) - the decision owns the state.
+  CalibrationVerdict get verdict {
+    if (!personalized) {
+      return CalibrationVerdict.defaultsConfirmed;
+    }
+    final measurable = logLossImprovement >= significanceThreshold &&
+        brierImprovement >= significanceThreshold;
+    return measurable
+        ? CalibrationVerdict.personalizedWin
+        : CalibrationVerdict.notMeasurable;
+  }
 
   @override
   String toString() => 'FsrsCalibration(personalized=$personalized, '

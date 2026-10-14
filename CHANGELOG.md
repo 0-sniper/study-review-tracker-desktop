@@ -10,14 +10,24 @@ shipped in a release build.
 
 - **Backtest card on the statistics page** - the calibration's own held-out
   evidence, shown to the user: default vs fitted log-loss and Brier on the
-  most recent graded reviews, which the fit never trained on. The verdict
-  mirrors the calibration's own decision (personalized or defaults-confirmed)
-  instead of re-judging, so the message and the columns cannot disagree; a
-  rejected fit shows "هنوز دادهٔ کافی برای شخصی‌سازی نیست" rather than a
-  defaults-vs-defaults comparison. The footnote states the held-out count and
-  lapses ("قضاوت روی N مرور اخیر که فیت آن‌ها را ندیده است").
+  most recent graded reviews, which the fit never trained on. The verdict is
+  `FsrsCalibration.verdict` - one owner, three honest states: a
+  personalized win, defaults confirmed, or (for a fit too thin to trust)
+  "تفاوت قابل اندازه‌گیری نیست"; the card only renders the copy, so the
+  message and the columns cannot disagree. A rejected fit shows
+  "هنوز دادهٔ کافی برای شخصی‌سازی نیست" rather than a defaults-vs-defaults
+  comparison. The footnote states the held-out count and lapses
+  ("قضاوت روی N مرور اخیر که فیت آن‌ها را ندیده است").
 
 ### Fixed
+
+- **Marginal calibrations are no longer announced as wins** - a fit can
+  clear the optimizer's acceptance floor yet sit within noise on the
+  held-out window (measured on the user's real database: ~0.2% log-loss,
+  ~0.7% Brier). A documented significance threshold (2% relative on both
+  penalties, owned by `FsrsCalibration.verdict` and untouched on the
+  scheduler path) now separates "شخصی‌سازی‌شده بهتر پیش‌بینی می‌کند" from
+  "تفاوت قابل اندازه‌گیری نیست".
 
 - **Backtest replay correctness** - the in-sample replay (kept as a tested
   utility for the future A/B phase; the card no longer runs it) no longer

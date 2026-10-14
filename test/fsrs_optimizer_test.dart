@@ -347,6 +347,86 @@ void main() {
     });
   });
 
+  group('FsrsCalibration verdict - the one significance call', () {
+    FsrsCalibration fit({
+      required bool personalized,
+      required double defaultLogLoss,
+      required double calibratedLogLoss,
+      required double defaultBrier,
+      required double calibratedBrier,
+    }) {
+      return FsrsCalibration(
+        parameters: FSRSParameters.defaultParams(),
+        personalized: personalized,
+        reason: 'test',
+        informativeEvents: 18,
+        trainEvents: 12,
+        holdoutEvents: 6,
+        holdoutLapses: 2,
+        fittedParameters: 2,
+        defaultHoldoutLogLoss: defaultLogLoss,
+        calibratedHoldoutLogLoss: calibratedLogLoss,
+        defaultHoldoutBrier: defaultBrier,
+        calibratedHoldoutBrier: calibratedBrier,
+      );
+    }
+
+    test('a win is claimed only when both penalties clear the threshold', () {
+      final fit4 = fit(
+        personalized: true,
+        // 25% log-loss gain, but a hair under 2% Brier: no win.
+        defaultLogLoss: 0.40,
+        calibratedLogLoss: 0.30,
+        defaultBrier: 0.30,
+        calibratedBrier: 0.2949,
+      );
+      expect(fit4.verdict, CalibrationVerdict.notMeasurable);
+
+      // Brier over the bar now; both hold. The public constants must stay in
+      // lockstep with the optimizer's acceptance floor, so re-assert it.
+      final win = fit(
+        personalized: true,
+        defaultLogLoss: 0.40,
+        calibratedLogLoss: 0.30,
+        defaultBrier: 0.30,
+        calibratedBrier: 0.2900,
+      );
+      expect(
+        win.brierImprovement,
+        greaterThan(FsrsCalibration.significanceThreshold),
+      );
+      expect(win.verdict, CalibrationVerdict.personalizedWin);
+    });
+
+    test('marginal real-database gains read as noise, not a win', () {
+      // Exactly what the previous live proof measured: accepted fit, ~0.18%
+      // log-loss and ~0.69% Brier improvement.
+      final marginal = fit(
+        personalized: true,
+        defaultLogLoss: 3.5586,
+        calibratedLogLoss: 3.5521,
+        defaultBrier: 0.1597,
+        calibratedBrier: 0.1586,
+      );
+      expect(marginal.personalized, isTrue);
+      expect(marginal.verdict, CalibrationVerdict.notMeasurable);
+    });
+
+    test('the rejection decision owns its state, whatever the numbers', () {
+      // A rejected fit always ships identity numbers in production, but the
+      // verdict must not depend on re-comparing them: the decision is the
+      // single owner, so even a fabricated gain stays defaults-confirmed.
+      final rejected = fit(
+        personalized: false,
+        defaultLogLoss: 0.40,
+        calibratedLogLoss: 0.20,
+        defaultBrier: 0.30,
+        calibratedBrier: 0.10,
+      );
+      expect(rejected.verdict, CalibrationVerdict.defaultsConfirmed);
+    });
+  });
+
   group('the fit itself', () {
     test('a fast forgetter is personalized and helps on unseen reviews', () {
       final calibration = const FsrsOptimizer().calibrate(

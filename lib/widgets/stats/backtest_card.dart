@@ -164,24 +164,31 @@ class BacktestCard extends StatelessWidget {
     );
   }
 
-  /// The verdict mirrors the calibration's own decision
-  /// ([FsrsCalibration.personalized]), which was computed on these same
-  /// held-out numbers - the card states the outcome, it does not re-judge it,
-  /// so the message and the columns cannot disagree about the basis.
+  /// The verdict is computed once, in [FsrsCalibration.verdict] - the single
+  /// owner of the significance call - and the card only renders the copy.
+  /// A win is named only when both held-out penalties clear the calibration
+  /// significance threshold; a thin *accepted* fit reads not-measurable (the
+  /// scheduler may still run it, but this text claims nothing); a rejected
+  /// fit confirms the defaults.
   Widget _verdict(ThemeData theme, FsrsCalibration fit) {
     final String message;
     final IconData icon;
     final Color accent;
-    if (fit.personalized) {
-      final improvement = (fit.logLossImprovement * 100).round();
-      message =
-          'مدل شخصی‌سازی‌شده خطای لگاریتمی را ${faPercent(improvement)} کم کرد';
-      icon = Icons.trending_up;
-      accent = ChartColors.interactive;
-    } else {
-      message = 'پارامترهای پیش‌فرض روی مرورهای کنارگذاشته‌شده تأیید شدند';
-      icon = Icons.info_outline;
-      accent = theme.colorScheme.onSurfaceVariant;
+    switch (fit.verdict) {
+      case CalibrationVerdict.personalizedWin:
+        final improvement = (fit.logLossImprovement * 100).round();
+        message =
+            'مدل شخصی‌سازی‌شده خطای لگاریتمی را ${faPercent(improvement)} کم کرد';
+        icon = Icons.trending_up;
+        accent = ChartColors.interactive;
+      case CalibrationVerdict.notMeasurable:
+        message = 'تفاوت قابل اندازه‌گیری نیست';
+        icon = Icons.remove;
+        accent = theme.colorScheme.onSurfaceVariant;
+      case CalibrationVerdict.defaultsConfirmed:
+        message = 'پارامترهای پیش‌فرض روی مرورهای کنارگذاشته‌شده تأیید شدند';
+        icon = Icons.info_outline;
+        accent = theme.colorScheme.onSurfaceVariant;
     }
 
     return Container(
