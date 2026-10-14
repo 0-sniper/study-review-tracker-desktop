@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/services/fsrs.dart';
+import 'package:study_review_tracker/services/review_schedule_service.dart';
 
 void main() {
   const service = AdaptiveMemoryService();
@@ -266,6 +269,121 @@ void main() {
         );
         expect(interval.explanation, isNotEmpty);
       }
+    });
+  });
+
+  group('per-lesson models (lesson-wise calibration consumption)', () {
+    // Two easy reviews twelve days apart - the same identical history
+    // handed to every model below; an easy-heavy history projects a
+    // comfortably large interval that is not pinned to the base scaling's
+    // floor, which is what makes the owned curve's difference visible.
+    List<ReviewSession> easyHistory(int lessonId) => [
+          for (var r = 0; r < 2; r++)
+            ReviewSession(
+              sessionId: r + 1,
+              lessonId: lessonId,
+              startTime: DateTime(2026, 10, 1 + r * 12).toIso8601String(),
+              endTime: DateTime(2026, 10, 1 + r * 12)
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+              durationSeconds: 3600,
+              countsAsReview: true,
+              quality: 2,
+              createdAt: DateTime(2026, 10, 1 + r * 12).toIso8601String(),
+            ),
+        ];
+
+    /// Lesson 7 owns a curve whose easy-stability is a tenth of the
+    /// published one, so its next interval must sit below the default
+    /// model's for the same recalled history.
+    AdaptiveMemoryService serviceWithLessonModel() {
+      final defaults = const FSRSParameters().w;
+      final slowEasy = List<double>.from(defaults);
+      slowEasy[3] = defaults[3] * 0.1;
+      slowEasy[8] = defaults[8] * 0.1;
+      return AdaptiveMemoryService(
+        fsrs: const FSRS(),
+        fsrsByLesson: {7: FSRS(FSRSParameters(w: slowEasy))},
+      );
+    }
+
+    test('the lesson id routes a listed lesson to its own model', () {
+      final service = serviceWithLessonModel();
+      final own = service.nextInterval(
+        flaggedSessions: easyHistory(7),
+        baseIntervalsDays: const [30],
+        nextIndex: 1,
+        lessonId: 7,
+      );
+      final global = service.nextInterval(
+        flaggedSessions: easyHistory(7),
+        baseIntervalsDays: const [30],
+        nextIndex: 1,
+        lessonId: 9,
+      );
+
+      expect(own.intervalDays, lessThan(global.intervalDays));
+      // Both still honor the base interval's scaling bounds.
+      expect(own.intervalDays, greaterThanOrEqualTo(30 * 0.25));
+    });
+
+    test('an unlisted lesson runs the global model, bit for bit', () {
+      final history = easyHistory(9);
+      final expected = const AdaptiveMemoryService(fsrs: FSRS()).nextInterval(
+        flaggedSessions: history,
+        baseIntervalsDays: const [30],
+        nextIndex: 1,
+      );
+      final actual = serviceWithLessonModel().nextInterval(
+        flaggedSessions: history,
+        baseIntervalsDays: const [30],
+        nextIndex: 1,
+        lessonId: 9,
+      );
+
+      expect(actual.intervalDays, expected.intervalDays);
+      expect(actual.source, expected.source);
+    });
+
+    test('the schedule gives the listed lesson its own interval', () {
+      final defaults = const FSRSParameters().w;
+      // The same exact owned curve the service-level test above uses - easy
+      // stability and growth pulled to a tenth, so the easy-heavy history
+      // must schedule earlier than the default curve schedules it.
+      final slowEasy = List<double>.from(defaults);
+      slowEasy[3] = defaults[3] * 0.1;
+      slowEasy[8] = defaults[8] * 0.1;
+      final service = AdaptiveMemoryService(
+        fsrs: const FSRS(),
+        fsrsByLesson: {7: FSRS(FSRSParameters(w: slowEasy))},
+      );
+      Lesson lesson(int id, String base) => Lesson(
+            lessonId: id,
+            name: base,
+            createdAt: '2026-10-01T00:00:00',
+          );
+      final lessons = [lesson(7, 'درس هفت'), lesson(8, 'درس هشت')];
+      final sessions = [
+        ...easyHistory(7),
+        ...easyHistory(8),
+      ];
+
+      final plan = ReviewScheduleService(
+        adaptiveMemoryService: service,
+      ).buildSchedule(
+        lessons: lessons,
+        sessions: sessions,
+        intervalsDays: const [30],
+      );
+
+      final byLesson = {
+        for (final item in plan) item.lesson.lessonId: item.intervalDays,
+      };
+      // Identical recalled histories, different owned curves: the listed
+      // lesson's NEWEST interval (round 2, the one decided with both
+      // ratings in replay) has to come from its own model, not the
+      // defaults the unlisted lesson runs.
+      expect(byLesson[7]!, lessThan(byLesson[8]!));
     });
   });
 }

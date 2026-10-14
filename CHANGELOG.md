@@ -19,6 +19,16 @@ shipped in a release build.
   comparison. The footnote states the held-out count and lapses
   ("قضاوت روی N مرور اخیر که فیت آن‌ها را ندیده است").
 
+- **Lesson-wise calibration** - lessons whose own graded history passes the
+  same acceptance gates the aggregate fit answers to (at least 12 informative
+  reviews, a forget and a recall in the held-out tail, a real improvement)
+  now run memory models fitted only to their own reviews; a lesson with too
+  little data honestly runs the aggregate fit - or the published defaults
+  when even that was refused - instead of an unverifiable per-lesson curve.
+  The scheduler resolves each lesson's model by id; the analytics and
+  retention passes keep the aggregate fit, and everything still ships in
+  one off-thread pass so the window never freezes.
+
 ### Fixed
 
 - **Marginal calibrations are no longer announced as wins** - a fit can

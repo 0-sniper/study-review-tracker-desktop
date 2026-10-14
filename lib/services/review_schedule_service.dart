@@ -76,6 +76,10 @@ class ReviewScheduleService {
           baseIntervalsDays: safeIntervals,
           nextIndex: rounds[index] - 1,
           assignedRounds: rounds.sublist(0, index + 1),
+          // The calibration's per-lesson model (when this lesson owns one)
+          // is resolved inside the adaptive service; unlisted lessons run
+          // the aggregate fit exactly as they always have.
+          lessonId: entry.key,
         );
         plan.add(
           DueReview(

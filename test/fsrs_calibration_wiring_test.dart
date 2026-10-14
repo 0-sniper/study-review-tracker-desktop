@@ -196,14 +196,26 @@ void main() {
     final offThread = await fitMemoryModelOffThread(graded);
 
     // A real search, not the empty-history shortcut, so the equality below
-    // covers the whole fit.
+    // covers the whole fit - the aggregate level is the same fit it always
+    // was, and the per-lesson pass rides along in the same isolate.
     expect(sync.personalized, isTrue);
-    expect(offThread.parameters.w, sync.parameters.w);
-    expect(offThread.personalized, sync.personalized);
-    expect(offThread.reason, sync.reason);
-    expect(offThread.informativeEvents, sync.informativeEvents);
-    expect(offThread.trainEvents, sync.trainEvents);
-    expect(offThread.holdoutEvents, sync.holdoutEvents);
+    expect(offThread.global.parameters.w, sync.parameters.w);
+    expect(offThread.global.personalized, sync.personalized);
+    expect(offThread.global.reason, sync.reason);
+    expect(offThread.global.informativeEvents, sync.informativeEvents);
+    expect(offThread.global.trainEvents, sync.trainEvents);
+    expect(offThread.global.holdoutEvents, sync.holdoutEvents);
+
+    // Every lesson-owned model (if any passed on this history) has to have
+    // been through the same verified gates; none is ever the defaults by
+    // construction, because a personalized entry is a fitted curve.
+    for (final entry in offThread.ownedByLesson.entries) {
+      expect(
+        entry.value.w,
+        isNot(const FSRSParameters().w),
+        reason: 'lesson ${entry.key} must run a fitted curve, not defaults',
+      );
+    }
 
     // ...and the parameters the app installed came from that path.
     await viewModel.refresh();

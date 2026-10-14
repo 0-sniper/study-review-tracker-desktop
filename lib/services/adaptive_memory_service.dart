@@ -66,10 +66,15 @@ enum AdaptiveIntervalSource {
 ///
 /// Pure and synchronous: no DB, no clock, no platform.
 class AdaptiveMemoryService {
-  const AdaptiveMemoryService({this.fsrs});
+  const AdaptiveMemoryService({this.fsrs, this.fsrsByLesson});
 
   /// Optional FSRS instance. If provided, FSRS is used; otherwise legacy mode.
   final FSRS? fsrs;
+
+  /// Per-lesson models from the calibration: parameters fitted only to that
+  /// lesson's own graded reviews. An unlisted lesson - or a NULL [lessonId]
+  /// - runs [fsrs], so both fields keep today's behavior bit for bit.
+  final Map<int, FSRS>? fsrsByLesson;
 
   // Quality ratings (what the post-session dialog records).
   static const int qualityForgot = 0;
@@ -114,6 +119,7 @@ class AdaptiveMemoryService {
     required List<int> baseIntervalsDays,
     required int nextIndex,
     List<int>? assignedRounds,
+    int? lessonId,
   }) {
     if (baseIntervalsDays.isEmpty) {
       baseIntervalsDays = const [1];
@@ -129,14 +135,17 @@ class AdaptiveMemoryService {
       );
     }
 
-    // Use FSRS if available
-    if (fsrs != null) {
+    // Use FSRS if available - this lesson's own fitted model when the
+    // calibration owns one for it, the global model otherwise.
+    final model = (lessonId == null ? null : fsrsByLesson?[lessonId]) ?? fsrs;
+    if (model != null) {
       return _nextIntervalFSRS(
         flaggedSessions,
         baseIntervalsDays,
         nextIndex,
         seed,
         assignedRounds,
+        model,
       );
     }
 
@@ -168,6 +177,7 @@ class AdaptiveMemoryService {
     int nextIndex,
     int seed,
     List<int>? assignedRounds,
+    FSRS model,
   ) {
     // FSRS path: replay the rated sessions with their real elapsed gaps so
     // the curve sees time, not just order. Unrated or out-of-range sessions
@@ -184,7 +194,7 @@ class AdaptiveMemoryService {
         .toList();
 
     if (ratedSessions.length >= 2) {
-      var state = fsrs!.initState();
+      var state = model.initState();
       DateTime? prevEnd;
       for (final session in ratedSessions) {
         final end = DateTime.tryParse(session.endTime);
@@ -195,14 +205,14 @@ class AdaptiveMemoryService {
           );
         }
         final grade = FSRSGrade.fromQuality(session.quality)!;
-        state = fsrs!.repeat(state, grade).state;
+        state = model.repeat(state, grade).state;
         if (end != null) prevEnd = end;
       }
 
       // Quote the next interval for a neutral "good" recall: the scheduler
       // needs a grade to project forward, and the UI records the real grade
       // when the review actually happens.
-      final scheduling = fsrs!.repeat(state, FSRSGrade.good);
+      final scheduling = model.repeat(state, FSRSGrade.good);
       final lo = (safeSeed * minIntervalScale).round();
       final hi = (safeSeed * maxIntervalScale).round();
       final interval =

@@ -199,6 +199,37 @@ extension FsrsCalibrationCard on FsrsCalibration? {
   }
 }
 
+/// The lesson-wise outcome of one calibration pass.
+///
+/// One aggregate fit decides the fallback level, and the lessons whose own
+/// graded history passed the same acceptance gates run curves fitted only
+/// to themselves. There is no third source of parameters: a lesson without
+/// a verified own fit runs exactly what it ran before lesson-fitting
+/// existed, so a thin lesson can never schedule a curve no window could
+/// verify.
+class FsrsLessonModels {
+  const FsrsLessonModels({
+    required this.global,
+    required this.ownedByLesson,
+  });
+
+  /// The aggregate fit: the fallback for every lesson, and the model the
+  /// analytics and retention passes keep running (lesson-fitting replaces
+  /// only what the scheduler asked each lesson's replay for).
+  final FsrsCalibration global;
+
+  /// Lesson ids whose own graded history passed the optimizer's acceptance
+  /// gates; each entry is the parameters fitted to that lesson only.
+  final Map<int, FSRSParameters> ownedByLesson;
+
+  /// The model a lesson runs on: its own fit when it owns one, else the
+  /// aggregate outcome - the fitted vector when the global fit is
+  /// personalized, the published defaults when it was refused. NULL means
+  /// an unknown lesson, which by definition owns nothing.
+  FSRSParameters parametersFor(int? lessonId) =>
+      (lessonId == null ? null : ownedByLesson[lessonId]) ?? global.parameters;
+}
+
 /// One review in a lesson's graded chain, ready for a FSRS replay.
 class _Step {
   const _Step({
@@ -483,6 +514,42 @@ class FsrsOptimizer {
       defaultHoldoutBrier: baseline.brier,
       calibratedHoldoutBrier: improved ? fitted.brier : baseline.brier,
     );
+  }
+
+  /// Lesson-wise calibration over the same flagged graded history.
+  ///
+  /// Each lesson gets an independent attempt through [calibrate] - the exact
+  /// gates the aggregate fit answers to ([minInformativeEvents], the held-out
+  /// forget/recall mix, [minRelativeImprovement]). A lesson that passes runs
+  /// parameters fitted only to its own reviews; a lesson that fails runs
+  /// [FsrsLessonModels.global]'s parameters, which themselves degrade from
+  /// the verified aggregate fit to the published defaults. That is the
+  /// product rule: no leniency exists below the aggregate floor, so
+  /// per-lesson data poverty degrades to "run the verified model" instead of
+  /// inventing a per-lesson curve no window could verify. At least 12
+  /// informative reviews behind a whole-day gap plus a forget and a recall
+  /// in the held-out tail are what a lesson needs before it can own
+  /// anything - with the user's real current history (a handful of graded
+  /// reviews per lesson, and a recent tail that recalls everything) no
+  /// lesson owns a fit, by the same gates the aggregate fit refuses.
+  /// Every attempt is pure and bounded by the same 600-review cap, so a
+  /// lesson-wise pass costs no more asymptotically than the aggregate one.
+  FsrsLessonModels calibrateByLesson({
+    required List<ReviewSession> gradedSessions,
+  }) {
+    final global = calibrate(gradedSessions: gradedSessions);
+    final byLesson = <int, List<ReviewSession>>{};
+    for (final session in gradedSessions) {
+      byLesson.putIfAbsent(session.lessonId, () => []).add(session);
+    }
+    final owned = <int, FSRSParameters>{};
+    for (final entry in byLesson.entries) {
+      final attempt = calibrate(gradedSessions: entry.value);
+      if (attempt.personalized) {
+        owned[entry.key] = attempt.parameters;
+      }
+    }
+    return FsrsLessonModels(global: global, ownedByLesson: owned);
   }
 
   static String _percent(double before, double after) => before <= 0

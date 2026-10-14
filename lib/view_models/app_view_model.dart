@@ -359,14 +359,23 @@ class AppViewModel extends ChangeNotifier {
     final signature = gradedHistorySignature(flaggedSessions);
     if (signature == _calibrationSignature) return;
 
-    final calibration = await fitMemoryModelOffThread(flaggedSessions);
+    final lessonModels = await fitMemoryModelOffThread(flaggedSessions);
     if (_disposed || token != _aggregateToken) return;
 
     _calibrationSignature = signature;
-    memoryCalibration = calibration;
-    _fsrs = FSRS(calibration.parameters);
+    memoryCalibration = lessonModels.global;
+    _fsrs = FSRS(lessonModels.global.parameters);
     _reviewScheduleService = ReviewScheduleService(
-      adaptiveMemoryService: AdaptiveMemoryService(fsrs: _fsrs),
+      adaptiveMemoryService: AdaptiveMemoryService(
+        fsrs: _fsrs,
+        // Lessons whose own history passed the optimizer's gates run only
+        // what that lesson's graded chain fitted; every other lesson runs
+        // the aggregate fit exactly as before.
+        fsrsByLesson: {
+          for (final entry in lessonModels.ownedByLesson.entries)
+            entry.key: FSRS(entry.value),
+        },
+      ),
     );
   }
 
@@ -698,13 +707,16 @@ class AppViewModel extends ChangeNotifier {
 /// off for repeated computation - a refit runs only when the graded history
 /// changes, and the measured round trip hides the spawn inside the fit.
 @visibleForTesting
-Future<FsrsCalibration> fitMemoryModelOffThread(
+Future<FsrsLessonModels> fitMemoryModelOffThread(
   List<ReviewSession> gradedSessions,
 ) =>
     compute(_calibrateInIsolate, gradedSessions);
 
-FsrsCalibration _calibrateInIsolate(List<ReviewSession> gradedSessions) =>
-    const FsrsOptimizer().calibrate(gradedSessions: gradedSessions);
+/// One isolate pass produces both levels at once - the aggregate fit every
+/// pre-lesson-fitting consumer used, and the lessons whose own history /// passed the same gates - so the app never installs a lesson model from a
+/// different history than the aggregate fit above it.
+FsrsLessonModels _calibrateInIsolate(List<ReviewSession> gradedSessions) =>
+    const FsrsOptimizer().calibrateByLesson(gradedSessions: gradedSessions);
 
 /// Exact digest of the graded history: every graded session's start instant,
 /// lesson and grade, sorted and joined - a value, not a hash.

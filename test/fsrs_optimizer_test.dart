@@ -470,6 +470,137 @@ void main() {
       expect(neverRan.cardVerdict, CalibrationVerdict.notAttempted);
     });
   });
+  group('lesson-wise calibration', () {
+    test('a rich lesson owns its curve, a failing sibling falls back', () {
+      // Long gaps (18-60 days) keep forgetting dense: the per-lesson tail
+      // holds both grades and a lesson fit can beat the published curve by
+      // clear margins. On this exact seeded history, lesson 1 verifies a
+      // better curve and lesson 2's fit is not better than the published
+      // one - the honest outcome must be ownership for 1 and fallback for
+      // 2, in the same pass.
+      final rich = simulate(
+        truth: forgetfulTruth,
+        seed: 5,
+        lessons: 2,
+        reviewsPerLesson: 18,
+        gapLowDays: 18,
+        gapHighDays: 60,
+      ).recorded;
+
+      final models = const FsrsOptimizer().calibrateByLesson(
+        gradedSessions: rich,
+      );
+
+      expect(models.ownedByLesson.keys, {1});
+      expect(
+        models.ownedByLesson[1]!.w,
+        isNot(published.w),
+        reason: 'lesson 1 owns a fitted curve, not the defaults',
+      );
+      // Lesson 2 - same curve family, but the held-out comparison refused -
+      // runs the aggregate outcome, not an invented per-lesson curve.
+      expect(models.parametersFor(2).w, models.global.parameters.w);
+    });
+
+    test('starved lessons fall back to the published defaults', () {
+      final thin = simulate(
+        truth: forgetfulTruth,
+        seed: 5,
+        lessons: 2,
+        reviewsPerLesson: 2,
+      ).recorded;
+
+      final models = const FsrsOptimizer().calibrateByLesson(
+        gradedSessions: thin,
+      );
+
+      expect(models.ownedByLesson, isEmpty);
+      expect(models.global.personalized, isFalse);
+      // Every lesson runs exactly what lesson-less calibration ran before
+      // this capability existed - no unverifiable curve is invented.
+      expect(models.parametersFor(1).w, published.w);
+      expect(models.parametersFor(2).w, published.w);
+      expect(models.parametersFor(null).w, published.w);
+    });
+
+    test('a thin lesson falls back to the verified global fit, not defaults',
+        () {
+      final both = simulate(
+        truth: forgetfulTruth,
+        seed: 5,
+        lessons: 2,
+        reviewsPerLesson: 18,
+        gapLowDays: 18,
+        gapHighDays: 60,
+      ).recorded;
+      final graded = [
+        ...both.where((s) => s.lessonId == 1),
+        // Lesson 2 keeps only its chain head: three reviews, below the
+        // informative-event floor, so it cannot own a fit.
+        ...both.where((s) => s.lessonId == 2).take(3),
+      ];
+
+      final models = const FsrsOptimizer().calibrateByLesson(
+        gradedSessions: graded,
+      );
+
+      expect(models.ownedByLesson.containsKey(1), isTrue);
+      expect(models.ownedByLesson.containsKey(2), isFalse);
+      // The thin lesson runs the aggregate outcome - which the pooled
+      // history verified (its forgetting is dense across two lessons) -
+      // never the defaults outright, never its own invented curve.
+      expect(models.global.personalized, isTrue);
+      expect(models.parametersFor(2).w, models.global.parameters.w);
+    });
+
+    test('an all-recall recent tail refuses the lesson by the same gates', () {
+      // The exact shape the live database produced: a history whose lapses
+      // sit in its oldest reviews and whose newest window recalls
+      // everything. The held-out mix cannot be satisfied, so no per-lesson
+      // curve may be claimed - whatever fallback the aggregate decided.
+      final solo = simulate(
+        truth: forgetfulTruth,
+        seed: 5,
+        lessons: 1,
+        reviewsPerLesson: 18,
+        gapLowDays: 18,
+        gapHighDays: 60,
+      ).recorded;
+      final bleached = <ReviewSession>[];
+      for (var i = 0; i < solo.length; i++) {
+        if (i < solo.length - 8) {
+          bleached.add(solo[i]);
+          continue;
+        }
+        final s = solo[i];
+        bleached.add(
+          ReviewSession(
+            sessionId: s.sessionId,
+            lessonId: s.lessonId,
+            startTime: s.startTime,
+            endTime: s.endTime,
+            durationSeconds: s.durationSeconds,
+            countsAsReview: s.countsAsReview,
+            quality: 1, // the newest eight reviews all recalled, everywhere
+            reviewRound: s.reviewRound,
+            notes: s.notes,
+            createdAt: s.createdAt,
+            updatedAt: s.updatedAt,
+          ),
+        );
+      }
+
+      final models = const FsrsOptimizer().calibrateByLesson(
+        gradedSessions: bleached,
+      );
+
+      // One lesson is the whole history: the aggregate and the lesson face
+      // the same tail, and both honestly refuse.
+      expect(models.ownedByLesson, isEmpty);
+      expect(models.global.personalized, isFalse);
+      expect(models.parametersFor(1).w, published.w);
+    });
+  });
 
   group('the fit itself', () {
     test('a fast forgetter is personalized and helps on unseen reviews', () {
