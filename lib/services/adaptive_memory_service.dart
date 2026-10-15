@@ -209,17 +209,18 @@ class AdaptiveMemoryService {
         if (end != null) prevEnd = end;
       }
 
-      // Quote the next interval for a neutral "good" recall: the scheduler
-      // needs a grade to project forward, and the UI records the real grade
-      // when the review actually happens.
-      final scheduling = model.repeat(state, FSRSGrade.good);
+      // Quote the interval the replayed state already owns: the next review
+      // is due when the current stability decays to the target retention.
+      // Projecting it with repeat(state, good) instead would be wrong twice
+      // over - the replay leaves elapsedDays at 0, so the same-day branch
+      // runs and stretches every interval by exp(w17*w18) (~1.41x), and it
+      // prices a grade the user has not given yet.
+      final projected = model.getInterval(state);
       final lo = (safeSeed * minIntervalScale).round();
       final hi = (safeSeed * maxIntervalScale).round();
-      final interval =
-          math.max(1, math.min(hi, math.max(lo, scheduling.intervalDays)));
-      final ease = (scheduling.state.stability / safeSeed)
-          .clamp(minEase, maxEase)
-          .toDouble();
+      final interval = math.max(1, math.min(hi, math.max(lo, projected)));
+      final ease =
+          (state.stability / safeSeed).clamp(minEase, maxEase).toDouble();
 
       return AdaptiveInterval(
         intervalDays: interval,

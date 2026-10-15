@@ -1,11 +1,11 @@
-// FSRS (Free Spaced Repetition Scheduler) — pure Dart port.
+// FSRS (Free Spaced Repetition Scheduler) — pure Dart port of FSRS-5.
 //
-// Forgetting curve, init, and update formulas follow the FSRS reference
-// (open-spaced-repetition/awesome-fsrs wiki, "The Algorithm"): the FSRS-4.5
-// curve R(t,S) = (1 + FACTOR*t/S)^DECAY with FACTOR = 19/81 and DECAY = -0.5
-// (so I(0.9, S) == S), the v5 same-day (short-term) stability update, and the
-// 19-parameter default list. Models memory stability (S) and difficulty (D)
-// separately; updates both after each review based on grade.
+// Forgetting curve: R(t,S) = (1 + FACTOR*t/S)^DECAY with FACTOR = 19/81
+// and DECAY = -0.5 (so I(0.9, S) == S).
+// Initial difficulty: D0(G) = w4 - exp(w5*(G-1)) + 1 (FSRS-5).
+// Mean-reversion target: D0(4) = w4 - exp(w5*3) + 1.
+// Post-lapse stability cap: min(S_f, S / exp(w17*w18)).
+// 19 parameters matching the published FSRS-5 defaults.
 
 import 'dart:math' as math;
 
@@ -232,10 +232,15 @@ class FSRS {
       if (state.elapsedDays <= 0) {
         stability = state.stability * math.exp(w[17] * (g - 3 + w[18]));
       } else if (grade == FSRSGrade.again) {
-        stability = w[11] *
+        double s = w[11] *
             math.pow(state.difficulty, -w[12]).toDouble() *
             (math.pow(state.stability + 1, w[13]).toDouble() - 1) *
             math.exp(w[14] * (1 - r));
+
+        // FSRS-5 post-lapse cap: min(S_f, S / exp(w17*w18))
+        final cap = state.stability / math.exp(w[17] * w[18]);
+        if (s > cap) s = cap;
+        stability = s;
       } else {
         final hardPenalty = grade == FSRSGrade.hard ? w[15] : 1.0;
         final easyBonus = grade == FSRSGrade.easy ? w[16] : 1.0;
@@ -267,26 +272,30 @@ class FSRS {
     );
   }
 
-  /// D0(G) = w4 - (G-3)*w5, clamped to [1, 10]. D0(4) = w4 - w5.
+  /// D0(G) = w4 - exp(w5*(G-1)) + 1 (FSRS-5), clamped to [1, 10].
+  /// D0(4) = w4 - exp(w5*3) + 1 is the mean-reversion target.
   double _initDifficulty(List<double> w, int g) {
-    return (w[4] - (g - 3) * w[5]).clamp(1.0, 10.0).toDouble();
+    return (w[4] - math.exp(w[5] * (g - 1)) + 1).clamp(1.0, 10.0).toDouble();
   }
 
   /// D' = D + ΔD*(10-D)/9 with ΔD = -w6*(G-3), damped toward D0(4):
+  /// D0(4) = w4 - exp(w5*3) + 1 (FSRS-5).
   /// D'' = w7*D0(4) + (1-w7)*D'.
   double _nextDifficulty(List<double> w, double d, int g) {
+    final d0_4 = w[4] - math.exp(w[5] * 3) + 1;
     final delta = -w[6] * (g - 3);
     final linear = d + delta * (10 - d) / 9;
-    final damped = w[7] * (w[4] - w[5]) + (1 - w[7]) * linear;
+    final damped = w[7] * d0_4 + (1 - w[7]) * linear;
     return damped.clamp(1.0, 10.0).toDouble();
   }
 
   /// The retention target that yields [desiredReviewsPerDay] reviews/day:
-  /// R = 1/sqrt(1 + desired*FACTOR/S). Non-positive demand saturates high.
+  /// I = 1/desired interval in days, so R = 1/sqrt(1 + FACTOR/(desired*S)).
+  /// Non-positive demand saturates high.
   double optimalRetention(FSRSState state, double desiredReviewsPerDay) {
     if (state.stability <= 0 || desiredReviewsPerDay <= 0) return 0.97;
     final r =
-        1 / math.sqrt(1 + desiredReviewsPerDay * _factor / state.stability);
+        1 / math.sqrt(1 + _factor / (desiredReviewsPerDay * state.stability));
     return r.clamp(0.7, 0.97).toDouble();
   }
 }

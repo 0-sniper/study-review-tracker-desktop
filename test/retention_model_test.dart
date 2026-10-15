@@ -239,11 +239,11 @@ void main() {
     });
 
     test('the estimate is the FSRS curve at the elapsed gap, not a re-fit', () {
-      // Two graded reviews three days apart, then ~70 idle days - long enough
+      // Two graded reviews three days apart, then ~120 idle days - long enough
       // that the estimate drops under the moderate threshold and the service
       // reports the number instead of calling the lesson healthy.
-      final first = now.subtract(const Duration(days: 73));
-      final second = now.subtract(const Duration(days: 70));
+      final first = now.subtract(const Duration(days: 123));
+      final second = now.subtract(const Duration(days: 120));
       final secondCompleted = second.add(const Duration(minutes: 30));
       final digests = [digest(first), digest(second)];
       final insights = insightsFor(
@@ -270,15 +270,16 @@ void main() {
       expect(
         insights.recommendations.single.retentionEstimate,
         closeTo(retrievability, 1e-9),
-        reason: 'retention must be the FSRS curve itself (default parameters '
-            'leave two "good" reviews at ~0.58 after 70 idle days)',
+        reason: 'retention must be the FSRS curve itself (FSRS-5 defaults '
+            'leave two "good" reviews at ~0.53 after 120 idle days)',
       );
       expect(retrievability, greaterThan(0.5));
       expect(retrievability, lessThan(0.6));
 
       // The same history under the shipped exponential decay:
-      // exp(-70 / (2*(1+sqrt(2)))) is 5e-7 - three orders of magnitude below
-      // the validated curve, from a model that never saw the grades.
+      // exp(-120 / (2*(1+sqrt(2)))) is effectively zero - three orders of
+      // magnitude below the validated curve, from a model that never saw the
+      // grades.
       final fallback = insightsFor(digests: digests);
       expect(
         fallback.recommendations.single.retentionEstimate,

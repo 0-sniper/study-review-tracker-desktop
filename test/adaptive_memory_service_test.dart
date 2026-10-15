@@ -3,6 +3,7 @@ import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/services/adaptive_memory_service.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
+import 'package:study_review_tracker/services/fsrs_replay.dart';
 import 'package:study_review_tracker/services/review_schedule_service.dart';
 
 void main() {
@@ -384,6 +385,86 @@ void main() {
       // ratings in replay) has to come from its own model, not the
       // defaults the unlisted lesson runs.
       expect(byLesson[7]!, lessThan(byLesson[8]!));
+    });
+  });
+
+  group('nextInterval - FSRS interval projection', () {
+    /// Two good ratings one day apart - enough history for the FSRS path,
+    /// with gaps short enough that the interval sits far from the base
+    /// scaling's bounds, so a projection error cannot hide inside a clamp.
+    List<ReviewSession> goodHistoryOneDayApart() => [
+          for (var r = 0; r < 2; r++)
+            ReviewSession(
+              sessionId: r + 1,
+              lessonId: 1,
+              startTime: DateTime(2026, 10, 1 + r).toIso8601String(),
+              endTime: DateTime(2026, 10, 1 + r)
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+              durationSeconds: 3600,
+              countsAsReview: true,
+              quality: 1,
+              createdAt: DateTime(2026, 10, 1 + r).toIso8601String(),
+            ),
+        ];
+
+    /// The replay the service runs, read directly: the state the graded
+    /// history leaves behind, on the one elapsed-time contract.
+    FSRSState replay(FSRS fsrs, List<ReviewSession> sessions) {
+      var state = fsrs.initState();
+      DateTime? prevEnd;
+      for (final session in sessions) {
+        final end = DateTime.parse(session.endTime);
+        final last = prevEnd;
+        if (last != null) {
+          state = state.copyWith(
+            elapsedDays: fsrsGapDays(previousEnd: last, nextEnd: end),
+          );
+        }
+        state =
+            fsrs.repeat(state, FSRSGrade.fromQuality(session.quality)!).state;
+        prevEnd = end;
+      }
+      return state;
+    }
+
+    test('quotes the interval the state owns, not a same-day projection', () {
+      final fsrs = const FSRS();
+      final history = goodHistoryOneDayApart();
+
+      final result = AdaptiveMemoryService(fsrs: fsrs).nextInterval(
+        flaggedSessions: history,
+        baseIntervalsDays: const [3],
+        nextIndex: 1,
+      );
+
+      final state = replay(fsrs, history);
+
+      // The interval must be read off the replay's own state. Quoting it with
+      // repeat(state, good) instead would take the same-day branch, because
+      // the replay leaves elapsedDays at 0, and stretch every interval by
+      // exp(w17*w18) (~1.41x) for a grade that has not happened yet.
+      expect(result.intervalDays, fsrs.getInterval(state));
+      // On this history that is 6 days; the same-day projection quoted 8.
+      expect(result.intervalDays, 6);
+      expect(result.source, AdaptiveIntervalSource.rated);
+    });
+
+    test('the ease factor reads the replayed stability, not a projection', () {
+      final fsrs = const FSRS();
+      final history = goodHistoryOneDayApart();
+
+      final result = AdaptiveMemoryService(fsrs: fsrs).nextInterval(
+        flaggedSessions: history,
+        baseIntervalsDays: const [3],
+        nextIndex: 1,
+      );
+
+      final state = replay(fsrs, history);
+      // The ratio of replayed stability to seed, then the ease bounds. This
+      // history lands inside them, so no clamp is doing the asserting.
+      expect(result.easeFactor, closeTo(state.stability / 3, 0.001));
+      expect(state.stability / 3, inInclusiveRange(0.4, 2.0));
     });
   });
 }

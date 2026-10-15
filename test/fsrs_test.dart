@@ -3,12 +3,13 @@ import 'package:study_review_tracker/services/fsrs.dart';
 
 // Expected values derived from the FSRS reference (awesome-fsrs wiki,
 // "The Algorithm"): R(t,S) = (1 + FACTOR*t/S)^DECAY with FACTOR = 19/81 and
-// DECAY = -0.5; S0(G) = w[G-1]; D0(G) = w4 - (G-3)*w5 clamped to [1, 10];
-// long-term recall S'r = S*(e^w8*(11-D)*S^-w9*(e^(w10*(1-R))-1)*... + 1);
-// lapse S'f = w11*D^-w12*((S+1)^w13-1)*e^(w14*(1-R)); short-term (same day)
-// S' = S*e^(w17*(G-3+w18)); difficulty D' = D + -w6*(G-3)*(10-D)/9 damped
-// toward D0(4): D'' = w7*D0(4) + (1-w7)*D'; I(r,S) = S/FACTOR*(r^(1/DECAY)-1)
-// so I(0.9, S) == S. Defaults are the 19-parameter FSRS-5 list.
+// DECAY = -0.5; S0(G) = w[G-1]; D0(G) = w4 - e^(w5*(G-1)) + 1 clamped to
+// [1, 10]; long-term recall S'r = S*(e^w8*(11-D)*S^-w9*(e^(w10*(1-R))-1)*... + 1);
+// lapse S'f = min(w11*D^-w12*((S+1)^w13-1)*e^(w14*(1-R)), S/e^(w17*w18));
+// short-term (same day) S' = S*e^(w17*(G-3+w18)); difficulty
+// D' = D + -w6*(G-3)*(10-D)/9 damped toward D0(4): D'' = w7*D0(4) + (1-w7)*D';
+// I(r,S) = S/FACTOR*(r^(1/DECAY)-1) so I(0.9, S) == S. Defaults are the
+// 19-parameter FSRS-5 list.
 void main() {
   const fsrs = FSRS();
 
@@ -60,7 +61,7 @@ void main() {
     test('again seeds w0 with D0(1)', () {
       final info = fsrs.repeat(fsrs.initState(), FSRSGrade.again);
       expect(info.state.stability, 0.40255);
-      expect(info.state.difficulty, closeTo(8.2639, 1e-4));
+      expect(info.state.difficulty, closeTo(7.1949, 1e-4));
       expect(info.state.reps, 1);
       expect(info.state.lapses, 1);
     });
@@ -68,21 +69,21 @@ void main() {
     test('hard seeds w1 with D0(2)', () {
       final info = fsrs.repeat(fsrs.initState(), FSRSGrade.hard);
       expect(info.state.stability, 1.18385);
-      expect(info.state.difficulty, closeTo(7.7294, 1e-4));
+      expect(info.state.difficulty, closeTo(6.48831, 1e-4));
       expect(info.state.lapses, 0);
     });
 
     test('good seeds w2 with D0(3)', () {
       final info = fsrs.repeat(fsrs.initState(), FSRSGrade.good);
       expect(info.state.stability, 3.173);
-      expect(info.state.difficulty, closeTo(7.1949, 1e-4));
+      expect(info.state.difficulty, closeTo(5.28243, 1e-4));
       expect(info.state.lapses, 0);
     });
 
     test('easy seeds w3 with D0(4)', () {
       final info = fsrs.repeat(fsrs.initState(), FSRSGrade.easy);
       expect(info.state.stability, 15.69105);
-      expect(info.state.difficulty, closeTo(6.6604, 1e-4));
+      expect(info.state.difficulty, closeTo(3.22450, 1e-4));
       expect(info.state.lapses, 0);
     });
 
@@ -107,7 +108,7 @@ void main() {
     test('lapse collapses stability toward ~5.04 and raises difficulty', () {
       final info = fsrs.repeat(mature, FSRSGrade.again);
       expect(info.state.stability, closeTo(5.04, 0.05));
-      expect(info.state.difficulty, closeTo(7.97, 0.02));
+      expect(info.state.difficulty, closeTo(7.9521, 0.02));
       expect(info.state.lapses, 1);
       expect(info.state.reps, 6);
     });
@@ -115,7 +116,7 @@ void main() {
     test('good recall grows stability toward ~104.8', () {
       final info = fsrs.repeat(mature, FSRSGrade.good);
       expect(info.state.stability, closeTo(104.8, 0.5));
-      expect(info.state.difficulty, closeTo(6.998, 0.01));
+      expect(info.state.difficulty, closeTo(6.9826, 0.01));
       expect(info.state.reps, 6);
     });
 

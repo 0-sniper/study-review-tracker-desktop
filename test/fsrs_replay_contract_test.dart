@@ -213,7 +213,11 @@ void main() {
         elapsedDays: fsrsGapDays(previousEnd: firstEnd, nextEnd: secondEnd),
       );
       state = fsrs.repeat(state, FSRSGrade.good).state;
-      final expected = fsrs.repeat(state, FSRSGrade.good).intervalDays;
+      // The next due date is the interval the replayed state already owns -
+      // not a projection through a hypothetical "good" review, which would
+      // read the same-day branch (the replay leaves elapsedDays at 0) and
+      // stretch the interval by exp(w17*w18).
+      final expected = fsrs.getInterval(state);
       final lo = (7 * AdaptiveMemoryService.minIntervalScale).round();
       final hi = (7 * AdaptiveMemoryService.maxIntervalScale).round();
 

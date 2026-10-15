@@ -48,6 +48,29 @@ shipped in a release build.
   malformed timestamps and out-of-range grades instead of aborting or
   miscounting them.
 
+- **The memory model is now FSRS-5 end to end, not a blend** - the 19 default
+  weights were already the FSRS-5 list, but the difficulty update still ran the
+  FSRS-4.5 formulas. Initial difficulty now uses
+  D0(G) = w4 - exp(w5*(G-1)) + 1 (D0(Good) is 5.28, not 7.19), the
+  mean-reversion target is D0(4) = w4 - exp(w5*3) + 1, and a lapse is capped at
+  min(S_f, S / exp(w17*w18)) so post-lapse stability can never exceed what the
+  same-day formula would have produced. The lower D0 feeds the (11 - D) growth
+  term directly, so stability after a recall grows about 1.5x.
+  `optimalRetention` was inverted (it multiplied where the interval relation
+  I = 1/desired demands dividing); it now returns
+  1/sqrt(1 + FACTOR/(desired*S)). Pinned by a new reference-vector test file.
+  Calibration profiles that were tuned to the FSRS-4.5 difficulty curve were
+  re-derived: only the initial stabilities needed pushing down, not the growth
+  shape.
+
+- **The scheduler quoted a same-day interval after every rating** - projecting
+  the next interval with `repeat(state, good)` ran on a replay whose
+  `elapsedDays` is 0, so the short-term branch stretched every quoted interval
+  by exp(w17*w18) (~1.41x) for a grade the user had not given yet. The interval
+  is now read off the replayed state with `getInterval`, and the ease factor
+  reads that same state - a three-good-review history used to quote 4 days
+  where the curve owns 3.
+
 ## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed

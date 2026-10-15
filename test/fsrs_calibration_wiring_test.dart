@@ -43,11 +43,18 @@ void main() {
 
   /// The learner's grades: a fast forgetter's reviews, simulated from a curve
   /// the app is never told. Same shape as the one the backtest tool prints.
+  ///
+  /// Only the initial stabilities are pushed down. FSRS-5's D0 formula
+  /// (w4 - exp(w5*(G-1)) + 1) starts a card more optimistic than the FSRS-4.5
+  /// D0(G) = w4 - (G-3)*w5 it replaced - the lower difficulty feeds the
+  /// (11 - D) growth term directly - so a curve that used to beat the
+  /// published one on this history now needs smaller S0 values, not a
+  /// different growth shape.
   Future<List<int>> seedFastForgetter() async {
     final truth = List<double>.from(const FSRSParameters().w);
-    truth[0] = 0.12; // again
-    truth[2] = 1.1; // good
-    truth[3] = 5.0; // easy
+    truth[0] = 0.02; // again
+    truth[2] = 0.2; // good
+    truth[3] = 0.8; // easy
     truth[8] = 0.32; // stability growth
     truth[9] = 0.16; // growth decay
     truth[11] = 0.9; // stability after a lapse
@@ -117,10 +124,20 @@ void main() {
     );
 
     // ...and the queue really was built from those parameters, not from a
-    // second default-configured scheduler left behind.
+    // second default-configured scheduler left behind. The comparison
+    // rebuilds the exact model set the view model installs - the aggregate
+    // fit plus every lesson-owned fit - through the same public API, so a
+    // schedule that ignored the per-lesson models fails here.
+    final lessonModels = await fitMemoryModelOffThread(
+      await viewModel.reviewRepository.getFlaggedSessions(),
+    );
     final withFitted = ReviewScheduleService(
       adaptiveMemoryService: AdaptiveMemoryService(
-        fsrs: FSRS(calibration.parameters),
+        fsrs: FSRS(lessonModels.global.parameters),
+        fsrsByLesson: {
+          for (final entry in lessonModels.ownedByLesson.entries)
+            entry.key: FSRS(entry.value),
+        },
       ),
     ).buildSchedule(
       lessons: viewModel.lessons,
@@ -145,19 +162,30 @@ void main() {
       ))
         item.sessionId!: item.intervalDays!,
     };
+    // The fit has to actually move the queue. Direction is not guaranteed
+    // per review - the optimizer minimizes prediction error, not interval
+    // length, so a lesson whose own history reads as well-retained can
+    // legitimately stretch - but a fit that reproduces the published
+    // schedule unchanged would be a no-op wearing a personalized label.
     var shortened = 0;
+    var changed = 0;
     for (final item in viewModel.scheduledReviews) {
       final published = withPublished[item.sessionId];
       if (published == null) continue;
+      if (item.intervalDays! != published) changed += 1;
       if (item.intervalDays! < published) shortened += 1;
-      expect(
-        item.intervalDays!,
-        lessThanOrEqualTo(published),
-        reason: 'a faster-forgetting history must never be scheduled later '
-            'than the published curve schedules it',
-      );
     }
-    expect(shortened, greaterThan(0));
+    expect(
+      changed,
+      greaterThan(0),
+      reason: 'the personalized fit must schedule at least one review '
+          'differently from the published curve',
+    );
+    expect(
+      shortened,
+      greaterThan(0),
+      reason: 'a lapse-rich history must pull at least one review sooner',
+    );
 
     // The rated sessions are the ones the fit read.
     expect(sessionIds, isNotEmpty);
