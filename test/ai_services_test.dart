@@ -7,12 +7,10 @@ import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/services/burnout_predictor.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
-import 'package:study_review_tracker/services/insight_generator.dart';
 import 'package:study_review_tracker/services/smart_recommender.dart';
 
 // Behavioral locks for the AI services: burnout levels, recommender
-// ordering, and Persian-copy guarantees (no Latin digits, clamped
-// percentages, fixed typos).
+// ordering, and copy checks (no Latin digits).
 void main() {
   const lessons = [
     Lesson(lessonId: 1, name: 'ریاضی', createdAt: '2026-01-01T00:00:00Z'),
@@ -219,53 +217,6 @@ void main() {
       );
       expect(out.first.lesson.lessonId, 2);
       expect(out.first.explanation, isNotEmpty);
-    });
-  });
-
-  group('Persian copy', () {
-    const insights = AnalyticsInsights(
-      learningVelocity: 2.5,
-      consistencyScore: 84,
-      peakStudyHour: 9,
-      forgettingRiskLessons: 1,
-      efficiencyTrend: EfficiencyTrend.improving,
-      averageSessionMinutes: 24,
-      studyStreakDays: 12,
-      longestStreakDays: 19,
-      weekOverWeekReviewChangePercent: -12,
-      observedDays: 30,
-      recommendations: [],
-    );
-
-    test('weekly summary leaks no Latin digits', () {
-      const gen = InsightGenerator();
-      final text = gen.weeklySummary(
-        insights: insights,
-        dailyGoalMinutes: 60,
-        totalSessions: 12,
-        activeDays: 6,
-        totalMinutes: 754,
-        lessonMinutes: const {1: 400, 2: 354},
-      );
-      expect(RegExp(r'[0-9]').hasMatch(text), isFalse);
-    });
-
-    test('retention above 1.0 still prints ۱۰۰٪, never ۱۵۰٪', () {
-      const gen = InsightGenerator();
-      final text = gen.lessonDetail(
-        lessonName: 'شیمی',
-        totalMinutes: 100,
-        reviewCount: 5,
-        currentStreak: 3,
-        longestStreak: 5,
-        avgSessionMinutes: 20,
-        daysSinceLastReview: 0,
-        retentionEstimate: 1.5,
-        nextIntervalDays: 12,
-      );
-      expect(text, contains('۱۰۰٪'));
-      expect(text, contains('مرور بعدی'));
-      expect(text, contains('رکورد فعلی'));
     });
   });
 

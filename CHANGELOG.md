@@ -99,6 +99,13 @@ shipped in a release build.
   `1/interval`. Pinned by `test/smart_recommender_weights_test.dart` plus boundary
   probes for empty boards, future-stamped sessions, and NaN leaks.
 
+- **The dead insight copy is gone** - `InsightGenerator` (`weeklySummary`,
+  `lessonDetail`) had no production caller at all: no widget, view model,
+  service or tool rendered its sentences, so its two tests were pinning
+  advice the user could never read. The service and those string locks are
+  deleted; the surfaces that do speak - the HUD fact, the recommender, the
+  analytics recommendations - are untouched.
+
 ## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed

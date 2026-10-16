@@ -14,7 +14,6 @@ import 'package:study_review_tracker/services/burnout_predictor.dart';
 import 'package:study_review_tracker/services/export_service.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
 import 'package:study_review_tracker/services/fsrs_optimizer.dart';
-import 'package:study_review_tracker/services/insight_generator.dart';
 import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/widgets/common/async_state_view.dart';
 import 'package:study_review_tracker/widgets/history_tab.dart';
@@ -66,7 +65,7 @@ void main() {
     // resolve-everything reasoning as above.
     expect(AdaptiveMemoryService, isNotNull);
     expect(AdaptiveIntervalSource.rated, isNotNull);
-    // The FSRS scheduler and the burnout/recommender/summary services -
+    // The FSRS scheduler and the burnout/recommender services -
     // same resolve-everything reasoning as above.
     expect(FSRS, isNotNull);
     expect(FSRSGrade.good, isNotNull);
@@ -78,7 +77,6 @@ void main() {
     expect(BurnoutRiskLevel.low, isNotNull);
     expect(SmartRecommender, isNotNull);
     expect(StudyPersona.balanced, isNotNull);
-    expect(InsightGenerator, isNotNull);
     expect(ActiveReviewDraftService, isNotNull);
     expect(WeeklyBarsChart, isNotNull);
     expect(MonthlyBarsChart, isNotNull);
