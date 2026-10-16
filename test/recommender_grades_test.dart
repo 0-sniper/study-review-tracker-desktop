@@ -274,9 +274,11 @@ void main() {
       );
 
       // One recorded "forgot" out of three pulls the interval to
-      // 14 * 0.7^(1/3) = 12 days, so the lesson is more due than the
-      // gap-derived guess the grade-stripped input could only produce.
-      expect(dueOf(withGrades, 2), closeTo(1 / 12, 1e-9));
+      // 14 * 0.7^(1/3) = 12 days. That interval expired 19 whole days ago -
+      // the legacy wait is measured from the review's end - so the lesson
+      // reads fully due, still more due than the gap-derived guess the
+      // grade-stripped input could only produce.
+      expect(dueOf(withGrades, 2), closeTo(1.0, 1e-9));
       expect(dueOf(withGrades, 2), greaterThan(dueOf(blind, 2)));
     });
   });
@@ -311,14 +313,16 @@ void main() {
       );
       final leader = after.first;
 
-      // Retention is what the leader's score is mostly made of (0.6 * 0.30
+      // Retention is what the leader's score is mostly made of (0.6 * 0.35
       // beats its due contribution), yet the lesson outranks the other one
-      // only because of the grades it recorded - so that is the reason shown.
+      // only because of the grades it recorded - so that is the reason
+      // shown. The multipliers mirror the balanced persona's weights, so the
+      // claim stays the composition the score is actually made of.
       expect(leader.lesson.lessonId, 2);
       expect(leader.signals['retention'], 0.6);
       expect(
-        leader.signals['retention']! * 0.30,
-        greaterThan(leader.signals['dueSoon']! * 0.20),
+        leader.signals['retention']! * 0.35,
+        greaterThan(leader.signals['dueSoon']! * 0.30),
       );
       expect(leader.primaryReason, 'dueSoon');
       expect(leader.explanation, contains('عقب‌تر'));
@@ -373,10 +377,10 @@ void main() {
       ]);
       expect(balance[1], 'balance');
 
-      // No lesson can ever be explained by a goal: the signal is a constant
-      // zero, which is why that branch is unreachable copy.
+      // No lesson can ever be explained by a goal: the signal was a dead
+      // constant zero and was removed outright, key and copy together.
       final all = rank(rated: gradedSessions);
-      expect(all.map((r) => r.signals['goal']).toSet(), {0.0});
+      expect(all.every((r) => !r.signals.containsKey('goal')), isTrue);
       expect(all.map((r) => r.primaryReason).toSet(), isNot(contains('goal')));
     });
   });

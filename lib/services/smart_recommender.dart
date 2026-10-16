@@ -31,11 +31,10 @@ enum StudyPersona {
 /// Weight configuration for recommendation signals.
 class RecommenderWeights {
   const RecommenderWeights({
-    this.retentionUrgency = 0.30,
+    this.retentionUrgency = 0.35,
     this.balanceNeglect = 0.20,
-    this.dueSoon = 0.20,
+    this.dueSoon = 0.30,
     this.streakContinuity = 0.15,
-    this.goalAlignment = 0.15,
   });
 
   final double retentionUrgency; // From AnalyticsService (forgetting risk)
@@ -43,48 +42,47 @@ class RecommenderWeights {
       balanceNeglect; // From AnalyticsService (balance recommendations)
   final double dueSoon; // From AdaptiveMemoryService/FSRS (due today)
   final double streakContinuity; // Lessons that extend current streak
-  final double goalAlignment; // Lessons matching user's stated goals
 
+  // Persona presets, and the cap is the config surface: the four live
+  // weights sum to exactly 1.0 by the literals themselves, and
+  // streakContinuity never exceeds 0.20 anywhere - a lesson must not keep
+  // ranking on being already studied. The slot the dead goal signal used to
+  // hold is gone outright, and the freed mass went to dueSoon and
+  // retentionUrgency. Each persona keeps its character: consistencySeeker is
+  // still the most streak-tilted, catchUp the most retention-heavy,
+  // goalOriented the most due-heavy.
   static RecommenderWeights forPersona(StudyPersona persona) =>
       switch (persona) {
         StudyPersona.consistencySeeker => const RecommenderWeights(
-            retentionUrgency: 0.20,
-            balanceNeglect: 0.15,
-            dueSoon: 0.15,
-            streakContinuity: 0.35,
-            goalAlignment: 0.15,
-          ),
-        StudyPersona.goalOriented => const RecommenderWeights(
-            retentionUrgency: 0.25,
+            retentionUrgency: 0.30,
             balanceNeglect: 0.15,
             dueSoon: 0.35,
+            streakContinuity: 0.20,
+          ),
+        StudyPersona.goalOriented => const RecommenderWeights(
+            retentionUrgency: 0.30,
+            balanceNeglect: 0.15,
+            dueSoon: 0.45,
             streakContinuity: 0.10,
-            goalAlignment: 0.15,
           ),
         StudyPersona.catchUp => const RecommenderWeights(
-            retentionUrgency: 0.40,
+            retentionUrgency: 0.45,
             balanceNeglect: 0.25,
-            dueSoon: 0.10,
+            dueSoon: 0.20,
             streakContinuity: 0.10,
-            goalAlignment: 0.15,
           ),
         StudyPersona.balanced => const RecommenderWeights(),
       };
 
   /// Normalize weights to sum to 1.0
   RecommenderWeights normalized() {
-    final sum = retentionUrgency +
-        balanceNeglect +
-        dueSoon +
-        streakContinuity +
-        goalAlignment;
+    final sum = retentionUrgency + balanceNeglect + dueSoon + streakContinuity;
     if (sum == 0) return const RecommenderWeights();
     return RecommenderWeights(
       retentionUrgency: retentionUrgency / sum,
       balanceNeglect: balanceNeglect / sum,
       dueSoon: dueSoon / sum,
       streakContinuity: streakContinuity / sum,
-      goalAlignment: goalAlignment / sum,
     );
   }
 }
@@ -193,12 +191,6 @@ class SmartRecommender {
       lessonSignals.putIfAbsent(e.key, () => _LessonSignals()).streak = e.value;
     }
 
-    // 5. Goal alignment (placeholder - would come from user goals)
-    final goalSignals = _buildGoalSignals(lessons, sessions);
-    for (final e in goalSignals.entries) {
-      lessonSignals.putIfAbsent(e.key, () => _LessonSignals()).goal = e.value;
-    }
-
     // Score every lesson, rank them, then explain each one against the lesson
     // it actually beat - explaining needs the final order, so the reason is
     // built after the sort rather than while scoring.
@@ -225,7 +217,6 @@ class SmartRecommender {
             'balance': entry.signals.balance,
             'dueSoon': entry.signals.dueSoon,
             'streak': entry.signals.streak,
-            'goal': entry.signals.goal,
           },
           primaryReason: reason.signal,
           explanation: _buildExplanation(entry.signals, reason),
@@ -241,8 +232,7 @@ class SmartRecommender {
     return _weights.retentionUrgency * s.retention +
         _weights.balanceNeglect * s.balance +
         _weights.dueSoon * s.dueSoon +
-        _weights.streakContinuity * s.streak +
-        _weights.goalAlignment * s.goal;
+        _weights.streakContinuity * s.streak;
   }
 
   /// What each signal contributes to [s]'s score, in the same weights
@@ -253,7 +243,6 @@ class SmartRecommender {
         'balance': s.balance * _weights.balanceNeglect,
         'dueSoon': s.dueSoon * _weights.dueSoon,
         'streak': s.streak * _weights.streakContinuity,
-        'goal': s.goal * _weights.goalAlignment,
       };
 
   /// The raw, unweighted value behind a signal key (0 for an unknown one).
@@ -262,7 +251,6 @@ class SmartRecommender {
         'balance' => s.balance,
         'dueSoon' => s.dueSoon,
         'streak' => s.streak,
-        'goal' => s.goal,
         _ => 0.0,
       };
 
@@ -281,7 +269,7 @@ class SmartRecommender {
   /// false.
   ///
   /// Ties inside each scan keep the earliest key in `_contributions` order
-  /// (retention, balance, dueSoon, streak, goal), so the same ranking always
+  /// (retention, balance, dueSoon, streak), so the same ranking always
   /// explains itself the same way.
   ({String signal, bool decisive}) _primarySignal(
     _LessonSignals s,
@@ -317,9 +305,9 @@ class SmartRecommender {
   }
 
   double _confidence(_LessonSignals s) {
-    final vals = [s.retention, s.balance, s.dueSoon, s.streak, s.goal];
+    final vals = [s.retention, s.balance, s.dueSoon, s.streak];
     final nonZero = vals.where((v) => v > 0).length;
-    return (nonZero / 5.0).clamp(0.3, 1.0);
+    return (nonZero / 4.0).clamp(0.3, 1.0);
   }
 
   /// The sentence the stats card shows: why this lesson, then what else is
@@ -374,15 +362,12 @@ class SmartRecommender {
         : _softHeadline[reason.signal]!;
   }
 
-  /// Strong signal, claimed outright. 'goal' is unreachable while
-  /// [_buildGoalSignals] returns zero for every lesson; it is kept so a real
-  /// per-lesson goal does not need new copy.
+  /// Strong signal, claimed outright.
   static const Map<String, String> _strongHeadline = {
     'retention': 'این درس در خطر فراموشی است',
     'balance': 'این هفته به این درس کمتر وقت داده شده',
     'dueSoon': 'مرور این درس به موعد رسیده',
     'streak': 'مطالعه این درس رکورد روزانه‌تان را حفظ می‌کند',
-    'goal': 'با هدف مطالعه شما هم‌خوانی دارد',
   };
 
   /// Won on its margin over the next lesson, so the comparison is the claim.
@@ -391,7 +376,6 @@ class SmartRecommender {
     'balance': 'این درس نسبت به بقیه کمتر دیده شده',
     'dueSoon': 'مرور این درس نسبت به بقیه عقب‌تر افتاده',
     'streak': 'این درس بیشتر از بقیه رکورد روزانه‌تان را حفظ می‌کند',
-    'goal': 'با هدف مطالعه شما هم‌خوانی دارد',
   };
 
   /// Nothing to compare against (last place, or a tie): state the signal at
@@ -401,7 +385,6 @@ class SmartRecommender {
     'balance': 'این درس این هفته کمتر دیده شده',
     'dueSoon': 'کمی از موعد مرور این درس گذشته',
     'streak': 'این درس در حفظ رکورد روزانه‌تان نقش دارد',
-    'goal': 'با هدف مطالعه شما هم‌خوانی دارد',
   };
 
   /// Short form of a strong signal, for the «دلایل:» list.
@@ -410,7 +393,6 @@ class SmartRecommender {
     'balance': 'از نظر تعادل ضعیف',
     'dueSoon': 'به موعد نزدیک',
     'streak': 'رکورد را ادامه می‌دهد',
-    'goal': 'با هدف شما هم‌خوانی دارد',
   };
 
   Map<int, double> _buildRetentionSignals(
@@ -520,8 +502,21 @@ class SmartRecommender {
           baseIntervalsDays: baseIntervalsDays,
           nextIndex: flagged.length,
         );
-        dueScore =
-            (interval.intervalDays <= 1) ? 1.0 : 1.0 / interval.intervalDays;
+        // The share of the interval already spent: waiting 25 of 30 days is
+        // nearly due, a review finished today owes nothing, and once the
+        // wait reaches the interval the score saturates at 1.0 on its own -
+        // so the old small-interval special case has nothing left to do.
+        // No flagged history means nothing has elapsed yet.
+        if (flagged.isEmpty) {
+          dueScore = 0.0;
+        } else {
+          final lastEnd = flagged.last.startedAt
+              .add(Duration(seconds: flagged.last.durationSeconds));
+          dueScore =
+              (reference.difference(lastEnd).inDays / interval.intervalDays)
+                  .clamp(0.0, 1.0)
+                  .toDouble();
+        }
       } else {
         // Simple heuristic: days since last review vs base interval
         if (flagged.isNotEmpty) {
@@ -673,21 +668,6 @@ class SmartRecommender {
 
     return result;
   }
-
-  /// Goal alignment is not computable from what the app stores: the only goal
-  /// the user can set is a daily *minutes* target (`DailyGoalService`,
-  /// `daily_study_goal_minutes`), which has no per-lesson dimension, and no
-  /// per-lesson goal exists anywhere in the data model. So the signal stays a
-  /// flat zero rather than being invented: the goalAlignment weight below is
-  /// consequently dead weight, and it also caps `_confidence` (one of its five
-  /// inputs can never be non-zero). Reviving it needs a product decision, not
-  /// a formula.
-  Map<int, double> _buildGoalSignals(
-    List<Lesson> lessons,
-    List<SessionDigest> sessions,
-  ) {
-    return {for (var l in lessons) l.lessonId!: 0.0};
-  }
 }
 
 /// Internal signal holder for one lesson.
@@ -696,5 +676,4 @@ class _LessonSignals {
   double balance = 0.0;
   double dueSoon = 0.0;
   double streak = 0.0;
-  double goal = 0.0;
 }

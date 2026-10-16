@@ -87,6 +87,18 @@ shipped in a release build.
   likelihood («احتمال فرسودگی بالا/متوسط»), and every next step opens
   with «پیشنهاد:»; the calm-week line also no longer says «در مسیره».
 
+- **The "what to study next" engine carried a dead signal and misread waiting time** -
+  `goalAlignment` returned 0.0 for every lesson yet held a weight slot (and one
+  of `_confidence` inputs), so every persona's live weights summed to 0.85, not
+  1.0. It is gone outright - field, presets, score, explanations, confidence
+  denominator - and the four live weights are re-declared per persona to sum
+  to exactly 1.0. The streak signal that boosted already-studied lessons is
+  capped at 0.20 everywhere (freed mass went to due-soon and retention urgency),
+  and the legacy due score now measures elapsed time against the interval (25
+  of 30 days reads nearly due; a review finished today owes nothing) instead of
+  `1/interval`. Pinned by `test/smart_recommender_weights_test.dart` plus boundary
+  probes for empty boards, future-stamped sessions, and NaN leaks.
+
 ## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed
