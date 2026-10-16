@@ -166,8 +166,8 @@ class HudBar extends StatelessWidget {
                           ? ChartColors.negative
                           : ChartColors.amber,
                       value: burnoutLevel == BurnoutRiskLevel.high
-                          ? 'فرسودگی بالا'
-                          : 'فرسودگی متوسط',
+                          ? 'احتمال فرسودگی بالا'
+                          : 'احتمال فرسودگی متوسط',
                       label: 'وضعیت مطالعه',
                       // The assessor computes a concrete next step with the
                       // level; the bar shows the level, the hover shows the

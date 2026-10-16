@@ -86,7 +86,7 @@ void main() {
           recommendedAction: 'هدف روزانه را کاهش دهید',
         ),
       );
-      expect(find.text('فرسودگی بالا'), findsOneWidget);
+      expect(find.text('احتمال فرسودگی بالا'), findsOneWidget);
       // The assessor's next step travels with the fact: the bar has room for
       // the level only, so the action is the fact's tooltip rather than more
       // chrome.
@@ -96,8 +96,8 @@ void main() {
     testWidgets('hides the burnout fact when risk is low or unknown',
         (tester) async {
       await pumpHud(tester);
-      expect(find.text('فرسودگی بالا'), findsNothing);
-      expect(find.text('فرسودگی متوسط'), findsNothing);
+      expect(find.text('احتمال فرسودگی بالا'), findsNothing);
+      expect(find.text('احتمال فرسودگی متوسط'), findsNothing);
       expect(find.byTooltip('هدف روزانه را کاهش دهید'), findsNothing);
     });
   });

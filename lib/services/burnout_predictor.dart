@@ -84,16 +84,20 @@ class BurnoutPredictor {
     final wowFactor = _weekOverWeekFactor(insights);
     factors.add(wowFactor);
 
-    // 4. Zero-day ratio (recent 30 days)
-    final zeroDayFactor = _zeroDayFactor(dailyActivity);
+    // 4. Zero-day ratio (recent 30 days or the observed window, if shorter)
+    final zeroDayFactor = _zeroDayFactor(dailyActivity, insights.observedDays);
     factors.add(zeroDayFactor);
 
     // 5. Session duration variance (recent 30 days)
     final varianceFactor = _sessionVarianceFactor(sessions);
     factors.add(varianceFactor);
 
-    // 6. Goal adherence (recent 7 days vs goal)
-    final goalFactor = _goalAdherenceFactor(dailyActivity, dailyGoalMinutes);
+    // 6. Goal adherence (recent 7 days vs goal, or the observed window)
+    final goalFactor = _goalAdherenceFactor(
+      dailyActivity,
+      dailyGoalMinutes,
+      insights.observedDays,
+    );
     factors.add(goalFactor);
 
     // Composite score (weighted average)
@@ -111,18 +115,20 @@ class BurnoutPredictor {
       return sum + f.severity * w;
     });
 
-    // Determine level
+    // Determine level. The strings read as a hint, not a diagnosis: the
+    // weights are uncalibrated, so the card voices a likelihood and the
+    // next step, never a verdict.
     BurnoutRiskLevel level;
     String action;
     if (score >= 0.65) {
       level = BurnoutRiskLevel.high;
-      action = _highRiskAction(factors);
+      action = 'پیشنهاد: ${_highRiskAction(factors)}';
     } else if (score >= 0.35) {
       level = BurnoutRiskLevel.medium;
-      action = _mediumRiskAction(factors);
+      action = 'پیشنهاد: ${_mediumRiskAction(factors)}';
     } else {
       level = BurnoutRiskLevel.low;
-      action = 'همه چیز در مسیره — ادامهٔ همین حالت';
+      action = 'پیشنهاد: همه چیز در مسیر است — ادامهٔ همین حالت';
     }
 
     return BurnoutRisk(
@@ -165,7 +171,7 @@ class BurnoutPredictor {
     return BurnoutFactor(
       name: 'streakBreaks',
       description:
-          'نسبت روزهای غیرفعال: ${faNum((breakRatio * 100).round())}٪، شکاف رکورد: ${faNum(streakGap)} روز',
+          'نشانهٔ نسبت روزهای غیرفعال: ${faNum((breakRatio * 100).round())}٪، شکاف رکورد: ${faNum(streakGap)} روز',
       severity: severity,
       value: breakRatio,
     );
@@ -183,7 +189,8 @@ class BurnoutPredictor {
     }
     return BurnoutFactor(
       name: 'efficiencyTrend',
-      description: 'روند کارایی: ${_trendLabel(insights.efficiencyTrend)}',
+      description:
+          'نشانهٔ روند کارایی: ${_trendLabel(insights.efficiencyTrend)}',
       severity: severity,
       value: severity,
     );
@@ -220,16 +227,19 @@ class BurnoutPredictor {
     return BurnoutFactor(
       name: 'weekOverWeek',
       description:
-          'تغییر هفتگی مرورها: ${pct > 0 ? '+' : ''}${faNum(pct.abs())}٪',
+          'نشانهٔ تغییر هفتگی مرورها: ${pct > 0 ? '+' : ''}${faNum(pct.abs())}٪',
       severity: severity,
       value: pct / 100.0,
     );
   }
 
-  BurnoutFactor _zeroDayFactor(List<DailyActivity> daily) {
-    final recent30 =
-        daily.length >= 30 ? daily.sublist(daily.length - 30) : daily;
-    if (recent30.isEmpty) {
+  /// Zero-day share over the last 30 observed days (or fewer, for a younger
+  /// history). The zero-filled stretch before the learner's first session is
+  /// unobserved, not inactive, so it must not be counted - but silence inside
+  /// the observed window is exactly the disengagement this factor is for.
+  BurnoutFactor _zeroDayFactor(List<DailyActivity> daily, int observedDays) {
+    final windowDays = math.min(30, observedDays);
+    if (windowDays <= 0 || daily.isEmpty) {
       return const BurnoutFactor(
         name: 'zeroDays',
         description: 'دادهٔ ناکافی',
@@ -237,8 +247,11 @@ class BurnoutPredictor {
         value: 0,
       );
     }
-    final zeroDays = recent30.where((d) => d.totalSeconds == 0).length;
-    final ratio = zeroDays / recent30.length;
+    final recent = daily.length >= windowDays
+        ? daily.sublist(daily.length - windowDays)
+        : daily;
+    final zeroDays = recent.where((d) => d.totalSeconds == 0).length;
+    final ratio = zeroDays / recent.length;
 
     double severity = 0.0;
     if (ratio >= 0.6) {
@@ -254,7 +267,7 @@ class BurnoutPredictor {
     return BurnoutFactor(
       name: 'zeroDays',
       description:
-          'روزهای بدون مطالعه در ۳۰ روز اخیر: ${faNum(zeroDays)} از ${faNum(recent30.length)} (${faNum((ratio * 100).round())}٪)',
+          'نشانهٔ روزهای بدون مطالعه در ${faNum(recent.length)} روز اخیر: ${faNum(zeroDays)} از ${faNum(recent.length)} (${faNum((ratio * 100).round())}٪)',
       severity: severity,
       value: ratio,
     );
@@ -294,16 +307,21 @@ class BurnoutPredictor {
 
     return BurnoutFactor(
       name: 'sessionVariance',
-      description: 'تنوع طول جلسات (CV): ${faNum(cv, fractionDigits: 2)}',
+      description:
+          'نشانهٔ تنوع طول جلسات (CV): ${faNum(cv, fractionDigits: 2)}',
       severity: severity,
       value: cv,
     );
   }
 
-  /// How much of the recent week's goal the user actually studied.
+  /// How much of the recent week's goal the user actually studied. Like the
+  /// zero-day factor, the window never reaches before the first observed day:
+  /// a learner three days in is judged on three days, not on four zero-filled
+  /// days they were not around for.
   BurnoutFactor _goalAdherenceFactor(
     List<DailyActivity> daily,
     int? dailyGoalMinutes,
+    int observedDays,
   ) {
     if (dailyGoalMinutes == null || dailyGoalMinutes <= 0) {
       return const BurnoutFactor(
@@ -313,8 +331,8 @@ class BurnoutPredictor {
         value: 0,
       );
     }
-    final recent7 = daily.length >= 7 ? daily.sublist(daily.length - 7) : daily;
-    if (recent7.isEmpty) {
+    final windowDays = math.min(7, observedDays);
+    if (windowDays <= 0 || daily.isEmpty) {
       return const BurnoutFactor(
         name: 'goalAdherence',
         description: 'دادهٔ ناکافی',
@@ -322,8 +340,11 @@ class BurnoutPredictor {
         value: 0,
       );
     }
-    final actual = recent7.fold<int>(0, (sum, d) => sum + d.totalSeconds) ~/ 60;
-    final target = dailyGoalMinutes * recent7.length;
+    final recent = daily.length >= windowDays
+        ? daily.sublist(daily.length - windowDays)
+        : daily;
+    final actual = recent.fold<int>(0, (sum, d) => sum + d.totalSeconds) ~/ 60;
+    final target = dailyGoalMinutes * recent.length;
     final ratio = target <= 0 ? 1.0 : actual / target;
 
     double severity = 0.0;
@@ -339,7 +360,8 @@ class BurnoutPredictor {
 
     return BurnoutFactor(
       name: 'goalAdherence',
-      description: 'تحقق هدف ۷ روز اخیر: ${faNum((ratio * 100).round())}٪',
+      description:
+          'نشانهٔ تحقق هدف ${faNum(recent.length)} روز اخیر: ${faNum((ratio * 100).round())}٪',
       severity: severity,
       value: ratio.clamp(0.0, 1.0).toDouble(),
     );

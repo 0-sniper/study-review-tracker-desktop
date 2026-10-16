@@ -235,8 +235,16 @@ class AnalyticsService {
     final summaryByLesson = _summarizeSessionsByLesson(sessions);
     final ratedByLesson = _groupRatedSessionsByLesson(ratedSessions);
 
+    // The series is zero-filled back to the start of the 90-day window, but
+    // the days before the first session are unobserved - not inactive. They
+    // must not dilute consistency or stand in for history in burnout, the
+    // recommender and the "not enough data" guards, so everything downstream
+    // reads the observed slice and its length.
+    final observedWindow = _observedWindow(dailyActivity);
+    final observedDays = observedWindow.length;
+
     // Core insights (existing)
-    final consistencyScore = _calculateConsistency(dailyActivity);
+    final consistencyScore = _calculateConsistency(observedWindow);
     final peakStudyHour = _findPeakHour(sessions);
     final forgettingRiskLessons = _countAtRisk(
       summaryByLesson,
@@ -251,7 +259,6 @@ class AnalyticsService {
     final weekOverWeekReviewChangePercent = _calculateWeekOverWeekChange(
       dailyActivity,
     );
-    final observedDays = dailyActivity.length;
 
     // Core recommendations (existing)
     final recommendations = _buildRecommendations(
@@ -347,13 +354,27 @@ class AnalyticsService {
     return (value * 100).roundToDouble() / 100;
   }
 
+  /// The part of the zero-filled daily series that is real history: every day
+  /// from the first active day to the end of the window. The window is
+  /// contiguous by construction (ReviewRepository builds one bucket per local
+  /// day), so the first active index also gives the observed day count.
+  List<DailyActivity> _observedWindow(List<DailyActivity> dailyActivity) {
+    final firstActive = dailyActivity.indexWhere((d) => d.totalSeconds > 0);
+    if (firstActive < 0) return const [];
+    return dailyActivity.sublist(firstActive);
+  }
+
   /// Calculates consistency score (0-100) based on coefficient of variation
   /// of daily study time. Lower variation = higher consistency.
-  int _calculateConsistency(List<DailyActivity> dailyActivity) {
-    if (dailyActivity.length < 2) return 0;
+  ///
+  /// Callers pass the observed window (see [_observedWindow]): the zero-filled
+  /// days before the learner's first session are not their history, and
+  /// counting them as zero-load days would pin every new learner at 0.
+  int _calculateConsistency(List<DailyActivity> observedActivity) {
+    if (observedActivity.length < 2) return 0;
 
     final secondsList =
-        dailyActivity.map((d) => d.totalSeconds.toDouble()).toList();
+        observedActivity.map((d) => d.totalSeconds.toDouble()).toList();
     final mean = _mean(secondsList);
 
     if (mean == 0) return 0;

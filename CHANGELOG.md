@@ -71,6 +71,22 @@ shipped in a release build.
   reads that same state - a three-good-review history used to quote 4 days
   where the curve owns 3.
 
+- **New learners were judged on days they never lived** - the daily activity
+  series is zero-filled back to the start of the window, and `observedDays`
+  was its raw length, so the consistency "not enough data" guard never
+  fired and the burnout pass read idle pre-history days as a collapsed
+  habit: a three-week learner on a perfectly steady routine scored 0٪
+  consistency. Observed days now start at the first active day -
+  consistency is the coefficient of variation over that window - and the
+  burnout zero-day and goal-adherence factors never reach behind it (a
+  three-day-old learner is judged on three days, not on seven).
+
+- **The burnout card read as a diagnosis** - uncalibrated weights produced
+  flat verdicts («فرسودگی بالا») and bare commands. Factor copy now opens
+  with «نشانهٔ» (an observed sign), the HUD voices the level as a
+  likelihood («احتمال فرسودگی بالا/متوسط»), and every next step opens
+  with «پیشنهاد:»; the calm-week line also no longer says «در مسیره».
+
 ## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed
