@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
@@ -7,13 +8,15 @@ import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/services/burnout_predictor.dart';
 import 'package:study_review_tracker/services/smart_recommender.dart';
+import 'package:study_review_tracker/theme/app_theme.dart';
 import 'package:study_review_tracker/widgets/stats/hud_bar.dart';
 import 'package:study_review_tracker/widgets/stats/statistics_tab.dart';
 
-// The AI outputs must surface in the UI: an elevated burnout risk gets a
-// fact in the sticky HUD, and the top smart recommendation gets a "read
-// next" card at the top of the statistics page. Both stay hidden when
-// there is nothing to say.
+// The AI outputs must surface in the UI: the burnout assessment feeds the
+// sticky HUD's study-status fact (with the risk count riding in its
+// tooltip), and the top smart recommendation gets a "read next" card at
+// the top of the statistics page. Both stay hidden when there is nothing
+// to say.
 void main() {
   const lessons = [
     Lesson(lessonId: 1, name: 'زیست‌شناسی', createdAt: '2026-01-01T00:00:00Z'),
@@ -49,6 +52,7 @@ void main() {
   Future<void> pumpHud(
     WidgetTester tester, {
     BurnoutRisk? burnout,
+    int riskCount = 0,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1366, 900);
@@ -67,7 +71,7 @@ void main() {
             onRangeChanged: (_) {},
             longestStreak: 19,
             currentStreak: 12,
-            riskCount: 0,
+            riskCount: riskCount,
             burnout: burnout,
           ),
         ),
@@ -76,29 +80,243 @@ void main() {
   }
 
   group('HudBar burnout fact', () {
-    testWidgets('shows a burnout fact when risk is elevated', (tester) async {
+    // The bar carries one status fact, not two: the risk count and the
+    // burnout level share the وضعیت مطالعه fact, so the level decides the
+    // headline and the count rides in its tooltip.
+    const calm = BurnoutRisk(
+      level: BurnoutRiskLevel.low,
+      factors: [],
+      score: 0.18,
+      recommendedAction: 'روی ثبات هفتگی بمانید',
+    );
+    const falling = BurnoutRisk(
+      level: BurnoutRiskLevel.low,
+      factors: [
+        BurnoutFactor(
+          name: 'efficiencyTrend',
+          description: 'نشانهٔ روند کارایی: کاهشی',
+          severity: 0.8,
+          value: -0.4,
+        ),
+      ],
+      score: 0.34,
+      recommendedAction: 'حجم جلسات را سبک‌تر کنید',
+    );
+    const watchful = BurnoutRisk(
+      level: BurnoutRiskLevel.low,
+      factors: [
+        BurnoutFactor(
+          name: 'weekOverWeek',
+          description: 'نشانهٔ افت هفته‌به‌هفته',
+          severity: 0.9,
+          value: -0.5,
+        ),
+      ],
+      score: 0.4,
+      recommendedAction: 'این هفته یک جلسه برای درس ضعیف بگذارید',
+    );
+    const medium = BurnoutRisk(
+      level: BurnoutRiskLevel.medium,
+      factors: [],
+      score: 0.5,
+      recommendedAction: 'امروز را سبک بگیرید',
+    );
+    const high = BurnoutRisk(
+      level: BurnoutRiskLevel.high,
+      factors: [],
+      score: 0.7,
+      recommendedAction: 'هدف روزانه را کاهش دهید',
+    );
+
+    /// The 30px dot behind an icon, where the fact's tone lives.
+    Color accentOf(WidgetTester tester, IconData icon) {
+      final containers = tester.widgetList<Container>(
+        find.ancestor(of: find.byIcon(icon), matching: find.byType(Container)),
+      );
+      for (final container in containers) {
+        final decoration = container.decoration;
+        if (decoration is BoxDecoration &&
+            decoration.shape == BoxShape.circle) {
+          return decoration.color!;
+        }
+      }
+      fail('no circular accent dot above $icon');
+    }
+
+    testWidgets('keeps a calm routine visible and folds the risk fact in', (
+      tester,
+    ) async {
+      await pumpHud(tester, burnout: calm);
+
+      // A low level is no longer silence: there is always a status fact once
+      // an assessment exists.
+      expect(find.text('روال منظم است'), findsOneWidget);
+      expect(find.text('وضعیت مطالعه'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_outline_rounded), findsOneWidget);
+      expect(
+        accentOf(tester, Icons.check_circle_outline_rounded),
+        ChartColors.positive.withValues(alpha: 0.20),
+      );
+
+      // The merge: the risk fact's own strings are gone, and the count
+      // survives only in the tooltip.
+      expect(find.text('همه امن'), findsNothing);
+      expect(find.text('درس‌های در خطر'), findsNothing);
+
+      // Still one 52px row, and the value stays on a single line.
+      expect(tester.getSize(find.byType(HudBar)).height, HudBar.height);
+      expect(tester.widget<Text>(find.text('روال منظم است')).maxLines, 1);
+    });
+
+    testWidgets('reads a strong efficiency or week factor as a fall', (
+      tester,
+    ) async {
+      await pumpHud(tester, burnout: falling);
+      expect(find.text('روند مطالعه کاهشی'), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+      expect(
+        accentOf(tester, Icons.warning_amber_rounded),
+        ChartColors.amber.withValues(alpha: 0.20),
+      );
+
+      // weekOverWeek is the other watch factor: either one reads as a trend.
+      await pumpHud(tester, burnout: watchful);
+      expect(find.text('روند مطالعه کاهشی'), findsOneWidget);
+
+      // Exactly 0.5 is not over the line.
       await pumpHud(
         tester,
         burnout: const BurnoutRisk(
-          level: BurnoutRiskLevel.high,
-          factors: [],
-          score: 0.7,
-          recommendedAction: 'هدف روزانه را کاهش دهید',
+          level: BurnoutRiskLevel.low,
+          factors: [
+            BurnoutFactor(
+              name: 'efficiencyTrend',
+              description: 'مرزی',
+              severity: 0.5,
+              value: -0.2,
+            ),
+          ],
+          score: 0.3,
+          recommendedAction: 'ثبات را حفظ کنید',
         ),
       );
+      expect(find.text('روند مطالعه کاهشی'), findsNothing);
+      expect(find.text('روال منظم است'), findsOneWidget);
+
+      // Only those two factors read as a falling trend.
+      await pumpHud(
+        tester,
+        burnout: const BurnoutRisk(
+          level: BurnoutRiskLevel.low,
+          factors: [
+            BurnoutFactor(
+              name: 'streakBreak',
+              description: 'وقفه در روند',
+              severity: 0.9,
+              value: -0.9,
+            ),
+          ],
+          score: 0.3,
+          recommendedAction: 'روند را دوباره بسازید',
+        ),
+      );
+      expect(find.text('روند مطالعه کاهشی'), findsNothing);
+      expect(find.text('روال منظم است'), findsOneWidget);
+    });
+
+    testWidgets('shows each elevated level with its own bedtime tone', (
+      tester,
+    ) async {
+      await pumpHud(tester, burnout: medium);
+      expect(find.text('احتمال فرسودگی متوسط'), findsOneWidget);
+      expect(find.byIcon(Icons.bedtime_outlined), findsOneWidget);
+      expect(
+        accentOf(tester, Icons.bedtime_outlined),
+        ChartColors.amber.withValues(alpha: 0.20),
+      );
+      expect(find.byTooltip('امروز را سبک بگیرید'), findsOneWidget);
+
+      await pumpHud(tester, burnout: high);
       expect(find.text('احتمال فرسودگی بالا'), findsOneWidget);
+      expect(
+        accentOf(tester, Icons.bedtime_outlined),
+        ChartColors.negative.withValues(alpha: 0.20),
+      );
       // The assessor's next step travels with the fact: the bar has room for
       // the level only, so the action is the fact's tooltip rather than more
       // chrome.
       expect(find.byTooltip('هدف روزانه را کاهش دهید'), findsOneWidget);
     });
 
-    testWidgets('hides the burnout fact when risk is low or unknown',
-        (tester) async {
+    testWidgets('hides the status fact while there is no analysis', (
+      tester,
+    ) async {
       await pumpHud(tester);
+      expect(find.text('وضعیت مطالعه'), findsNothing);
+      expect(find.text('روال منظم است'), findsNothing);
       expect(find.text('احتمال فرسودگی بالا'), findsNothing);
       expect(find.text('احتمال فرسودگی متوسط'), findsNothing);
-      expect(find.byTooltip('هدف روزانه را کاهش دهید'), findsNothing);
+    });
+
+    testWidgets('carries the count in the tooltip only when one is at risk', (
+      tester,
+    ) async {
+      await pumpHud(tester, burnout: calm);
+      expect(find.byTooltip(calm.recommendedAction), findsOneWidget);
+      expect(
+        find.byTooltip('${calm.recommendedAction}\n${faNum(3)} درس در خطر'),
+        findsNothing,
+      );
+
+      await pumpHud(tester, burnout: calm, riskCount: 3);
+      expect(
+        find.byTooltip('${calm.recommendedAction}\n${faNum(3)} درس در خطر'),
+        findsOneWidget,
+      );
+
+      // A blank action adds no tooltip at all (the existing empty rule).
+      await pumpHud(
+        tester,
+        burnout: const BurnoutRisk(
+          level: BurnoutRiskLevel.low,
+          factors: [],
+          score: 0.1,
+          recommendedAction: '   ',
+        ),
+      );
+      expect(
+        find.ancestor(
+          of: find.text('روال منظم است'),
+          matching: find.byType(Tooltip),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('gives each state exactly one icon', (tester) async {
+      const icons = [
+        Icons.check_circle_outline_rounded,
+        Icons.warning_amber_rounded,
+        Icons.bedtime_outlined,
+      ];
+      Future<void> expectIcon(BurnoutRisk burnout, IconData icon) async {
+        await pumpHud(tester, burnout: burnout);
+        expect(find.byIcon(icon), findsOneWidget, reason: '$burnout');
+        for (final other in icons) {
+          if (other != icon) {
+            expect(
+              find.byIcon(other),
+              findsNothing,
+              reason: '$burnout / $other',
+            );
+          }
+        }
+      }
+
+      await expectIcon(calm, Icons.check_circle_outline_rounded);
+      await expectIcon(falling, Icons.warning_amber_rounded);
+      await expectIcon(medium, Icons.bedtime_outlined);
+      await expectIcon(high, Icons.bedtime_outlined);
     });
   });
 

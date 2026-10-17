@@ -124,6 +124,20 @@ shipped in a release build.
   reader. Pinned through the semantics tree, taps included, in the four
   related test files.
 
+- **The HUD's risk fact and burnout fact are one study-status fact** - the bar
+  always carried the lesson count («همه امن»/«۳ درس») and raised a burnout
+  fact only once the risk was elevated, so a calm week said nothing about
+  where the study was heading and an at-risk week answered in two places.
+  They are one `وضعیت مطالعه` fact now: high and medium keep their existing
+  wording, a low level with a strong `efficiencyTrend` or `weekOverWeek`
+  factor (severity over 0.5) reads as «روند مطالعه کاهشی», and anything
+  calmer as «روال منظم است» - so the fact exists whenever an assessment
+  does, instead of only on a bad week. Icon and tint follow the meaning (a
+  positive check for calm, an amber warning for the trend watch, bedtime in
+  amber or red for a raised level), the assessor's next step still travels
+  in the tooltip with the count of at-risk lessons appended only when there
+  are any, and the bar keeps its single 52px row.
+
 ## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed

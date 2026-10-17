@@ -194,10 +194,11 @@ void main() {
       // period tile repeating what the hero already says.
       expect(find.text('فهرست بررسی نشده'), findsNothing);
       expect(find.text('هیچ درس بحرانی'), findsNothing);
-      // Risk lives in the sticky bar, and the tile that used to repeat it is
-      // gone: the fact has one home.
-      expect(find.text('همه امن'), findsOneWidget);
-      expect(find.text('درس‌های در خطر'), findsOneWidget);
+      // Risk lives in the sticky bar as the status fact's tooltip, and
+      // that tooltip exists only with an assessment - this bar has none,
+      // so no fact and no count is shown at all.
+      expect(find.text('همه امن'), findsNothing);
+      expect(find.text('درس‌های در خطر'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -388,7 +389,6 @@ void main() {
     /// a SizedBox the viewport then clips.
     Future<void> pumpBarAt(
       WidgetTester tester, {
-      int risk = 0,
       double width = 1200,
       int currentStreak = 12,
     }) async {
@@ -410,7 +410,7 @@ void main() {
               onRangeChanged: (_) {},
               longestStreak: 19,
               currentStreak: currentStreak,
-              riskCount: risk,
+              riskCount: 0,
             ),
           ),
         ),
@@ -418,7 +418,7 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('one row: the window, today, and two facts', (
+    testWidgets('one row: the window, today, and the streak fact', (
       tester,
     ) async {
       await pumpBarAt(tester);
@@ -443,7 +443,7 @@ void main() {
       // becoming a second tile.
       expect(find.text('۱۹ روز'), findsOneWidget);
       expect(find.textContaining('اکنون ۱۲'), findsOneWidget);
-      expect(find.text('همه امن'), findsOneWidget);
+      expect(find.text('همه امن'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -464,17 +464,6 @@ void main() {
       // and today's progress stay readable; nothing overflows.
       expect(find.text('همه امن'), findsNothing);
       expect(find.textContaining('بازه:'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('at-risk lessons wear the warning icon, not the calm one', (
-      tester,
-    ) async {
-      await pumpBarAt(tester, risk: 3);
-
-      expect(find.text('۳ درس'), findsOneWidget);
-      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_outline_rounded), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -629,7 +618,10 @@ void main() {
             )
             .first,
       );
-      expect(card.constraints?.maxHeight, anyOf(isNull, lessThanOrEqualTo(0.0)));
+      expect(
+        card.constraints?.maxHeight,
+        anyOf(isNull, lessThanOrEqualTo(0.0)),
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -644,15 +636,14 @@ void main() {
 
       // The card's own height must be the calendar's own height plus border
       // and padding - not a fixed 320 that leaves the rest as dead space.
-      final card = tester
-          .getRect(
-            find
-                .ancestor(
-                  of: find.byType(ActivityHeatmap),
-                  matching: find.byType(Container),
-                )
-                .first,
-          );
+      final card = tester.getRect(
+        find
+            .ancestor(
+              of: find.byType(ActivityHeatmap),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
       final heatmap = tester.getRect(find.byType(ActivityHeatmap));
       expect(card.height - heatmap.height, lessThan(40));
       expect(tester.takeException(), isNull);
@@ -707,7 +698,9 @@ void main() {
       expect(numbers, greaterThan(rhythm), reason: 'اعداد sits below ریتم');
 
       // Now walk down until the radar exists and confirm it is the last band.
-      for (var step = 0; step < 40 && topOf(LessonRadarChart).isInfinite; step++) {
+      for (var step = 0;
+          step < 40 && topOf(LessonRadarChart).isInfinite;
+          step++) {
         await tester.drag(
           find.byType(Scrollable).first,
           const Offset(0, -200),
@@ -817,19 +810,21 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('status icons sit in a tinted dot, not as bare full-strength icons', (
+    testWidgets(
+        'status icons sit in a tinted dot, not as bare full-strength icons', (
       tester,
     ) async {
       await pumpTab(tester);
 
-      // The streak and risk facts keep their meaning but stop competing with
-      // the teal data and the amber "now": the icon wears the colour in a
-      // soft circle while the words stay neutral.
-      final riskIcon = find.byIcon(Icons.check_circle_outline_rounded);
-      expect(riskIcon, findsOneWidget);
+      // The streak fact keeps its meaning but stops competing with the teal
+      // data and the amber "now": the icon wears the colour in a soft
+      // circle while the words stay neutral. The status fact's own dot is
+      // pinned in ai_render_test, where an assessment exists to raise it.
+      final streakIcon = find.byIcon(Icons.local_fire_department_outlined);
+      expect(streakIcon, findsOneWidget);
       final shapes = tester
           .widgetList<Container>(
-            find.ancestor(of: riskIcon, matching: find.byType(Container)),
+            find.ancestor(of: streakIcon, matching: find.byType(Container)),
           )
           .map((container) => (container.decoration as BoxDecoration?)?.shape);
       expect(shapes, contains(BoxShape.circle));
@@ -979,5 +974,54 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('the range selector announces each option once and fires', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    var range = StatsRange.month;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Center(
+              child: RangeSelector(
+                range: range,
+                onChanged: (next) => range = next,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // One announcement per option: the wrapper used to repeat the visible
+    // Text's own label ('۷ روز\n۷ روز').
+    for (final option in StatsRange.values) {
+      expect(
+        find.bySemanticsLabel(option.shortLabel),
+        findsOneWidget,
+        reason: option.shortLabel,
+      );
+    }
+
+    // The tap action lives on the InkWell inside the Semantics wrapper, so
+    // it has to survive: the node stays a button and still fires.
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel('۷ روز'))
+          .flagsCollection
+          .isButton,
+      isTrue,
+    );
+    await tester.tap(find.bySemanticsLabel('۷ روز'));
+    await tester.pump();
+    expect(range, StatsRange.week);
+
+    semantics.dispose();
+    expect(tester.takeException(), isNull);
   });
 }

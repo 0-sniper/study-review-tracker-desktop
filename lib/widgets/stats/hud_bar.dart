@@ -15,7 +15,7 @@ import 'stats_type.dart';
 /// caption repeating what the selector already said. They are one row now.
 ///
 /// It carries only what nothing else on the page says: today's progress, the
-/// streak record, and whether anything is at risk. The peak hour and the
+/// streak record, and the study status. The peak hour and the
 /// risk count used to appear here *and* as tiles in the numbers band - the
 /// tiles are gone, so each fact has exactly one home.
 class HudBar extends StatelessWidget {
@@ -43,8 +43,9 @@ class HudBar extends StatelessWidget {
   final int currentStreak;
   final int riskCount;
 
-  /// Burnout assessment for the streak fact's neighbor: shown only when the
-  /// risk is elevated, so a calm week adds no chrome to the bar.
+  /// The assessment behind the study-status fact: one always-visible fact
+  /// whenever an assessment exists, with the level, the trend watch and the
+  /// risk count all reading off it.
   final BurnoutRisk? burnout;
 
   int get _studiedSeconds => today.totalSeconds;
@@ -72,7 +73,8 @@ class HudBar extends StatelessWidget {
     final studied = _studiedSeconds;
     final progress = target <= 0 ? 0.0 : (studied / target).clamp(0.0, 1.0);
     final complete = target > 0 && studied >= target;
-    final burnoutLevel = burnout?.level;
+    final risk = burnout;
+    final status = risk == null ? null : _statusView(risk, riskCount);
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -147,34 +149,13 @@ class HudBar extends StatelessWidget {
                             ? 'اکنون ${faNum(currentStreak)} روز'
                             : 'بهترین رکورد',
                   ),
-                  _Fact(
-                    icon: riskCount > 0
-                        ? Icons.warning_amber_rounded
-                        : Icons.check_circle_outline_rounded,
-                    accent: riskCount > 0
-                        ? ChartColors.negative
-                        : ChartColors.positive,
-                    value:
-                        riskCount > 0 ? '${faNum(riskCount)} درس' : 'همه امن',
-                    label: 'درس‌های در خطر',
-                  ),
-                  if (burnoutLevel != null &&
-                      burnoutLevel != BurnoutRiskLevel.low)
+                  if (status != null)
                     _Fact(
-                      icon: Icons.bedtime_outlined,
-                      accent: burnoutLevel == BurnoutRiskLevel.high
-                          ? ChartColors.negative
-                          : ChartColors.amber,
-                      value: burnoutLevel == BurnoutRiskLevel.high
-                          ? 'احتمال فرسودگی بالا'
-                          : 'احتمال فرسودگی متوسط',
+                      icon: status.icon,
+                      accent: status.accent,
+                      value: status.value,
                       label: 'وضعیت مطالعه',
-                      // The assessor computes a concrete next step with the
-                      // level; the bar shows the level, the hover shows the
-                      // step, so the bar keeps its single-row height.
-                      tooltip: burnout!.recommendedAction.trim().isEmpty
-                          ? null
-                          : burnout!.recommendedAction,
+                      tooltip: status.tooltip,
                     ),
                 ],
               ],
@@ -184,6 +165,51 @@ class HudBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The study-status fact's content in one place: the level decides the
+/// headline and its tone, a strong watch factor below that, and the hover
+/// carries the assessor's next step with the risk count when there is one.
+({String value, IconData icon, Color accent, String? tooltip}) _statusView(
+  BurnoutRisk burnout,
+  int riskCount,
+) {
+  final String value;
+  final IconData icon;
+  final Color accent;
+  if (burnout.level == BurnoutRiskLevel.high) {
+    value = 'احتمال فرسودگی بالا';
+    icon = Icons.bedtime_outlined;
+    accent = ChartColors.negative;
+  } else if (burnout.level == BurnoutRiskLevel.medium) {
+    value = 'احتمال فرسودگی متوسط';
+    icon = Icons.bedtime_outlined;
+    accent = ChartColors.amber;
+  } else if (burnout.factors.any(
+    (factor) =>
+        (factor.name == 'efficiencyTrend' || factor.name == 'weekOverWeek') &&
+        factor.severity > 0.5,
+  )) {
+    value = 'روند مطالعه کاهشی';
+    icon = Icons.warning_amber_rounded;
+    accent = ChartColors.amber;
+  } else {
+    value = 'روال منظم است';
+    icon = Icons.check_circle_outline_rounded;
+    accent = ChartColors.positive;
+  }
+
+  final action = burnout.recommendedAction.trim();
+  return (
+    value: value,
+    icon: icon,
+    accent: accent,
+    tooltip: action.isEmpty
+        ? null
+        : riskCount > 0
+            ? '$action\n${faNum(riskCount)} درس در خطر'
+            : action,
+  );
 }
 
 /// One reading in the bar: a value over its label, both on one line so the
