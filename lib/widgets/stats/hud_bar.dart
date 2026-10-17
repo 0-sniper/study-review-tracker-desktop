@@ -109,7 +109,8 @@ class HudBar extends StatelessWidget {
                   style: StatsType.micro(context, muted: true),
                 ),
                 const SizedBox(width: 12),
-                Expanded(
+                Flexible(
+                  fit: FlexFit.loose,
                   child: Text(
                     // One sentence with the facts in it, not two facts joined
                     // by a dot: «۲ مرور، ۶۲ از ۲۵۰ دقیقهٔ امروز».
@@ -134,6 +135,7 @@ class HudBar extends StatelessWidget {
                   percentage: (progress * 100).round(),
                   complete: complete,
                 ),
+                const Spacer(),
                 if (showFacts) ...[
                   const SizedBox(width: 8),
                   _Fact(

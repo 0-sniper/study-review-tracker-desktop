@@ -138,6 +138,14 @@ shipped in a release build.
   in the tooltip with the count of at-risk lessons appended only when there
   are any, and the bar keeps its single 52px row.
 
+- **The HUD's goal ring now sits against its sentence** - the today sentence
+  lived in an `Expanded`, so in RTL the box swallowed the rest of the bar
+  while its glyphs hugged the right edge and the ring floated away from the
+  words it measures (measured: 644px of ink gap at 1600 wide, ~473px live at
+  1366). The sentence now takes only its own width and a `Spacer` carries the
+  leftover, so the ring keeps its intended 10px gap at every width; pinned
+  with measured ink rects in the HUD widget tests.
+
 ## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed

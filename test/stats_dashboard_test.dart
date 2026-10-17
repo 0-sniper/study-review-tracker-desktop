@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
@@ -452,6 +453,56 @@ void main() {
 
       // 62 of 250 = 25%. A bare «۲۵» in a ring read as a count of something.
       expect(find.text('۲۵٪'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the ring hugs its sentence instead of floating at the far end',
+        (
+      tester,
+    ) async {
+      // 1600 wide: the sentence fits without truncation here, so the selection
+      // boxes cover the whole painted line and the measured ink edge is exact.
+      await pumpBarAt(tester, width: 1600);
+
+      // The ring measures the sentence, so it has to sit against the words:
+      // a ring far from the glyphs it measures reads as a second, unrelated
+      // fact. The Text's rect is the whole slot it was given, so the pinned
+      // edge is the painted ink, not the widget box.
+      final sentenceFinder = find.textContaining('مرور');
+      final sentence = tester.renderObject<RenderParagraph>(sentenceFinder);
+      final inkBoxes = sentence.getBoxesForSelection(
+        TextSelection(
+          baseOffset: 0,
+          extentOffset: sentence.text.toPlainText().length,
+        ),
+      );
+      final inkLeft = tester.getRect(sentenceFinder).left +
+          inkBoxes.map((box) => box.left).reduce((a, b) => a < b ? a : b);
+
+      final ring = find.descendant(
+        of: find.byType(HudBar),
+        matching: find.byType(CustomPaint),
+      );
+      expect(ring, findsOneWidget);
+
+      // RTL: the ring is left of the sentence; the gap is the intended 10px,
+      // not the width of the text slot the sentence used to swallow.
+      final gap = inkLeft - tester.getRect(ring).right;
+      expect(gap, greaterThanOrEqualTo(8));
+      expect(gap, lessThanOrEqualTo(16));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('at 700 the ring survives with the facts gone', (tester) async {
+      await pumpBarAt(tester, width: 700);
+
+      expect(
+        find.descendant(
+          of: find.byType(HudBar),
+          matching: find.byType(CustomPaint),
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
 
