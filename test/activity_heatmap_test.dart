@@ -128,6 +128,29 @@ void main() {
 
     final label = tester.getSemantics(find.byType(ActivityHeatmap)).label;
     expect(label, contains('۲۸ روز اخیر'));
+
+    // The totals beside that claim must describe the same window the
+    // cells draw. This feed holds 90 days but every active day sits
+    // before the window opens (the calendar spans Aug 1 .. Aug 28), so a
+    // label folding the feed's own totals announces data no cell on
+    // screen can account for.
+    final outsideWindow = [
+      for (var i = 89; i >= 0; i--)
+        DailyActivity(
+          date: newest.subtract(Duration(days: i)),
+          reviewCount: i >= 30 ? 3 : 0,
+          totalSeconds: i >= 30 ? 3600 : 0,
+        ),
+    ];
+    await tester.pumpWidget(heatmapAt(outsideWindow));
+    await tester.pumpAndSettle();
+
+    final windowLabel = tester.getSemantics(find.byType(ActivityHeatmap)).label;
+    expect(
+      windowLabel,
+      contains('۲۸ روز اخیر: ۰ مرور، مجموع ۰ث'),
+    );
+    expect(windowLabel, isNot(contains('۱۸۰ مرور')));
     semantics.dispose();
     expect(tester.takeException(), isNull);
   });

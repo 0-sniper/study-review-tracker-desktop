@@ -58,6 +58,40 @@ void main() {
       tester.getSemantics(find.text('تاریخچه')).flagsCollection.isButton,
       isTrue,
     );
+    // One announcement per control: each merged node carries the label
+    // once. An exact-match bySemanticsLabel fails on a doubled label
+    // ('تاریخچه\nتاریخچه'), so this pins the single announcement rather
+    // than just its presence.
+    expect(find.bySemanticsLabel('مرور'), findsOneWidget);
+    expect(find.bySemanticsLabel('تاریخچه'), findsOneWidget);
+    expect(find.bySemanticsLabel('درس جدید'), findsOneWidget);
+
+    // The tap action lives under the Semantics wrapper (InkWell inside for
+    // the tabs, above it for the action), so it has to survive the
+    // de-duplication: the nodes stay buttons and stay tappable.
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel('مرور'))
+          .flagsCollection
+          .isButton,
+      isTrue,
+    );
+    await tester.tap(find.bySemanticsLabel('مرور'));
+    await tester.pump();
+    expect(selected, 0);
+
+    actionFired = false;
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel('درس جدید'))
+          .flagsCollection
+          .isButton,
+      isTrue,
+    );
+    await tester.tap(find.bySemanticsLabel('درس جدید'));
+    await tester.pump();
+    expect(actionFired, isTrue);
+
     expect(tester.takeException(), isNull);
     semantics.dispose();
   });

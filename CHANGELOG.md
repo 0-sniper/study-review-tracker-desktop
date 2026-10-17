@@ -106,6 +106,24 @@ shipped in a release build.
   deleted; the surfaces that do speak - the HUD fact, the recommender, the
   analytics recommendations - are untouched.
 
+- **The heatmap's spoken totals now match the window they describe** - the
+  screen-reader label claims the last `weeks * 7` days, but its totals folded
+  the whole days feed, so a 90-day range announced ~3.8x the visible numbers
+  (615 reviews on the live database against 162 in the 28-day window). The
+  totals now fold over the same visible rows the cells and the tint scale
+  already use; the wording is unchanged, only the numbers moved.
+
+- **Each control now announces itself once** - the range selector, the chart
+  chips, and both navigation pills set a `Semantics` label *and* left the
+  visible `Text` under it, so a screen reader heard the name twice ("۷ روز،
+  ۷ روز") and the top bar heard it three times once the Tooltip joined in.
+  The duplicate label is gone from the wrappers - the inner text names the
+  merged node once, while the button/selected flags and the tap action stay
+  untouched - and a hover Tooltip is silenced where it repeats the node's
+  own string; a tooltip that says something different still reaches the
+  reader. Pinned through the semantics tree, taps included, in the four
+  related test files.
+
 ## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed

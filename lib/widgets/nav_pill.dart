@@ -11,16 +11,18 @@ class GlassNavTab {
 }
 
 /// Shared semantics wrapper for a pill tab/action: a screen reader hears a
-/// labelled, selected-aware button in both bars.
+/// selected-aware button in both bars.
+///
+/// The label is deliberately not set here: the tab's own Text already names
+/// the merged node, and a second label on this wrapper made every pill
+/// announce its name twice.
 class PillSemantics extends StatelessWidget {
   const PillSemantics({
     super.key,
-    required this.label,
     required this.selected,
     required this.child,
   });
 
-  final String label;
   final bool selected;
   final Widget child;
 
@@ -29,7 +31,6 @@ class PillSemantics extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: label,
       child: child,
     );
   }

@@ -27,14 +27,15 @@ void main() {
     List<DailyActivity>? days,
     int horizonDays = 3,
     int dailyGoalMinutes = 0,
-  }) => FanChartGeometry(
-    data: FanChartData(
-      days: days ?? sampleDays(),
-      horizonDays: horizonDays,
-      dailyGoalMinutes: dailyGoalMinutes,
-    ),
-    size: size,
-  );
+  }) =>
+      FanChartGeometry(
+        data: FanChartData(
+          days: days ?? sampleDays(),
+          horizonDays: horizonDays,
+          dailyGoalMinutes: dailyGoalMinutes,
+        ),
+        size: size,
+      );
 
   Future<void> pumpChart(
     WidgetTester tester, [
@@ -186,10 +187,12 @@ void main() {
     // chart sits under the header, so a bare (x, y) would miss it. Any y
     // inside the plot works - the day is picked by x alone.
     final chart = tester.getRect(
-      find.descendant(
-        of: find.byType(ForecastFanChart),
-        matching: find.byType(CustomPaint),
-      ).first,
+      find
+          .descendant(
+            of: find.byType(ForecastFanChart),
+            matching: find.byType(CustomPaint),
+          )
+          .first,
     );
     final geo = geometry(const Size(600, 210));
     final at = Offset(
@@ -385,6 +388,36 @@ void main() {
     expect(summary, contains('پیش‌بینی'));
     expect(summary, contains('خوش‌بینانه'));
     expect(summary, contains('محتاطانه'));
+
+    semantics.dispose();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('each scenario chip announces once and still switches', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpChart(tester);
+
+    for (final label in ['خوش‌بینانه', 'موردانتظار', 'محتاطانه']) {
+      expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+    }
+
+    // The chip's InkWell sits inside the Semantics wrapper; the merged node
+    // must stay a button and still switch the readout when tapped.
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel('خوش‌بینانه'))
+          .flagsCollection
+          .isButton,
+      isTrue,
+    );
+    await tester.tap(find.bySemanticsLabel('خوش‌بینانه'));
+    await tester.pump();
+    expect(
+      find.text('مطالعهٔ اضافه در ۳ روز آینده (سناریوی خوش‌بینانه)'),
+      findsOneWidget,
+    );
 
     semantics.dispose();
     expect(tester.takeException(), isNull);

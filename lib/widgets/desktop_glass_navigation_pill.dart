@@ -96,8 +96,10 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
       onExit: (_) => setState(() => _hovered = false),
       child: Tooltip(
         message: widget.label,
+        // The tooltip repeats the tab's own name, which the merged node
+        // already speaks once; keep it out of the semantics tree.
+        excludeFromSemantics: true,
         child: PillSemantics(
-          label: widget.label,
           selected: widget.selected,
           child: Material(
             color: Colors.transparent,

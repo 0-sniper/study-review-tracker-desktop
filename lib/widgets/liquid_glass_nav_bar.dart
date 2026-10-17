@@ -84,7 +84,6 @@ class _NavTabButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(22),
       child: PillSemantics(
-        label: label,
         selected: selected,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
@@ -133,8 +132,14 @@ class _NavActionButton extends StatelessWidget {
     final colors = theme.colorScheme;
     final enabled = onTap != null;
 
+    // The hover Tooltip is a sighted-only affordance when it repeats the
+    // control's own name: the merged node already speaks once. A tooltip
+    // that says something *different* stays in the tree - dropping a
+    // distinct description would cost the announcement, not de-duplicate
+    // it.
     return Tooltip(
       message: tooltip,
+      excludeFromSemantics: tooltip == label,
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 180),
         opacity: enabled ? 1 : 0.42,
@@ -142,7 +147,6 @@ class _NavActionButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(22),
           child: PillSemantics(
-            label: tooltip,
             selected: false,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),

@@ -57,7 +57,6 @@ class _RangeOption extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: label,
       child: Material(
         color: selected ? ChartColors.interactive : Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadius.xs),

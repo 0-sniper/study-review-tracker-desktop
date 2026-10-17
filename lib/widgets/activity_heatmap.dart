@@ -45,21 +45,26 @@ class ActivityHeatmap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final totalSeconds =
-        days.fold<int>(0, (sum, day) => sum + day.totalSeconds);
-    final totalReviews = days.fold<int>(0, (sum, day) => sum + day.reviewCount);
-
     final newest = days.isEmpty ? null : days.last.date;
     final rows = _buildRows();
+    // The label claims the last weeks*7 days, so these totals fold over the
+    // same visible rows the cells draw - not the whole feed, whose wider
+    // dashboard range (90 days) would announce numbers no cell can show.
+    //
     // Scaled to the busiest day in the *visible* window, not the whole feed:
     // a heavy day two months ago would otherwise pin every recent cell to the
     // lowest step and a whole active month would render as one flat tint.
     // Two cells with equal minutes still share one scale, so equal days
     // always read as equal intensities.
+    var totalSeconds = 0;
+    var totalReviews = 0;
     var busiest = 0.0;
     for (final row in rows) {
       for (final day in row) {
-        if (day != null && day.totalSeconds > busiest) {
+        if (day == null) continue;
+        totalSeconds += day.totalSeconds;
+        totalReviews += day.reviewCount;
+        if (day.totalSeconds > busiest) {
           busiest = day.totalSeconds.toDouble();
         }
       }
@@ -116,10 +121,9 @@ class ActivityHeatmap extends StatelessWidget {
                                     excludeSemantics: true,
                                     child: Text(
                                       _weekdayLabels[i],
-                                      style: StatsType.micro(context)
-                                          .copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                      style: StatsType.micro(context).copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 ),

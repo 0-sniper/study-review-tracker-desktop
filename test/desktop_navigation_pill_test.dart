@@ -68,4 +68,60 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'each tab announces one label, keeps its button, and still fires',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      var selectedIndex = 0;
+      await tester.binding.setSurfaceSize(const Size(540, 90));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(useMaterial3: true),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: Center(
+                child: DesktopGlassNavigationPill(
+                  tabs: const [
+                    GlassNavTab(icon: Icons.timer_outlined, label: 'مرور'),
+                    GlassNavTab(
+                      icon: Icons.history_outlined,
+                      label: 'تاریخچه',
+                    ),
+                    GlassNavTab(
+                      icon: Icons.bar_chart_outlined,
+                      label: 'آمار',
+                    ),
+                  ],
+                  selectedIndex: selectedIndex,
+                  onTabSelected: (index) => selectedIndex = index,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // One announcement per control: an exact-match bySemanticsLabel fails
+      // on a doubled label ('آمار\nآمار') and on a tooltip that repeats the
+      // same string, so this pins the single announcement.
+      for (final label in ['مرور', 'تاریخچه', 'آمار']) {
+        expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+      }
+
+      final stats = tester.getSemantics(find.bySemanticsLabel('آمار'));
+      expect(stats.flagsCollection.isButton, isTrue);
+      expect(stats.getSemanticsData().tooltip, isEmpty);
+
+      await tester.tap(find.bySemanticsLabel('آمار'));
+      await tester.pump();
+      expect(selectedIndex, 2);
+
+      semantics.dispose();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -30,7 +30,6 @@ class ChartChip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: label,
       child: Material(
         color: selected
             ? active.withValues(alpha: 0.16)
