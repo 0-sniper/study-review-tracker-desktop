@@ -195,6 +195,33 @@ String faDurationPlain(num seconds) {
       : '${faNum(hours)}س';
 }
 
+/// The total of what a column of [faDuration] rows *prints*, not of the raw
+/// seconds behind them.
+///
+/// [faDuration] floors each part on its own, so adding the raw seconds can
+/// print a sum row that disagrees with the column above it (۴س ۳۰د + ۲س ۵۰د
+/// + ۱س ۵۲د + ۱س printing beside ۱۰س ۱۳د). Rounding each part the way its row
+/// prints it - seconds kept below an hour, dropped from an hour up - keeps
+/// the sum row adding up.
+String faDurationTotal(Iterable<num> parts) => rtl(faDurationTotalPlain(parts));
+
+/// [faDurationTotal] without the bidi wrapper, for tests and exports.
+String faDurationTotalPlain(Iterable<num> parts) {
+  var sum = 0;
+  for (final part in parts) {
+    final rounded = part.round();
+    sum += rounded < 3600 ? rounded : (rounded ~/ 60) * 60;
+  }
+  if (sum < 3600) return faDurationPlain(sum);
+
+  final hours = sum ~/ 3600;
+  final minutes = (sum % 3600) ~/ 60;
+  final seconds = sum % 60;
+  return '${faNum(hours)}س'
+      '${minutes > 0 ? ' ${faNum(minutes)}د' : ''}'
+      '${seconds > 0 ? ' ${faNum(seconds)}ث' : ''}';
+}
+
 /// `۱۸س ۲۶د · ۹۴ مرور`.
 String faStudySummary({required num totalSeconds, required int reviewCount}) {
   return rtl(
@@ -208,12 +235,10 @@ String faStudySummary({required num totalSeconds, required int reviewCount}) {
 /// Each fragment may already carry its own embedding ([faDate], [faTimeRange],
 /// [faDuration] do) - nesting an outer [rtl] run is safe and keeps the dot
 /// separators inside the Persian run instead of leaking into the LTR clock.
-String faDotJoin(List<String> parts) =>
-    rtl(parts.join(' $kMiddleDot '));
+String faDotJoin(List<String> parts) => rtl(parts.join(' $kMiddleDot '));
 
 /// `۰ دقیقه`, `۶۲ دقیقه`, `۱٬۴۳۳ دقیقه` - whole minutes, never seconds.
 ///
 /// Today/goal progress reads in the unit the goal is set in (minutes), so a
 /// running total never shows `۳۷۲۰ث` beside a `۲۵۰ دقیقه` goal.
-String faMinutes(num seconds) =>
-    '${faNum((seconds / 60).round())} دقیقه';
+String faMinutes(num seconds) => '${faNum((seconds / 60).round())} دقیقه';

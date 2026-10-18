@@ -65,12 +65,6 @@ class ChartColors {
   /// Selected and interactive chrome only - the range selector, the focused
   /// chip. Indigo must never appear inside a data visual.
   static const Color interactive = Color(0xFF4A55A2);
-
-  /// Month-day bars: royal blue on light, sky on dark. A second data hue
-  /// reserved for the month chart so it cannot collide with the teal
-  /// everywhere-else on the page.
-  static const Color monthBlue = Color(0xFF2563EB);
-  static const Color monthBlueDark = Color(0xFF3B82F6);
 }
 
 /// The page's neutral text ramp, by role rather than by "grey N".
@@ -125,7 +119,9 @@ Color lessonColor(int? lessonId) {
 Color onLessonColor(Color background) {
   double channel(int byte) {
     final s = byte / 255.0;
-    return s <= 0.03928 ? s / 12.92 : math.pow((s + 0.055) / 1.055, 2.4) as double;
+    return s <= 0.03928
+        ? s / 12.92
+        : math.pow((s + 0.055) / 1.055, 2.4) as double;
   }
 
   final luminance = 0.2126 * channel((background.r * 255).round()) +

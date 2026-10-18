@@ -163,6 +163,13 @@ class _StatisticsTabState extends State<StatisticsTab>
       now: widget.now,
     );
 
+    // The radar's time, and so the height it shares with the table: with no
+    // lesson time there is nothing to draw and each card keeps its own.
+    final radarSeconds = rangeStats.perLesson.fold<int>(
+      0,
+      (sum, lesson) => sum + lesson.totalSeconds,
+    );
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scrollbar(
@@ -300,12 +307,21 @@ class _StatisticsTabState extends State<StatisticsTab>
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 20, 24, 160),
                 child: _ChartPair(
+                  // The radar's content, stated to the pixel, plus the card's
+                  // own vertical chrome - so the table beside it can fill the
+                  // same box instead of stopping ~200px short.
+                  fixedHeight: radarSeconds <= 0
+                      ? null
+                      : _Card.verticalPadding +
+                          LessonRadarChart.contentHeightOf(context),
                   left: _Card(
+                    key: const Key('stats-radar-card'),
                     child: LessonRadarChart(
                       lessons: _radarLessons(rangeStats),
                     ),
                   ),
                   right: _Card(
+                    key: const Key('stats-lessons-card'),
                     child: _LessonTable(
                       lessons: rangeStats.perLesson,
                       onOpen: (lesson) => _openDetail(rangeStats, lesson),
@@ -378,7 +394,14 @@ class _HudDelegate extends SliverPersistentHeaderDelegate {
 /// already prints one, and a second header above it is what made the cards
 /// read as "title, then title".
 class _Card extends StatelessWidget {
-  const _Card({required this.child});
+  const _Card({super.key, required this.child});
+
+  /// The card's own vertical chrome, shared with the height a paired card is
+  /// given: two places measuring the same padding is how they drift apart.
+  static const double _padTop = 12;
+  static const double _padBottom = 14;
+  static const double _padSide = 14;
+  static const double verticalPadding = _padTop + _padBottom;
 
   final Widget child;
 
@@ -397,7 +420,8 @@ class _Card extends StatelessWidget {
         ),
       ),
       clipBehavior: Clip.antiAlias,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding:
+          const EdgeInsets.fromLTRB(_padSide, _padTop, _padSide, _padBottom),
       // No Flexible or Expanded here: the card lives in a sliver, so the
       // height is unbounded and a flex child would throw. Every child that
       // scrolls declares its own height.
@@ -563,16 +587,24 @@ class _AdviceRow extends StatelessWidget {
 
 /// Two charts side by side on a wide window, stacked on a narrow one.
 ///
-/// Each card takes its own height. The old fixed 320 clipped the hourly bars
-/// (whose header, chips and axis need more) and left the heatmap staring at
-/// 100px of dead space; `IntrinsicHeight` would force both to the taller one
-/// and put the same dead space back in the shorter card. Natural heights are
-/// the only option that neither crops a chart nor pads it.
+/// Natural heights are still the default: the old fixed 320 clipped the
+/// hourly bars and left the heatmap staring at 100px of dead space.
+///
+/// Where the two sides are meant to read as one block - the radar and the
+/// lesson table - the caller passes [fixedHeight], computed from the radar's
+/// own content rather than guessed. `IntrinsicHeight` cannot do this (every
+/// chart below sizes itself with a [LayoutBuilder], which has no intrinsic
+/// dimensions) and a bare stretch throws in the sliver's unbounded height,
+/// so the height is measured once and stated.
 class _ChartPair extends StatelessWidget {
-  const _ChartPair({required this.left, required this.right});
+  const _ChartPair({required this.left, required this.right, this.fixedHeight});
 
   final Widget left;
   final Widget right;
+
+  /// The height both cards take when they sit side by side, or null to let
+  /// each keep its natural height (the stacked layout, an empty radar).
+  final double? fixedHeight;
 
   /// Below this the two charts stop fitting side by side and reading as a pair.
   /// 880 is roughly 700px of content after the 300px sidebar - below that a
@@ -598,13 +630,23 @@ class _ChartPair extends StatelessWidget {
             children: [left, const SizedBox(height: _gap), right],
           );
         }
-        // Natural heights, deliberately: forcing equal heights needs either
-        // IntrinsicHeight (throws - every chart below measures itself with a
-        // LayoutBuilder, which cannot return intrinsic dimensions) or a bare
-        // stretch (forces an infinite height in this unbounded sliver and
-        // throws). The pairs narrow the gap structurally instead - bigger
-        // heatmap cells, 42px table rows - so neighbours read as kin, not
-        // twins.
+        final height = fixedHeight;
+        if (height != null) {
+          return SizedBox(
+            height: height,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: left),
+                const SizedBox(width: _gap),
+                Expanded(child: right),
+              ],
+            ),
+          );
+        }
+        // Natural heights where no shared height is known: a chart that
+        // measures itself cannot be stretched to a sibling's height without
+        // either cropping or padding it.
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -652,121 +694,135 @@ class _LessonTable extends StatelessWidget {
     final visible = lessons.length.clamp(0, _maxVisibleRows);
     // The body scrolls inside a fixed box: the card sits in a sliver, where
     // an Expanded list would be asked to fill an unbounded height.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('جزئیات درس‌ها', style: StatsType.chartTitle(context)),
-        const SizedBox(height: 2),
-        Text(
-          'روی هر ردیف بزنید تا روندش باز شود',
-          style: StatsType.micro(context),
-        ),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: Text('درس', style: StatsType.micro(context)),
-              ),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  'مرورها',
-                  style: StatsType.micro(context),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  'زمان',
-                  style: StatsType.micro(context),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  'سهم',
-                  style: StatsType.micro(context),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: Text(
-                  'آخرین مرور',
-                  style: StatsType.micro(context),
-                  textAlign: TextAlign.end,
-                ),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(
-          height: _rowHeight * visible + 4,
-          child: ListView.separated(
-            padding: EdgeInsets.zero,
-            itemCount: lessons.length,
-            separatorBuilder: (_, __) => Divider(
-              height: 1,
-              color: colors.outlineVariant.withValues(alpha: 0.5),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // A bounded height means the pair handed this card a shared height:
+        // the spare space goes above the total row, so it sits on the card's
+        // floor instead of the table stopping short of it.
+        final bounded = constraints.hasBoundedHeight;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            Text('جزئیات درس‌ها', style: StatsType.chartTitle(context)),
+            const SizedBox(height: 2),
+            Text(
+              'روی هر ردیف بزنید تا روندش باز شود',
+              style: StatsType.micro(context),
             ),
-            itemBuilder: (context, index) {
-              final lesson = lessons[index];
-              return _TableRow(
-                lesson: lesson,
-                sharePercent: percents[index],
-                onOpen: onOpen == null ? null : () => onOpen!(lesson),
-              );
-            },
-          ),
-        ),
-        Divider(height: 1, color: colors.outlineVariant),
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: Text('مجموع', style: StatsType.label(context)),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Text('درس', style: StatsType.micro(context)),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      'مرورها',
+                      style: StatsType.micro(context),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      'زمان',
+                      style: StatsType.micro(context),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      'سهم',
+                      style: StatsType.micro(context),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      'آخرین مرور',
+                      style: StatsType.micro(context),
+                      textAlign: TextAlign.end,
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  faNum(totalReviews),
-                  style: StatsType.label(context),
-                  textAlign: TextAlign.center,
+            ),
+            SizedBox(
+              height: _rowHeight * visible + 4,
+              child: ListView.separated(
+                padding: EdgeInsets.zero,
+                itemCount: lessons.length,
+                separatorBuilder: (_, __) => Divider(
+                  height: 1,
+                  color: colors.outlineVariant.withValues(alpha: 0.5),
                 ),
+                itemBuilder: (context, index) {
+                  final lesson = lessons[index];
+                  return _TableRow(
+                    lesson: lesson,
+                    sharePercent: percents[index],
+                    onOpen: onOpen == null ? null : () => onOpen!(lesson),
+                  );
+                },
               ),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  faDuration(total),
-                  style: StatsType.label(context),
-                  textAlign: TextAlign.center,
-                ),
+            ),
+            if (bounded) const Spacer(),
+            Divider(height: 1, color: colors.outlineVariant),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                key: const Key('stats-lessons-total'),
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Text('مجموع', style: StatsType.label(context)),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      faNum(totalReviews),
+                      style: StatsType.label(context),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      // The sum of the rows as printed, not of their raw seconds:
+                      // the reader must be able to add the column up.
+                      faDurationTotal([
+                        for (final lesson in lessons) lesson.totalSeconds,
+                      ]),
+                      style: StatsType.label(context),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  // The checksum: the column above adds up to exactly 100 because
+                  // every share comes from [largestRemainderPercents].
+                  Expanded(
+                    flex: 2,
+                    child: total > 0
+                        ? Text(
+                            faPercent(100),
+                            style: StatsType.label(context),
+                            textAlign: TextAlign.center,
+                          )
+                        : const SizedBox(),
+                  ),
+                  const Expanded(flex: 3, child: SizedBox()),
+                ],
               ),
-              // The checksum: the column above adds up to exactly 100 because
-              // every share comes from [largestRemainderPercents].
-              Expanded(
-                flex: 2,
-                child: total > 0
-                    ? Text(
-                        faPercent(100),
-                        style: StatsType.label(context),
-                        textAlign: TextAlign.center,
-                      )
-                    : const SizedBox(),
-              ),
-              const Expanded(flex: 3, child: SizedBox()),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -899,7 +955,12 @@ class _NumbersBand extends StatelessWidget {
     final number = StatTile(
       role: StatRole.total,
       label: 'کل زمان مطالعه',
-      value: faDuration(rangeStats.totalSeconds),
+      // The same figure the table's sum row prints, from the same per-lesson
+      // rows: a headline that disagrees with the column below it is the bug
+      // this page already had once.
+      value: faDurationTotal([
+        for (final lesson in rangeStats.perLesson) lesson.totalSeconds,
+      ]),
       // The window is stated on the number itself, so the page does not need
       // a footnote explaining that the bare figures follow the chosen range.
       // The model's line doubles as the empty state.

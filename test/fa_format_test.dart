@@ -62,6 +62,42 @@ void main() {
     expect(faDuration(786), rtl(faDurationPlain(786)));
   });
 
+  group('faDurationTotal', () {
+    // The total is the sum of what the rows print, not of the seconds behind
+    // them: a table whose column adds up to a different figure than its sum
+    // row reads as broken.
+    test('adds the printed rows, including the documented drift', () {
+      expect(
+        faDurationTotalPlain([16215, 10215, 6735, 3615]),
+        '۱۰س ۱۲د',
+      );
+    });
+
+    test('two half-hours print as one hour and one minute', () {
+      expect(faDurationTotalPlain([1830, 1830]), '۱س ۱د');
+    });
+
+    test('keeps seconds a short row shows below the hour branch', () {
+      // 3599 prints as ۵۹د ۵۹ث and 3600 as ۱س, so the total keeps seconds.
+      expect(faDurationTotalPlain([3599, 3600]), '۱س ۵۹د ۵۹ث');
+    });
+
+    test('omits a zero minutes part', () {
+      expect(faDurationTotalPlain([45, 3600]), '۱س ۴۵ث');
+    });
+
+    test('an empty list is zero seconds', () {
+      expect(faDurationTotalPlain([]), '۰ث');
+    });
+
+    test('faDurationTotal wraps the plain form in an RTL bidi run', () {
+      expect(
+        faDurationTotal([16215, 10215, 6735, 3615]),
+        rtl(faDurationTotalPlain([16215, 10215, 6735, 3615])),
+      );
+    });
+  });
+
   test(
     'faStudySummary combines duration and review count under one RTL run',
     () {

@@ -8,9 +8,10 @@ import 'stats_type.dart';
 /// Month-to-date days as horizontal bars, the 1st at the top and today at
 /// the bottom.
 ///
-/// Blue month bars (royal blue on light, sky on dark) with a faint dashed
-/// value grid behind the tracks. Today reads amber - the app's "right now"
-/// accent. Hovering a row lifts it to full strength while the rest step
+/// Teal month bars - the same [ChartColors.teal] the week bars draw with, so
+/// one chart is not the odd colour out on a page of study data - over a faint
+/// dashed value grid behind the tracks. Today reads amber - the app's "right
+/// now" accent. Hovering a row lifts it to full strength while the rest step
 /// back. Row heights stay tight (11px bar, 4px gap) so a 31-day month costs
 /// no dead space.
 class MonthlyBarsChart extends StatefulWidget {
@@ -35,9 +36,6 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final blue = Theme.of(context).brightness == Brightness.dark
-        ? ChartColors.monthBlueDark
-        : ChartColors.monthBlue;
     final values = widget.dailyMinutes;
     var maxValue = 0.0;
     for (final value in values) {
@@ -90,10 +88,9 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                   faNum(i + 1),
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     fontSize: 11,
-                                    fontWeight:
-                                        i == values.length - 1
-                                            ? FontWeight.w800
-                                            : null,
+                                    fontWeight: i == values.length - 1
+                                        ? FontWeight.w800
+                                        : null,
                                     color: i == values.length - 1
                                         ? ChartColors.amber
                                         : colors.onSurfaceVariant,
@@ -116,8 +113,7 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                           for (var i = 0; i < values.length; i++)
                             Padding(
                               padding: EdgeInsets.only(
-                                bottom:
-                                    i == values.length - 1 ? 0 : _rowGap,
+                                bottom: i == values.length - 1 ? 0 : _rowGap,
                               ),
                               // The value at the bar's end, not just in the
                               // tooltip: without an axis the lengths are
@@ -130,15 +126,14 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                     width: 40,
                                     child: Text(
                                       faNum(values[i].round()),
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color:
-                                                i == values.length - 1
-                                                    ? ChartColors.amber
-                                                    : colors.onSurfaceVariant,
-                                          ),
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: i == values.length - 1
+                                            ? ChartColors.amber
+                                            : colors.onSurfaceVariant,
+                                      ),
                                       textAlign: TextAlign.start,
                                     ),
                                   ),
@@ -147,7 +142,6 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                     child: _MonthRow(
                                       minutes: values[i],
                                       maxValue: maxValue,
-                                      blue: blue,
                                       isToday: i == values.length - 1,
                                       dimmed: _hot != null && _hot != i,
                                       tooltip: faDotJoin([
@@ -156,10 +150,8 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                           (values[i] * 60).round(),
                                         ),
                                       ]),
-                                      onEnter: () =>
-                                          setState(() => _hot = i),
-                                      onExit: () =>
-                                          setState(() => _hot = null),
+                                      onEnter: () => setState(() => _hot = i),
+                                      onExit: () => setState(() => _hot = null),
                                     ),
                                   ),
                                 ],
@@ -171,8 +163,8 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                         child: IgnorePointer(
                           child: CustomPaint(
                             painter: _ValueGrid(
-                              color: colors.outlineVariant
-                                  .withValues(alpha: 0.55),
+                              color:
+                                  colors.outlineVariant.withValues(alpha: 0.55),
                             ),
                           ),
                         ),
@@ -193,7 +185,6 @@ class _MonthRow extends StatelessWidget {
   const _MonthRow({
     required this.minutes,
     required this.maxValue,
-    required this.blue,
     required this.isToday,
     required this.dimmed,
     required this.tooltip,
@@ -203,7 +194,6 @@ class _MonthRow extends StatelessWidget {
 
   final double minutes;
   final double maxValue;
-  final Color blue;
   final bool isToday;
   final bool dimmed;
   final String tooltip;
@@ -212,11 +202,9 @@ class _MonthRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = isToday ? ChartColors.amber : blue;
+    final base = isToday ? ChartColors.amber : ChartColors.teal;
     final strength = dimmed ? 0.40 : 1.0;
-    final fraction = maxValue <= 0
-        ? 0.0
-        : (minutes / maxValue).clamp(0.0, 1.0);
+    final fraction = maxValue <= 0 ? 0.0 : (minutes / maxValue).clamp(0.0, 1.0);
     return Tooltip(
       message: tooltip,
       waitDuration: const Duration(milliseconds: 250),

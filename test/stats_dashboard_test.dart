@@ -749,6 +749,88 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the three sums say what the columns show', (tester) async {
+      // The documented drift: each row prints its own rounded duration
+      // (۴س ۳۰د + ۲س ۵۰د + ۱س ۵۲د + ۱س = ۱۰س ۱۲د) while the raw seconds add
+      // to ۱۰س ۱۳د. Every total on the page must agree with the column above
+      // it, so the reader can add the rows up and land on the sum.
+      const seconds = [16215, 10215, 6735, 3615];
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatisticsTab(
+              stats: stats,
+              dailyActivity: const [],
+              sessionDigests: [
+                for (var i = 0; i < seconds.length; i++)
+                  SessionDigest(
+                    lessonId: i + 1,
+                    startedAt: today.subtract(Duration(hours: i + 1)),
+                    durationSeconds: seconds[i],
+                  ),
+              ],
+              lessons: [
+                for (var i = 0; i < seconds.length; i++)
+                  Lesson(
+                    lessonId: i + 1,
+                    name: 'درس ${faNum(i + 1)}',
+                    createdAt: '2026-01-01T00:00:00Z',
+                  ),
+              ],
+              insights: insights,
+              dailyGoalMinutes: 250,
+              now: today,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // The band's window total.
+      await tester.scrollUntilVisible(
+        find.byType(StatTile),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final band = tester.widget<StatTile>(
+        find.byWidgetPredicate(
+          (widget) => widget is StatTile && widget.label == 'کل زمان مطالعه',
+        ),
+      );
+      expect(band.value, contains('۱۰س ۱۲د'));
+
+      // The radar header and the table's total row, further down.
+      await tester.scrollUntilVisible(
+        find.text('جزئیات درس‌ها'),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(LessonRadarChart),
+          matching: find.textContaining('۱۰س ۱۲د'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats-lessons-total')),
+          matching: find.textContaining('۱۰س ۱۲د'),
+        ),
+        findsOneWidget,
+      );
+
+      // Nothing anywhere prints the raw sum, and the rows keep their own
+      // printed values so the column still adds up to the total.
+      expect(find.textContaining('۱۰س ۱۳د'), findsNothing);
+      for (final row in ['۴س ۳۰د', '۲س ۵۰د', '۱س ۵۲د']) {
+        expect(find.textContaining(row), findsOneWidget, reason: row);
+      }
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the allocation band comes last, the total above the radar', (
       tester,
     ) async {
@@ -801,6 +883,168 @@ void main() {
       expect(find.byType(SliverMainAxisGroup), findsNothing);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  group('the radar and the table line up', () {
+    /// Pumps the page, optionally with its own lessons and sessions.
+    Future<void> pumpPage(
+      WidgetTester tester, {
+      Size? size = const Size(1400, 900),
+      OverallStats overallStats = stats,
+      List<Lesson>? lessonList,
+      List<SessionDigest>? digests,
+    }) async {
+      if (size != null) {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatisticsTab(
+              stats: overallStats,
+              dailyActivity: const [],
+              sessionDigests: digests ?? digestsAt(today),
+              lessons: lessonList ?? lessons,
+              insights: insights,
+              dailyGoalMinutes: 250,
+              now: today,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> scrollToPair(WidgetTester tester) async {
+      await tester.scrollUntilVisible(
+        find.byType(LessonRadarChart),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    double heightOf(WidgetTester tester, String key) =>
+        tester.getSize(find.byKey(Key(key))).height;
+
+    for (final size in [const Size(1400, 900), const Size(1366, 720)]) {
+      testWidgets('the pair is one height at ${size.width}x${size.height}', (
+        tester,
+      ) async {
+        await pumpPage(tester, size: size);
+        await scrollToPair(tester);
+
+        // One height divided between them: the table used to stop ~120px
+        // short of the radar, so the pair read as two unrelated cards.
+        expect(
+          heightOf(tester, 'stats-radar-card'),
+          heightOf(tester, 'stats-lessons-card'),
+        );
+        // Neither side is clipped to get there.
+        expect(find.text('نقشه زمانی درس‌ها'), findsOneWidget);
+        expect(find.text('جزئیات درس‌ها'), findsOneWidget);
+        expect(
+          find.textContaining('سهم هر درس از کل زمان مطالعه'),
+          findsOneWidget,
+        );
+        expect(find.text('مجموع'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('fifteen lessons keep the pair level, chips in one row', (
+      tester,
+    ) async {
+      final many = [
+        for (var i = 1; i <= 15; i++)
+          Lesson(
+            lessonId: i,
+            name: 'درس شمارهٔ ${faNum(i)}',
+            createdAt: '2026-01-01T00:00:00Z',
+          ),
+      ];
+      final manyDigests = [
+        for (var i = 1; i <= 15; i++)
+          SessionDigest(
+            lessonId: i,
+            startedAt: today.subtract(Duration(hours: i)),
+            durationSeconds: 600 + i * 60,
+          ),
+      ];
+      await pumpPage(tester, lessonList: many, digests: manyDigests);
+      await scrollToPair(tester);
+
+      // A second chip line would push the radar past the table's height.
+      expect(
+        heightOf(tester, 'stats-radar-card'),
+        heightOf(tester, 'stats-lessons-card'),
+      );
+
+      final strip = find.descendant(
+        of: find.byType(LessonRadarChart),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(strip, findsOneWidget);
+      await tester.ensureVisible(strip);
+      await tester.pump(const Duration(milliseconds: 400));
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: strip, matching: find.byType(Scrollable)),
+          )
+          .position;
+      expect(position.maxScrollExtent, greaterThan(0));
+      // RTL: the strip starts at its right edge, so the gesture that walks
+      // toward the later chips pulls the content to the right.
+      await tester.drag(strip, const Offset(250, 0));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(position.pixels, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a narrow window keeps today\'s stacked pair', (tester) async {
+      await pumpPage(tester, size: const Size(880, 800));
+      await scrollToPair(tester);
+
+      expect(find.byKey(const Key('stats-radar-card')), findsOneWidget);
+      expect(find.byKey(const Key('stats-lessons-card')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a window with no lesson time imposes no height', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        overallStats: emptyStats,
+        digests: const [],
+      );
+      await scrollToPair(tester);
+
+      expect(find.byKey(const Key('stats-radar-card')), findsOneWidget);
+      expect(find.byKey(const Key('stats-lessons-card')), findsOneWidget);
+      expect(find.text('هنوز زمانی ثبت نشده است'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final scale in [1.25, 1.5]) {
+      testWidgets('the pair stays level at ${(scale * 100).round()}%', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = scale;
+        tester.view.physicalSize = const Size(1920, 1080);
+        addTearDown(tester.view.reset);
+
+        await pumpPage(tester, size: null);
+        await scrollToPair(tester);
+
+        expect(
+          heightOf(tester, 'stats-radar-card'),
+          heightOf(tester, 'stats-lessons-card'),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('numbers band copy', () {

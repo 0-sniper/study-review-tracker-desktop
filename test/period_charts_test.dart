@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/core/formatting/fa_format.dart';
+import 'package:study_review_tracker/theme/app_theme.dart';
 import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
 
@@ -10,6 +12,34 @@ Widget _card(Widget child) => MaterialApp(
         ),
       ),
     );
+
+/// The two stops of a day's bar fill, read off the painted container rather
+/// than off a constant - the assertion is about what the row actually draws.
+List<Color> _barFill(WidgetTester tester, int day) {
+  final row = find.byWidgetPredicate(
+    // The message is bidi-wrapped, so match the day clause inside it; the
+    // trailing separator rules out «روز ۱» matching «روز ۱۰».
+    (widget) =>
+        widget is Tooltip &&
+        (widget.message ?? '').contains('روز ${faNum(day)} ·'),
+  );
+  expect(row, findsOneWidget, reason: 'day $day row');
+  final fill = find.descendant(
+    of: row,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Container &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration! as BoxDecoration).gradient != null,
+    ),
+  );
+  expect(fill, findsOneWidget, reason: 'day $day filled bar');
+  final decoration =
+      tester.widget<Container>(fill).decoration! as BoxDecoration;
+  return (decoration.gradient! as LinearGradient).colors;
+}
+
+Color _opaque(Color color) => color.withValues(alpha: 1);
 
 void main() {
   testWidgets('week chart shows elapsed days with values, no future slots', (
@@ -68,6 +98,27 @@ void main() {
     expect(find.text('۳۰'), findsOneWidget);
     expect(find.text('۷'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('month bars wear the page teal, and today keeps amber', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _card(const MonthlyBarsChart(dailyMinutes: [10, 20, 30, 7, 20])),
+    );
+    await tester.pumpAndSettle();
+
+    // The month chart is study data like the week and hour charts, so it
+    // draws in the same teal. Royal blue made one chart the odd one out.
+    for (final colors in [_barFill(tester, 1), _barFill(tester, 3)]) {
+      expect(_opaque(colors.first), ChartColors.teal);
+      expect(_opaque(colors.last), ChartColors.teal);
+    }
+
+    // "Right now" stays amber, in the bar and in its day number.
+    final today = _barFill(tester, 5);
+    expect(_opaque(today.first), ChartColors.amber);
+    expect(_opaque(today.last), ChartColors.amber);
   });
 
   testWidgets('month chart survives an empty month', (tester) async {

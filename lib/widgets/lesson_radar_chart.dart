@@ -22,6 +22,77 @@ class LessonRadarChart extends StatefulWidget {
 
   final List<LessonStats> lessons;
 
+  /// The canvas is a stated height, so the whole card can be measured before
+  /// it is laid out and the pair beside it can share that height.
+  static const double _canvasHeight = 300;
+  static const double _titleGap = 2;
+  static const double _headerGap = 8;
+  static const double _chipsGap = 10;
+
+  /// A chip's own chrome: 6px above and below the label, plus its 1px border.
+  static const double _chipChrome = 14;
+
+  /// Sub-pixel measurement never lands exactly on the painted height; two
+  /// pixels of slack is cheaper than a one-pixel overflow stripe.
+  static const double _roundingSlack = 2;
+
+  static double _lineHeight(
+    TextStyle? style,
+    String text,
+    TextScaler scaler,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.rtl,
+      textScaler: scaler,
+    )..layout();
+    return painter.height;
+  }
+
+  /// One chip's height at [scaler] - the bar is a single line of them.
+  static double _chipHeight(ThemeData theme, TextScaler scaler) =>
+      _lineHeight(
+        theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w800),
+        'م',
+        scaler,
+      ) +
+      _chipChrome;
+
+  /// The exact height of this card's content at the current text scale.
+  ///
+  /// The chart pair gives both cards one computed height so the sides line
+  /// up; a guessed constant would either clip the canvas or pad the table,
+  /// and `IntrinsicHeight` cannot measure a chart that sizes itself with a
+  /// [LayoutBuilder]. Every line here is measured with the real [TextScaler],
+  /// so 125% and 150% scaling stay tall enough instead of overflowing.
+  static double contentHeightOf(BuildContext context) {
+    final theme = Theme.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final title = _lineHeight(
+      theme.textTheme.titleMedium,
+      'نقشه زمانی درس‌ها',
+      scaler,
+    );
+    final subtitle = _lineHeight(
+      theme.textTheme.bodySmall,
+      'سهم هر درس از کل زمان مطالعه',
+      scaler,
+    );
+    // The window total sits beside them at headline size and can win the row.
+    final total = _lineHeight(
+      theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+      '۰س',
+      scaler,
+    );
+    final header = math.max(title + _titleGap + subtitle, total);
+    return header +
+        _headerGap +
+        _canvasHeight +
+        _chipsGap +
+        _chipHeight(theme, scaler) +
+        _roundingSlack;
+  }
+
   @override
   State<LessonRadarChart> createState() => _LessonRadarChartState();
 }
@@ -299,10 +370,9 @@ class _LessonRadarChartState extends State<LessonRadarChart>
 
     // One aggregate spoke instead of a fourteenth sliver: the shape stays
     // readable when a user has twenty lessons.
-    final overflow =
-        ordered.length <= _maxSpokes
-            ? const <LessonStats>[]
-            : ordered.skip(_maxSpokes).toList();
+    final overflow = ordered.length <= _maxSpokes
+        ? const <LessonStats>[]
+        : ordered.skip(_maxSpokes).toList();
     final shown = ordered.take(_maxSpokes).toList();
     final seconds = [
       for (final lesson in shown) lesson.totalSeconds,
@@ -397,9 +467,16 @@ class _LessonRadarChartState extends State<LessonRadarChart>
                 // The window total lives here, next to the title - not
                 // painted over the polygon fill, where it fought the teal
                 // for contrast and duplicated the table's own total row.
+                //
+                // Summed from the per-lesson rows, not from the spokes: the
+                // «سایر درس‌ها» spoke folds several lessons into one, and a
+                // folded part rounds once where the rows round apart. The
+                // header has to print the table's own total.
                 if (spokes.isNotEmpty && total > 0)
                   Text(
-                    faDurationPlain(total),
+                    faDurationTotalPlain([
+                      for (final lesson in widget.lessons) lesson.totalSeconds,
+                    ]),
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -419,11 +496,14 @@ class _LessonRadarChartState extends State<LessonRadarChart>
               )
             else
               SizedBox(
-                height: 300,
+                height: LessonRadarChart._canvasHeight,
                 child: RepaintBoundary(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final size = Size(constraints.maxWidth, 300);
+                      final size = Size(
+                        constraints.maxWidth,
+                        LessonRadarChart._canvasHeight,
+                      );
                       final radius =
                           (math.min(size.width, size.height) / 2 - 30).clamp(
                         0.0,
@@ -476,22 +556,31 @@ class _LessonRadarChartState extends State<LessonRadarChart>
                   ),
                 ),
               ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var i = 0; i < spokes.length; i++)
-                  ChartChip(
-                    label: spokes[i].name,
-                    dot: spokes[i].color,
-                    activeColor: spokes[i].color,
-                    selected: _selected == i,
-                    onTap: () => setState(() {
-                      _selected = _selected == i ? null : i;
-                    }),
-                  ),
-              ],
+            const SizedBox(height: LessonRadarChart._chipsGap),
+            // One scrolling line, not a Wrap: a second chip line grew the
+            // card with every lesson added, which is what kept this card and
+            // the table beside it at different heights.
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < spokes.length; i++)
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        end: i == spokes.length - 1 ? 0 : 8,
+                      ),
+                      child: ChartChip(
+                        label: spokes[i].name,
+                        dot: spokes[i].color,
+                        activeColor: spokes[i].color,
+                        selected: _selected == i,
+                        onTap: () => setState(() {
+                          _selected = _selected == i ? null : i;
+                        }),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ],
         ),

@@ -675,19 +675,26 @@ class _HomeScreenState extends State<HomeScreen>
   Widget _buildSidebar(BuildContext sidebarContext, {required bool inDrawer}) {
     return ValueListenableBuilder<bool>(
       valueListenable: _activeReviewViewModel.interactionLocked,
-      builder: (context, locked, _) => LessonSidebar(
-        lessons: _appViewModel.lessons,
-        statsByLessonId: _appViewModel.statsByLessonId,
-        selectedLessonId: _appViewModel.selectedLessonId,
-        enabled: !locked,
-        onSelect: (id) {
-          _appViewModel.selectLesson(id);
-          if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
-        },
-        onAdd: () {
-          if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
-          _addLesson();
-        },
+      // The highlight follows the tab: the selection scopes the review tab
+      // only, so it is shown there and nowhere else. Listening to the tab
+      // controller keeps the sidebar honest while the tab animates.
+      builder: (context, locked, _) => ListenableBuilder(
+        listenable: _tabController,
+        builder: (context, _) => LessonSidebar(
+          lessons: _appViewModel.lessons,
+          statsByLessonId: _appViewModel.statsByLessonId,
+          selectedLessonId: _appViewModel.selectedLessonId,
+          selectionActive: _tabController.index == 0,
+          enabled: !locked,
+          onSelect: (id) {
+            _appViewModel.selectLesson(id);
+            if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
+          },
+          onAdd: () {
+            if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
+            _addLesson();
+          },
+        ),
       ),
     );
   }

@@ -1,48 +1,50 @@
 # AGENTS.md — Study Review Tracker
 
-## این پروژه چیست و با چه فناوری ساخته شده
+## What this project is and what it is built with
 
-اپلیکیشن **دسکتاپ** (نه وب) برای ثبت و مرور جلسات مطالعه. رابط کاربری **فارسی و RTL** است،
-داده‌ها به‌صورت محلی در **SQLite** نگهداری می‌شوند و **Firebase** فقط برای همگام‌سازی
-اختیاری به کار می‌رود.
+A **desktop** application (not web) for recording and reviewing study sessions. The UI is
+**Persian and RTL**, data is kept locally in **SQLite**, and **Firebase** is used only for
+optional sync.
 
-**فناوری: Flutter دسکتاپ (Windows-first)، رندرشده به‌صورت نیتیو — نه پوستهٔ وب.**
+**Technology: Flutter desktop (Windows-first), rendered natively — not a web shell.**
 
-- `windows/runner/main.cpp` یک میزبان Win32 است که موتور Flutter را جاسازی می‌کند
-  (`FlutterWindow`، `flutter_windows.dll`). این یک رندرکنندهٔ نیتیو است، نه WebView.
-- **نه Electron، نه Tauri، نه Neutralino.** بنابراین **playwright برای این پروژه به کار نمی‌آید** و
-  نباید برای تست آن به کار رود. ابزار درست برای بازرسی رابط کاربری، `cua-driver` است (بخش تست بصری).
-- پلتفرم‌های دیگر (`linux/`, `macos/`, `android/`) در ریشه هستند ولی هدف اصلی Windows است.
-- نسخه: `pubspec.yaml` → `1.5.31+51`، constraint ‏`sdk: ">=3.3.0 <4.0.0"`، Flutter stable.
+- `windows/runner/main.cpp` is a Win32 host that embeds the Flutter engine
+  (`FlutterWindow`, `flutter_windows.dll`). This is a native renderer, not a WebView.
+- **Not Electron, not Tauri, not Neutralino.** Therefore **playwright does not apply to this
+  project** and must not be used to test it. The right tool for UI inspection is `cua-driver`
+  (see the visual-testing section).
+- The other platforms (`linux/`, `macos/`, `android/`) are at the root, but Windows is the
+  primary target.
+- Version: `pubspec.yaml` → `1.5.31+51`, constraint `sdk: ">=3.3.0 <4.0.0"`, Flutter stable.
 
-## دستورهای واقعی build / run / test
+## The real build / run / test commands
 
 ```bash
 flutter pub get
-dart format --output=none .        # CI این را gate می‌کند
-flutter analyze --no-fatal-infos  # دقیقاً همان چیزی که CI اجرا می‌کند
-flutter test                       # ۳۶ فایل تست، ۳۶۵ تست
+dart format --output=none .        # what CI gates on
+flutter analyze --no-fatal-infos  # exactly what CI runs
+flutter test                       # 56 test files, 570 tests
 flutter test --coverage
 ```
 
-برای تست یک فایل یا یک تست خاص (سریع‌ترین رفت‌وبرگشت در این پروژه):
+To test one file or one specific test (the fastest loop in this project):
 
 ```bash
 flutter test test/stats_dashboard_test.dart
 flutter test test/stats_dashboard_test.dart --plain-name "the numbers band is the window total and nothing else"
 ```
 
-### build روی این ماشین **کار نمی‌کند** — نباید تلاش شود
+### Building on this machine **does not work** — do not try it
 
-این دستگاه **Visual Studio C++ workload ندارد**، پس هم `flutter build windows --release` و هم
-`flutter run -d windows` با خطای زیر شکست می‌خورند:
+This machine **has no Visual Studio C++ workload**, so both `flutter build windows --release`
+and `flutter run -d windows` fail with:
 
 ```
 Unable to find suitable Visual Studio toolchain. Please run `flutter doctor` for more details.
 flutter doctor  →  [X] Visual Studio - develop Windows apps
 ```
 
-**راه واقعی build و اجرا: GitHub Actions.**
+**The real way to build and run: GitHub Actions.**
 
 ```bash
 git push origin main
@@ -50,160 +52,174 @@ gh workflow run build-windows.yml --ref main -f build_android=false
 gh run list --limit 3
 ```
 
-workflow هر build موفق را در یک release جدا با تگ `v<version>-<short-sha>` منتشر می‌کند و
-`StudyReviewTracker-Windows-x64.zip` می‌سازد. آخرین build موفق: run `37186743589`
-(commit `808f9e1`، تگ `v1.5.31-51-808f9e1`).
+Each successful build is published as its own release tagged `v<version>-<short-sha>` and
+produces `StudyReviewTracker-Windows-x64.zip`. Latest successful build: run `38999598726`
+(commit `c4aaa2e`, tag `v1.5.31-51-c4aaa2e`).
 
-- remote: `https://github.com/Alireza-Honarvar/study-review-tracker-desktop.git` (شاخهٔ اصلی `main`).
-- `ci.yml` روی هر push به `main` اجرا می‌شود (format + analyze + test + coverage) و یک
-  assertion جدا برای permissionهای Android دارد.
-- `build-windows.yml` فقط با تگ نسخه یا dispatch دستی اجرا می‌شود.
+- remote: `https://github.com/Alireza-Honarvar/study-review-tracker-desktop.git` (main branch `main`).
+- `ci.yml` runs on every push to `main` (format + analyze + test + coverage) and has a separate
+  assertion for Android permissions.
+- `build-windows.yml` runs only on a version tag or a manual dispatch.
 
-### محل فعلی سورس روی این ماشین
+### Current source location on this machine
 
-- سورس در `C:\Users\Administrator\Desktop\New folder\analysis\study-review-tracker-source`
-  نگهداری می‌شود و `.git` دارد. نسخهٔ `1.5.31+51` / commit `808f9e1`.
-- پوشهٔ محلی `%TEMP%\opencode\srt-desktop` کپی کاری بود و **موقتی** است؛ منبع حقیقت نیست.
-- پوشه‌های `build/` و `.dart_tool/` در سورس نگهداری نمی‌شوند؛ با `flutter pub get` بازسازی می‌شوند.
-  پس از تغییر محلی، `flutter pub get` را قبل از `flutter test` اجرا کنید.
+- The source is kept at `C:\Users\Administrator\Desktop\New folder\analysis\study-review-tracker-source`
+  and has `.git`. Version `1.5.31+51` / commit `ffbdaed`.
+- The local folder `%TEMP%\opencode\srt-desktop` was a working copy and is **temporary**; it is
+  not the source of truth.
+- `build/` and `.dart_tool/` are not kept in the source; `flutter pub get` recreates them.
+  After a local change, run `flutter pub get` before `flutter test`.
 
-## نسخهٔ نصب‌شده و محل دادهٔ واقعی
+## Installed version and real data locations
 
-- نصب فعال روی این ماشین: `D:\software\Study\StudyReviewTracker.exe`
-  (بستهٔ release شامل `flutter_windows.dll`، پلاگین‌ها و پوشهٔ `data/`).
-  SHA-256 نسخهٔ `v1.5.31-51-808f9e1`:
+- Active install on this machine: `D:\software\Study\StudyReviewTracker.exe`
+  (the release bundle contains `flutter_windows.dll`, the plugins, and a `data/` folder).
+  SHA-256 of `v1.5.31-51-808f9e1`:
   `1CD5F729C5390BBD39D66DC6671A805BF7A8360D80757047B4E86A6C66FDED0F`
-  (اندازهٔ asset: `23313968` بایت). برای تأیید اینکه exe نصب‌شده همان سورس است، همین hash را
-  با `Get-FileHash -LiteralPath $exe -Algorithm SHA256` مقایسه کنید.
-- دیتابیس زندهٔ کاربر:
+  (asset size: `23313968` bytes). To verify that the installed exe matches this source, compare
+  that hash with `Get-FileHash -LiteralPath $exe -Algorithm SHA256`.
+- The user's live database:
   `C:\Users\Administrator\AppData\Roaming\Study Review Tracker\Study Review Tracker\study_tracker.db`
-  (نام فایل و نسخهٔ schema از `AppConfig`: `study_tracker.db`, `dbVersion = 9`؛ مسیر از
-  `getAppDatabasePath` می‌آید، نه از کنار exe).
-- عنوان پنجره از Dart ست می‌شود (`main.dart:136` → «ردیاب مرور مطالعه») و بر عنوان
-  `L"Study Review Tracker"` در `main.cpp` غلبه می‌کند. هنگام جست‌وجوی پنجره با دنبالهٔ فارسی
-  بگردید، نه انگلیسی.
+  (file name and schema version come from `AppConfig`: `study_tracker.db`, `dbVersion = 9`; the
+  path comes from `getAppDatabasePath`, not from beside the exe).
+- The window title is set from Dart (`main.dart:136` → «ردیاب مرور مطالعه») and overrides
+  `L"Study Review Tracker"` in `main.cpp`. When searching for the window, search by the Persian
+  string, not the English one.
 
-## قراردادهایی که از کد موجود استخراج شده
+## Conventions extracted from the existing code
 
-1. **آنalyzer کل کد را type-check نمی‌کند.** به همین دلیل `test/entry_points_compile_test.dart`
-   وجود دارد و هر entry point را import می‌کند. **هر فایل widget/service جدیدی که entry point
-   است باید به فهرست import همان تست اضافه شود**، وگرنه شکستش تا اولین build واقعی پنهان می‌ماند.
-2. **`analysis_options.yaml` سخت‌گیر است**: `strict-casts: true`، و lintهای فعال
-   `unawaited_futures`، `prefer_const_constructors`، `prefer_const_constructors_in_immutables`،
-   `require_trailing_commas`. یعنی trailing comma و const اجباری‌اند.
-   `analysis_options` مسیرهای `build/`, `windows/`, `macos/`, `linux/`, `android/`, `web/` را
-   exclude کرده — کد نیتیو آنجا **هیچ‌وقت** توسط analyze پوشش داده نمی‌شود.
-3. **Semantics بخشی از رابط کاربری است، نه تزئین.** کل کنترل‌های قابل کلیک `Semantics` دارند و
-   از درخت accessibility قابل هدف‌گیری‌اند (بخش بعد). هنگام افزودن کنترل جدید، برچسب فارسی و
-   معنادار بدهید؛ تست‌های داشبورد به متن‌های قابل مشاهده وابسته‌اند.
-4. **ارقام فارسی**: همهٔ اعداد نمایشی از `core/formatting/fa_format.dart` می‌آیند. تست‌ها بررسی
-   می‌کنند که ارقام لاتین نشت نکنند. تقویم و ماه‌ها **جلالی** (`core/formatting/jalali.dart`).
-5. **آمار همیشه همهٔ جلسات فعال را حساب می‌کند**، صرف‌نظر از `counts_as_review`. آن ستون فقط تعیین
-   می‌کند جلسه وارد صف مرور بشود یا نه (کارت‌ها، heatmap و نمودار روند از آن مستقل‌اند).
-6. **کوئری‌های آمار از پیش‌شرط مشترک `ReviewRepository._activeSessions` استفاده می‌کنند** که هم
-   `review_sessions.deleted_at` و هم `lessons.deleted_at` را چک می‌کند. هر کوئری جدید آماری باید
-   از همان استفاده کند، وگرنه حذف درس دوباره از کارت‌ها/heatmap جدا می‌افتد و تاریخچه را ترک می‌کند.
-7. **مرزبندی روز بر مبنای تقویم محلی** است، نه UTC (اختلاف ۳:۳۰+ ایران روزها را جابه‌جا می‌کند).
-   هفته از **شنبه** شروع می‌شود (`startOfIranianWeek`).
-8. **هر تغییر schema نیاز به migration و bump کردن `AppConfig.dbVersion` دارد.**
-9. تایمر: دیتابیس **wall-clock** را ذخیره می‌کند (نه Stopwatch). این یک تصمیم محصول باز است.
-10. پنجرهٔ overlay تایمر (`lib/windows/review_overlay.dart`) یک **پنجرهٔ جدا و frameless** است که
-    فقط در جریان مرور فعال ظاهر می‌شود؛ در حالت عادی اپ یک پنجره دارد.
-11. `core.autocrlf=true` است و فایل‌ها **mixed** هستند (بعضی CRLF، بعضی LF).
-    **line ending هر فایل را همان‌طور که هست حفظ کنید.** هر commit پیام موضوعی به زبان انگلیسی
-    داشته باشد که *چرا* را توضیح دهد، نه فقط *چه* را.
+1. **The analyzer does not type-check the whole codebase.** That is why
+   `test/entry_points_compile_test.dart` exists: it imports every entry point. **Every new
+   widget/service file that is an entry point must be added to that test's import list**, or its
+   failure stays hidden until the first real build.
+2. **`analysis_options.yaml` is strict**: `strict-casts: true`, and the enabled lints
+   `unawaited_futures`, `prefer_const_constructors`, `prefer_const_constructors_in_immutables`,
+   `require_trailing_commas`. So trailing commas and `const` are mandatory.
+   `analysis_options` excludes `build/`, `windows/`, `macos/`, `linux/`, `android/`, `web/` —
+   native code there is **never** covered by analyze.
+3. **Semantics is part of the UI, not decoration.** Every clickable control has `Semantics` and
+   can be targeted from the accessibility tree (next section). When adding a new control, give
+   it a meaningful Persian label; the dashboard tests depend on visible text.
+4. **Persian digits**: every displayed number comes from `core/formatting/fa_format.dart`. Tests
+   check that Latin digits do not leak. Calendar and months are **Jalali**
+   (`core/formatting/jalali.dart`).
+5. **Stats always count every active session**, regardless of `counts_as_review`. That column
+   only decides whether a session enters the review queue (the cards, heatmap, and trend chart
+   are independent of it).
+6. **Stats queries use the shared precondition `ReviewRepository._activeSessions`**, which
+   checks both `review_sessions.deleted_at` and `lessons.deleted_at`. Every new stats query
+   must use it, or deleting a lesson will again leak out of the cards/heatmap and out of the
+   history.
+7. **The day boundary is the local calendar**, not UTC (Iran's 3:30+ offset shifts days). The
+   week starts on **Saturday** (`startOfIranianWeek`).
+8. **Every schema change needs a migration and a bump of `AppConfig.dbVersion`.**
+9. Timer: the database stores **wall-clock** time (not Stopwatch). This is an open product
+   decision.
+10. The timer overlay window (`lib/windows/review_overlay.dart`) is a **separate frameless
+    window** that appears only during an active review flow; normally the app has one window.
+11. `core.autocrlf=true` and the files are **mixed** (some CRLF, some LF).
+    **Preserve each file's line endings exactly as they are.** Every commit must have an English
+    subject message that explains *why*, not just *what*.
 
-## تست بصری UI چطور انجام می‌شود
+## How visual UI testing is done
 
-دو مسیر جدا وجود دارد. هیچ golden/screenshot test در پروژه **وجود ندارد**
-(هیچ `matchesGoldenFile` در ۳۶ فایل تست نیست)؛ اگر خواستید golden اضافه کنید، اول بپرسید.
+There are two separate paths. There are **no** golden/screenshot tests in the project
+(no `matchesGoldenFile` in any of the 56 test files); if you want to add one, ask first.
 
-### الف) تست widget (سریع، بدون اجرای برنامه)
+### A) Widget tests (fast, without running the app)
 
-الگوی غالب در `test/stats_dashboard_test.dart`: `testWidgets` + `pumpWidget` با
-`StatisticsTab`/`HomeScreen` و داده‌های ثابت، سپس بررسی نبود خطای overflow در سطح‌های منطقی
-معیین (۱۰۸۰×۲۲۵۰، ۱۲۸۰×۸۰۰، ۱۳۶۶×۷۲۰ و scaling ۱۲۵٪/۱۵۰٪). این مسیر واقعاً layout را
-می‌سنجد و باید قبل از هر تغییر ظاهری اجرا شود.
+The dominant pattern in `test/stats_dashboard_test.dart`: `testWidgets` + `pumpWidget` with
+`StatisticsTab`/`HomeScreen` and fixed data, then checking for the absence of overflow errors
+at specific logical sizes (1080×2250, 1280×800, 1366×720 and 125%/150% scaling). This path
+really measures layout and must be run before any visual change.
 
-### ب) بازرسی اپ واقعی با cua-driver (اختیاری، برای تأیید چشمی)
+### B) Inspecting the real app with cua-driver (optional, for eyeball verification)
 
 ```text
 list_windows              → StudyReviewTracker.exe  pid=13476  window_id=4523952
-                            عنوان: «ردیاب مرور مطالعه»
-get_window_state(pid, window_id) → اسکرین‌شات + درخت UIA
+                            title: «ردیاب مرور مطالعه»
+get_window_state(pid, window_id) → screenshot + UIA tree
 ```
 
-**درخت accessibility غنی است، ولی نه برای نمودارها.** این را صریح نگه دارید:
+**The accessibility tree is rich, but not for the charts.** Keep this explicit:
 
-- **۲۲ تا ۲۴ عنصر ایندکس‌شده** برگشت داده می‌شود (بسته به ناحیهٔ اسکرول‌شده). هر Button،
-  فیلتر بازه، دکمهٔ ناوبری و نوار پایین `actions=[invoke]` دارد و **با `element_token` قابل
-  کلیک است**. این **preferred** rung است.
-- کل محتوای صفحه زیر **یک Group بزرگ** است؛ عمق درخت کم است و ترتیب عناصر همیشه با ترتیب
-  بصری یکی نیست.
-- **داخل چارت‌ها هیچ عنصری وجود ندارد.** هیت‌مپ، نمودار ساعتی و نمودار پیش‌بینی هرکدام فقط یک
-  `Group` با نام دسترس‌پذیریِ به‌هم‌چسبیده هستند و برچسب محورها به شکل یک `Text` واحد برمی‌گردد
-  (مثلاً «۰ ۲۵ ۵۰ میانگین ۴ ۰ ۳ ۶ ۹ ۱۲ ۱۵ ۱۸ ۲۱…»). نه میله‌ها نه خانه‌های heatmap
-  قابل هدف‌گیری نیستند.
-- **نتیجهٔ عملی:** برای hover روی میله، کلیک روی یک خانهٔ هیت‌مپ یا هر تعامل داخل نمودار
-  **مختصات پیکسلی لازم است** (`click` با `x`/`y` روی همان capture). `element_token` را فقط
-  برای کنترل‌های واقعی به کار ببرید.
-- اسکرین‌شات روی سطح فیزیکی گرفته می‌شود و مختصات آن مختصات window است، نه صفحه.
-- **hover با ماوس واقعی کار می‌کند و با کلیک تضمین نمی‌شود.** `Tooltip`ها `waitDuration: 250ms`
-  دارند؛ کلیک روی میله ممکن است اصلاً tooltip نشان ندهد چون ماوس فقط لحظه‌ای آنجاست.
-  ماوس را *حرکت* بدهید (`move_cursor`).
+- **22 to 24 indexed elements** are returned (depending on the scrolled region). Every Button,
+  range filter, navigation button, and the bottom bar has `actions=[invoke]` and can be
+  **clicked via `element_token`**. This is the **preferred** rung.
+- The whole page content sits under **one big Group**; the tree is shallow and element order is
+  not always the visual order.
+- **Inside the charts there is no element at all.** The heatmap, the hourly chart, and the
+  forecast chart are each just a `Group` with a run-together accessibility name, and the axis
+  labels come back as a single `Text` (for example «۰ ۲۵ ۵۰ میانگین ۴ ۰ ۳ ۶ ۹ ۱۲ ۱۵ ۱۸ ۲۱…»).
+  Neither the bars nor the heatmap cells are targetable.
+- **Practical consequence:** to hover a bar, click a heatmap cell, or do any interaction inside
+  a chart you **need pixel coordinates** (`click` with `x`/`y` on that same capture). Use
+  `element_token` only for real controls.
+- The screenshot is taken on the physical surface and its coordinates are window coordinates,
+  not screen coordinates.
+- **Hover works with a real mouse and is not guaranteed with a click.** `Tooltip`s have
+  `waitDuration: 250ms`; clicking a bar may not show a tooltip at all because the mouse is only
+  over it for an instant. *Move* the mouse (`move_cursor`).
 
-### قوانین قطعی cua-driver روی این پروژه
+### Fixed cua-driver rules on this project
 
-نسخهٔ نصب‌شده `cua-driver 0.32.0` (مسیر
+Installed version `cua-driver 0.32.0` (path
 `C:\Users\Administrator\AppData\Local\Programs\Cua\cua-driver\bin\cua-driver.exe`).
-این قواعد **تجربی و تأییدشده روی همین اپ** هستند، نه حدس:
+These rules are **empirical and verified on this app**, not guesses:
 
-1. **`session` یا روی همهٔ فراخوانی‌ها یا روی هیچ‌کدام.** پارامتر *call-scoped* است: «if a later
-   call omits it, that call uses the authenticated transport's implicit session instead».
-   اگر capture را با برچسب بگیرید و اقدام را بدون برچسب بفرستید، خطای
-   `No current snapshot for this window contains a screenshot owned by this session`
-   می‌گیرید و این خطا **باگ نیست** — هیچ issue باز یا بسته‌ای در `trycua/cua` برای آن وجود ندارد.
-   پیش‌فرض عملی: اصلاً `session` ندهید.
-2. **قبل از هر اقدام، `get_window_state` تازه بگیرید.** `element_token` با re-snapshot باطل
-   می‌شود (`invalidated_snapshot_ids` / `stale_element_token`).
-3. **اقدام پیکسلی فقط جایی کار می‌کند که پنجره در همان نقطه واقعاً دیده شود.** اگر پنجره پشت
-   پنجرهٔ دیگری باشد، `background_unavailable` با دلیل
-   `occluded by another window` برمی‌گردد. یعنی برای کار پیکسلی، پنجرهٔ اپ باید دیده شود.
-   **نکته مهم:** روی این برنامه Flutter، کلیک/ورودی `delivery_mode:"background"` (PostMessage/WM_*) محتوای Flutter را **مسیریابی نمی‌کند** و بی‌اثر است (ادعا می‌شود «موفق» اما UI تغییر نمی‌کند). برای تعامل واقعی با محتوای Flutter، حتماً `delivery_mode:"foreground"` (SendInput) یا `element_token` (UIA Invoke) بکار ببرید.
-4. **`scroll` روی این پنجره بی‌اثر است.** پیام `WM_VSCROLL`/`SB_LINEDOWN`/`SB_PAGEDOWN` فرستاده
-   می‌شود و ابزار **موفقیت** برمی‌گرداند، ولی Flutter آن را نمی‌بیند و صفحه تکان نمی‌خورد.
-   راه عملی: `drag` روی thumb اسکرول‌بار در `x ≈ 7` (لبهٔ چپ پنجره). این راه در مستندات رسمی
-   **تأیید نشده** و فقط تجربی است.
-5. **چرخ ماوس در background برای این پنجره رد می‌شود.** کلاس پنجره
-   `FLUTTER_RUNNER_WIN32_WINDOW` است و درایور برای `mouse_scroll` درخواست foreground می‌کند.
-   چون کاربر foreground را مجاز نمی‌داند، مسیر بدون پیکسل انتخاب شود.
-6. **`modifier` همراه `delivery_mode:"background"` روی ویندوز نادیده گرفته می‌شود.**
-7. **مختصات = پیکسل‌های همان PNG.** اسکرین‌شات روی لبهٔ بلند ۱۵۶۸px بریده می‌شود و فضای
-   مختصاتِ کلیک **همان** فضای تصویر است؛ هرچه در تصویر می‌بینید همان اعداد را بفرستید.
-8. **`verify_state` برای اثبات است، نه برای ادعا.** خروجی `unknown` موفقیت نیست.
-9. **ضبط/replay فقط مدرک است.** اکشن‌های `element_token` در replay اجرا **نمی‌شوند**؛ فقط
-   پیکسل و کیبورد replay می‌شوند. پس ضبط، راه‌حل هدف ناپایدار نیست.
+1. **`session` on every call, or on none.** The parameter is *call-scoped*: "if a later call
+   omits it, that call uses the authenticated transport's implicit session instead".
+   If you take the capture with a label and send the action without a label, you get the error
+   `No current snapshot for this window contains a screenshot owned by this session`, and this
+   error **is not a bug** — there is no open or closed issue about it in `trycua/cua`.
+   Practical default: pass no `session` at all.
+2. **Take a fresh `get_window_state` before every action.** `element_token` is invalidated by a
+   re-snapshot (`invalidated_snapshot_ids` / `stale_element_token`).
+3. **A pixel action only works where the window is actually visible at that point.** If the
+   window is behind another window, `background_unavailable` comes back with the reason
+   `occluded by another window`. So pixel work requires the app window to be visible.
+   **Important note:** on this Flutter app, `delivery_mode:"background"` click/input
+   (PostMessage/WM_*) does **not route** into Flutter content and is a no-op (it claims
+   "success" but the UI does not change). For real interaction with Flutter content, always use
+   `delivery_mode:"foreground"` (SendInput) or `element_token` (UIA Invoke).
+4. **`scroll` is a no-op on this window.** The `WM_VSCROLL`/`SB_LINEDOWN`/`SB_PAGEDOWN`
+   messages are sent and the tool **returns success**, but Flutter does not see them and the
+   page does not move. The working way: `drag` on the scrollbar thumb at `x ≈ 7` (the window's
+   left edge). This way is **unconfirmed** in the official docs and is empirical only.
+5. **The mouse wheel is refused in background for this window.** The window class is
+   `FLUTTER_RUNNER_WIN32_WINDOW` and the driver requests foreground for `mouse_scroll`. Since
+   the user does not allow foreground, choose the path without pixels.
+6. **`modifier` with `delivery_mode:"background"` is ignored on Windows.**
+7. **Coordinates = the pixels of that same PNG.** The screenshot is capped at a 1568px long
+   edge, and the click coordinate space **is** the image space; send the same numbers you see in
+   the image.
+8. **`verify_state` is for proof, not for claims.** An `unknown` output is not success.
+9. **Recording/replay is only evidence.** `element_token` actions are **not** replayed; only
+   pixels and keyboard are. So recording is not a solution for an unstable target.
 
-### محدودیت‌های شناخته‌شدهٔ این اپ با cua-driver
+### Known limitations of this app with cua-driver
 
-- **هیچ راهنمای Flutter در مستندات یا issueهای `trycua/cua` وجود ندارد** و رشتهٔ
-  `FLUTTER_RUNNER` حتی در باینری نیست. اپ از نظر راننده «قلمرو مستندنشده» است.
-- کلیک/تعامل background روی دکمه‌های تب‌ها گاهی `timeout` می‌شود؛ `element_token` را ترجیح دهید
-  و اگر نشد، از کاربر بخواهید تب را دستی باز کند.
-- **مستندات روی دیسک چهار نسخه عقب‌تر از باینری‌اند** (۰.۲۸.۲ در برابر ۰.۳۲.۰). اگر پرچمی در
-  مستندات نبود ولی در schema ابزار باشد، **schema ابزار مرجع است**. محل مستندات:
-  `C:\Users\Administrator\.cua-driver\skills\cua-driver\` که از
-  `.agents\skills\cua-driver\` به‌صورت junction-exposed است (یک کپی، نه دو تا).
+- **There is no Flutter guidance in `trycua/cua` docs or issues**, and the string
+  `FLUTTER_RUNNER` is not even in the binary. From the driver's point of view the app is
+  "undocumented territory".
+- Background click/interaction on the tab buttons sometimes `timeout`s; prefer `element_token`,
+  and if that fails, ask the user to open the tab by hand.
+- **The docs on disk are four versions behind the binary** (0.28.2 vs 0.32.0). If a flag is not
+  in the docs but is in the tool schema, **the tool schema is the reference**. Docs location:
+  `C:\Users\Administrator\.cua-driver\skills\cua-driver\`, which is junction-exposed from
+  `.agents\skills\cua-driver\` (one copy, not two).
 
-### هشدار عملی: جلسهٔ مرور فعال
+### Practical warning: active review session
 
-اگر تب **مرور** یک جلسهٔ فعال (تایمر در حال اجرا) نشان می‌دهد، **هیچ کلیک یا drag روی اپ
-نفرستید** — یک کلیک ممکن است نمرهٔ کیفیت ثبت کند یا جلسه را ذخیره/ببندد و دادهٔ واقعی کاربر را
-تغییر دهد. تا وقتی کاربر بسته‌شدن جلسه را تأیید نکرده، فقط `get_window_state` بخوان.
+If the **review** tab shows an active session (a running timer), **do not send any click or drag
+to the app** — a click may record a quality rating or save/close the session and change the
+user's real data. Until the user confirms the session is closed, only read with
+`get_window_state`.
 
-### اگر اپ کرش کرد
+### If the app crashes
 
-پنجرهٔ سیاه با درخت خالی یعنی پروسه مرده، نه اینکه درخت accessibility خراب است. مدرک از Event Log:
+A black window with an empty tree means the process is dead, not that the accessibility tree is
+broken. Evidence from the Event Log:
 
 ```powershell
 Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-30)} |
@@ -211,61 +227,80 @@ Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddM
   Select-Object -First 4 TimeCreated, Id, Message
 ```
 
-یک بار روی نسخهٔ `1.5.31.51` (commit `36f2050`) دیده شد:
-`Application Error 1000`، ماژول `flutter_windows.dll`، `exception code 0xc0000005` (ACCESS_VIOLATION)
-در offset `0x8fe1c1` و دو ثانیه بعد `0xc000041d` در همان offset. **بازتولید نشد** — بعد از راه‌اندازی مجدد،
-۲۵ ثانیه بی‌خکم، چند بار پیمایش درخت accessibility، و همان توالی کلیک + اسکرول روی نمودار، اپ سالم ماند.
-پس علت نامعلوم است و کد پروژه نمی‌تواند تأییدش کند؛ اگر دوباره دیدید، قبل از هر چیز همین Event Log را
-بگیرید و به منبع اشاره کنید. داده‌های SQLite در چنین کرشی سالم می‌مانند.
+It was seen once on version `1.5.31.51` (commit `36f2050`):
+`Application Error 1000`, module `flutter_windows.dll`, `exception code 0xc0000005`
+(ACCESS_VIOLATION) at offset `0x8fe1c1`, and two seconds later `0xc000041d` at the same offset.
+**It did not reproduce** — after a restart, 25 seconds idle, several accessibility-tree walks,
+and the same click + scroll sequence on the chart, the app stayed healthy. So the cause is
+unknown and the project code cannot confirm it; if you see it again, first grab this Event Log
+and point to the source. SQLite data stays intact through such a crash.
 
-## چه چیزی را نباید لمس کرد
+## What must not be touched
 
-- **دادهٔ کاربر.** فایل `study_tracker.db` در `%APPDATA%` متعلق به کاربر واقعی است. هیچ اسکریپت
-  reset/پاک‌سازی یا تستی که آن را بازنویسی کند ننویسید؛ برای تست، دیتابیس موقت بسازید
-  (الگوی موجود در `app_database_test.dart`).
-- **`windows/`, `linux/, macos/, android/`** — از analyzer exclude هستند و toolchain بومی روی این
-  ماشین وجود ندارد، پس خطای کامپایل آن‌ها تا CI لو نمی‌رود. با احتیاط دست بزنید.
-- **workflow `ci.yml`**: assertion مربوط به `INTERNET` و `MANAGE_EXTERNAL_STORAGE` را حذف یا
-  خنثی نکنید؛ همگام‌سازی ابری و auto-import به آن‌ها وابسته‌اند.
-- **line endingها** — چون مخلوط‌اند، تبدیل سراسری (مثلاً یکدست‌سازی به LF یا CRLF) ممنوع است.
-- **refactorهای پرریسک کارایی** تا وقتی تست «همان خروجیِ قبل» نوشته نشده: full scan، `O(n²)`،
-  کوئری صفحه‌بندی‌شده، تایمر monotonic، overlay IPC، debounce جست‌وجو.
-- **منوی سه‌نقطه** حذف نشود و **تاریخ نسبی** («۳ روز پیش») اضافه نشود — هر دو تصمیم صریح
-  کاربرند.
-- **Semantics موجود** را برای «مرتب‌سازی» یا کوتاه‌کردن حذف نکنید؛ درخت accessibility تنها سطح
-  تست بصری خودکار این پروژه است.
-- خط‌های CRLF/LF و پیام‌های commit موضوعی: طبق بند ۱۱ رفتار کنید.
+- **The user's data.** The `study_tracker.db` file in `%APPDATA%` belongs to the real user. Do
+  not write any reset/cleanup script or test that rewrites it; build a temporary database for
+  tests (the existing pattern in `app_database_test.dart`).
+- **`windows/`, `linux/`, `macos/`, `android/`** — they are excluded from the analyzer and no
+  native toolchain exists on this machine, so their compile errors do not leak until CI. Touch
+  them with caution.
+- **The `ci.yml` workflow**: do not remove or neutralize the assertion about `INTERNET` and
+  `MANAGE_EXTERNAL_STORAGE`; cloud sync and auto-import depend on them.
+- **Line endings** — because they are mixed, a global conversion (e.g., normalizing everything
+  to LF or CRLF) is forbidden.
+- **High-risk performance refactors** until a "same output as before" test is written: full
+  scan, `O(n²)`, paginated queries, the timer's wall-clock storage, overlay IPC, search
+  debounce.
+- **The three-dot menu** must not be removed and **relative dates** («۳ روز پیش») must not be
+  added — both are explicit user decisions.
+- **Existing `Semantics`** must not be removed for "tidying" or shortening; the accessibility
+  tree is this project's only automated visual-test surface.
+- CRLF/LF lines and topical commit messages: follow item 11.
 
-## مسائل باز رابط کاربری (تأییدشده، هنوز فیکس نشده)
+## UI issues (fix history)
 
-این‌ها روی `v1.5.31-51-808f9e1` با بازرسی چشمی و probe اندازه‌گیری تأیید شدند:
+**Open issues: none.** These were confirmed on `v1.5.31-51-808f9e1` with visual inspection and
+measurement probes, and all were fixed later (fixes #1 and #6/#7 are committed; #2–#5 are in
+this batch's working tree):
 
-1. **فاصلهٔ حلقه تا جمله در HUD.** `lib/widgets/stats/hud_bar.dart` جمله را در `Expanded`
-   می‌گذارد. در RTL گلیف‌ها به لبهٔ راست box می‌چسبند ولی box تمام عرض آزاد را می‌بلعد، پس
-   حلقه (که ۱۰px بعد از box می‌آید) از جمله دور می‌ماند: **~۴۷۳px در عرض ۱۳۶۶** (اندازه‌گیری زنده با پروفایل جوهر، حلقه `x≈249..293`، جمله از `x=776`)، ~۴۴۷px در
-   ۱۶۰۰ و ~۷۶۷px در ۱۹۲۰ (مقادیر قبلی از پروب تست بودند و با حالت زنده همخوانی نداشتند). فاصلهٔ box→حلقه همیشه ۱۰px است؛ مشکل **عرض box** است.
-   فیکس پیشنهادی: `Expanded` → `Flexible(fit: FlexFit.loose)` + یک `Spacer()` بعد از حلقه.
-2. **اختلاف ارتفاع کارت radar و جدول** در `_ChartPair` (`statistics_tab.dart`): جدول جزئیات
-   کوتاه‌تر است و حدود ۱۲۰px ناهم‌ترازی دیده می‌شود. `IntrinsicHeight` به‌خاطر `LayoutBuilder`
-   در sliver خطا می‌دهد و قبلاً revert شده؛ راه درست ارتفاع مشترکِ محاسبه‌شده است.
-3. **هایلایت صورتی درس انتخاب‌شده در سایدبار** روی صفحهٔ آمار، در حالی که انتخاب درس روی آمار
-   اثری ندارد — UI گمراه‌کننده است. تصمیم محصول لازم است.
-4. **رنگ آبی میله‌های ماهانه** در برابر بقیهٔ صفحه که سبز/فیروزه‌ای است.
-5. **گردکردن نمایشی زمان‌ها**: `faDuration` هر جزء را جدا floor می‌کند، پس جمع نمایشیِ
-   زمانِ درس‌ها می‌تواند یک دقیقه با ردیف مجموع اختلاف داشته باشد (نمونهٔ دیده‌شده:
-   `۴س۳۰د + ۲س۵۰د + ۱س۵۲د + ۱س = ۱۰س۱۲د` ولی مجموع `۱۰س۱۳د`).
-6. **برچسب accessibility هیت‌مپ کل ۹۰ روز را می‌شمارد اما «۲۸ روز» می‌خواند.** `activity_heatmap.dart:48-50` روی کل خوراک fold می‌کند در حالی که برچسب `:72-73` `weeks*7=28` می‌گوید. در زنده: برچسب `۶۱۵ مرور` (۹۰ روز) در حالی که بازهٔ ۲۸ روز واقعی `۱۶۲` است → **۳.۷۸× بیش‌اظهار**. فیکس: برچسب از `rows` (سطرهای مرئی) محاسبه شود یا متن «۲۸ روز» حذف شود.
-7. **برچسب‌های دوگانه/سه‌گانه در صفحه‌خوان.** `range_selector.dart:49-58`، `chart_chip.dart:33-40`، `nav_pill.dart:29-34`، `desktop_glass_navigation_pill.dart:97-141` — `Semantics(label:...)` بدون `excludeSemantics` + `Text` فرزند → رشته‌های `آمار\nآمار. آمار`، `۷ روز\n۷ روز`، `شیمی\nشیمی` و سه‌گانه در نوار بالا (`Tooltip` + `PillSemantics` + `Text`). باید `excludeSemantics: true` یا یک سطح Semantics استفاده شود.
+1. **HUD ring-to-sentence gap** — fixed in `c4aaa2e` (`Expanded` → `Flexible(fit:
+   FlexFit.loose)` + a `Spacer()` after the ring; the ring hugs the sentence it measures).
+2. **Radar vs. table card height mismatch** in `_ChartPair` — fixed in this batch: a computed
+   shared height (`LessonRadarChart.contentHeightOf(context)` + `_Card.verticalPadding` handed
+   to `_ChartPair.fixedHeight` with `SizedBox` + `Row(stretch)`; the table pins its total row to
+   the card bottom with a `Spacer`) and the radar's chip strip is now single-line and
+   horizontally scrollable so the height cannot grow with the lesson count. `IntrinsicHeight`
+   is still not an option (the charts measure themselves with a `LayoutBuilder`).
+3. **Selected-lesson highlight in the sidebar** — fixed in this batch with the product decision
+   "review tab only": `LessonSidebar.selectionActive` plus `home_screen` passing `index == 0`
+   via `ListenableBuilder(listenable: _tabController)`; on statistics/history there is no tint
+   and no accent color. (The `ListTile` layer also sits inside a `Material(type: transparency)`
+   so the ink shows over the tint.)
+4. **Blue month bars** — fixed in this batch: `_MonthRow` takes the same `ChartColors.teal` as
+   the other charts, and `monthBlue`/`monthBlueDark` were removed from `app_theme.dart`; today
+   stays `amber`.
+5. **Duration display rounding** — fixed in this batch: `faDurationTotal`/`faDurationTotalPlain`
+   return the sum of what the rows print (each part rounded first, seconds dropped from an hour
+   up). Three places on the page (the total-study-time card, the table's total row, and the
+   radar header) read from the same function, so `۴س۳۰د + ۲س۵۰د + ۱س۵۲د + ۱س` stands beside
+   `۱۰س ۱۲د`. `faDuration` is untouched for the other surfaces (HUD, cards, tooltips).
+6. **Heatmap accessibility label** — fixed in `b0045c3` (the label is measured to the visible
+   window).
+7. **Double/triple labels in the screen reader** — fixed in `b0045c3` (`excludeSemantics: true`
+   in `range_selector.dart`, `chart_chip.dart`, `nav_pill.dart`, and
+   `desktop_glass_navigation_pill.dart`; each control is read once).
 
-**بررسی‌شده و سالم (باگ نیست):** میله‌های هفتگی وسط‌چین‌اند (probe در عرض‌های ۷۰۰ تا ۱۹۲۰
-انحراف دقیقاً `0.0px` و بدون overflow)؛ ماه جلالی، footer هیت‌مپ، چیپ هدف خارج‌از‌نمودار
-forecast، خط میانگین dashed و سهم‌های درصدی (largest-remainder) همگی درست‌اند.
+**Checked and healthy (not bugs):** weekly bars are centered (a probe across widths 700 to 1920
+showed deviation of exactly `0.0px` and no overflow); the Jalali month, the heatmap footer, the
+goal chip outside the forecast chart, the dashed average line, and the percentage shares
+(largest-remainder) are all correct.
 
-## نامعلوم
+## Unknowns
 
-- سرعت واقعی و رفتار همگام‌سازی با سرور واقعی Firebase تست نشده (کلید/credential واقعی در آرشیو نیست).
-- عملکرد `linux/`, `macos/` و مسیر Android در این محیط بررسی نشده است.
-- صحت امضای دیجیتال بیلدها بررسی نشده؛ `ARTIFACT_SIGNING_ENABLED` روی `false` است و بیلدها
-  **unsigned** هستند.
-- اینکه آیا رفتار «اولویت دادن صف به عقب‌افتاده‌ها در حالت running» باید تغییر کند یا نه،
-  تصمیم حل‌نشدهٔ کاربر است (کد فعلی در `review_tab.dart` همین کار را می‌کند).
+- Real-world speed and behavior of sync against a real Firebase server is untested (no real
+  key/credentials in the archive).
+- Performance of `linux/`, `macos/`, and the Android path has not been examined in this
+  environment.
+- Digital-signature validity of the builds is unverified; `ARTIFACT_SIGNING_ENABLED` is `false`
+  and builds are **unsigned**.
+- Whether the "queue favors overdue items in running mode" behavior should change is an
+  unresolved user decision (the current code in `review_tab.dart` does exactly that).

@@ -15,6 +15,7 @@ class LessonSidebar extends StatefulWidget {
     required this.lessons,
     required this.statsByLessonId,
     required this.selectedLessonId,
+    this.selectionActive = true,
     required this.enabled,
     required this.onSelect,
     required this.onAdd,
@@ -23,6 +24,12 @@ class LessonSidebar extends StatefulWidget {
   final List<Lesson> lessons;
   final Map<int, LessonStats> statsByLessonId;
   final int? selectedLessonId;
+
+  /// Whether the pick should be shown at all. The selection only scopes the
+  /// review tab, so a tinted row on the statistics page would promise a
+  /// scope that page does not honour; the chosen lesson is still remembered.
+  final bool selectionActive;
+
   final bool enabled;
   final ValueChanged<int> onSelect;
   final VoidCallback onAdd;
@@ -46,6 +53,7 @@ class _LessonSidebarState extends State<LessonSidebar> {
     final lessons = widget.lessons;
     final statsByLessonId = widget.statsByLessonId;
     final selectedLessonId = widget.selectedLessonId;
+    final selectionActive = widget.selectionActive;
     final enabled = widget.enabled;
     final onSelect = widget.onSelect;
     final onAdd = widget.onAdd;
@@ -145,7 +153,8 @@ class _LessonSidebarState extends State<LessonSidebar> {
                     itemBuilder: (context, index) {
                       final lesson = lessons[index];
                       final stats = statsByLessonId[lesson.lessonId];
-                      final isSelected = lesson.lessonId == selectedLessonId;
+                      final isSelected = selectionActive &&
+                          lesson.lessonId == selectedLessonId;
                       final color = lessonColor(lesson.lessonId);
 
                       return AnimatedContainer(
@@ -167,36 +176,44 @@ class _LessonSidebarState extends State<LessonSidebar> {
                             ),
                           ),
                         ),
-                        child: ListTile(
-                          selected: false,
-                          enabled: enabled,
-                          leading: CircleAvatar(
-                            backgroundColor: color,
-                            foregroundColor: onLessonColor(color),
-                            child: Text(
-                              lessonInitial(lesson.name),
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
+                        // The row's tint is painted by the box above, which
+                        // would swallow the tile's own ink: a transparent
+                        // Material puts the splash back on top without
+                        // changing the layout.
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: ListTile(
+                            selected: false,
+                            enabled: enabled,
+                            leading: CircleAvatar(
+                              backgroundColor: color,
+                              foregroundColor: onLessonColor(color),
+                              child: Text(
+                                lessonInitial(lesson.name),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
-                          ),
-                          title: Text(
-                            lesson.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: isSelected ? color : null,
-                              fontWeight: FontWeight.w700,
+                            title: Text(
+                              lesson.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: isSelected ? color : null,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
-                          subtitle: Text(
-                            faStudySummary(
-                              totalSeconds: stats?.totalSeconds ?? 0,
-                              reviewCount: stats?.reviewCount ?? 0,
+                            subtitle: Text(
+                              faStudySummary(
+                                totalSeconds: stats?.totalSeconds ?? 0,
+                                reviewCount: stats?.reviewCount ?? 0,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            onTap: () => onSelect(lesson.lessonId!),
                           ),
-                          onTap: () => onSelect(lesson.lessonId!),
                         ),
                       );
                     },
