@@ -23,7 +23,7 @@ optional sync.
 flutter pub get
 dart format --output=none .        # what CI gates on
 flutter analyze --no-fatal-infos  # exactly what CI runs
-flutter test                       # 56 test files, 570 tests
+flutter test                       # 56 test files, 574 tests
 flutter test --coverage
 ```
 
@@ -64,7 +64,7 @@ produces `StudyReviewTracker-Windows-x64.zip`. Latest successful build: run `389
 ### Current source location on this machine
 
 - The source is kept at `C:\Users\Administrator\Desktop\New folder\analysis\study-review-tracker-source`
-  and has `.git`. Version `1.5.31+51` / commit `ffbdaed`.
+  and has `.git`. Version `1.5.31+51` / commit `46c4f16`.
 - The local folder `%TEMP%\opencode\srt-desktop` was a working copy and is **temporary**; it is
   not the source of truth.
 - `build/` and `.dart_tool/` are not kept in the source; `flutter pub get` recreates them.
@@ -132,6 +132,12 @@ The dominant pattern in `test/stats_dashboard_test.dart`: `testWidgets` + `pumpW
 `StatisticsTab`/`HomeScreen` and fixed data, then checking for the absence of overflow errors
 at specific logical sizes (1080×2250, 1280×800, 1366×720 and 125%/150% scaling). This path
 really measures layout and must be run before any visual change.
+
+The same file pins **Windows accessibility text scaling** (not DPI) at 150% and 200% in the
+`Windows text scaling` group. The convention behind it: any box whose height must hold text is
+measured at the current `TextScaler`, never fixed - `LessonRadarChart.contentHeightOf`,
+`_LessonTable.contentHeightOf` and `HudBar.heightFor` are the measured owners on the statistics
+page. A new fixed-height box around scaled text will clip the moment the scaler moves past 1.0.
 
 ### B) Inspecting the real app with cua-driver (optional, for eyeball verification)
 
@@ -259,14 +265,15 @@ and point to the source. SQLite data stays intact through such a crash.
 ## UI issues (fix history)
 
 **Open issues: none.** These were confirmed on `v1.5.31-51-808f9e1` with visual inspection and
-measurement probes, and all were fixed later (fixes #1 and #6/#7 are committed; #2–#5 are in
-this batch's working tree):
+measurement probes, and all were fixed later (fixes are committed: #1 in `c4aaa2e`, #2–#5 in
+`46c4f16`, #6/#7 in `b0045c3`):
 
 1. **HUD ring-to-sentence gap** — fixed in `c4aaa2e` (`Expanded` → `Flexible(fit:
    FlexFit.loose)` + a `Spacer()` after the ring; the ring hugs the sentence it measures).
 2. **Radar vs. table card height mismatch** in `_ChartPair` — fixed in this batch: a computed
    shared height (`LessonRadarChart.contentHeightOf(context)` + `_Card.verticalPadding` handed
-   to `_ChartPair.fixedHeight` with `SizedBox` + `Row(stretch)`; the table pins its total row to
+   to `_ChartPair.fixedHeightOf` — a builder that receives the pair's real width, see #8 — with
+   `SizedBox` + `Row(stretch)`; the table pins its total row to
    the card bottom with a `Spacer`) and the radar's chip strip is now single-line and
    horizontally scrollable so the height cannot grow with the lesson count. `IntrinsicHeight`
    is still not an option (the charts measure themselves with a `LayoutBuilder`).
@@ -288,6 +295,14 @@ this batch's working tree):
 7. **Double/triple labels in the screen reader** — fixed in `b0045c3` (`excludeSemantics: true`
    in `range_selector.dart`, `chart_chip.dart`, `nav_pill.dart`, and
    `desktop_glass_navigation_pill.dart`; each control is read once).
+8. **Windows text scaling at 150%/200%** (found later, on the same install) — six columns
+   clipped at double text: the radar and the lesson table in the pair, the HUD bar, the hourly
+   header, the weekly plot, and the sparkline's endpoint dates. Fixed with the measured-height
+   convention above (`contentHeightOf`/`heightFor`; the pair's height is computed inside
+   `_ChartPair` against its real width — the page sits beside a 300px sidebar, so the window
+   width is not the card budget), wrapping headers, a scale-down value label, and ellipsized
+   dates. Pinned at 1.5 and 2.0 by the `Windows text scaling` group (in this batch's working
+   tree).
 
 **Checked and healthy (not bugs):** weekly bars are centered (a probe across widths 700 to 1920
 showed deviation of exactly `0.0px` and no overflow); the Jalali month, the heatmap footer, the

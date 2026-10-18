@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
@@ -26,13 +28,30 @@ class WeeklyBarsChart extends StatefulWidget {
 class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
   int? _hot;
 
+  /// The value label's single-line height at the current text scale. The
+  /// label over each bar is labelSmall at 11px/w700, so that is what is
+  /// measured - the slot's tallest allowed line, not a guess at one.
+  static double _valueLineHeight(ThemeData theme, BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: '۹',
+        style: theme.textTheme.labelSmall?.copyWith(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      textDirection: TextDirection.rtl,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    return painter.height;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final values = widget.dailyMinutes.length > 7
-        ? widget.dailyMinutes
-            .sublist(widget.dailyMinutes.length - 7)
+        ? widget.dailyMinutes.sublist(widget.dailyMinutes.length - 7)
         : widget.dailyMinutes;
     var maxValue = 0.0;
     for (final value in values) {
@@ -63,8 +82,15 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
             // seven full-width slots left 60% of the card blank early in the
             // week and read as broken. Future days render nothing at all - not
             // even a blank slot - so "no bar" always means "no study".
+            // 132 at 1.0: a 106px bar, the 4px gap above it, and the value
+            // line. Both the value line and the gap are text-scaled, so the
+            // box is measured against the scaler - a fixed 132 clipped the
+            // tallest column to «۱۰ ساع…»'s line box at 200%.
             SizedBox(
-              height: 132,
+              height: math.max(
+                132,
+                _valueLineHeight(theme, context) + 4 + 106,
+              ),
               child: Center(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -100,9 +126,7 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
                           style: theme.textTheme.labelSmall?.copyWith(
                             fontSize: 11,
                             fontWeight:
-                                i == values.length - 1
-                                    ? FontWeight.w800
-                                    : null,
+                                i == values.length - 1 ? FontWeight.w800 : null,
                             color: i == values.length - 1
                                 ? ChartColors.amber
                                 : colors.onSurfaceVariant,
@@ -206,14 +230,21 @@ class _WeekSlot extends StatelessWidget {
             children: [
               // The value on the bar, not just in the tooltip: without an
               // axis the chart's only reader is this number.
-              Text(
-                faNum(minutes.round()),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: isToday
-                      ? ChartColors.amber
-                      : colors.onSurfaceVariant,
+              //
+              // One line, scaled down to the slot's 56px: three digits at
+              // 200% are 66 wide, and letting them wrap pushed the bar out
+              // of the measured plot box.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  faNum(minutes.round()),
+                  maxLines: 1,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color:
+                        isToday ? ChartColors.amber : colors.onSurfaceVariant,
+                  ),
                 ),
               ),
               const SizedBox(height: 4),

@@ -207,12 +207,18 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
             // icons. No decorative rule between them and the plot - the plot
             // draws its own baseline, and an unlabelled dash above the bars
             // read as a fourth, unexplained reference line.
+            // Both stats share the header with Expanded instead of taking
+            // their intrinsic width: at 200% text the two numbers alone are
+            // wider than the whole chart, and an intrinsic row overflowed
+            // instead of letting them wrap onto a second line.
             Row(
               children: [
-                _HeadStat(
-                  icon: Icons.summarize_outlined,
-                  caption: 'مجموع',
-                  value: '${faNum(total.round())} دقیقه',
+                Expanded(
+                  child: _HeadStat(
+                    icon: Icons.summarize_outlined,
+                    caption: 'مجموع',
+                    value: '${faNum(total.round())} دقیقه',
+                  ),
                 ),
                 Container(
                   height: 38,
@@ -226,10 +232,12 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                     ),
                   ),
                 ),
-                _HeadStat(
-                  icon: Icons.trending_up_rounded,
-                  caption: 'اوج',
-                  value: total <= 0 ? '—' : 'ساعت ${faNum(peak)}',
+                Expanded(
+                  child: _HeadStat(
+                    icon: Icons.trending_up_rounded,
+                    caption: 'اوج',
+                    value: total <= 0 ? '—' : 'ساعت ${faNum(peak)}',
+                  ),
                 ),
               ],
             ),
@@ -301,21 +309,21 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                   ],
                                 ),
                               ),
-Expanded(
+                              Expanded(
                                 child: Stack(
-                                    // The bar row is the only non-positioned
-                                    // child that does not fill the stack, so
-                                    // without this it was pinned to the top and
-                                    // the whole group floated: the row is only
-                                    // `peak / ceiling` tall, so on a day whose
-                                    // peak is not already a round number every
-                                    // bar stopped short of the baseline and the
-                                    // tallest one poked past the ceiling. The
-                                    // gridlines and the mean line are `Align`
-                                    // children that fill the stack, so they are
-                                    // unaffected.
-                                    alignment: Alignment.bottomCenter,
-                                    children: [
+                                  // The bar row is the only non-positioned
+                                  // child that does not fill the stack, so
+                                  // without this it was pinned to the top and
+                                  // the whole group floated: the row is only
+                                  // `peak / ceiling` tall, so on a day whose
+                                  // peak is not already a round number every
+                                  // bar stopped short of the baseline and the
+                                  // tallest one poked past the ceiling. The
+                                  // gridlines and the mean line are `Align`
+                                  // children that fill the stack, so they are
+                                  // unaffected.
+                                  alignment: Alignment.bottomCenter,
+                                  children: [
                                     // Gridlines behind the bars, matching the
                                     // axis: baseline at the bottom, ceiling
                                     // at the top.
@@ -339,7 +347,8 @@ Expanded(
                                           0,
                                           1 -
                                               2 *
-                                                  (mean / gridTop).clamp(0.0, 1.0),
+                                                  (mean / gridTop)
+                                                      .clamp(0.0, 1.0),
                                         ),
                                         child: Row(
                                           children: [
@@ -354,8 +363,7 @@ Expanded(
                                                   1,
                                                 ),
                                                 painter: _DashedLine(
-                                                  color: ChartColors
-                                                      .tealBright
+                                                  color: ChartColors.tealBright
                                                       .withValues(alpha: 0.9),
                                                 ),
                                               ),
@@ -393,8 +401,7 @@ Expanded(
                                                 hour: h,
                                                 child: _HourBar(
                                                   value: values[h],
-                                                  fraction:
-                                                      values[h] / gridTop,
+                                                  fraction: values[h] / gridTop,
                                                   isPeak: h == pagePeak,
                                                   hot: _hotHour == h,
                                                   onEnter: () => setState(

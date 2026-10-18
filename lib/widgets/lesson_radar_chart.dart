@@ -49,6 +49,31 @@ class LessonRadarChart extends StatefulWidget {
     return painter.height;
   }
 
+  /// The width [text] takes at [scaler] - unbounded, so one line.
+  static double _textWidth(TextStyle? style, String text, TextScaler scaler) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.rtl,
+      textScaler: scaler,
+    )..layout();
+    return painter.width;
+  }
+
+  /// The height [text] takes when it really gets [maxWidth] to wrap in.
+  static double _blockHeight(
+    TextStyle? style,
+    String text,
+    TextScaler scaler,
+    double maxWidth,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.rtl,
+      textScaler: scaler,
+    )..layout(maxWidth: maxWidth);
+    return painter.height;
+  }
+
   /// One chip's height at [scaler] - the bar is a single line of them.
   static double _chipHeight(ThemeData theme, TextScaler scaler) =>
       _lineHeight(
@@ -58,32 +83,43 @@ class LessonRadarChart extends StatefulWidget {
       ) +
       _chipChrome;
 
-  /// The exact height of this card's content at the current text scale.
+  /// The exact height of this card's content at the current text scale and
+  /// [maxWidth].
   ///
   /// The chart pair gives both cards one computed height so the sides line
   /// up; a guessed constant would either clip the canvas or pad the table,
   /// and `IntrinsicHeight` cannot measure a chart that sizes itself with a
-  /// [LayoutBuilder]. Every line here is measured with the real [TextScaler],
-  /// so 125% and 150% scaling stay tall enough instead of overflowing.
-  static double contentHeightOf(BuildContext context) {
+  /// [LayoutBuilder]. Every line here is measured with the real [TextScaler]
+  /// and at the width the text will really occupy: the header's title block
+  /// shares its row with the window total, so it is measured in whatever
+  /// width the total leaves - measured unbounded, 200% text counted one line
+  /// where the layout wrapped three.
+  static double contentHeightOf(
+    BuildContext context, {
+    required double maxWidth,
+  }) {
     final theme = Theme.of(context);
     final scaler = MediaQuery.textScalerOf(context);
-    final title = _lineHeight(
+    final totalStyle = theme.textTheme.headlineSmall?.copyWith(
+      fontWeight: FontWeight.w800,
+    );
+    // The sample stands in for the widest total the header can print
+    // (two-digit hours and minutes), so the column's budget is honest.
+    final totalWidth = _textWidth(totalStyle, '۱۰س ۵۹د', scaler);
+    final columnWidth = math.max(0.0, maxWidth - totalWidth);
+    final title = _blockHeight(
       theme.textTheme.titleMedium,
       'نقشه زمانی درس‌ها',
       scaler,
+      columnWidth,
     );
-    final subtitle = _lineHeight(
+    final subtitle = _blockHeight(
       theme.textTheme.bodySmall,
       'سهم هر درس از کل زمان مطالعه',
       scaler,
+      columnWidth,
     );
-    // The window total sits beside them at headline size and can win the row.
-    final total = _lineHeight(
-      theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-      '۰س',
-      scaler,
-    );
+    final total = _lineHeight(totalStyle, '۰س', scaler);
     final header = math.max(title + _titleGap + subtitle, total);
     return header +
         _headerGap +

@@ -193,6 +193,21 @@ shipped in a release build.
   so the factor names are written once, where the assessment builds them,
   instead of being re-typed by the surface that reads them.
 
+- **The statistics page now survives Windows text scaling, not just DPI
+  scaling** - at 150% and 200% accessibility text six columns clipped: the
+  radar and the lesson table (fixed card heights that never re-measured
+  their wrapped headers), the HUD (a 52px bar around a two-line fact), the
+  hourly header (مجموع/اوج in one intrinsic row), the weekly plot (a fixed
+  132px box under a wrapped bar value), and the sparkline's endpoint dates.
+  Every height that must hold text now measures it at the current scaler -
+  `LessonRadarChart.contentHeightOf`, `_LessonTable.contentHeightOf` (the
+  pair takes the taller of the two, computed against the pair's real width
+  inside `_ChartPair`), and `HudBar.heightFor` - and the rest make room
+  instead of clipping: the hourly header shares its row, the weekly value
+  scales down inside its slot, the dates ellipsize. At 1.0 every height is
+  exactly the old one; 150% and 200% are pinned by the `Windows text
+  scaling` group in `test/stats_dashboard_test.dart`.
+
 ## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed

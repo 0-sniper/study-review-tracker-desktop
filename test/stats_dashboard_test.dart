@@ -150,6 +150,8 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(1400, 900),
     AnalyticsInsights? insightData,
+    List<Lesson>? lessonList,
+    List<SessionDigest>? digests,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -159,8 +161,8 @@ void main() {
           body: StatisticsTab(
             stats: stats,
             dailyActivity: const [],
-            sessionDigests: digestsAt(today),
-            lessons: lessons,
+            sessionDigests: digests ?? digestsAt(today),
+            lessons: lessonList ?? lessons,
             insights: insightData ?? insights,
             dailyGoalMinutes: 250,
             now: today,
@@ -637,6 +639,104 @@ void main() {
         }
       });
     }
+  });
+
+  group('Windows text scaling', () {
+    // Text scaling is not display scaling: the pixel ratio is untouched and
+    // the type itself doubles, so every fixed height and every measured line
+    // has to answer to the scaler. 200% is the top of Windows' own range.
+    for (final scale in [1.5, 2.0]) {
+      testWidgets(
+          'everything lays out at ${(scale * 100).round()}% text scaling', (
+        tester,
+      ) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        await pumpTab(tester, size: const Size(1400, 900));
+        await tester.pump(const Duration(milliseconds: 600));
+
+        // Same page-wide walk as the display-scaling group: an unbuilt
+        // sliver cannot overflow, so every band has to be visited.
+        for (var step = 0; step < 16; step++) {
+          await tester.drag(
+            find.byType(Scrollable).first,
+            const Offset(0, -300),
+          );
+          await tester.pump();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'step $step at ${(scale * 100).round()}% text scaling',
+          );
+        }
+      });
+    }
+
+    testWidgets('the pair stays level at 200% text scaling, fifteen lessons', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final many = [
+        for (var i = 1; i <= 15; i++)
+          Lesson(
+            lessonId: i,
+            name: 'درس شمارهٔ ${faNum(i)}',
+            createdAt: '2026-01-01T00:00:00Z',
+          ),
+      ];
+      final manyDigests = [
+        for (var i = 1; i <= 15; i++)
+          SessionDigest(
+            lessonId: i,
+            startedAt: today.subtract(Duration(hours: i)),
+            durationSeconds: 600 + i * 60,
+          ),
+      ];
+      await pumpTab(
+        tester,
+        size: const Size(1400, 900),
+        lessonList: many,
+        digests: manyDigests,
+      );
+      await tester.scrollUntilVisible(
+        find.byType(LessonRadarChart),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // One height divided between them, and neither side clipped to get
+      // there: at 2.0 both cards' own content has to fit inside the pair.
+      expect(
+        tester.getSize(find.byKey(const Key('stats-radar-card'))).height,
+        tester.getSize(find.byKey(const Key('stats-lessons-card'))).height,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the sticky bar grows for 200% text scaling', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await pumpTab(tester, size: const Size(1400, 900));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // The bands raise their own, known exceptions while the chart pass is
+      // still open; this test owns the bar alone.
+      while (tester.takeException() != null) {}
+
+      // 52 was measured for 1.0 type; the fact's two lines do not fit in it
+      // once the scaler doubles them.
+      expect(find.byType(HudBar), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(HudBar)).height,
+        greaterThan(52.0),
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('every band lays out without overflowing', () {

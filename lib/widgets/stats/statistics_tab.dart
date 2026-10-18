@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
@@ -185,7 +187,7 @@ class _StatisticsTabState extends State<StatisticsTab>
             SliverPersistentHeader(
               pinned: true,
               delegate: _HudDelegate(
-                height: HudBar.height,
+                height: HudBar.heightFor(context),
                 child: HudBar(
                   today: stats.today,
                   goalMinutes: widget.dailyGoalMinutes,
@@ -307,13 +309,31 @@ class _StatisticsTabState extends State<StatisticsTab>
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 20, 24, 160),
                 child: _ChartPair(
-                  // The radar's content, stated to the pixel, plus the card's
-                  // own vertical chrome - so the table beside it can fill the
-                  // same box instead of stopping ~200px short.
-                  fixedHeight: radarSeconds <= 0
+                  // Both sides' content, stated to the pixel, under the
+                  // pair's own width and text scale, plus the card's chrome -
+                  // so the table can fill the same box instead of stopping
+                  // ~200px short, and neither side clips at large text.
+                  fixedHeightOf: radarSeconds <= 0
                       ? null
-                      : _Card.verticalPadding +
-                          LessonRadarChart.contentHeightOf(context),
+                      : (pairWidth) {
+                          final contentWidth = math.max(
+                            0.0,
+                            (pairWidth - _ChartPair._gap) / 2 -
+                                2 * _Card._padSide,
+                          );
+                          return _Card.verticalPadding +
+                              math.max(
+                                LessonRadarChart.contentHeightOf(
+                                  context,
+                                  maxWidth: contentWidth,
+                                ),
+                                _LessonTable.contentHeightOf(
+                                  context,
+                                  rows: rangeStats.perLesson.length,
+                                  maxWidth: contentWidth,
+                                ),
+                              );
+                        },
                   left: _Card(
                     key: const Key('stats-radar-card'),
                     child: LessonRadarChart(
@@ -591,20 +611,27 @@ class _AdviceRow extends StatelessWidget {
 /// hourly bars and left the heatmap staring at 100px of dead space.
 ///
 /// Where the two sides are meant to read as one block - the radar and the
-/// lesson table - the caller passes [fixedHeight], computed from the radar's
+/// lesson table - the caller passes [fixedHeightOf], computed from the cards'
 /// own content rather than guessed. `IntrinsicHeight` cannot do this (every
 /// chart below sizes itself with a [LayoutBuilder], which has no intrinsic
 /// dimensions) and a bare stretch throws in the sliver's unbounded height,
 /// so the height is measured once and stated.
 class _ChartPair extends StatelessWidget {
-  const _ChartPair({required this.left, required this.right, this.fixedHeight});
+  const _ChartPair({
+    required this.left,
+    required this.right,
+    this.fixedHeightOf,
+  });
 
   final Widget left;
   final Widget right;
 
-  /// The height both cards take when they sit side by side, or null to let
-  /// each keep its natural height (the stacked layout, an empty radar).
-  final double? fixedHeight;
+  /// Computes the height both cards take when they sit side by side, from
+  /// the pair's own width, or null to let each keep its natural height (the
+  /// stacked layout, an empty radar). The width is handed in rather than
+  /// read from the window: the page sits beside a sidebar, and both cards
+  /// have to measure their text against the width they will really get.
+  final double Function(double maxWidth)? fixedHeightOf;
 
   /// Below this the two charts stop fitting side by side and reading as a pair.
   /// 880 is roughly 700px of content after the 300px sidebar - below that a
@@ -630,7 +657,7 @@ class _ChartPair extends StatelessWidget {
             children: [left, const SizedBox(height: _gap), right],
           );
         }
-        final height = fixedHeight;
+        final height = fixedHeightOf?.call(constraints.maxWidth);
         if (height != null) {
           return SizedBox(
             height: height,
@@ -660,6 +687,42 @@ class _ChartPair extends StatelessWidget {
   }
 }
 
+/// A text block's height when laid out in [maxWidth] at [scaler] - the
+/// measurement both paired cards' heights are built from. An empty block
+/// takes no height (the total row's last cell is a bare spacer).
+double _textBlockHeight(
+  TextStyle? style,
+  String text,
+  TextScaler scaler,
+  double maxWidth,
+) {
+  if (text.isEmpty) return 0;
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.rtl,
+    textScaler: scaler,
+  )..layout(maxWidth: maxWidth);
+  return painter.height;
+}
+
+/// The height of one flexed cell row: each cell is measured at its flex
+/// share of [maxWidth], and the row is as tall as its tallest cell.
+double _cellsHeight({
+  required TextStyle style,
+  required TextScaler scaler,
+  required double maxWidth,
+  required List<(int, String)> cells,
+}) {
+  final flexTotal = cells.fold<int>(0, (sum, cell) => sum + cell.$1);
+  var tallest = 0.0;
+  for (final cell in cells) {
+    final width = maxWidth * cell.$1 / flexTotal;
+    final height = _textBlockHeight(style, cell.$2, scaler, width);
+    tallest = math.max(tallest, height);
+  }
+  return tallest;
+}
+
 /// A compact lesson table: درس، مرورها، زمان، سهم، آخرین مرور, plus a total
 /// row. A row tap opens that lesson's own story.
 class _LessonTable extends StatelessWidget {
@@ -677,6 +740,76 @@ class _LessonTable extends StatelessWidget {
   /// Past this many rows the table scrolls inside its own box rather than
   /// stretching the card down the whole page.
   static const _maxVisibleRows = 6;
+
+  /// The exact height of this card's content at the current text scale and
+  /// [maxWidth] - the table-side counterpart of
+  /// [LessonRadarChart.contentHeightOf], so the pair's shared height clears
+  /// whichever card is taller.
+  ///
+  /// Every word is measured at the width it will really get: the title and
+  /// subtitle get the card's full width, and each header/total cell gets its
+  /// own flex share - at 200% the «مرورها» and «۱۰س ۵۹د» cells fold onto a
+  /// second line, and a measurement that missed that left the column 71px
+  /// short of its box.
+  static double contentHeightOf(
+    BuildContext context, {
+    required int rows,
+    required double maxWidth,
+  }) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final micro = StatsType.micro(context);
+    final label = StatsType.label(context);
+    final visible = rows.clamp(0, _maxVisibleRows);
+    final title = _textBlockHeight(
+      StatsType.chartTitle(context),
+      'جزئیات درس‌ها',
+      scaler,
+      maxWidth,
+    );
+    final subtitle = _textBlockHeight(
+      micro,
+      'روی هر ردیف بزنید تا روندش باز شود',
+      scaler,
+      maxWidth,
+    );
+    final header = _cellsHeight(
+      style: micro,
+      scaler: scaler,
+      maxWidth: maxWidth,
+      cells: const [
+        (3, 'درس'),
+        (2, 'مرورها'),
+        (2, 'زمان'),
+        (2, 'سهم'),
+        (3, 'آخرین مرور'),
+      ],
+    );
+    // Stand-ins for the live totals: the review count and the summed
+    // duration the total row will print, at the widest realistic samples.
+    final totalRow = _cellsHeight(
+      style: label,
+      scaler: scaler,
+      maxWidth: maxWidth,
+      cells: const [
+        (3, 'مجموع'),
+        (2, '۵۹'),
+        (2, '۱۰س ۵۹د'),
+        (2, '۱۰۰٪'),
+        (3, ''),
+      ],
+    );
+    return title +
+        2 + // title-subtitle gap
+        subtitle +
+        12 + // above the header row
+        6 + // the header row's own bottom padding
+        header +
+        _rowHeight * visible +
+        4 + // the rows box's rounding allowance
+        1 + // the divider above the total
+        10 + // under it
+        totalRow;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -995,13 +1128,25 @@ class _NumbersBand extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    _shortDate(rangeStats.dailySeries.first.date),
-                    style: StatsType.micro(context),
+                  // Flexible + ellipsis: at 200% two full dates are wider
+                  // than the 300px sparkline box, and a truncated month name
+                  // still beats an overflow strip.
+                  Flexible(
+                    child: Text(
+                      _shortDate(rangeStats.dailySeries.first.date),
+                      style: StatsType.micro(context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  Text(
-                    _shortDate(rangeStats.dailySeries.last.date),
-                    style: StatsType.micro(context),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      _shortDate(rangeStats.dailySeries.last.date),
+                      style: StatsType.micro(context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),

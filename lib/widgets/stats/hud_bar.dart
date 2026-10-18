@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
@@ -54,8 +56,8 @@ class HudBar extends StatelessWidget {
   /// range selector is the control that must survive.
   static const _factsFitWidth = 900.0;
 
-  /// The bar's own height, so the page can pin it as a sliver without
-  /// guessing.
+  /// The bar's height at 1.0 text - the floor, and the exact height the page
+  /// pinned before text scaling existed.
   ///
   /// The row's height is set by its tallest child, and that is the two-line
   /// `_Fact` (value over label, ~36px) - not the range pills, which were never
@@ -64,6 +66,31 @@ class HudBar extends StatelessWidget {
   /// pills were still in it, and no thinner: the pills were not what made it
   /// tall.
   static const double height = 52;
+
+  /// The bar's height at the current text scale: the fact's two lines from
+  /// the theme's own styles plus the same chrome [height] accounts for. The
+  /// page pins its sliver with this, so a doubled scaler gets a taller bar
+  /// instead of a clipped fact.
+  static double heightFor(BuildContext context) {
+    final theme = Theme.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final value = _lineHeight(
+      theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
+      'م',
+      scaler,
+    );
+    final label = _lineHeight(theme.textTheme.labelSmall, 'م', scaler);
+    return math.max(height, value + label + 16);
+  }
+
+  static double _lineHeight(TextStyle? style, String text, TextScaler scaler) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.rtl,
+      textScaler: scaler,
+    )..layout();
+    return painter.height;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -96,9 +123,9 @@ class HudBar extends StatelessWidget {
             // Container takes one or the other, not both.
             //
             // The height is stated, not inferred: the delegate gives this sliver
-            // exactly [height], and a pinned header whose child comes out
+            // exactly [heightFor], and a pinned header whose child comes out
             // shorter leaves unpainted space the sliver asserts on.
-            height: height,
+            height: heightFor(context),
             padding: const EdgeInsets.fromLTRB(24, 7, 24, 7),
             decoration: BoxDecoration(
               color: colors.surface,
