@@ -5,6 +5,7 @@ import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/core/formatting/jalali.dart';
 import 'package:study_review_tracker/core/logging/app_logger.dart';
 import 'package:study_review_tracker/core/platform/window_service.dart';
+import 'package:study_review_tracker/core/text/fa_search.dart';
 import 'package:study_review_tracker/main.dart';
 import 'package:study_review_tracker/screens/home_screen.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
@@ -57,6 +58,9 @@ void main() {
     // fa_format.dart exports top-level functions, not a class - call one to
     // force the file to resolve the same way the class checks above do.
     expect(faNum(1), '۱');
+    // The Persian search normalization behind the history search - same
+    // resolve-everything reasoning as above.
+    expect(normalizeFaSearch('ي'), 'ی');
     // The local recommendation engine, added when the analyzer/insights
     // section was upgraded - same resolve-everything reasoning as above.
     expect(AnalyticsService, isNotNull);

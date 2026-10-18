@@ -519,6 +519,35 @@ void main() {
       viewModel.dispose();
     });
 
+    test('a separator-only query is not treated as an active history filter',
+        () async {
+      final lessonId = (await viewModel.lessonRepository.create(
+        'ریاضی',
+        null,
+        null,
+      ))
+          .lessonId!;
+      final start = now.subtract(const Duration(hours: 1));
+      await viewModel.reviewRepository.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+        notes: 'مشتق‌گیری',
+      );
+      await viewModel.refresh();
+
+      await viewModel.setHistoryQuery('—');
+
+      expect(
+        viewModel.hasHistoryFilters,
+        isFalse,
+        reason: 'folding leaves nothing to match, so no filter is applied',
+      );
+      expect(viewModel.historySessions, hasLength(1));
+
+      viewModel.dispose();
+    });
+
     test(
         'setHistoryFilter narrows to one lesson and clearHistoryFilters '
         'restores the rest', () async {

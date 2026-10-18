@@ -118,7 +118,7 @@ class HistoryTabState extends State<HistoryTab> {
       onChanged: _onSearchChanged,
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
-        hintText: 'جست‌وجو در عنوان مرور یا نام درس',
+        hintText: 'جست‌وجو در عنوان مرور یا نام، دسته و توضیح درس',
         prefixIcon: const Icon(Icons.search_rounded),
         isDense: true,
         suffixIcon: _searchController.text.isEmpty

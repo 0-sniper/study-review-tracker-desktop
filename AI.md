@@ -132,14 +132,24 @@ score = w1*retentionUrgency + w2*balanceNeglect + w3*dueSoon + w4*streakContinui
 - Optional: LLM polish via local model (Gemma-2B/Phi-3-mini via `llama.cpp` Dart FFI) or cloud API
 
 ### 2.2 Semantic Search over Lessons + Notes
-**Planned:**
-- Embedding: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384-dim)
-- Index: In-memory HNSW or SQLite `vec0` extension
-- Query: "شیمی آکسیداسیون" → finds "شیمی سازمانیک - اکسایش"
 
-**Files to create:**
-- `lib/services/semantic_search.dart`
-- `lib/data/embedding_index.dart` (persisted to disk)
+**✅ Shipped (2026-10-18): Path D — normalization-only search** (rationale in the spike below)
+
+- `lib/core/text/fa_search.dart` — one folding table shared by Dart and its SQL
+  projection (`faSearchSql`), so the two sides cannot drift: Arabic letter variants
+  (ي→ی, ك→ک, …), combining marks, both digit families → ASCII, and joiners/separators
+  (ZWNJ, space, dash family, tatweel) removed. «اکسیداسیون» / «اكسيداسيون»,
+  «زیست‌شناسی» / «زیست شناسی», «فصل ۵» / «فصل 5» all collapse to one form.
+- History search now matches note, lesson name, category and description with
+  `instr(lower(…), lower(?))`; `%` and `_` are literal (LIKE treated them as wildcards).
+- Tests: `test/fa_search_test.dart` (incl. Dart↔SQL folding agreement over real-style
+  names) + a search group in `test/review_repository_test.dart`.
+
+**Remaining (Path A — true semantics, needs a spike first):**
+- Embedding: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384-dim)
+- Index: brute-force cosine in memory (tens of lessons — no HNSW/vec0 infrastructure)
+- Query: "شیمی آکسیداسیون" → finds "شیمی سازمانیک - اکسایش" (synonyms, which D cannot do)
+- Verify first: TFLite Windows CI build + hand-rolled WordPiece tokenizer (see table)
 
 ---
 
@@ -186,6 +196,7 @@ score = w1*retentionUrgency + w2*balanceNeglect + w3*dueSoon + w4*streakContinui
 | AnalyticsInsights extensions | ✅ Done | `analytics_service.dart`, `statistics.dart` | All 365 tests pass |
 | FSRS fallback in AdaptiveMemory | ✅ Done | `adaptive_memory_service.dart` | Pass |
 | Smart Recommender integration | ✅ Done | `analytics_service.dart`, `smart_recommender.dart` | Pass |
+| Persian search normalization (2.2 path D) | ✅ Done | `fa_search.dart`, `review_repository.dart`, `history_tab.dart` | Pass (`fa_search_test.dart`, search group in `review_repository_test.dart`) |
 
 **Total new files:** 4 (`fsrs.dart`, `burnout_predictor.dart`, `smart_recommender.dart`, `insight_generator.dart`)
 **Modified files:** 2 (`adaptive_memory_service.dart`, `analytics_service.dart`)
@@ -240,6 +251,15 @@ score = w1*retentionUrgency + w2*balanceNeglect + w3*dueSoon + w4*streakContinui
 | D. Pure-Dart hybrid: normalized keyword match (ي→ی, ك→ک, ZWNJ folding) + category/description weighting, no embeddings | ✅ zero deps | Decent, not true semantics | No Persian stemmer in Dart limits recall; ships immediately | High | Prototype against the existing `LessonRepository` search path |
 
 **Recommendation:** Ship **D now** (one focused task: Persian normalization + weighted fields, red-green tested against real lesson names), keep **A as a follow-up spike** with the verification steps above, take **B only on explicit user opt-in**, drop **C** at current scale (no HNSW/vec index needed — brute-force cosine over precomputed vectors is O(lessons), i.e. free).
+
+**Status update (2026-10-18): D shipped** — `lib/core/text/fa_search.dart` plus the
+history-search wiring, red-green tested against real lesson names (the example lesson
+name, «شیمی سازمانیک - اکسایش», folds to one canonical form; synonym pairs like
+آکسیداسیون/اکسایش remain out of reach without embeddings). "Weighted fields" shipped as
+field *coverage*: note, lesson name, category and description all match through the same
+folding. A relevance *ordering* was deliberately not added — the history page has
+user-controlled sorts and silently overriding them is a product decision, not a spike one.
+A remains the follow-up spike.
 
 **Scale note:** The corpus is tens of lessons and short notes. The expensive half of semantic search is *producing* embeddings on-device, not *indexing* them — do not build vector-index infrastructure for this size.
 - FSRS-4.5 paper: https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../core/logging/app_logger.dart';
+import '../core/text/fa_search.dart';
 import '../data/exceptions.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
@@ -145,7 +146,7 @@ class AppViewModel extends ChangeNotifier {
 
   bool get hasHistoryFilters =>
       historyFilterLessonId != null ||
-      historyQuery.trim().isNotEmpty ||
+      normalizeFaSearch(historyQuery.trim()).isNotEmpty ||
       historyFrom != null ||
       historyTo != null;
 

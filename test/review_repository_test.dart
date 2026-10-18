@@ -781,6 +781,144 @@ void main() {
       },
     );
 
+    test('search folds Arabic codepoint variants of the same word', () async {
+      final lessonId = await createLesson('شیمی آلی — اکسایش');
+      final start = DateTime.now().subtract(const Duration(hours: 1));
+      await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+        notes: 'اکسیداسیون الکل‌ها',
+      );
+
+      // The same word typed on an Arabic keyboard - every letter is the
+      // Arabic codepoint (ي ك), not the Persian one (ی ک).
+      final page = await reviews.getPage(limit: 10, query: 'اكسيداسيون');
+      expect(page, hasLength(1));
+      expect(page.single.notes, contains('اکسیداسیون'));
+      expect(await reviews.countSessions(query: 'اكسيداسيون'), 1);
+    });
+
+    test(
+      'search folds half-spaces, spaces and nothing onto the same match',
+      () async {
+        final lessonId = await createLesson('زیست\u200Cشناسی گیاهی');
+        final start = DateTime.now().subtract(const Duration(hours: 1));
+        await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+        );
+
+        for (final query in ['زیست\u200Cشناسی', 'زیست شناسی', 'زیستشناسی']) {
+          expect(await reviews.countSessions(query: query), 1, reason: query);
+        }
+      },
+    );
+
+    test('search folds Persian and Arabic-Indic digits onto ASCII', () async {
+      final lessonId = await createLesson('ریاضی');
+      final start = DateTime.now().subtract(const Duration(hours: 1));
+      await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+        notes: 'تمرین‌های صفحهٔ ۱۲۰',
+      );
+
+      expect(await reviews.countSessions(query: 'صفحه 120'), 1);
+      expect(await reviews.countSessions(query: 'صفحه ١٢٠'), 1);
+      expect(await reviews.countSessions(query: 'صفحهٔ ۱۲۰'), 1);
+    });
+
+    test('search matches the lesson category and description', () async {
+      // The category is a word neither the name nor the note contains, so
+      // the category assertions can only pass through l.category.
+      final lesson = await lessons.create(
+        'شیمی آلی — اکسایش',
+        'کنکور',
+        'واکنش‌های اکسایش و کاهش',
+      );
+      final lessonId = lesson.lessonId!;
+      final start = DateTime.now().subtract(const Duration(hours: 1));
+      await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+        notes: 'یادداشت بی‌ربط',
+      );
+
+      expect(await reviews.countSessions(query: 'واکنش‌ها'), 1);
+      // Arabic-kaf spelling of the category, which appears nowhere else.
+      expect(await reviews.countSessions(query: 'كنكور'), 1);
+      // Arabic-yeh spelling of a word the name and the category share.
+      expect(await reviews.countSessions(query: 'شيمي'), 1);
+      expect(await reviews.countSessions(query: 'فیزیک'), 0);
+    });
+
+    test('a query of only separators behaves like no query', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(hours: 2));
+      await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+      );
+      await reviews.create(
+        lessonId,
+        start.add(const Duration(hours: 1)),
+        start.add(const Duration(hours: 1, minutes: 10)),
+      );
+
+      expect(await reviews.countSessions(query: '—'), 2);
+      expect(await reviews.countSessions(query: '  '), 2);
+    });
+
+    test(
+      'surrounding whitespace is ignored the way trim() ignored it',
+      () async {
+        final lessonId = await createLesson('ریاضی');
+        final start = DateTime.now().subtract(const Duration(hours: 1));
+        await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+          notes: 'تمرین‌های صفحهٔ ۱۲۰',
+        );
+
+        // Padded or whitespace-only queries come from pasting; the old code
+        // trimmed them, and folding alone (which removes only U+0020) must
+        // not regress that.
+        expect(await reviews.countSessions(query: 'صفحه 120\t'), 1);
+        expect(await reviews.countSessions(query: '\t\r\n'), 1);
+        expect(await reviews.countSessions(query: '\u00A0'), 1);
+      },
+    );
+
+    test('wildcard characters match literally, not as patterns', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(hours: 2));
+      await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+        notes: 'بازده 50% در آزمون',
+      );
+      await reviews.create(
+        lessonId,
+        start.add(const Duration(hours: 1)),
+        start.add(const Duration(hours: 1, minutes: 10)),
+        notes: 'بازده 50 درصد',
+      );
+
+      // Under LIKE, "%50%%" also matched the second note; the search must
+      // only return the note that actually contains the percent sign.
+      final page = await reviews.getPage(limit: 10, query: '50%');
+      expect(page, hasLength(1));
+      expect(page.single.notes, contains('50%'));
+      expect(await reviews.countSessions(query: '50%'), 1);
+    });
+
     test('filters by an inclusive-start, exclusive-end date range', () async {
       final lessonId = await createLesson();
       final today = localMidnight(DateTime.now());

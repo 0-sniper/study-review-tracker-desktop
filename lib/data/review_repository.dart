@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../config/app_config.dart';
+import '../core/text/fa_search.dart';
 import '../models/review_session.dart';
 import '../models/session_digest.dart';
 import '../models/statistics.dart';
@@ -480,13 +481,22 @@ class ReviewRepository {
       buffer.write(' AND r.lesson_id = ?');
       args.add(lessonId);
     }
-    final trimmed = query?.trim() ?? '';
-    if (trimmed.isNotEmpty) {
-      buffer.write(' AND (r.notes LIKE ? OR l.name LIKE ?)');
-      final like = '%$trimmed%';
-      args
-        ..add(like)
-        ..add(like);
+    // trim() first, matching the old LIKE path: a query padded by a paste
+    // (\t, NBSP) still matches, and a whitespace-only query stays "no query".
+    final normalized = normalizeFaSearch((query ?? '').trim());
+    if (normalized.isNotEmpty) {
+      // One normalized pattern, four fields: the note, the lesson name, and
+      // the lesson's category and description all answer to the same
+      // folding (see fa_search.dart). instr() keeps % and _ literal - LIKE
+      // treated them as wildcards - and lower() preserves the ASCII
+      // case-insensitivity LIKE provided.
+      buffer.write(
+        ' AND (instr(lower(${faSearchSql('r.notes')}), lower(?)) > 0'
+        ' OR instr(lower(${faSearchSql('l.name')}), lower(?)) > 0'
+        ' OR instr(lower(${faSearchSql('l.category')}), lower(?)) > 0'
+        ' OR instr(lower(${faSearchSql('l.description')}), lower(?)) > 0)',
+      );
+      args.addAll([normalized, normalized, normalized, normalized]);
     }
     if (from != null) {
       buffer.write(' AND r.start_time >= ?');

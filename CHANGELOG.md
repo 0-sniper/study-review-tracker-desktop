@@ -29,6 +29,23 @@ shipped in a release build.
   retention passes keep the aggregate fit, and everything still ships in
   one off-thread pass so the window never freezes.
 
+- **History search now reads through Persian spelling differences** - a
+  search for «شیمی» missed a session whose note said «شيمي»,
+  «فصل ۵» missed «فصل 5», and a query pasted with a tab or
+  a half-space missed the note that spelled the same words without it,
+  because the filter compared strings as typed (LIKE) and only against
+  the note and the lesson name. One folding table
+  (`lib/core/text/fa_search.dart`) now canonicalizes both sides - Arabic
+  letter variants (ي→ی, ك→ک, the ezafe heh ۀ→ه), combining
+  marks, both digit families, and joiners/separators (ZWNJ, space,
+  dashes, tatweel) - and the query column is built from that same
+  table's SQL projection, so the two sides cannot drift. Search now also
+  reaches the lesson's category and description, `%` and `_` match
+  literally instead of as LIKE wildcards, and a query of only separators
+  stays “no query”. Pinned by `test/fa_search_test.dart` (including
+  Dart-vs-SQL folding agreement over real-style names) and a search
+  group in `test/review_repository_test.dart`.
+
 ### Fixed
 
 - **Marginal calibrations are no longer announced as wins** - a fit can
