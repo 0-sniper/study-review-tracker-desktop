@@ -84,6 +84,12 @@ class HudBar extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final showFacts = constraints.maxWidth >= _factsFitWidth;
+          // Below that width a warning still gets the row - it gives up its
+          // label and the streak fact gives up its seat - because a burnout
+          // warning that only exists on a wide window is not a warning. The
+          // calm reading keeps the old behaviour and steps aside with the rest.
+          final compactStatus =
+              !showFacts && (status?.warning ?? false) ? status : null;
           return Container(
             // Opaque: a sticky strip that the content shows through is worse than
             // one that is simply there. The colour lives inside the decoration -
@@ -135,8 +141,11 @@ class HudBar extends StatelessWidget {
                   percentage: (progress * 100).round(),
                   complete: complete,
                 ),
-                const Spacer(),
                 if (showFacts) ...[
+                  // The facts sit at the far end only when they fit; a compact
+                  // warning takes the room itself instead, so the sentence
+                  // yields to it rather than the warning being cut short.
+                  const Spacer(),
                   const SizedBox(width: 8),
                   _Fact(
                     icon: Icons.local_fire_department_outlined,
@@ -159,6 +168,17 @@ class HudBar extends StatelessWidget {
                       label: 'وضعیت مطالعه',
                       tooltip: status.tooltip,
                     ),
+                ] else if (compactStatus != null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 5,
+                    child: _Fact(
+                      icon: compactStatus.icon,
+                      accent: compactStatus.accent,
+                      value: compactStatus.value,
+                      tooltip: compactStatus.tooltip,
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -170,35 +190,52 @@ class HudBar extends StatelessWidget {
 }
 
 /// The study-status fact's content in one place: the level decides the
-/// headline and its tone, a strong watch factor below that, and the hover
-/// carries the assessor's next step with the risk count when there is one.
-({String value, IconData icon, Color accent, String? tooltip}) _statusView(
+/// headline and its tone, the assessment's trend signal reads out the low
+/// level, and the hover carries the assessor's next step with the risk count
+/// when there is one.
+({
+  String value,
+  IconData icon,
+  Color accent,
+  String? tooltip,
+  bool warning,
+}) _statusView(
   BurnoutRisk burnout,
   int riskCount,
 ) {
   final String value;
   final IconData icon;
   final Color accent;
-  if (burnout.level == BurnoutRiskLevel.high) {
-    value = 'احتمال فرسودگی بالا';
-    icon = Icons.bedtime_outlined;
-    accent = ChartColors.negative;
-  } else if (burnout.level == BurnoutRiskLevel.medium) {
-    value = 'احتمال فرسودگی متوسط';
-    icon = Icons.bedtime_outlined;
-    accent = ChartColors.amber;
-  } else if (burnout.factors.any(
-    (factor) =>
-        (factor.name == 'efficiencyTrend' || factor.name == 'weekOverWeek') &&
-        factor.severity > 0.5,
-  )) {
-    value = 'روند مطالعه کاهشی';
-    icon = Icons.warning_amber_rounded;
-    accent = ChartColors.amber;
-  } else {
-    value = 'روال منظم است';
-    icon = Icons.check_circle_outline_rounded;
-    accent = ChartColors.positive;
+  // Which readings are warnings, decided where the wording is decided: a
+  // warning keeps a seat in the bar even below the width where the facts fit.
+  final bool warning;
+  // Exhaustive on purpose: a new level has to say how it reads here instead
+  // of quietly arriving as a steady routine.
+  switch (burnout.level) {
+    case BurnoutRiskLevel.high:
+      value = 'احتمال فرسودگی بالا';
+      icon = Icons.bedtime_outlined;
+      accent = ChartColors.negative;
+      warning = true;
+    case BurnoutRiskLevel.medium:
+      value = 'احتمال فرسودگی متوسط';
+      icon = Icons.bedtime_outlined;
+      accent = ChartColors.amber;
+      warning = true;
+    case BurnoutRiskLevel.low:
+      // The level alone is calm, so the assessment's own trend signal decides
+      // which of the two remaining readings this is.
+      if (burnout.isTrendDeclining) {
+        value = 'روند مطالعه کاهشی';
+        icon = Icons.warning_amber_rounded;
+        accent = ChartColors.amber;
+        warning = true;
+      } else {
+        value = 'روال منظم است';
+        icon = Icons.check_circle_outline_rounded;
+        accent = ChartColors.positive;
+        warning = false;
+      }
   }
 
   final action = burnout.recommendedAction.trim();
@@ -206,6 +243,7 @@ class HudBar extends StatelessWidget {
     value: value,
     icon: icon,
     accent: accent,
+    warning: warning,
     tooltip: action.isEmpty
         ? null
         : riskCount > 0
@@ -221,14 +259,17 @@ class _Fact extends StatelessWidget {
     required this.icon,
     required this.accent,
     required this.value,
-    required this.label,
+    this.label,
     this.tooltip,
   });
 
   final IconData icon;
   final Color accent;
   final String value;
-  final String label;
+
+  /// The line under the value, when the bar has room for it. Null drops it:
+  /// the narrow bar shows the warning reading alone.
+  final String? label;
 
   /// The full sentence behind a fact, when the bar itself only has room for
   /// its headline - the burnout action, for instance. Null adds no tooltip.
@@ -256,26 +297,33 @@ class _Fact extends StatelessWidget {
             child: Icon(icon, size: 15, color: accent),
           ),
           const SizedBox(width: 8),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
+          // Flexible so the reading ellipsizes rather than overflowing when
+          // the bar is narrow: a Row hands its inflexible children unbounded
+          // width, and the value alone is wider than a compact bar's share.
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 1,
-              ),
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+                if (label != null)
+                  Text(
+                    label!,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
           ),
         ],
       ),

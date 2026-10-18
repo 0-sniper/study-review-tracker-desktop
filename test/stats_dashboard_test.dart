@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
+import 'package:study_review_tracker/services/burnout_predictor.dart';
 import 'package:study_review_tracker/widgets/activity_heatmap.dart';
 import 'package:study_review_tracker/widgets/hourly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/lesson_radar_chart.dart';
@@ -109,17 +111,37 @@ void main() {
           ),
       ];
 
-  const insights = AnalyticsInsights(
-    learningVelocity: 0.2,
-    consistencyScore: 84,
-    peakStudyHour: 9,
-    forgettingRiskLessons: 0,
-    efficiencyTrend: EfficiencyTrend.improving,
-    averageSessionMinutes: 24,
-    studyStreakDays: 12,
-    longestStreakDays: 19,
-    weekOverWeekReviewChangePercent: 12,
-    recommendations: [],
+  /// The page's fixture. Only the two fields the status fact reads are
+  /// parameters - the risk count, and the assessment carrying its action - so
+  /// there is still one place that says what an insight looks like.
+  AnalyticsInsights insightsWith({
+    int forgettingRiskLessons = 0,
+    BurnoutRisk? burnoutRisk,
+  }) =>
+      AnalyticsInsights(
+        learningVelocity: 0.2,
+        consistencyScore: 84,
+        peakStudyHour: 9,
+        forgettingRiskLessons: forgettingRiskLessons,
+        efficiencyTrend: EfficiencyTrend.improving,
+        averageSessionMinutes: 24,
+        studyStreakDays: 12,
+        longestStreakDays: 19,
+        weekOverWeekReviewChangePercent: 12,
+        recommendations: const [],
+        burnoutRisk: burnoutRisk,
+      );
+
+  final insights = insightsWith();
+
+  /// The assessor's next step, and an elevated assessment carrying it: the
+  /// reading the HUD's status fact turns into a warning.
+  const riskAction = 'یک مرور سبک امروز کافی است';
+  const elevatedRisk = BurnoutRisk(
+    level: BurnoutRiskLevel.medium,
+    factors: [],
+    score: 0.4,
+    recommendedAction: riskAction,
   );
 
   /// A fixed reference clock, so the seeded sessions always land inside the
@@ -127,7 +149,7 @@ void main() {
   Future<void> pumpTab(
     WidgetTester tester, {
     Size size = const Size(1400, 900),
-    AnalyticsInsights? insightData = insights,
+    AnalyticsInsights? insightData,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -139,7 +161,7 @@ void main() {
             dailyActivity: const [],
             sessionDigests: digestsAt(today),
             lessons: lessons,
-            insights: insightData,
+            insights: insightData ?? insights,
             dailyGoalMinutes: 250,
             now: today,
           ),
@@ -1023,6 +1045,131 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('the status fact tooltip', () {
+    testWidgets('says the action alone while no lesson is at risk', (
+      tester,
+    ) async {
+      // It reaches the page as page data - the count beside it comes from
+      // `forgettingRiskLessons`, not from the bar - so this is the
+      // statistics_tab -> HudBar riskCount path, not the bar in isolation.
+      await pumpTab(
+        tester,
+        insightData: insightsWith(burnoutRisk: elevatedRisk),
+      );
+
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is Tooltip && widget.message == riskAction,
+        ),
+        findsOneWidget,
+      );
+      // The count clause exists only for a positive count.
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Tooltip &&
+              (widget.message?.contains('درس در خطر') ?? false),
+        ),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('adds the risk count on the same page path', (tester) async {
+      await pumpTab(
+        tester,
+        insightData: insightsWith(
+          forgettingRiskLessons: 3,
+          burnoutRisk: elevatedRisk,
+        ),
+      );
+
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Tooltip &&
+              widget.message == '$riskAction\n${faNum(3)} درس در خطر',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('the status fact below the facts width', () {
+    /// The same page with a calm assessment: the reading stays as quiet as it
+    /// was before the warning earned its seat in the narrow bar.
+    const calmRisk = BurnoutRisk(
+      level: BurnoutRiskLevel.low,
+      factors: [],
+      score: 0.05,
+      recommendedAction: riskAction,
+    );
+
+    testWidgets('keeps the warning readable without its label', (tester) async {
+      // 880 sits below the HUD's facts width, where the streak fact and the
+      // labels step aside. The warning - the one reading a narrow window must
+      // not lose - stays, at the width it reads at on a wide bar, with its
+      // count still on the hover.
+      await pumpTab(
+        tester,
+        size: const Size(1400, 900),
+        insightData: insightsWith(
+          forgettingRiskLessons: 3,
+          burnoutRisk: elevatedRisk,
+        ),
+      );
+      final wide = tester.getSize(find.text('احتمال فرسودگی متوسط')).width;
+
+      await pumpTab(
+        tester,
+        size: const Size(880, 900),
+        insightData: insightsWith(
+          forgettingRiskLessons: 3,
+          burnoutRisk: elevatedRisk,
+        ),
+      );
+
+      expect(find.text('احتمال فرسودگی متوسط'), findsOneWidget);
+      // One short fact: the label and the streak fact gave up their seats.
+      expect(find.text('وضعیت مطالعه'), findsNothing);
+      expect(find.text('اکنون ۱۲ روز'), findsNothing);
+      // Not clipped: the narrow bar renders the reading at its full width.
+      expect(tester.getSize(find.text('احتمال فرسودگی متوسط')).width, wide);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Tooltip &&
+              widget.message == '$riskAction\n${faNum(3)} درس در خطر',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('leaves the calm reading hidden as before', (tester) async {
+      await pumpTab(
+        tester,
+        size: const Size(880, 900),
+        insightData: insightsWith(
+          forgettingRiskLessons: 3,
+          burnoutRisk: calmRisk,
+        ),
+      );
+
+      expect(find.text('روال منظم است'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Tooltip &&
+              (widget.message?.contains('درس در خطر') ?? false),
+        ),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     });
   });

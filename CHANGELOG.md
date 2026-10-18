@@ -146,6 +146,17 @@ shipped in a release build.
   leftover, so the ring keeps its intended 10px gap at every width; pinned
   with measured ink rects in the HUD widget tests.
 
+- **A burnout warning no longer steps aside on a narrow window** - below the
+  facts width the whole fact row collapsed, so the one reading a narrow window
+  needs most - an elevated burnout assessment - was the one that disappeared.
+  A warning now keeps its seat: it drops its label and the streak fact yields
+  instead, and the reading renders at the width it reads at on a wide bar
+  (pinned at 880) with its tooltip still carrying the assessor's next step and
+  the risk count. The calm reading keeps the old behaviour and steps aside
+  with the rest. The trend watch moved onto `BurnoutRisk` (`isTrendDeclining`),
+  so the factor names are written once, where the assessment builds them,
+  instead of being re-typed by the surface that reads them.
+
 ## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed

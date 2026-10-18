@@ -13,6 +13,15 @@ import '../services/analytics_service.dart';
 /// Risk level for burnout/disengagement.
 enum BurnoutRiskLevel { low, medium, high }
 
+/// The two factor names the status surface watches for a downward trend.
+///
+/// A factor name is part of this assessment's contract - it is built here, it
+/// keys the weights table and the recommended-action switch, and it is read
+/// back by whoever renders the result - so the two that carry a trend are
+/// written once instead of being re-typed by each reader.
+const _factorNameEfficiencyTrend = 'efficiencyTrend';
+const _factorNameWeekOverWeek = 'weekOverWeek';
+
 /// A factor contributing to burnout risk.
 class BurnoutFactor {
   const BurnoutFactor({
@@ -44,7 +53,25 @@ class BurnoutRisk {
   final String recommendedAction;
   final Map<String, dynamic> details;
 
+  /// The factors that carry a downward trend, and how strong one has to be
+  /// to count. Kept with the prediction that produces them; callers read
+  /// [isTrendDeclining] rather than re-matching factor names.
+  static const _watchFactors = {
+    _factorNameEfficiencyTrend,
+    _factorNameWeekOverWeek,
+  };
+  static const _watchSeverity = 0.5;
+
   bool get isElevated => level != BurnoutRiskLevel.low;
+
+  /// True when the efficiency trend or the week-over-week change is strong,
+  /// even if the composite level is still low: the "slipping" reading that
+  /// sits between medium risk and a steady routine.
+  bool get isTrendDeclining => factors.any(
+        (factor) =>
+            _watchFactors.contains(factor.name) &&
+            factor.severity > _watchSeverity,
+      );
 
   @override
   String toString() =>
@@ -103,8 +130,8 @@ class BurnoutPredictor {
     // Composite score (weighted average)
     final weights = {
       'streakBreaks': 0.25,
-      'efficiencyTrend': 0.20,
-      'weekOverWeek': 0.15,
+      _factorNameEfficiencyTrend: 0.20,
+      _factorNameWeekOverWeek: 0.15,
       'zeroDays': 0.15,
       'sessionVariance': 0.10,
       'goalAdherence': 0.15,
@@ -188,7 +215,7 @@ class BurnoutPredictor {
         severity = 0.7;
     }
     return BurnoutFactor(
-      name: 'efficiencyTrend',
+      name: _factorNameEfficiencyTrend,
       description:
           'نشانهٔ روند کارایی: ${_trendLabel(insights.efficiencyTrend)}',
       severity: severity,
@@ -206,7 +233,7 @@ class BurnoutPredictor {
     final pct = insights.weekOverWeekReviewChangePercent;
     if (pct == null) {
       return const BurnoutFactor(
-        name: 'weekOverWeek',
+        name: _factorNameWeekOverWeek,
         description: 'تاریخچهٔ ناکافی',
         severity: 0.0,
         value: 0,
@@ -225,7 +252,7 @@ class BurnoutPredictor {
     }
 
     return BurnoutFactor(
-      name: 'weekOverWeek',
+      name: _factorNameWeekOverWeek,
       description:
           'نشانهٔ تغییر هفتگی مرورها: ${pct > 0 ? '+' : ''}${faNum(pct.abs())}٪',
       severity: severity,
@@ -376,9 +403,9 @@ class BurnoutPredictor {
     return switch (primary) {
       'streakBreaks' =>
         'حداقل ۱۰ دقیقه روزانه مطالعه کنید تا عادت برقرار بماند',
-      'efficiencyTrend' =>
+      _factorNameEfficiencyTrend =>
         'جلسات کوتاه‌تر و متمرکزتر بگذارید؛ تکنیک پومودورو امتحان کنید',
-      'weekOverWeek' =>
+      _factorNameWeekOverWeek =>
         'این هفته برنامه‌ریزی ساده داشته باشید؛ فشرده‌سازی نباشد',
       'zeroDays' => 'حداقل ۵ دقیقه روزانه وقت بگذارید؛ صفر روزها را بشکنید',
       'sessionVariance' =>
@@ -394,9 +421,10 @@ class BurnoutPredictor {
 
     return switch (top.first.name) {
       'streakBreaks' => 'سعی کنید روزهای متوالی بیشتری مطالعه کنید',
-      'efficiencyTrend' =>
+      _factorNameEfficiencyTrend =>
         'روند رو به کاهش را رصد کنید؛ اگر ادامه داشت هدف را کاهش دهید',
-      'weekOverWeek' => 'این هفته یک جلسه اضافه برای درس ضعیف برنامه بگذارید',
+      _factorNameWeekOverWeek =>
+        'این هفته یک جلسه اضافه برای درس ضعیف برنامه بگذارید',
       'zeroDays' => 'برای روزهای آینده زمان مطالعه ثابت بگذارید',
       'sessionVariance' => 'برنامه‌ریزی جلسات با طول ثابت',
       _ => 'روال جاری را ادامه دهید',
