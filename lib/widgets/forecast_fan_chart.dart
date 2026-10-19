@@ -13,8 +13,7 @@ import 'common/chart_tip_card.dart';
 /// The x-axis label for one history column: the Jalali day of the month, in
 /// Persian digits. `DateTime.day` is Gregorian and printed ۲۸ ۲۹ ۳۰ ۱ ۲ ۳ ۴
 /// under a Jalali calendar - the wrong month's days on every column.
-String fanDayLabel(DateTime date) =>
-    faNum(Jalali.fromDateTime(date).day);
+String fanDayLabel(DateTime date) => faNum(Jalali.fromDateTime(date).day);
 
 /// A study-tracker port of the beUI "price target fan": a trailing week of
 /// daily columns walks into a "now" dot, then three dashed projections fan
@@ -236,15 +235,13 @@ class FanChartGeometry {
   double historyX(int index) {
     final n = data.dailyMinutes.length;
     if (n <= 1) return padLeft + (historyWidth - _barSlot) / 2;
-    return padLeft +
-        ((index + 0.5) / n) * historyWidth;
+    return padLeft + ((index + 0.5) / n) * historyWidth;
   }
 
   /// Lane each column gets: the whole history width split by the day count.
-  double get _barSlot =>
-      data.dailyMinutes.isEmpty
-          ? historyWidth
-          : historyWidth / data.dailyMinutes.length;
+  double get _barSlot => data.dailyMinutes.isEmpty
+      ? historyWidth
+      : historyWidth / data.dailyMinutes.length;
 
   /// Centre of one future day's slot, k = 0, 1, ... The fan curves are
   /// continuous, but the slots give the axis its ticks and keep the future
@@ -312,6 +309,7 @@ class _FanPainter extends CustomPainter {
     required this.gridColor,
     required this.labelColor,
     required this.surfaceColor,
+    required this.historyColor,
     required this.dayDates,
     required this.horizonDays,
   });
@@ -327,11 +325,15 @@ class _FanPainter extends CustomPainter {
   final Color labelColor;
   final Color surfaceColor;
 
+  /// The history series' blue - columns, the newest column's outline, the
+  /// «امروز» axis mark, the scrub dot and the now anchor. The user asked for
+  /// the same blue as the month chart, deliberately not the page teal, so
+  /// the widget picks [ChartColors.monthBlueFor] and hands it in.
+  final Color historyColor;
+
   /// One date per history day, for the weekday letters on the x axis.
   final List<DateTime> dayDates;
   final int horizonDays;
-
-  static const _historyColor = ChartColors.teal;
 
   void _text(
     Canvas canvas,
@@ -402,12 +404,14 @@ class _FanPainter extends CustomPainter {
         // The last column's own day number is its "today" mark: the guide,
         // the dot and the column visibly agree, so a second «امروز» label
         // half a slot beside it would only ask which one is today.
-        isLast ? '${fanDayLabel(dayDates[i])} · امروز' : fanDayLabel(dayDates[i]),
+        isLast
+            ? '${fanDayLabel(dayDates[i])} · امروز'
+            : fanDayLabel(dayDates[i]),
         at: Offset(geo.historyX(i), geo.baseY + 12),
         align: TextAlign.center,
         size: 11,
         weight: isLast ? FontWeight.w800 : FontWeight.w500,
-        color: isLast ? _historyColor : null,
+        color: isLast ? historyColor : null,
       );
     }
     // One tick per future day, on the same pitch as history.
@@ -507,8 +511,8 @@ class _FanPainter extends CustomPainter {
               end: Alignment.bottomCenter,
               colors: minutes > 0
                   ? [
-                      _historyColor,
-                      _historyColor.withValues(alpha: 0.55),
+                      historyColor,
+                      historyColor.withValues(alpha: 0.55),
                     ]
                   : [
                       gridColor.withValues(alpha: 0.5),
@@ -529,7 +533,7 @@ class _FanPainter extends CustomPainter {
           canvas.drawRRect(
             rect,
             Paint()
-              ..color = _historyColor
+              ..color = historyColor
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.4,
           );
@@ -564,7 +568,7 @@ class _FanPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(x, pointY),
         4,
-        Paint()..color = _historyColor,
+        Paint()..color = historyColor,
       );
       canvas.drawCircle(
         Offset(x, pointY),
@@ -652,7 +656,7 @@ class _FanPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(geo.nowX, geo.nowY),
         4.2 * dotScale,
-        Paint()..color = _historyColor,
+        Paint()..color = historyColor,
       );
       canvas.drawCircle(
         Offset(geo.nowX, geo.nowY),
@@ -767,7 +771,12 @@ class _ForecastFanChartState extends State<ForecastFanChart>
     super.dispose();
   }
 
-  void _onHover(Offset local, Size size, FanChartData data, FanChartGeometry geo) {
+  void _onHover(
+    Offset local,
+    Size size,
+    FanChartData data,
+    FanChartGeometry geo,
+  ) {
     // A hover over an empty chart has nothing to own; without this the
     // scrub tip below would index into an empty day list.
     if (data.dailyMinutes.isEmpty) return;
@@ -973,6 +982,9 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                                       gridColor: colors.outlineVariant,
                                       labelColor: colors.onSurfaceVariant,
                                       surfaceColor: colors.surface,
+                                      historyColor: ChartColors.monthBlueFor(
+                                        colors.brightness,
+                                      ),
                                       dayDates: [
                                         for (final day in widget.days) day.date,
                                       ],
@@ -1004,7 +1016,9 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                                   return CustomPaint(
                                     painter: _NowPulsePainter(
                                       center: Offset(geo.nowX, geo.nowY),
-                                      color: ChartColors.teal,
+                                      color: ChartColors.monthBlueFor(
+                                        colors.brightness,
+                                      ),
                                       phase: _pulse.value,
                                     ),
                                   );
@@ -1076,7 +1090,11 @@ class _ForecastFanChartState extends State<ForecastFanChart>
   }
 
   /// Floating readout for the hovered projection, beside its end dot.
-  Widget _hotTip(FanChartData data, FanChartGeometry geo, FanScenario scenario) {
+  Widget _hotTip(
+    FanChartData data,
+    FanChartGeometry geo,
+    FanScenario scenario,
+  ) {
     final at = chartTipPlacement(
       anchor: Offset(geo.endX, geo.y(scenario.level)),
       chartSize: geo.size,

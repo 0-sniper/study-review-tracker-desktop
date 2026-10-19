@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/statistics.dart';
+import 'package:study_review_tracker/theme/app_theme.dart';
 import 'package:study_review_tracker/widgets/forecast_fan_chart.dart';
 
 /// The forecast fan: per-day columns, a Persian header, scenario chips that
@@ -40,9 +41,11 @@ void main() {
   Future<void> pumpChart(
     WidgetTester tester, [
     List<DailyActivity>? days,
+    Brightness brightness = Brightness.light,
   ]) async {
     await tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData(brightness: brightness),
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: Scaffold(
@@ -59,6 +62,59 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1500));
     await tester.pump(const Duration(milliseconds: 500));
   }
+
+  /// Reads a field off the live painter instance - the colour the canvas
+  /// will actually be painted with, not a constant the widget could ignore.
+  Color painterColor(
+    WidgetTester tester,
+    String painterName,
+    Color Function(dynamic painter) read,
+  ) {
+    final paints = tester.widgetList<CustomPaint>(
+      find.descendant(
+        of: find.byType(ForecastFanChart),
+        matching: find.byType(CustomPaint),
+      ),
+    );
+    for (final paint in paints) {
+      final painter = paint.painter;
+      if (painter != null && painter.runtimeType.toString() == painterName) {
+        return read(painter);
+      }
+    }
+    fail('no $painterName found under the chart');
+  }
+
+  testWidgets('history columns wear the month blue, in both brightnesses', (
+    tester,
+  ) async {
+    await pumpChart(tester);
+
+    // The forecast chart's history is the same study data as the month
+    // chart, and the user asked it to draw the same blue rather than the
+    // page teal. Assert what the live painters carry, not a constant.
+    expect(
+      painterColor(tester, '_FanPainter', (p) => p.historyColor as Color),
+      ChartColors.monthBlue,
+    );
+    // The pulse ring wraps the today dot at the head of the blue columns;
+    // teal there would clash with the data it marks.
+    expect(
+      painterColor(tester, '_NowPulsePainter', (p) => p.color as Color),
+      ChartColors.monthBlue,
+    );
+
+    // At night both swap to the sky blue so they stay legible on dark.
+    await pumpChart(tester, null, Brightness.dark);
+    expect(
+      painterColor(tester, '_FanPainter', (p) => p.historyColor as Color),
+      ChartColors.monthBlueDark,
+    );
+    expect(
+      painterColor(tester, '_NowPulsePainter', (p) => p.color as Color),
+      ChartColors.monthBlueDark,
+    );
+  });
 
   testWidgets('header shows the added minutes, not the total', (
     tester,

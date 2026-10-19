@@ -22,6 +22,13 @@ class ChartChip extends StatelessWidget {
   /// chip names no colored series of its own.
   final Color? activeColor;
 
+  /// The chip's vertical padding and border, owned here so a chart that has
+  /// to predict the strip's height reads the chip's own numbers instead of
+  /// restating them and drifting when this padding changes.
+  static const double _verticalPadding = 6;
+  static const double _borderWidth = 1;
+  static const double chromeHeight = 2 * (_verticalPadding + _borderWidth);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -39,10 +46,14 @@ class ChartChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(99),
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: _verticalPadding,
+            ),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(99),
               border: Border.all(
+                width: _borderWidth,
                 color: selected
                     ? active.withValues(alpha: 0.7)
                     : colors.outlineVariant.withValues(alpha: 0.6),

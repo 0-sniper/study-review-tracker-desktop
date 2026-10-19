@@ -50,18 +50,24 @@ shipped in a release build.
   the page said one thing and showed another now agree. The radar card and
   the lesson table beside it share one computed height
   (`LessonRadarChart.contentHeightOf`, measured with the real `TextScaler`,
-  handed to `_ChartPair.fixedHeight`) instead of the table stopping ~200px
+  handed to `_ChartPair.fixedHeightOf`) instead of the table stopping ~200px
   short, and the radar's lesson chips sit in one horizontally scrolling line
   so the card cannot grow taller with every lesson. Every printed total is
   the sum of what the rows print: `faDurationTotal` rounds each row the way
   its own text does, so «۴س ۳۰د + ۲س ۵۰د + ۱س ۵۲د + ۱س» now stands beside
   «۱۰س ۱۲د» in the table, the radar header and the window card. The month
-  bars draw in the same teal as every other chart (today stays amber) and
-  the royal-blue `monthBlue` pair is gone from the theme. The selected lesson
+  bars keep their own royal blue (`ChartColors.monthBlue` on light,
+  `monthBlueDark` on dark) - the user compared it against the page teal and
+  wants the blue, so it is pinned by test rather than "unified" again - and
+  the forecast chart's history now draws the same blue: columns, the «امروز»
+  mark, the scrub dot, the now anchor and its pulse ring, all through
+  `ChartColors.monthBlueFor` so the two charts cannot drift apart. Today
+  stays amber. The selected lesson
   is highlighted only where it means something - the review tab
   (`LessonSidebar.selectionActive`, driven by the tab controller), never on
   statistics or history. Pinned in `test/period_charts_test.dart`,
-  `test/fa_format_test.dart`, `test/lesson_sidebar_test.dart` and
+  `test/forecast_fan_chart_test.dart`, `test/fa_format_test.dart`,
+  `test/lesson_sidebar_test.dart` and
   `test/stats_dashboard_test.dart`; AGENTS.md's test/build/commit facts and
   its UI-issue list were refreshed in the same pass.
 

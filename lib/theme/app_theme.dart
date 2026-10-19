@@ -65,6 +65,19 @@ class ChartColors {
   /// Selected and interactive chrome only - the range selector, the focused
   /// chip. Indigo must never appear inside a data visual.
   static const Color interactive = Color(0xFF4A55A2);
+
+  /// Month-day bars and the forecast chart's history: royal blue on light,
+  /// sky on dark. A second data hue reserved for those two charts - an
+  /// explicit user decision after a teal unification attempt made the month
+  /// chart "the odd colour out" in the user's eyes. [monthBlueFor] picks the
+  /// right one for the current brightness; never hardcode the pair directly.
+  static const Color monthBlue = Color(0xFF2563EB);
+  static const Color monthBlueDark = Color(0xFF3B82F6);
+
+  /// The month/forecast blue for `brightness` - the one owner of the choice,
+  /// so the two charts cannot drift apart on which blue they draw.
+  static Color monthBlueFor(Brightness brightness) =>
+      brightness == Brightness.dark ? monthBlueDark : monthBlue;
 }
 
 /// The page's neutral text ramp, by role rather than by "grey N".

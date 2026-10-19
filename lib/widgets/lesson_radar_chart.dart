@@ -29,8 +29,20 @@ class LessonRadarChart extends StatefulWidget {
   static const double _headerGap = 8;
   static const double _chipsGap = 10;
 
-  /// A chip's own chrome: 6px above and below the label, plus its 1px border.
-  static const double _chipChrome = 14;
+  /// The card's own copy, named once: the height below measures these exact
+  /// strings in the exact gaps the build uses, so editing a title cannot
+  /// silently leave the shared height one line short.
+  static const String _title = 'نقشه زمانی درس‌ها';
+  static const String _subtitle = 'سهم هر درس از کل زمان مطالعه';
+
+  /// A chip's own chrome, read from the chip that paints it.
+  static const double _chipChrome = ChartChip.chromeHeight;
+
+  /// The header total, summed from the lesson rows - one owner for both the
+  /// text the card prints and the width the height below reserves for it.
+  static String _totalText(List<LessonStats> lessons) => faDurationTotalPlain([
+        for (final lesson in lessons) lesson.totalSeconds,
+      ]);
 
   /// Sub-pixel measurement never lands exactly on the painted height; two
   /// pixels of slack is cheaper than a one-pixel overflow stripe.
@@ -97,29 +109,32 @@ class LessonRadarChart extends StatefulWidget {
   static double contentHeightOf(
     BuildContext context, {
     required double maxWidth,
+    required List<LessonStats> lessons,
   }) {
     final theme = Theme.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final totalStyle = theme.textTheme.headlineSmall?.copyWith(
       fontWeight: FontWeight.w800,
     );
-    // The sample stands in for the widest total the header can print
-    // (two-digit hours and minutes), so the column's budget is honest.
-    final totalWidth = _textWidth(totalStyle, '۱۰س ۵۹د', scaler);
+    // The total the header will really print, not a guessed sample: it takes
+    // its width out of the title column, and a total wider than the guess
+    // wrapped the title into lines this height never counted.
+    final totalText = _totalText(lessons);
+    final totalWidth = _textWidth(totalStyle, totalText, scaler);
     final columnWidth = math.max(0.0, maxWidth - totalWidth);
     final title = _blockHeight(
       theme.textTheme.titleMedium,
-      'نقشه زمانی درس‌ها',
+      _title,
       scaler,
       columnWidth,
     );
     final subtitle = _blockHeight(
       theme.textTheme.bodySmall,
-      'سهم هر درس از کل زمان مطالعه',
+      _subtitle,
       scaler,
       columnWidth,
     );
-    final total = _lineHeight(totalStyle, '۰س', scaler);
+    final total = _lineHeight(totalStyle, totalText, scaler);
     final header = math.max(title + _titleGap + subtitle, total);
     return header +
         _headerGap +
@@ -489,12 +504,12 @@ class _LessonRadarChartState extends State<LessonRadarChart>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'نقشه زمانی درس‌ها',
+                        LessonRadarChart._title,
                         style: theme.textTheme.titleMedium,
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: LessonRadarChart._titleGap),
                       Text(
-                        'سهم هر درس از کل زمان مطالعه',
+                        LessonRadarChart._subtitle,
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -510,16 +525,14 @@ class _LessonRadarChartState extends State<LessonRadarChart>
                 // header has to print the table's own total.
                 if (spokes.isNotEmpty && total > 0)
                   Text(
-                    faDurationTotalPlain([
-                      for (final lesson in widget.lessons) lesson.totalSeconds,
-                    ]),
+                    LessonRadarChart._totalText(widget.lessons),
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: LessonRadarChart._headerGap),
             if (spokes.isEmpty || total <= 0)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 48),

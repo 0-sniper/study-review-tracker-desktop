@@ -165,6 +165,8 @@ class _StatisticsTabState extends State<StatisticsTab>
       now: widget.now,
     );
 
+    final radarLessons = _radarLessons(rangeStats);
+
     // The radar's time, and so the height it shares with the table: with no
     // lesson time there is nothing to draw and each card keeps its own.
     final radarSeconds = rangeStats.perLesson.fold<int>(
@@ -318,27 +320,32 @@ class _StatisticsTabState extends State<StatisticsTab>
                       : (pairWidth) {
                           final contentWidth = math.max(
                             0.0,
-                            (pairWidth - _ChartPair._gap) / 2 -
-                                2 * _Card._padSide,
+                            _Card.contentWidthOf(
+                              (pairWidth - _ChartPair._gap) / 2,
+                            ),
                           );
                           return _Card.verticalPadding +
                               math.max(
                                 LessonRadarChart.contentHeightOf(
                                   context,
                                   maxWidth: contentWidth,
+                                  // The real total, so the header's width
+                                  // budget is the one the card will use.
+                                  lessons: radarLessons,
                                 ),
                                 _LessonTable.contentHeightOf(
                                   context,
-                                  rows: rangeStats.perLesson.length,
+                                  lessons: rangeStats.perLesson,
+                                  // The card below opens each row's detail
+                                  // sheet, so the chevron takes its width.
+                                  interactive: true,
                                   maxWidth: contentWidth,
                                 ),
                               );
                         },
                   left: _Card(
                     key: const Key('stats-radar-card'),
-                    child: LessonRadarChart(
-                      lessons: _radarLessons(rangeStats),
-                    ),
+                    child: LessonRadarChart(lessons: radarLessons),
                   ),
                   right: _Card(
                     key: const Key('stats-lessons-card'),
@@ -418,10 +425,20 @@ class _Card extends StatelessWidget {
 
   /// The card's own vertical chrome, shared with the height a paired card is
   /// given: two places measuring the same padding is how they drift apart.
+  /// The hairline border sits inside the box as well, so it counts here too -
+  /// leaving it out handed each card 2px less than its content was measured
+  /// for.
   static const double _padTop = 12;
   static const double _padBottom = 14;
   static const double _padSide = 14;
-  static const double verticalPadding = _padTop + _padBottom;
+  static const double _borderWidth = 1;
+  static const double verticalPadding = _padTop + _padBottom + 2 * _borderWidth;
+
+  /// The width this card's child really gets: the padding and the hairline
+  /// border are both inside the card's box, so a measurement that subtracts
+  /// only [_padSide] wraps words 2px later than the layout does.
+  static double contentWidthOf(double cardWidth) =>
+      cardWidth - 2 * (_padSide + _borderWidth);
 
   final Widget child;
 
@@ -436,6 +453,7 @@ class _Card extends StatelessWidget {
         // border, so it reads as one surface treatment rather than seven
         // competing frames.
         border: Border.all(
+          width: _borderWidth,
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
         ),
       ),
@@ -733,81 +751,198 @@ class _LessonTable extends StatelessWidget {
   /// Opens the detail sheet for one lesson.
   final ValueChanged<LessonRangeStats>? onOpen;
 
-  /// One row's height, so the list is exactly as tall as the rows it holds
-  /// until the table outgrows the card and starts scrolling.
-  static const _rowHeight = 42.0;
+  /// The row's own chrome, named once: the accent bar and its gap, the
+  /// trailing chevron, and the padding above and below the content. The row
+  /// builder and the height measurement both read these, so neither can drift.
+  static const double _rowPadV = 8;
+  static const double _accentWidth = 6;
+  static const double _accentHeight = 22;
+  static const double _accentGap = 9;
+  static const double _chevronSize = 16;
 
   /// Past this many rows the table scrolls inside its own box rather than
   /// stretching the card down the whole page.
   static const _maxVisibleRows = 6;
+
+  /// The card's copy and gaps, named once: [contentHeightOf] measures these
+  /// exact strings in these exact gaps, so changing a label or a space moves
+  /// the predicted height with the layout instead of leaving it stale.
+  static const String _title = 'جزئیات درس‌ها';
+  static const String _subtitle = 'روی هر ردیف بزنید تا روندش باز شود';
+  static const List<String> _headers = [
+    'درس',
+    'مرورها',
+    'زمان',
+    'سهم',
+    'آخرین مرور',
+  ];
+
+  /// The five column widths and alignments: one list drives both rows and the
+  /// measurement, so a column that changes flex changes its measured budget.
+  static const List<int> _flexes = [3, 2, 2, 2, 3];
+  static const List<TextAlign> _aligns = [
+    TextAlign.start,
+    TextAlign.center,
+    TextAlign.center,
+    TextAlign.center,
+    TextAlign.end,
+  ];
+
+  static const double _titleGap = 2;
+  static const double _headerGap = 12;
+  static const double _headerBottom = 6;
+  static const double _bodySlack = 4;
+  static const double _dividerExtent = 1;
+  static const double _totalGap = 10;
+
+  /// One row's cells, zipped from [texts] and the one flex list.
+  static List<(int, String)> _cells(List<String> texts) => [
+        for (var i = 0; i < texts.length; i++) (_flexes[i], texts[i]),
+      ];
+
+  /// The height of one row at the live [TextScaler] and [maxWidth]: the
+  /// tallest cell among the rows, measured at the width its column really
+  /// gets, plus the row's own padding. A date or duration that folds at 150%
+  /// grows the row instead of being clipped, so `_maxVisibleRows` is delivered
+  /// rather than assumed from a 42px constant.
+  static double _rowHeightOf(
+    BuildContext context, {
+    required List<LessonRangeStats> lessons,
+    required double maxWidth,
+    required bool interactive,
+  }) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final theme = Theme.of(context);
+    final nameStyle = theme.textTheme.bodyMedium;
+    final cellStyle = theme.textTheme.bodySmall;
+    final cellsWidth = math.max(
+      0.0,
+      maxWidth - _accentWidth - _accentGap - (interactive ? _chevronSize : 0),
+    );
+    final flexTotal = _flexes.fold<int>(0, (sum, flex) => sum + flex);
+    final percents = largestRemainderPercents([
+      for (final lesson in lessons) lesson.totalSeconds,
+    ]);
+    var tallest = _accentHeight;
+    for (var index = 0; index < lessons.length; index++) {
+      final lesson = lessons[index];
+      final cells = [
+        // The name is one ellipsized line, so it never wraps.
+        _textBlockHeight(nameStyle, lesson.name, scaler, double.infinity),
+        _textBlockHeight(
+          cellStyle,
+          faNum(lesson.reviewCount),
+          scaler,
+          cellsWidth * _flexes[1] / flexTotal,
+        ),
+        _textBlockHeight(
+          cellStyle,
+          faDuration(lesson.totalSeconds),
+          scaler,
+          cellsWidth * _flexes[2] / flexTotal,
+        ),
+        _textBlockHeight(
+          cellStyle,
+          faPercent(percents[index]),
+          scaler,
+          cellsWidth * _flexes[3] / flexTotal,
+        ),
+        _textBlockHeight(
+          cellStyle,
+          lesson.lastReviewed == null ? '—' : faDatePlain(lesson.lastReviewed!),
+          scaler,
+          cellsWidth * _flexes[4] / flexTotal,
+        ),
+      ];
+      for (final height in cells) {
+        tallest = math.max(tallest, height);
+      }
+    }
+    return tallest + 2 * _rowPadV;
+  }
+
+  /// The list box's height: [visible] whole rows, the dividers between them,
+  /// and the rounding allowance. One expression for both the laid-out box and
+  /// the shared pair height.
+  static double _bodyHeightOf(double rowHeight, int visible) => visible == 0
+      ? _bodySlack
+      : rowHeight * visible + _dividerExtent * (visible - 1) + _bodySlack;
+
+  /// The total row's five values, computed from the same folds the build
+  /// prints: a count or duration wider than a stand-in sample folds onto a
+  /// line here exactly as it does in the card.
+  static List<String> _totalTexts(List<LessonRangeStats> lessons) {
+    final totalSeconds =
+        lessons.fold<int>(0, (sum, lesson) => sum + lesson.totalSeconds);
+    return [
+      'مجموع',
+      faNum(lessons.fold<int>(0, (sum, lesson) => sum + lesson.reviewCount)),
+      // The sum of the rows as printed, not of their raw seconds: the reader
+      // must be able to add the column up.
+      faDurationTotal([
+        for (final lesson in lessons) lesson.totalSeconds,
+      ]),
+      // The checksum: the column above adds up to exactly 100 because every
+      // share comes from [largestRemainderPercents].
+      totalSeconds > 0 ? faPercent(100) : '',
+      '',
+    ];
+  }
 
   /// The exact height of this card's content at the current text scale and
   /// [maxWidth] - the table-side counterpart of
   /// [LessonRadarChart.contentHeightOf], so the pair's shared height clears
   /// whichever card is taller.
   ///
-  /// Every word is measured at the width it will really get: the title and
-  /// subtitle get the card's full width, and each header/total cell gets its
-  /// own flex share - at 200% the «مرورها» and «۱۰س ۵۹د» cells fold onto a
-  /// second line, and a measurement that missed that left the column 71px
-  /// short of its box.
+  /// Every word is measured from the same strings and flex shares the build
+  /// lays out, at the width it will really get: the title and subtitle get the
+  /// card's full width, and each header/total cell gets its own column - at
+  /// 200% the «مرورها» and total cells fold onto a second line, and a
+  /// measurement that missed that left the column 71px short of its box.
   static double contentHeightOf(
     BuildContext context, {
-    required int rows,
+    required List<LessonRangeStats> lessons,
+    required bool interactive,
     required double maxWidth,
   }) {
     final scaler = MediaQuery.textScalerOf(context);
     final micro = StatsType.micro(context);
     final label = StatsType.label(context);
-    final visible = rows.clamp(0, _maxVisibleRows);
+    final visible = lessons.length.clamp(0, _maxVisibleRows);
     final title = _textBlockHeight(
       StatsType.chartTitle(context),
-      'جزئیات درس‌ها',
+      _title,
       scaler,
       maxWidth,
     );
-    final subtitle = _textBlockHeight(
-      micro,
-      'روی هر ردیف بزنید تا روندش باز شود',
-      scaler,
-      maxWidth,
-    );
+    final subtitle = _textBlockHeight(micro, _subtitle, scaler, maxWidth);
     final header = _cellsHeight(
       style: micro,
       scaler: scaler,
       maxWidth: maxWidth,
-      cells: const [
-        (3, 'درس'),
-        (2, 'مرورها'),
-        (2, 'زمان'),
-        (2, 'سهم'),
-        (3, 'آخرین مرور'),
-      ],
+      cells: _cells(_headers),
     );
-    // Stand-ins for the live totals: the review count and the summed
-    // duration the total row will print, at the widest realistic samples.
     final totalRow = _cellsHeight(
       style: label,
       scaler: scaler,
       maxWidth: maxWidth,
-      cells: const [
-        (3, 'مجموع'),
-        (2, '۵۹'),
-        (2, '۱۰س ۵۹د'),
-        (2, '۱۰۰٪'),
-        (3, ''),
-      ],
+      cells: _cells(_totalTexts(lessons)),
+    );
+    final rowHeight = _rowHeightOf(
+      context,
+      lessons: lessons,
+      maxWidth: maxWidth,
+      interactive: interactive,
     );
     return title +
-        2 + // title-subtitle gap
+        _titleGap +
         subtitle +
-        12 + // above the header row
-        6 + // the header row's own bottom padding
+        _headerGap +
+        _headerBottom +
         header +
-        _rowHeight * visible +
-        4 + // the rows box's rounding allowance
-        1 + // the divider above the total
-        10 + // under it
+        _bodyHeightOf(rowHeight, visible) +
+        _dividerExtent +
+        _totalGap +
         totalRow;
   }
 
@@ -815,10 +950,7 @@ class _LessonTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final total =
-        lessons.fold<int>(0, (sum, lesson) => sum + lesson.totalSeconds);
-    final totalReviews =
-        lessons.fold<int>(0, (sum, lesson) => sum + lesson.reviewCount);
+    final totals = _totalTexts(lessons);
     // Largest remainder, computed once: per-row .round() handed out 101 for
     // 34/31/19/17, and the radar below must print the same shares.
     final percents = largestRemainderPercents([
@@ -833,62 +965,38 @@ class _LessonTable extends StatelessWidget {
         // the spare space goes above the total row, so it sits on the card's
         // floor instead of the table stopping short of it.
         final bounded = constraints.hasBoundedHeight;
+        final rowHeight = _rowHeightOf(
+          context,
+          lessons: lessons,
+          maxWidth: constraints.maxWidth,
+          interactive: onOpen != null,
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            Text('جزئیات درس‌ها', style: StatsType.chartTitle(context)),
-            const SizedBox(height: 2),
-            Text(
-              'روی هر ردیف بزنید تا روندش باز شود',
-              style: StatsType.micro(context),
-            ),
-            const SizedBox(height: 12),
+            Text(_title, style: StatsType.chartTitle(context)),
+            const SizedBox(height: _titleGap),
+            Text(_subtitle, style: StatsType.micro(context)),
+            const SizedBox(height: _headerGap),
             Padding(
-              padding: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.only(bottom: _headerBottom),
               child: Row(
                 children: [
-                  Expanded(
-                    flex: 3,
-                    child: Text('درس', style: StatsType.micro(context)),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      'مرورها',
-                      style: StatsType.micro(context),
-                      textAlign: TextAlign.center,
+                  for (var i = 0; i < _headers.length; i++)
+                    Expanded(
+                      flex: _flexes[i],
+                      child: Text(
+                        _headers[i],
+                        style: StatsType.micro(context),
+                        textAlign: _aligns[i],
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      'زمان',
-                      style: StatsType.micro(context),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      'سهم',
-                      style: StatsType.micro(context),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  Expanded(
-                    flex: 3,
-                    child: Text(
-                      'آخرین مرور',
-                      style: StatsType.micro(context),
-                      textAlign: TextAlign.end,
-                    ),
-                  ),
                 ],
               ),
             ),
             SizedBox(
-              height: _rowHeight * visible + 4,
+              height: _bodyHeightOf(rowHeight, visible),
               child: ListView.separated(
                 padding: EdgeInsets.zero,
                 itemCount: lessons.length,
@@ -898,58 +1006,35 @@ class _LessonTable extends StatelessWidget {
                 ),
                 itemBuilder: (context, index) {
                   final lesson = lessons[index];
-                  return _TableRow(
-                    lesson: lesson,
-                    sharePercent: percents[index],
-                    onOpen: onOpen == null ? null : () => onOpen!(lesson),
+                  return SizedBox(
+                    height: rowHeight,
+                    child: _TableRow(
+                      lesson: lesson,
+                      sharePercent: percents[index],
+                      onOpen: onOpen == null ? null : () => onOpen!(lesson),
+                    ),
                   );
                 },
               ),
             ),
             if (bounded) const Spacer(),
-            Divider(height: 1, color: colors.outlineVariant),
+            Divider(height: _dividerExtent, color: colors.outlineVariant),
             Padding(
-              padding: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.only(top: _totalGap),
               child: Row(
                 key: const Key('stats-lessons-total'),
                 children: [
-                  Expanded(
-                    flex: 3,
-                    child: Text('مجموع', style: StatsType.label(context)),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      faNum(totalReviews),
-                      style: StatsType.label(context),
-                      textAlign: TextAlign.center,
+                  for (var i = 0; i < totals.length; i++)
+                    Expanded(
+                      flex: _flexes[i],
+                      child: totals[i].isEmpty
+                          ? const SizedBox()
+                          : Text(
+                              totals[i],
+                              style: StatsType.label(context),
+                              textAlign: _aligns[i],
+                            ),
                     ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      // The sum of the rows as printed, not of their raw seconds:
-                      // the reader must be able to add the column up.
-                      faDurationTotal([
-                        for (final lesson in lessons) lesson.totalSeconds,
-                      ]),
-                      style: StatsType.label(context),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  // The checksum: the column above adds up to exactly 100 because
-                  // every share comes from [largestRemainderPercents].
-                  Expanded(
-                    flex: 2,
-                    child: total > 0
-                        ? Text(
-                            faPercent(100),
-                            style: StatsType.label(context),
-                            textAlign: TextAlign.center,
-                          )
-                        : const SizedBox(),
-                  ),
-                  const Expanded(flex: 3, child: SizedBox()),
                 ],
               ),
             ),
@@ -981,22 +1066,22 @@ class _TableRow extends StatelessWidget {
     return InkWell(
       onTap: onOpen,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: _LessonTable._rowPadV),
         child: Row(
           children: [
             // The lesson's own colour, matching the sidebar avatar and the
             // stacked bar segment - one identity across the app.
             Container(
-              width: 6,
-              height: 22,
+              width: _LessonTable._accentWidth,
+              height: _LessonTable._accentHeight,
               decoration: BoxDecoration(
                 color: accent,
                 borderRadius: BorderRadius.circular(3),
               ),
             ),
-            const SizedBox(width: 9),
+            const SizedBox(width: _LessonTable._accentGap),
             Expanded(
-              flex: 3,
+              flex: _LessonTable._flexes[0],
               child: Text(
                 lesson.name,
                 maxLines: 1,
@@ -1005,7 +1090,7 @@ class _TableRow extends StatelessWidget {
               ),
             ),
             Expanded(
-              flex: 2,
+              flex: _LessonTable._flexes[1],
               child: Text(
                 faNum(lesson.reviewCount),
                 style: theme.textTheme.bodySmall,
@@ -1013,7 +1098,7 @@ class _TableRow extends StatelessWidget {
               ),
             ),
             Expanded(
-              flex: 2,
+              flex: _LessonTable._flexes[2],
               child: Text(
                 faDuration(lesson.totalSeconds),
                 style: theme.textTheme.bodySmall,
@@ -1021,7 +1106,7 @@ class _TableRow extends StatelessWidget {
               ),
             ),
             Expanded(
-              flex: 2,
+              flex: _LessonTable._flexes[3],
               child: Text(
                 faPercent(sharePercent),
                 style: theme.textTheme.bodySmall,
@@ -1029,7 +1114,7 @@ class _TableRow extends StatelessWidget {
               ),
             ),
             Expanded(
-              flex: 3,
+              flex: _LessonTable._flexes[4],
               child: Text(
                 lesson.lastReviewed == null
                     ? '—'
@@ -1041,7 +1126,7 @@ class _TableRow extends StatelessWidget {
             if (onOpen != null)
               Icon(
                 Icons.chevron_left_rounded,
-                size: 16,
+                size: _LessonTable._chevronSize,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
           ],

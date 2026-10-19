@@ -258,6 +258,11 @@ and point to the source. SQLite data stays intact through such a crash.
   debounce.
 - **The three-dot menu** must not be removed and **relative dates** («۳ روز پیش») must not be
   added — both are explicit user decisions.
+- **The month/forecast blue** — `ChartColors.monthBlue`/`monthBlueDark` on the month bars and
+  on the forecast chart's history (columns, marks, now anchor, pulse ring) is an explicit user
+  decision: they were shown a teal unification and chose the blue instead. Do not "unify" it
+  to teal or any other hue; `ChartColors.monthBlueFor(brightness)` is the one owner of the
+  light/dark choice.
 - **Existing `Semantics`** must not be removed for "tidying" or shortening; the accessibility
   tree is this project's only automated visual-test surface.
 - CRLF/LF lines and topical commit messages: follow item 11.
@@ -282,9 +287,13 @@ measurement probes, and all were fixed later (fixes are committed: #1 in `c4aaa2
    via `ListenableBuilder(listenable: _tabController)`; on statistics/history there is no tint
    and no accent color. (The `ListTile` layer also sits inside a `Material(type: transparency)`
    so the ink shows over the tint.)
-4. **Blue month bars** — fixed in this batch: `_MonthRow` takes the same `ChartColors.teal` as
-   the other charts, and `monthBlue`/`monthBlueDark` were removed from `app_theme.dart`; today
-   stays `amber`.
+4. **Blue month bars** — reverted, by explicit user decision: the teal unification of this
+   batch was compared against the blue and rejected ("the blue was better"), so `_MonthRow`
+   draws `ChartColors.monthBlue` (royal blue on light, `monthBlueDark` on dark, chosen once via
+   `ChartColors.monthBlueFor`), and the forecast chart's history — columns, the «امروز» mark,
+   the scrub dot, the now anchor and its pulse ring — draws the same blue; today stays `amber`.
+   Pinned by `test/period_charts_test.dart` and `test/forecast_fan_chart_test.dart`; see "what
+   must not be touched".
 5. **Duration display rounding** — fixed in this batch: `faDurationTotal`/`faDurationTotalPlain`
    return the sum of what the rows print (each part rounded first, seconds dropped from an hour
    up). Three places on the page (the total-study-time card, the table's total row, and the

@@ -673,49 +673,114 @@ void main() {
       });
     }
 
-    testWidgets('the pair stays level at 200% text scaling, fifteen lessons', (
-      tester,
-    ) async {
-      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    // The pair's height is measured, not guessed - so the measurement has to
+    // hold at the real text scales too, with both a short and a long lesson
+    // list. Side by side the two cards share one height; stacked (the narrow
+    // window) each keeps its own, and the rule there is that neither clips.
+    for (final scenario in [
+      (scale: 1.5, size: const Size(1400, 900), lessons: 2),
+      (scale: 1.5, size: const Size(1400, 900), lessons: 15),
+      (scale: 2.0, size: const Size(1400, 900), lessons: 2),
+      (scale: 2.0, size: const Size(1400, 900), lessons: 15),
+      (scale: 1.5, size: const Size(900, 600), lessons: 2),
+      (scale: 1.5, size: const Size(900, 600), lessons: 15),
+      (scale: 2.0, size: const Size(900, 600), lessons: 15),
+    ]) {
+      testWidgets(
+        '${scenario.lessons} lessons at ${(scenario.scale * 100).round()}% '
+        'text scaling on ${scenario.size.width.round()}px',
+        (tester) async {
+          tester.platformDispatcher.textScaleFactorTestValue = scenario.scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      final many = [
-        for (var i = 1; i <= 15; i++)
-          Lesson(
-            lessonId: i,
-            name: 'درس شمارهٔ ${faNum(i)}',
-            createdAt: '2026-01-01T00:00:00Z',
-          ),
-      ];
-      final manyDigests = [
-        for (var i = 1; i <= 15; i++)
-          SessionDigest(
-            lessonId: i,
-            startedAt: today.subtract(Duration(hours: i)),
-            durationSeconds: 600 + i * 60,
-          ),
-      ];
-      await pumpTab(
-        tester,
-        size: const Size(1400, 900),
-        lessonList: many,
-        digests: manyDigests,
-      );
-      await tester.scrollUntilVisible(
-        find.byType(LessonRadarChart),
-        500,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pump(const Duration(milliseconds: 400));
+          final List<Lesson> lessonList;
+          final List<SessionDigest> digests;
+          if (scenario.lessons == 2) {
+            lessonList = lessons;
+            digests = digestsAt(today);
+          } else {
+            lessonList = [
+              for (var i = 1; i <= scenario.lessons; i++)
+                Lesson(
+                  lessonId: i,
+                  name: 'درس شمارهٔ ${faNum(i)}',
+                  createdAt: '2026-01-01T00:00:00Z',
+                ),
+            ];
+            digests = [
+              for (var i = 1; i <= scenario.lessons; i++)
+                SessionDigest(
+                  lessonId: i,
+                  startedAt: today.subtract(Duration(hours: i)),
+                  durationSeconds: 600 + i * 60,
+                ),
+            ];
+          }
 
-      // One height divided between them, and neither side clipped to get
-      // there: at 2.0 both cards' own content has to fit inside the pair.
-      expect(
-        tester.getSize(find.byKey(const Key('stats-radar-card'))).height,
-        tester.getSize(find.byKey(const Key('stats-lessons-card'))).height,
+          await pumpTab(
+            tester,
+            size: scenario.size,
+            lessonList: lessonList,
+            digests: digests,
+          );
+          await tester.scrollUntilVisible(
+            find.byType(LessonRadarChart),
+            500,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pump(const Duration(milliseconds: 400));
+
+          final radar = find.byKey(const Key('stats-radar-card'));
+          final table = find.byKey(const Key('stats-lessons-card'));
+          expect(radar, findsOneWidget);
+          expect(table, findsOneWidget);
+
+          // The list box is built from the measured row, so the promised
+          // count is real: every promised row fits, and not a sliver of the
+          // next one shows. This is the axis a display-only 150% test cannot
+          // see - the row grows with the scaler, so the count must be checked
+          // against the row the page actually rendered.
+          final list = find.descendant(
+            of: table,
+            matching: find.byType(ListView),
+          );
+          final rows = find.descendant(
+            of: list,
+            matching: find.byType(InkWell),
+          );
+          final viewport = tester.getSize(list).height;
+          final rowHeight = tester.getSize(rows.first).height;
+          final promised = scenario.lessons < 6 ? scenario.lessons : 6;
+          expect(
+            viewport,
+            greaterThanOrEqualTo(rowHeight * promised),
+            reason: 'all $promised rows fit at ${scenario.scale}x text',
+          );
+          expect(
+            viewport,
+            lessThan(rowHeight * (promised + 1)),
+            reason: 'no row beyond the promised $promised peeks in',
+          );
+
+          final radarTop = tester.getTopLeft(radar);
+          final tableTop = tester.getTopLeft(table);
+          if (radarTop.dy == tableTop.dy) {
+            // One computed height divided between them, and neither side
+            // clipped to get there.
+            expect(
+              tester.getSize(radar).height,
+              tester.getSize(table).height,
+              reason: 'the pair shares one height',
+            );
+          } else {
+            // Stacked by design at a narrow width: both cards keep their own
+            // natural height, so only a clip would show up here.
+            expect(tableTop.dy, greaterThan(radarTop.dy));
+          }
+          expect(tester.takeException(), isNull);
+        },
       );
-      expect(tester.takeException(), isNull);
-    });
+    }
 
     testWidgets('the sticky bar grows for 200% text scaling', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2.0;

@@ -8,12 +8,13 @@ import 'stats_type.dart';
 /// Month-to-date days as horizontal bars, the 1st at the top and today at
 /// the bottom.
 ///
-/// Teal month bars - the same [ChartColors.teal] the week bars draw with, so
-/// one chart is not the odd colour out on a page of study data - over a faint
-/// dashed value grid behind the tracks. Today reads amber - the app's "right
-/// now" accent. Hovering a row lifts it to full strength while the rest step
-/// back. Row heights stay tight (11px bar, 4px gap) so a 31-day month costs
-/// no dead space.
+/// Royal-blue month bars - [ChartColors.monthBlue] on light, monthBlueDark
+/// on dark, via [ChartColors.monthBlueFor]. Deliberately not the page teal:
+/// the user compared both and wants this chart blue (an explicit decision,
+/// see AGENTS.md). Over a faint dashed value grid behind the tracks. Today
+/// reads amber - the app's "right now" accent. Hovering a row lifts it to
+/// full strength while the rest step back. Row heights stay tight (11px bar,
+/// 4px gap) so a 31-day month costs no dead space.
 class MonthlyBarsChart extends StatefulWidget {
   const MonthlyBarsChart({super.key, required this.dailyMinutes});
 
@@ -36,6 +37,7 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final blue = ChartColors.monthBlueFor(theme.brightness);
     final values = widget.dailyMinutes;
     var maxValue = 0.0;
     for (final value in values) {
@@ -143,6 +145,7 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                       minutes: values[i],
                                       maxValue: maxValue,
                                       isToday: i == values.length - 1,
+                                      blue: blue,
                                       dimmed: _hot != null && _hot != i,
                                       tooltip: faDotJoin([
                                         'روز ${faNum(i + 1)}',
@@ -186,6 +189,7 @@ class _MonthRow extends StatelessWidget {
     required this.minutes,
     required this.maxValue,
     required this.isToday,
+    required this.blue,
     required this.dimmed,
     required this.tooltip,
     required this.onEnter,
@@ -195,6 +199,10 @@ class _MonthRow extends StatelessWidget {
   final double minutes;
   final double maxValue;
   final bool isToday;
+
+  /// The month blue for the current brightness, chosen once in the parent
+  /// so every row of a given theme draws the identical colour.
+  final Color blue;
   final bool dimmed;
   final String tooltip;
   final VoidCallback onEnter;
@@ -202,7 +210,7 @@ class _MonthRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = isToday ? ChartColors.amber : ChartColors.teal;
+    final base = isToday ? ChartColors.amber : blue;
     final strength = dimmed ? 0.40 : 1.0;
     final fraction = maxValue <= 0 ? 0.0 : (minutes / maxValue).clamp(0.0, 1.0);
     return Tooltip(

@@ -5,7 +5,9 @@ import 'package:study_review_tracker/theme/app_theme.dart';
 import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
 
-Widget _card(Widget child) => MaterialApp(
+Widget _card(Widget child, {Brightness brightness = Brightness.light}) =>
+    MaterialApp(
+      theme: ThemeData(brightness: brightness),
       home: Scaffold(
         body: Center(
           child: SizedBox(width: 400, child: child),
@@ -100,7 +102,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('month bars wear the page teal, and today keeps amber', (
+  testWidgets('month bars wear their own royal blue, and today keeps amber', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -108,17 +110,30 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The month chart is study data like the week and hour charts, so it
-    // draws in the same teal. Royal blue made one chart the odd one out.
+    // The month chart draws the month blue - its own data hue, deliberately
+    // unlike the page's teal. A teal unification attempt made the user say
+    // the blue "was better", so it is pinned here on purpose; see AGENTS.md.
     for (final colors in [_barFill(tester, 1), _barFill(tester, 3)]) {
-      expect(_opaque(colors.first), ChartColors.teal);
-      expect(_opaque(colors.last), ChartColors.teal);
+      expect(_opaque(colors.first), ChartColors.monthBlue);
+      expect(_opaque(colors.last), ChartColors.monthBlue);
     }
 
     // "Right now" stays amber, in the bar and in its day number.
     final today = _barFill(tester, 5);
     expect(_opaque(today.first), ChartColors.amber);
     expect(_opaque(today.last), ChartColors.amber);
+
+    // At night the bars swap to the sky blue so they stay legible on dark.
+    await tester.pumpWidget(
+      _card(
+        const MonthlyBarsChart(dailyMinutes: [10, 20, 30, 7, 20]),
+        brightness: Brightness.dark,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final dark = _barFill(tester, 3);
+    expect(_opaque(dark.first), ChartColors.monthBlueDark);
+    expect(_opaque(dark.last), ChartColors.monthBlueDark);
   });
 
   testWidgets('month chart survives an empty month', (tester) async {
