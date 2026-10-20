@@ -7,7 +7,9 @@ import '../models/session_digest.dart';
 import '../models/statistics.dart';
 import '../models/range_stats.dart';
 import 'adaptive_memory_service.dart';
+import 'anomaly_detector.dart';
 import 'burnout_predictor.dart';
+import 'study_archetype_service.dart';
 import 'fsrs_replay.dart';
 import 'smart_recommender.dart';
 import 'fsrs.dart';
@@ -140,6 +142,8 @@ class AnalyticsInsights {
     this.observedDays = 0,
     this.burnoutRisk,
     this.smartRecommendations = const [],
+    this.studyAnomalies = const [],
+    this.studyArchetype,
   });
 
   final double learningVelocity;
@@ -185,6 +189,15 @@ class AnalyticsInsights {
 
   /// Smart "what to study next" recommendations. Empty if not computed.
   final List<SmartRecommendation> smartRecommendations;
+
+  /// Days whose study pattern broke from the user's own baseline (isolation
+  /// forest over the daily feature vector; every entry carries its Persian
+  /// reason). Empty when the history is too short or nothing qualifies.
+  final List<StudyAnomaly> studyAnomalies;
+
+  /// The recurring pattern the last window of activity falls into (k-means
+  /// over the active days), or null while the history is too thin.
+  final StudyArchetype? studyArchetype;
 }
 
 /// Per-lesson study summary the recommendation engine needs: how many times
@@ -332,6 +345,19 @@ class AnalyticsService {
       now: referenceTime,
     );
 
+    // AI: anomaly detection - which days broke from the user's own baseline.
+    final studyAnomalies = const StudyAnomalyDetector().detect(
+      sessions: sessions,
+      dailyActivity: dailyActivity,
+    );
+
+    // AI: persona clustering - which recurring pattern the window matches.
+    final studyArchetype = const StudyArchetypeService().classify(
+      dailyActivity: dailyActivity,
+      sessions: sessions,
+      now: referenceTime,
+    );
+
     return AnalyticsInsights(
       learningVelocity: _roundToTwoDecimals(velocity),
       consistencyScore: consistencyScore,
@@ -346,6 +372,8 @@ class AnalyticsService {
       recommendations: recommendations,
       burnoutRisk: burnoutRisk,
       smartRecommendations: smartRecommendations,
+      studyAnomalies: studyAnomalies,
+      studyArchetype: studyArchetype,
     );
   }
 

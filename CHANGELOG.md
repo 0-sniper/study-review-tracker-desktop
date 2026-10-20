@@ -8,6 +8,38 @@ shipped in a release build.
 
 ### Added
 
+- **Anomaly detection on daily study patterns** - the statistics insights
+  now report the days that genuinely broke the user's own baseline
+  (`AnalyticsInsights.studyAnomalies`). A seeded, deterministic isolation
+  forest scores each observed day and the published entries are rule-driven
+  with the forest score attached: an unusually long day
+  («مطالعهٔ غیرمعمول طولانی»), a session that starts before 6 am
+  («مطالعه در ساعت نامتعارف»), or a sudden drop after a full 7-day streak
+  («افت ناگهانی پس از یک رشتهٔ پیوسته»). A forest-only flag with no
+  explaining rule is never shown - every entry carries its own Persian
+  reason - and a history shorter than two weeks stays out of the business
+  of calling anything anomalous.
+
+- **Study-persona clustering** - the last window of activity is clustered
+  with a seeded k-means over z-standardized per-day vectors and the winning
+  cluster's human-scale rules name the user's recurring pattern
+  (`AnalyticsInsights.studyArchetype`): «شتابان» for short bursts between
+  wide gaps, «استوار» for long steady daily loads, «جنگاور آخر هفته» when
+  Thursday and Friday carry the week, and «عادتی» for calm everyday study.
+  The name deliberately differs from the user-chosen `StudyPersona`
+  recommendation setting: one is a measurement, the other a preference. Too
+  thin a history returns null instead of a guess.
+
+- **Completion-time prediction per review round** -
+  `CompletionPredictor.timelines()` answers "how long does this lesson's
+  next round take?" with a Kaplan-Meier median and a 90% interval per step,
+  pooled across every lesson's past chains. Lessons still sitting between
+  rounds are censored at their current age rather than counted as slow, a
+  step with fewer than three completions is not published at all, and a
+  median that never crosses inside the observed horizon stays null. The
+  question is per-lesson and query-shaped, so the UI will call the service
+  directly, the same way it reaches the FSRS APIs.
+
 - **Backtest card on the statistics page** - the calibration's own held-out
   evidence, shown to the user: default vs fitted log-loss and Brier on the
   most recent graded reviews, which the fit never trained on. The verdict is

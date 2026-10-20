@@ -6,7 +6,9 @@ import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/adaptive_memory_service.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
+import 'package:study_review_tracker/services/anomaly_detector.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
+import 'package:study_review_tracker/services/study_archetype_service.dart';
 import 'package:study_review_tracker/services/smart_recommender.dart';
 
 // Wiring tests: the FSRS instance must actually drive scheduling (real
@@ -259,6 +261,106 @@ void main() {
         scoreFor(StudyPersona.goalOriented),
         isNot(equals(scoreFor(StudyPersona.balanced))),
       );
+    });
+  });
+
+  group('anomaly wiring', () {
+    test('the insights pass reports the day that broke its baseline', () {
+      const stats = OverallStats(
+        totalLessons: 1,
+        totalReviews: 21,
+        totalSeconds: 45 * 60 * 20 + 210 * 60,
+        mostReviewed: null,
+        perLesson: [],
+        today: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
+        thisWeek: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
+        thisMonth: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
+      );
+      const lastDayMinutes = 210;
+      final daily = [
+        for (var i = 0; i < 21; i++)
+          DailyActivity(
+            date: DateTime(2026, 9, 1 + i),
+            reviewCount: 1,
+            totalSeconds: (i == 20 ? lastDayMinutes : 45) * 60,
+          ),
+      ];
+      final sessions = [
+        for (var i = 0; i < 21; i++)
+          SessionDigest(
+            lessonId: 1,
+            startedAt: DateTime(2026, 9, 1 + i, 21),
+            durationSeconds: (i == 20 ? lastDayMinutes : 45) * 60,
+          ),
+      ];
+
+      final insights = AnalyticsService().calculateInsights(
+        sessions: sessions,
+        dailyActivity: daily,
+        overallStats: stats,
+        lessons: const [
+          Lesson(lessonId: 1, name: 'ریاضی', createdAt: '2026-01-01'),
+        ],
+        now: DateTime(2026, 9, 23),
+      );
+
+      expect(insights.studyAnomalies, hasLength(1));
+      expect(
+        insights.studyAnomalies.first.kind,
+        StudyAnomalyKind.unusuallyLong,
+      );
+      expect(insights.studyAnomalies.first.date, DateTime(2026, 9, 21));
+      expect(insights.studyArchetype, isNotNull);
+      expect(
+        insights.studyArchetype!.kind,
+        ArchetypeKind.habitual,
+      );
+    });
+
+    test('a calm history leaves the anomalies list empty', () {
+      const stats = OverallStats(
+        totalLessons: 1,
+        totalReviews: 21,
+        totalSeconds: 45 * 60 * 21,
+        mostReviewed: null,
+        perLesson: [],
+        today: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
+        thisWeek: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
+        thisMonth: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
+      );
+      final daily = [
+        for (var i = 0; i < 21; i++)
+          DailyActivity(
+            date: DateTime(2026, 9, 1 + i),
+            reviewCount: 1,
+            totalSeconds: 45 * 60,
+          ),
+      ];
+      final sessions = [
+        for (var i = 0; i < 21; i++)
+          SessionDigest(
+            lessonId: 1,
+            startedAt: DateTime(2026, 9, 1 + i, 21),
+            durationSeconds: 45 * 60,
+          ),
+      ];
+
+      final insights = AnalyticsService().calculateInsights(
+        sessions: sessions,
+        dailyActivity: daily,
+        overallStats: stats,
+        lessons: const [
+          Lesson(lessonId: 1, name: 'ریاضی', createdAt: '2026-01-01'),
+        ],
+        now: DateTime(2026, 9, 23),
+      );
+
+      expect(insights.studyAnomalies, isEmpty);
+      // Twenty-one calm days of 45 minutes is the textbook habitual
+      // pattern, so the archetype is present - the null cases are the
+      // too-short histories, pinned in study_archetype_test.dart.
+      expect(insights.studyArchetype, isNotNull);
+      expect(insights.studyArchetype!.kind, ArchetypeKind.habitual);
     });
   });
 }

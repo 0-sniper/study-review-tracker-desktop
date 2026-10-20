@@ -23,7 +23,7 @@ optional sync.
 flutter pub get
 dart format --output=none .        # what CI gates on
 flutter analyze --no-fatal-infos  # exactly what CI runs
-flutter test                       # 56 test files, 574 tests
+flutter test                       # 59 test files, 610 tests
 flutter test --coverage
 ```
 
@@ -124,7 +124,7 @@ produces `StudyReviewTracker-Windows-x64.zip`. Latest successful build: run `389
 ## How visual UI testing is done
 
 There are two separate paths. There are **no** golden/screenshot tests in the project
-(no `matchesGoldenFile` in any of the 56 test files); if you want to add one, ask first.
+(no `matchesGoldenFile` in any of the 59 test files); if you want to add one, ask first.
 
 ### A) Widget tests (fast, without running the app)
 

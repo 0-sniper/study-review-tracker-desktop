@@ -145,32 +145,71 @@ score = w1*retentionUrgency + w2*balanceNeglect + w3*dueSoon + w4*streakContinui
 - Tests: `test/fa_search_test.dart` (incl. Dart↔SQL folding agreement over real-style
   names) + a search group in `test/review_repository_test.dart`.
 
-**Remaining (Path A — true semantics, needs a spike first):**
-- Embedding: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384-dim)
+**Remaining (Path A — true semantics, verified feasible 2026-10-20, report below):**
+- Embedding: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384-dim) via its
+  own int8 ONNX export (~118 MB, ships in the same HF repo — no conversion step) run through
+  `flutter_onnxruntime` 1.9.0 (declares Windows, maintained, ORT 1.28.3 fetched from the
+  official release at build time, offline at runtime). **Not tflite_flutter** — 0.12.1
+  declares Windows but ships no Windows binary and presumes a hand-built
+  `libtensorflowlite_c-win.dll` with a history of symbol-lookup failures.
+- Tokenizer: the model is SentencePiece **Unigram** (XLM-R-style, 250k vocab, Precompiled
+  normalizer + Metaspace), **not WordPiece** as the 2026-10-18 table assumed. Candidate:
+  `dart_sentencepiece_tokenizer` (pure Dart, HF tokenizer.json pipelines) — must pass a
+  tokenizer.json round-trip test on this exact model first.
 - Index: brute-force cosine in memory (tens of lessons — no HNSW/vec0 infrastructure)
 - Query: "شیمی آکسیداسیون" → finds "شیمی سازمانیک - اکسایش" (synonyms, which D cannot do)
-- Verify first: TFLite Windows CI build + hand-rolled WordPiece tokenizer (see table)
+- Still needs a real Windows CI build to verify: the plugin's link/runtime on our Flutter,
+  the tokenizer round-trip, and measured load + per-embedding latency and bundle size.
 
 ---
 
 ## 🔄 Phase 3: Advanced Analytics (Local ML)
 
-### 3.1 Anomaly Detection in Study Patterns
-**Method:** Isolation Forest (pure Dart) on daily feature vectors:
-- `[totalMinutes, reviewCount, sessionCount, avgSessionLen, hourOfDayEntropy]`
-**Flags:** "Unusually long session", "Study time at odd hour", "Sudden drop after consistent streak"
+### 3.1 Anomaly Detection in Study Patterns ✅ (2026-10-20)
+**File:** `lib/services/anomaly_detector.dart` (pure Dart) + pinned behavior in
+`test/anomaly_detector_test.dart`, wiring in `test/ai_wiring_test.dart`,
+surface: `AnalyticsInsights.studyAnomalies` (see the window on the statistics
+page when built).
 
-### 3.2 Study Persona Clustering
-**Method:** K-means (k=3-4) on user's historical patterns:
-- **Sprinter**: Short intense bursts, long gaps
-- **Marathoner**: Long daily sessions, consistent
-- **Weekend Warrior**: High weekend, zero weekday
-- **Habitual**: Same time every day, steady pace
+- Isolation Forest (pure Dart, seeded, deterministic) over per-day feature
+  vectors `[minutes, gapDays, hourSpread, weekendFlag]` scores the days; the
+  published entries are rule-driven and the forest attaches the score:
+  >=2.5x baseline minutes -> «مطالعهٔ غیرمعمول طولانی», a session that starts
+  before the 6 am cutoff -> «مطالعه در ساعت نامتعارف», and abruptly below
+  baseline after a full 7-day streak -> «افت ناگهانی پس از یک رشتهٔ پیوسته».
+  A forest flag alone is never reported: every published entry carries its
+  Persian reason, so the UI can never show an unexplained day.
+- Guards: needs at least a two-week history to deserve its opinion; at most
+  five anomalies per pass; too-thin histories return an empty list.
 
-### 3.3 Completion Time Prediction
-**Model:** Survival analysis (Kaplan-Meier) on lesson review chains
-**Question:** "How many more days to finish Chemistry round 5?"
-**Output:** Median + 90% CI
+### 3.2 Study Persona Clustering ✅ (2026-10-20)
+**File:** `lib/services/study_archetype_service.dart` (pure Dart) +
+`test/study_archetype_test.dart`, surface: `AnalyticsInsights.studyArchetype`.
+
+- K-means (k=4, seeded k-means++, z-standardized per-day vectors
+  `[minutes, gapToPrevActive, hourSpread, weekendFlag]`) labels each cluster
+  by human-scale rules and the majority-cluster determines the archetype:
+  «شتابان» (sprinter), «استوار» (marathoner), «جنگاور آخر هفته» (weekend),
+  «عادتی» (habitual). The name deliberately differs from the user-chosen
+  `StudyPersona` setting in `smart_recommender.dart` — one is a measurement,
+  the other a preference.
+- Iranian weekend: Thursday + Friday. Guards: span < 14 days, fewer than four
+  active days, or a zero-minute window returns null instead of a guess.
+
+### 3.3 Completion Time Prediction ✅ (2026-10-20)
+**File:** `lib/services/completion_predictor.dart` (pure Dart) +
+`test/completion_predictor_test.dart`. Not wired into `AnalyticsInsights`
+deliberately: the question ("how many more days to finish round 5 of this
+lesson?") is per-lesson and query-shaped, so the UI answers it by calling the
+service, like the FSRS APIs.
+
+- Kaplan-Meier per step over pooled review chains: observed gaps between
+  rounds are deaths, lessons still sitting between rounds are censored at
+  their current age (never counted as slow), chains keyed by the
+  repository-authoritative `reviewRound`. Median = first S(t) <= 0.5; the 90%
+  interval uses pointwise Greenwood read-off (sigma evaluated at each t).
+- Honesty: steps with fewer than 3 completions are not published at all, and
+  a median that never crosses inside the observed horizon stays null.
 
 ---
 
@@ -262,4 +301,55 @@ user-controlled sorts and silently overriding them is a product decision, not a 
 A remains the follow-up spike.
 
 **Scale note:** The corpus is tens of lessons and short notes. The expensive half of semantic search is *producing* embeddings on-device, not *indexing* them — do not build vector-index infrastructure for this size.
+
+---
+
+## Spike Report 2: Path A Verified (2026-10-20, report-only, no product code)
+
+**Question (from the 2026-10-18 spike's follow-up):** can Path A actually run on this app's
+**Windows** target, and is the "TFLite + hand-rolled WordPiece" plan the right one?
+
+**Method:** a throwaway `flutter create`/`pub add` probe in Temp (never the repo) +
+live package inspection + web research (pub.dev pages, plugin sources, GitHub issues,
+HF model card). Local `flutter build windows` is impossible on this machine (no VS C++),
+so nothing below was *linked* — but package-level facts are verified, not guessed.
+
+**Findings:**
+
+1. **tflite_flutter 0.12.1 — Windows declared, not shipped.** The plugin declares
+   `windows: ffiPlugin: true` and the loader opens `<exe_dir>/blobs/libtensorflowlite_c-win.dll`,
+   but the package ships **no Windows DLL** (only the macOS dylib is bundled); its README
+   says to build that DLL yourself (Bazel/CMake) and its changelogs never mention Windows.
+   GitHub issue #152 documents repeated `TfLiteModelCreate` symbol-lookup failures (error 127)
+   on Windows. Verdict: workable only with a self-maintained native build job — the exact
+   heavyweight the old table warned about.
+
+2. **The right Windows route is ONNX, and it is off-the-shelf.** `flutter_onnxruntime` 1.9.0
+   (published 2026-10-06, verified publisher) declares Windows with a real plugin class and
+   working CPU inference; on Windows it downloads ONNX Runtime 1.28.3 from the official
+   release at **build** time (version-pinned in the plugin's CMake), so CI needs only the
+   standard Flutter Windows toolchain and the app stays fully offline at runtime. The model's
+   own HF repo ships ready int8 ONNX exports (~118 MB) — **no model conversion step at all**
+   (the 2026-10-18 "convert in Python" step is obsolete for this route).
+
+3. **The WordPiece assumption was wrong for this model.** MiniLM multilingual v2 tokenizes
+   with SentencePiece **Unigram** (250,037 scored tokens, Precompiled normalizer + Metaspace
+   pre-tokenizer) — a hand-rolled port is the riskiest piece (~600–1,000 lines of trie/DP).
+   Candidate escape hatch: `dart_sentencepiece_tokenizer` 1.4.1 (pure Dart, zero deps,
+   handles HF tokenizer.json Unigram pipelines); acceptance test = a round-trip against this
+   model's own tokenizer.json. (WordPiece itself is trivial to hand-roll, but it is the wrong
+   algorithm here.)
+
+4. **Model facts:** 117.65M params; 384-dim confirmed; max seq 128; fp32 470 MB → int8
+   ~118 MB; Apache-2.0 (bundling OK with attribution); Persian explicitly covered.
+
+**Feasibility verdict:** Path A on Windows is **feasible** by the ONNX route: managed native
+dependency + existing pure-Dart Unigram tokenizer + a no-conversion 118 MB asset + mean-pooling
+glue. The TFLite route is technically reachable but strictly worse on Windows (DIY DLL +
+wrong-tokenizer assumption + symbol history). Bundle cost (~118 MB model + ORT runtime) and
+per-embedding latency remain the real product questions.
+
+**Deferred to an approved CI probe (branch + `gh workflow run build-windows.yml` on a
+non-main ref — needs the user's go-ahead):** plugin link/runtime on our exact Flutter;
+the tokenizer round-trip test compiled and run; measured load/latency/installer size.
 - FSRS-4.5 paper: https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm

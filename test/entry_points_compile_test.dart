@@ -11,7 +11,10 @@ import 'package:study_review_tracker/screens/home_screen.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/services/active_review_draft_service.dart';
 import 'package:study_review_tracker/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/services/anomaly_detector.dart';
 import 'package:study_review_tracker/services/burnout_predictor.dart';
+import 'package:study_review_tracker/services/completion_predictor.dart';
+import 'package:study_review_tracker/services/study_archetype_service.dart';
 import 'package:study_review_tracker/services/export_service.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
 import 'package:study_review_tracker/services/fsrs_optimizer.dart';
@@ -69,6 +72,10 @@ void main() {
     // resolve-everything reasoning as above.
     expect(AdaptiveMemoryService, isNotNull);
     expect(AdaptiveIntervalSource.rated, isNotNull);
+    // The isolation-forest anomaly detector behind the daily-pattern
+    // anomalies - same resolve-everything reasoning as above.
+    expect(StudyAnomalyDetector, isNotNull);
+    expect(StudyAnomalyKind.unusuallyLong, isNotNull);
     // The FSRS scheduler and the burnout/recommender services -
     // same resolve-everything reasoning as above.
     expect(FSRS, isNotNull);
@@ -79,6 +86,14 @@ void main() {
     expect(FsrsCalibration, isNotNull);
     expect(BurnoutPredictor, isNotNull);
     expect(BurnoutRiskLevel.low, isNotNull);
+    // The k-means persona clusterer behind the statistics archetype -
+    // same resolve-everything reasoning as above.
+    expect(StudyArchetypeService, isNotNull);
+    expect(ArchetypeKind.habitual, isNotNull);
+    // The Kaplan-Meier completion-time predictor behind the per-lesson
+    // round-to-round rule - same resolve-everything reasoning as above.
+    expect(CompletionPredictor, isNotNull);
+    expect(RoundTimeline, isNotNull);
     expect(SmartRecommender, isNotNull);
     expect(StudyPersona.balanced, isNotNull);
     expect(ActiveReviewDraftService, isNotNull);
