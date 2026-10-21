@@ -1,0 +1,199 @@
+// The computed-pattern section of the statistics page: what the insights
+// pass extracts from the same daily feed the charts draw. Two panels, both
+// purely informative text - the archetype the last window of activity falls
+// into, and the days that genuinely broke the reader's own baseline with
+// their ready-to-show Persian reason.
+//
+// The analyzer never sees one exception: `insights.studyAnomalies` only
+// carries entries that came from an explaining rule (see
+// `anomaly_detector.dart`), so a panel row can display `message` as-is
+// without ever reporting a day that only the forest scored.
+
+import 'package:flutter/material.dart';
+
+import '../../core/formatting/fa_format.dart';
+import '../../services/anomaly_detector.dart';
+import '../../services/study_archetype_service.dart';
+import '../../theme/app_theme.dart';
+import 'stats_type.dart';
+
+/// One card's worth of the measured pattern: the archetype summary on top
+/// (when the history is long enough to deserve one) and the anomaly window
+/// under it (when the pass flagged anything). Each half renders only when
+/// its data exists - an empty frame would say «nothing» no better than
+/// hiding it, and a section that hides entirely costs nothing to scroll past.
+///
+/// Both halves come from `AnalyticsInsights`, so the card can never disagree
+/// with the numbers printed elsewhere on the page.
+class StudyPatternSection extends StatelessWidget {
+  const StudyPatternSection({
+    super.key,
+    required this.archetype,
+    required this.anomalies,
+  });
+
+  /// The winning cluster of the last window, or null when the history is
+  /// too thin to classify.
+  final StudyArchetype? archetype;
+
+  /// The days the anomaly pass published. Empty stays empty; the list is
+  /// already capped and ordered by the service.
+  final List<StudyAnomaly> anomalies;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final blocks = [
+      if (archetype != null) _ArchetypePanel(archetype: archetype!),
+      if (anomalies.isNotEmpty) AnomalyPanel(anomalies: anomalies),
+    ];
+
+    /// Callers never build this with both halves missing.
+    assert(blocks.isNotEmpty, 'StudyPatternSection with no content');
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < blocks.length; i++) ...[
+          if (i > 0) ...[
+            const SizedBox(height: 10),
+            Divider(
+              height: 1,
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+            ),
+            const SizedBox(height: 8),
+          ],
+          blocks[i],
+        ],
+      ],
+    );
+  }
+}
+
+class _ArchetypePanel extends StatelessWidget {
+  const _ArchetypePanel({required this.archetype});
+
+  final StudyArchetype archetype;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: ChartColors.interactive.withValues(alpha: 0.20),
+          ),
+          child: const Icon(
+            Icons.person_outline_rounded,
+            size: 15,
+            color: ChartColors.interactive,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'الگوی مطالعه',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                '${archetype.title} · ${faPercent(archetype.confidence * 100)}',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                archetype.description,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One flagged day: its Jalali date beside the sentence the rule wrote for
+/// it. The message is shown as-is (it already carries the day's own
+/// numbers), so the panel and the detector cannot drift into two stories.
+class AnomalyPanel extends StatelessWidget {
+  const AnomalyPanel({super.key, required this.anomalies});
+
+  final List<StudyAnomaly> anomalies;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: ChartColors.amber.withValues(alpha: 0.20),
+              ),
+              child: const Icon(
+                Icons.flag_outlined,
+                size: 15,
+                color: ChartColors.amber,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'روزهای نامتعارف',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (final anomaly in anomalies) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  faDateWithWeekday(anomaly.date),
+                  style: StatsType.micro(context),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    anomaly.message,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}

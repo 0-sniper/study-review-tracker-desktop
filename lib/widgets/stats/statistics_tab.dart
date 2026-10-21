@@ -7,9 +7,11 @@ import '../../core/formatting/jalali.dart';
 import '../../services/fsrs_optimizer.dart';
 import '../../models/lesson.dart';
 import '../../models/range_stats.dart';
+import '../../models/review_session.dart';
 import '../../models/session_digest.dart';
 import '../../models/statistics.dart';
 import '../../services/analytics_service.dart';
+import '../../services/completion_predictor.dart';
 import '../../services/smart_recommender.dart';
 import '../../services/stats_range_service.dart';
 import '../../theme/app_theme.dart';
@@ -18,6 +20,7 @@ import '../common/stat_sparkline.dart';
 import '../forecast_fan_chart.dart';
 import '../hourly_bars_chart.dart';
 import '../lesson_radar_chart.dart';
+import 'ai_pattern_panels.dart';
 import 'backtest_card.dart';
 import 'hud_bar.dart';
 import 'lesson_detail_sheet.dart';
@@ -48,6 +51,7 @@ class StatisticsTab extends StatefulWidget {
     required this.dailyGoalMinutes,
     this.now,
     this.calibration,
+    this.flaggedSessions = const [],
   });
 
   final OverallStats? stats;
@@ -73,6 +77,13 @@ class StatisticsTab extends StatefulWidget {
   /// the fit. Null hides the card entirely (most tests do that); a rejected
   /// fit shows the card's not-enough-data state instead of nothing.
   final FsrsCalibration? calibration;
+
+  /// The graded (flagged) sessions the insights pass already consumed, kept
+  /// so the lesson detail sheet can answer "how long does this lesson's next
+  /// round usually take" from the completion predictor without another
+  /// database query - the per-lesson question is answered by calling the
+  /// service, the same way the page reaches the FSRS APIs.
+  final List<ReviewSession> flaggedSessions;
 
   @override
   State<StatisticsTab> createState() => _StatisticsTabState();
@@ -111,14 +122,61 @@ class _StatisticsTabState extends State<StatisticsTab>
     _rangeService.save(range);
   }
 
-  /// Opens one lesson's own story, scoped to the active window.
+  /// Opens one lesson's own story, scoped to the active window - including
+  /// what the pooled round chains say about its next step.
   void _openDetail(RangeStats stats, LessonRangeStats lesson) {
     LessonDetailSheet.show(
       context,
       lesson: lesson,
       dailyMinutes: stats.dailyMinutesFor(lesson.lessonId),
       peakHour: stats.lessonPeakHour[lesson.lessonId],
+      currentRound: _currentRoundOf(lesson.lessonId),
+      roundTimeline: _timelineFor(lesson.lessonId),
     );
+  }
+
+  // The completion predictor's answer per lesson, memoized between builds:
+  // Kaplan-Meier is cheap but not free to redo on every repaint. Keyed on the
+  // list the view model produced - a fresh refresh produces a fresh list, so
+  // the cache cannot survive stale data.
+  Map<int, RoundTimeline>? _timelines;
+  List<ReviewSession>? _timelinesSource;
+
+  Map<int, RoundTimeline> _timelinesOf() {
+    final source = widget.flaggedSessions;
+    if (_timelinesSource == null || !identical(_timelinesSource, source)) {
+      _timelinesSource = source;
+      _timelines = source.isEmpty
+          ? const <int, RoundTimeline>{}
+          : const CompletionPredictor().timelines(
+              flaggedSessions: source,
+              now: widget.now ?? DateTime.now(),
+            );
+    }
+    return _timelines!;
+  }
+
+  /// The latest round this lesson has actually recorded - its position in
+  /// the chain. Null when the lesson has no round-carrying review at all;
+  /// a plain study lesson has no place in this question.
+  int? _currentRoundOf(int lessonId) {
+    var round = 0;
+    for (final session in widget.flaggedSessions) {
+      final explicit = session.reviewRound;
+      if (session.lessonId == lessonId && explicit != null && explicit > round) {
+        round = explicit;
+      }
+    }
+    return round > 0 ? round : null;
+  }
+
+  /// The pooled median story for the step this lesson faces next (round r
+  /// to r+1), or null when the pool cannot answer - a missing step already
+  /// means "not enough evidence" in the predictor itself.
+  RoundTimeline? _timelineFor(int lessonId) {
+    final current = _currentRoundOf(lessonId);
+    if (current == null) return null;
+    return _timelinesOf()[current];
   }
 
   @override
@@ -235,6 +293,27 @@ class _StatisticsTabState extends State<StatisticsTab>
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                   child: BacktestCard(calibration: widget.calibration),
+                ),
+              ),
+
+            // --- Pattern ---------------------------------------------------
+            // The measurement the insights pass extracts from the same daily
+            // feed the charts below draw: the archetype the chosen history
+            // falls into, and the days that genuinely broke the reader's own
+            // baseline. A missing half hides rather than showing an empty
+            // frame; the whole card hides when both are empty.
+            if (insights != null &&
+                (insights.studyArchetype != null ||
+                    insights.studyAnomalies.isNotEmpty))
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                  child: _Card(
+                    child: StudyPatternSection(
+                      archetype: insights.studyArchetype,
+                      anomalies: insights.studyAnomalies,
+                    ),
+                  ),
                 ),
               ),
 

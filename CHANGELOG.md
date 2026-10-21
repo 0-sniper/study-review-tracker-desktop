@@ -8,6 +8,21 @@ shipped in a release build.
 
 ### Added
 
+- **Pattern section on the statistics page** - the anomaly window and the
+  study archetype stop being insights-side-only data and get a card: the
+  archetype's name with its vote share and Persian description, and the
+  flagged days listed with their Jalali dates beside the reason each rule
+  wrote. Every half hides when its data is missing, and a history the pass
+  said nothing about hides the whole card instead of framing emptiness.
+
+- **Round timing in the lesson detail sheet** - opening a lesson from the
+  statistics table now answers "how long does this lesson's next round
+  usually take": the lesson's latest recorded round, and the pooled
+  Kaplan-Meier median with its 90% interval (from the `CompletionPredictor`
+  over the same flagged sessions the refresh already loaded). A lesson with
+  no recorded rounds keeps the sheet silent about rounds, and a step the
+  pool cannot answer honestly says there is no trusting distance yet.
+
 - **Anomaly detection on daily study patterns** - the statistics insights
   now report the days that genuinely broke the user's own baseline
   (`AnalyticsInsights.studyAnomalies`). A seeded, deterministic isolation

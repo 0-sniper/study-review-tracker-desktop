@@ -743,6 +743,7 @@ class _HomeScreenState extends State<HomeScreen>
           insights: _appViewModel.analyticsInsights,
           dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
           calibration: _appViewModel.memoryCalibration,
+          flaggedSessions: _appViewModel.recentFlaggedSessions,
         ),
       ],
     );

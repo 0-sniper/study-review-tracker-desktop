@@ -120,6 +120,13 @@ class AppViewModel extends ChangeNotifier {
   /// consumed by the insights pass) so the hourly chart can bucket in
   /// memory without another database query.
   List<SessionDigest> sessionDigests = [];
+
+  /// The graded (flagged) sessions the last aggregates refresh consumed,
+  /// kept so the statistics tab can answer per-lesson round questions
+  /// (Kaplan-Meier completion timing) from the same rows without another
+  /// query. Replaced on every refresh and used only for reading, so holding
+  /// them costs no more than the fetch the refresh already did.
+  List<ReviewSession> recentFlaggedSessions = [];
   List<DueReview> dueReviews = [];
   List<DueReview> scheduledReviews = [];
   List<int> reviewIntervalsDays = List<int>.from(
@@ -238,6 +245,7 @@ class AppViewModel extends ChangeNotifier {
       overallStats = loadedStats;
       dailyActivity = loadedActivity;
       sessionDigests = digests;
+      recentFlaggedSessions = flaggedSessions;
       dailyGoalMinutes = results[5] as int;
       reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(
         results[6] as List<int>,

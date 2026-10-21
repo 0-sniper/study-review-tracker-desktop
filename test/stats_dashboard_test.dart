@@ -7,7 +7,9 @@ import 'package:study_review_tracker/models/range_stats.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
+import 'package:study_review_tracker/services/anomaly_detector.dart';
 import 'package:study_review_tracker/services/burnout_predictor.dart';
+import 'package:study_review_tracker/services/study_archetype_service.dart';
 import 'package:study_review_tracker/widgets/activity_heatmap.dart';
 import 'package:study_review_tracker/widgets/hourly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/lesson_radar_chart.dart';
@@ -117,6 +119,8 @@ void main() {
   AnalyticsInsights insightsWith({
     int forgettingRiskLessons = 0,
     BurnoutRisk? burnoutRisk,
+    StudyArchetype? archetype,
+    List<StudyAnomaly> anomalies = const [],
   }) =>
       AnalyticsInsights(
         learningVelocity: 0.2,
@@ -130,6 +134,8 @@ void main() {
         weekOverWeekReviewChangePercent: 12,
         recommendations: const [],
         burnoutRisk: burnoutRisk,
+        studyArchetype: archetype,
+        studyAnomalies: anomalies,
       );
 
   final insights = insightsWith();
@@ -1630,5 +1636,93 @@ void main() {
 
     semantics.dispose();
     expect(tester.takeException(), isNull);
+  });
+
+  group('pattern section', () {
+    const archetype = StudyArchetype(
+      kind: ArchetypeKind.habitual,
+      confidence: 0.9,
+      title: 'عادتی',
+      description: 'الگوی عادتی: مطالعهٔ تقریباً روزانه حدود ۴۵ دقیقه',
+      memberDays: 18,
+    );
+
+    StudyAnomaly anomaly(DateTime date, String message) => StudyAnomaly(
+          date: date,
+          kind: StudyAnomalyKind.unusuallyLong,
+          score: 0.75,
+          message: message,
+        );
+
+    testWidgets('shows the archetype title, share and description', (
+      tester,
+    ) async {
+      await pumpTab(tester, insightData: insightsWith(archetype: archetype));
+
+      expect(find.textContaining('الگوی مطالعه'), findsOneWidget);
+      // The whole row reads «عادتی · ۹۰٪» - matching bare 'عادتی' would
+      // also hit the description's «الگوی عادتی: …».
+      expect(find.textContaining('عادتی · ۹۰٪'), findsOneWidget);
+      expect(find.textContaining('مطالعهٔ تقریباً روزانه'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('lists flagged days with their Jalali dates', (tester) async {
+      await pumpTab(
+        tester,
+        insightData: insightsWith(
+          anomalies: [
+            anomaly(
+              DateTime(2026, 9, 21),
+              'مطالعهٔ غیرمعمول طولانی: ۱۳۵ دقیقه',
+            ),
+            anomaly(
+              DateTime(2026, 9, 22),
+              'مطالعه در ساعت نامتعارف: شروع ساعت ۰۴',
+            ),
+          ],
+        ),
+      );
+
+      expect(find.textContaining('روزهای نامتعارف'), findsOneWidget);
+      expect(find.textContaining('مطالعهٔ غیرمعمول طولانی'), findsOneWidget);
+      expect(find.textContaining('مطالعه در ساعت نامتعارف'), findsOneWidget);
+      // Jalali dates: 2026-09-21 falls in the Jalali year 1405, month 6.
+      expect(find.textContaining('شهریور'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('both halves together render without overflow', (
+      tester,
+    ) async {
+      await pumpTab(
+        tester,
+        insightData: insightsWith(
+          archetype: archetype,
+          anomalies: [
+            anomaly(DateTime(2026, 9, 21), 'افت ناگهانی پس از یک رشتهٔ پیوسته'),
+          ],
+        ),
+      );
+
+      expect(find.textContaining('الگوی مطالعه'), findsOneWidget);
+      expect(find.textContaining('روزهای نامتعارف'), findsOneWidget);
+      // The page carries perpetual animations (the forecast pulse ring),
+      // so pumpAndSettle never settles here - a single pumped frame is the
+      // overflow check the other groups use.
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the default insights hide the whole section', (tester) async {
+      // The pumpTab helper's insights carry no archetype and no anomalies,
+      // exactly like the most histories do - so the card must not sit there
+      // empty.
+      await pumpTab(tester, insightData: insightsWith());
+
+      expect(find.textContaining('الگوی مطالعه'), findsNothing);
+      expect(find.textContaining('روزهای نامتعارف'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

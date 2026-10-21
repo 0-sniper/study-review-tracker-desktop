@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
+import 'package:study_review_tracker/services/completion_predictor.dart';
 import 'package:study_review_tracker/widgets/common/stat_sparkline.dart';
 import 'package:study_review_tracker/widgets/stats/lesson_detail_sheet.dart';
 
@@ -14,7 +15,11 @@ void main() {
     lastReviewed: null,
   );
 
-  Future<void> pumpSheet(WidgetTester tester) async {
+  Future<void> pumpSheet(
+    WidgetTester tester, {
+    int? currentRound,
+    RoundTimeline? roundTimeline,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -25,6 +30,8 @@ void main() {
                 lesson: lesson,
                 dailyMinutes: [0, 30, 60, 0, 90, 45, 0],
                 peakHour: 9,
+                currentRound: currentRound,
+                roundTimeline: roundTimeline,
               ),
               child: const Text('open'),
             ),
@@ -115,6 +122,68 @@ void main() {
 
       expect(find.textContaining('بیشترین مطالعه ساعت ۰۹:۰۰'), findsOneWidget);
       expect(find.textContaining('هنوز مروری ثبت نشده'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('states the pooled round timing with its 90% interval', (
+      tester,
+    ) async {
+      await pumpSheet(
+        tester,
+        currentRound: 2,
+        roundTimeline: const RoundTimeline(
+          fromRound: 2,
+          deaths: 6,
+          censored: 3,
+          medianDays: 4.3,
+          lowDays: 2.1,
+          highDays: 8.7,
+        ),
+      );
+
+      // The lesson's own position, then the pool's answer: the median and
+      // the interval, all in Persian digits.
+      expect(find.textContaining('آخرین دور مرور: ۲'), findsOneWidget);
+      expect(find.textContaining('حدود ۴ روز'), findsOneWidget);
+      expect(find.textContaining('۹۰٪ موارد: ۲ تا ۹ روز'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a thin pool keeps its silence instead of a guess', (
+      tester,
+    ) async {
+      await pumpSheet(
+        tester,
+        currentRound: 1,
+        roundTimeline: const RoundTimeline(
+          fromRound: 1,
+          deaths: 2,
+          censored: 0,
+          medianDays: null,
+          lowDays: null,
+          highDays: null,
+        ),
+      );
+
+      expect(find.textContaining('آخرین دور مرور: ۱'), findsOneWidget);
+      expect(
+        find.textContaining('هنوز فاصلهٔ قابل اعتمادی ثبت نشده'),
+        findsOneWidget,
+      );
+      // And it never invents a number.
+      expect(find.textContaining('حدود'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a lesson outside the chains leaves both facts out', (
+      tester,
+    ) async {
+      await pumpSheet(tester);
+
+      // No round record, no round question - the sheet keeps its original
+      // shape (the scheduling copy belongs to the review tab).
+      expect(find.textContaining('آخرین دور مرور'), findsNothing);
+      expect(find.textContaining('فاصلهٔ معمول'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

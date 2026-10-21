@@ -22,6 +22,7 @@ import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/widgets/common/async_state_view.dart';
 import 'package:study_review_tracker/widgets/history_tab.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
+import 'package:study_review_tracker/widgets/stats/ai_pattern_panels.dart';
 import 'package:study_review_tracker/widgets/stats/backtest_card.dart';
 import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
@@ -102,5 +103,8 @@ void main() {
     // The calibration-evidence card on the statistics page - same
     // resolve-everything reasoning as above.
     expect(BacktestCard, isNotNull);
+    // The archetype/anomaly panels behind the statistics pattern section -
+    // same resolve-everything reasoning as above.
+    expect(StudyPatternSection, isNotNull);
   });
 }

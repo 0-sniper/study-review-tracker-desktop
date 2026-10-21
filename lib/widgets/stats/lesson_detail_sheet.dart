@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../models/range_stats.dart';
+import '../../services/completion_predictor.dart';
 import '../../theme/app_theme.dart';
 import '../common/stat_sparkline.dart';
 import 'stats_type.dart';
@@ -101,6 +102,8 @@ class LessonDetailSheet extends StatelessWidget {
     required this.lesson,
     required this.dailyMinutes,
     required this.peakHour,
+    this.currentRound,
+    this.roundTimeline,
   });
 
   final LessonRangeStats lesson;
@@ -111,11 +114,23 @@ class LessonDetailSheet extends StatelessWidget {
   /// Busiest hour for this lesson, or null when unknown.
   final int? peakHour;
 
+  /// The latest review round this lesson has recorded (its position in the
+  /// chain), or null when the lesson has no round-carrying review.
+  final int? currentRound;
+
+  /// The pooled Kaplan-Meier timeline for the step this lesson faces next
+  /// (round [currentRound] to the one after). Null when the pool cannot
+  /// answer - a missing step already means "not enough evidence" in the
+  /// predictor itself.
+  final RoundTimeline? roundTimeline;
+
   static Future<void> show(
     BuildContext context, {
     required LessonRangeStats lesson,
     required List<double> dailyMinutes,
     required int? peakHour,
+    int? currentRound,
+    RoundTimeline? roundTimeline,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -125,6 +140,8 @@ class LessonDetailSheet extends StatelessWidget {
         lesson: lesson,
         dailyMinutes: dailyMinutes,
         peakHour: peakHour,
+        currentRound: currentRound,
+        roundTimeline: roundTimeline,
       ),
     );
   }
@@ -249,6 +266,16 @@ class LessonDetailSheet extends StatelessWidget {
                   text: 'مجموع ${faNum(totalMinutes.round())} دقیقه در '
                       '${faNum(dailyMinutes.length)} روز',
                 ),
+                if (currentRound != null) ...[
+                  _Fact(
+                    icon: Icons.loop_outlined,
+                    text: 'آخرین دور مرور: ${faNum(currentRound!)}',
+                  ),
+                  _Fact(
+                    icon: Icons.route_outlined,
+                    text: _roundTimingText(context, roundTimeline),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Text(
                   'داده‌های این پنجره برای همین درس است.',
@@ -262,6 +289,29 @@ class LessonDetailSheet extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// What the user's own pooled round chains say about the step this lesson
+  /// faces. Honesty is the point: a thin pool keeps its silence - the same
+  /// rule the predictor itself applies - rather than a near-formed asterisk.
+  static String _roundTimingText(BuildContext context, RoundTimeline? timeline) {
+    final median = timeline?.medianDays;
+    if (median == null) {
+      return 'برای این مرحله هنوز فاصلهٔ قابل اعتمادی ثبت نشده';
+    }
+    var low = timeline?.lowDays;
+    var high = timeline?.highDays;
+    // The interval is read off the curve the median comes from, so it can
+    // straddle less than a whole day on a dense history. Presentation only:
+    // «۹۰٪ موارد: بین ۹ تا ۴ روز» would be nonsense, so the pair is kept
+    // ordered around the median.
+    if (low != null && low > median) low = median;
+    if (high != null && high < median) high = median;
+    final base =
+        'فاصلهٔ معمول تا مرور بعدی: حدود ${faNum(median.round())} روز';
+    if (low == null || high == null) return base;
+    return '$base (۹۰٪ موارد: ${faNum(low.round())} تا '
+        '${faNum(high.round())} روز)';
   }
 }
 
