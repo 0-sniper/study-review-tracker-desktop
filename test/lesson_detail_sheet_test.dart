@@ -19,6 +19,9 @@ void main() {
     WidgetTester tester, {
     int? currentRound,
     RoundTimeline? roundTimeline,
+    Map<int, RoundTimeline> roundTimelines = const {},
+    int targetRounds = 0,
+    DateTime? now,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -32,6 +35,9 @@ void main() {
                 peakHour: 9,
                 currentRound: currentRound,
                 roundTimeline: roundTimeline,
+                roundTimelines: roundTimelines,
+                targetRounds: targetRounds,
+                now: now,
               ),
               child: const Text('open'),
             ),
@@ -184,6 +190,111 @@ void main() {
       // shape (the scheduling copy belongs to the review tab).
       expect(find.textContaining('آخرین دور مرور'), findsNothing);
       expect(find.textContaining('فاصلهٔ معمول'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('states the predicted completion date', (
+      tester,
+    ) async {
+      RoundTimeline step(int round, double median) => RoundTimeline(
+            fromRound: round,
+            deaths: 5,
+            censored: 0,
+            medianDays: median,
+            lowDays: null,
+            highDays: null,
+          );
+
+      await pumpSheet(
+        tester,
+        currentRound: 1,
+        roundTimelines: {1: step(1, 3), 2: step(2, 4)},
+        targetRounds: 3,
+        now: DateTime(2026, 10, 23, 18),
+      );
+
+      // 3 + 4 days after 1405/08/01 (2026-10-23) is 1405/08/08. The date is
+      // its own RTL run, so the label and the date are matched separately.
+      expect(find.textContaining('تاریخ تقریبی اتمام'), findsOneWidget);
+      expect(find.textContaining('۱۴۰۵/۰۸/۰۸'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the completion row survives doubled text scaling', (
+      tester,
+    ) async {
+      // The row is a plain fact line, so it must wrap rather than clip when
+      // Windows text scaling is doubled - the page's measured-height rule.
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await pumpSheet(
+        tester,
+        currentRound: 1,
+        roundTimelines: {
+          1: const RoundTimeline(
+            fromRound: 1,
+            deaths: 5,
+            censored: 0,
+            medianDays: 3,
+            lowDays: null,
+            highDays: null,
+          ),
+        },
+        targetRounds: 2,
+        now: DateTime(2026, 10, 23, 18),
+      );
+
+      expect(find.textContaining('تاریخ تقریبی اتمام'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a missing step leaves the completion date out', (
+      tester,
+    ) async {
+      await pumpSheet(
+        tester,
+        currentRound: 1,
+        roundTimelines: {
+          1: const RoundTimeline(
+            fromRound: 1,
+            deaths: 5,
+            censored: 0,
+            medianDays: 3,
+            lowDays: null,
+            highDays: null,
+          ),
+        },
+        targetRounds: 3,
+        now: DateTime(2026, 10, 23, 18),
+      );
+
+      // Round 1 has a curve, round 2 does not - no half-summed date.
+      expect(find.textContaining('تاریخ تقریبی اتمام'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a lesson already at its configured round has no date', (
+      tester,
+    ) async {
+      await pumpSheet(
+        tester,
+        currentRound: 3,
+        roundTimelines: {
+          1: const RoundTimeline(
+            fromRound: 1,
+            deaths: 5,
+            censored: 0,
+            medianDays: 3,
+            lowDays: null,
+            highDays: null,
+          ),
+        },
+        targetRounds: 3,
+        now: DateTime(2026, 10, 23, 18),
+      );
+
+      expect(find.textContaining('تاریخ تقریبی اتمام'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

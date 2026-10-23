@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/review_session.dart';
+import '../utils/time_utils.dart';
 
 /// One step's survival curve summary: how long, pooled across every lesson's
 /// past chains, the gap from review round [fromRound] to round
@@ -145,6 +146,37 @@ class CompletionPredictor {
     return Map.unmodifiable({
       for (final entry in published) entry.key: entry.value,
     });
+  }
+
+  /// The date the lesson is predicted to finish the review plan its owner set.
+  ///
+  /// "Finished" is the end of the configured schedule, not the empty queue: the
+  /// chain itself is endless (past the last configured interval
+  /// `AdaptiveMemoryService` keeps reusing that interval), so a lesson is done
+  /// when it reaches round [targetRounds] - the number of intervals the user
+  /// configured. Every step from [currentRound] up to `targetRounds - 1`
+  /// contributes its pooled Kaplan-Meier median; the sum is added as calendar
+  /// days so a DST transition cannot drift the answer.
+  ///
+  /// Honesty is the contract: if any step the sum needs has no median (a thin
+  /// pool), this returns null rather than a total built from the steps that
+  /// happen to have numbers - a half-guessed date is worse than no date. A
+  /// lesson already at or past its configured rounds, and a lesson outside the
+  /// chains, stay silent for the same reason.
+  DateTime? predictCompletion({
+    required Map<int, RoundTimeline> timelines,
+    required int currentRound,
+    required int targetRounds,
+    required DateTime now,
+  }) {
+    if (currentRound <= 0 || currentRound >= targetRounds) return null;
+    var days = 0.0;
+    for (var round = currentRound; round < targetRounds; round++) {
+      final median = timelines[round]?.medianDays;
+      if (median == null) return null;
+      days += median;
+    }
+    return addLocalDays(now, days.round());
   }
 
   /// One chain per lesson, rounds in order. Sessions that do not count as

@@ -104,6 +104,9 @@ class LessonDetailSheet extends StatelessWidget {
     required this.peakHour,
     this.currentRound,
     this.roundTimeline,
+    this.roundTimelines = const <int, RoundTimeline>{},
+    this.targetRounds = 0,
+    this.now,
   });
 
   final LessonRangeStats lesson;
@@ -124,6 +127,20 @@ class LessonDetailSheet extends StatelessWidget {
   /// predictor itself.
   final RoundTimeline? roundTimeline;
 
+  /// Every published step of the pooled curves, so the remaining queue can be
+  /// added up step by step (see [CompletionPredictor.predictCompletion]).
+  final Map<int, RoundTimeline> roundTimelines;
+
+  /// How many review rounds the owner configured (`reviewIntervalsDays`
+  /// length). The chain keeps going past that, but the *plan* ends there, so
+  /// this - not the queue length - is what "finished" means. Zero (or a
+  /// lesson already at that round) keeps the completion date out of the
+  /// sheet.
+  final int targetRounds;
+
+  /// Wall-clock reference, injectable so tests can freeze "today".
+  final DateTime? now;
+
   static Future<void> show(
     BuildContext context, {
     required LessonRangeStats lesson,
@@ -131,6 +148,9 @@ class LessonDetailSheet extends StatelessWidget {
     required int? peakHour,
     int? currentRound,
     RoundTimeline? roundTimeline,
+    Map<int, RoundTimeline> roundTimelines = const <int, RoundTimeline>{},
+    int targetRounds = 0,
+    DateTime? now,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -142,6 +162,9 @@ class LessonDetailSheet extends StatelessWidget {
         peakHour: peakHour,
         currentRound: currentRound,
         roundTimeline: roundTimeline,
+        roundTimelines: roundTimelines,
+        targetRounds: targetRounds,
+        now: now,
       ),
     );
   }
@@ -156,6 +179,14 @@ class LessonDetailSheet extends StatelessWidget {
         ? 0.0
         : dailyMinutes.reduce((a, b) => a > b ? a : b);
     final accent = lessonColor(lesson.lessonId);
+    final completionDate = currentRound == null
+        ? null
+        : const CompletionPredictor().predictCompletion(
+            timelines: roundTimelines,
+            currentRound: currentRound!,
+            targetRounds: targetRounds,
+            now: now ?? DateTime.now(),
+          );
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -275,6 +306,11 @@ class LessonDetailSheet extends StatelessWidget {
                     icon: Icons.route_outlined,
                     text: _roundTimingText(context, roundTimeline),
                   ),
+                  if (completionDate != null)
+                    _Fact(
+                      icon: Icons.event_available_outlined,
+                      text: 'تاریخ تقریبی اتمام: ${faDate(completionDate)}',
+                    ),
                 ],
                 const SizedBox(height: 8),
                 Text(
@@ -294,7 +330,10 @@ class LessonDetailSheet extends StatelessWidget {
   /// What the user's own pooled round chains say about the step this lesson
   /// faces. Honesty is the point: a thin pool keeps its silence - the same
   /// rule the predictor itself applies - rather than a near-formed asterisk.
-  static String _roundTimingText(BuildContext context, RoundTimeline? timeline) {
+  static String _roundTimingText(
+    BuildContext context,
+    RoundTimeline? timeline,
+  ) {
     final median = timeline?.medianDays;
     if (median == null) {
       return 'برای این مرحله هنوز فاصلهٔ قابل اعتمادی ثبت نشده';
@@ -307,8 +346,7 @@ class LessonDetailSheet extends StatelessWidget {
     // ordered around the median.
     if (low != null && low > median) low = median;
     if (high != null && high < median) high = median;
-    final base =
-        'فاصلهٔ معمول تا مرور بعدی: حدود ${faNum(median.round())} روز';
+    final base = 'فاصلهٔ معمول تا مرور بعدی: حدود ${faNum(median.round())} روز';
     if (low == null || high == null) return base;
     return '$base (۹۰٪ موارد: ${faNum(low.round())} تا '
         '${faNum(high.round())} روز)';

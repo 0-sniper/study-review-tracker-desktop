@@ -114,8 +114,28 @@ score = w1*retentionUrgency + w2*balanceNeglect + w3*dueSoon + w4*streakContinui
 
 **Integration:** Added to `AnalyticsInsights.smartRecommendations` field
 
-### 1.4 Natural Language Insight Generator ✅
-**File:** `lib/services/insight_generator.dart` (new)
+### 1.4 -2. Insight Generator — shipped for real (2026-10-21)
+**File:** `lib/services/insight_generator.dart` + `test/insight_generator_test.dart`.
+The earlier ✅ below was aspirational - the file did not exist until Phase 4.
+What shipped is the **deterministic** weekly report (no LLM): three decisive
+Persian lines composed order-priority style — one `focus`, one `risk`, one
+`action` — plus a zero-time week that renders nothing instead of a set of
+headings. `lib/widgets/stats/weekly_report_card.dart` renders the card under
+the pattern card on the statistics page (collapsible; the week range footer
+stays visible collapsed). Selection rules actually implemented:
+
+- **Focus** = week total (from `stats.thisWeek`, the same `PeriodSummary` the
+  numbers band prints), the window-wide peak hour, and goal adherence as a
+  share of minutes actually elapsed in the week so far.
+- **Risk** («دشمن اصلی هفته») = one priority order: an anomaly dated inside
+  the current week, else the top forgetting-risk recommendation, else an
+  elevated burnout signal. No winner → no risk line.
+- **Action** = when burnout is elevated, burnout's own recommended action
+  speaks (the smart ranking cannot tell a disengaging reader to study
+  more); otherwise the top `smartRecommendations` explanation - an empty
+  list produces no action line.
+- All digits Persian via `fa_format`; a Latin digit in a line is a bug,
+  pinned by tests.
 
 **Template-based Persian summaries:**
 - **Weekly summary:** Total time, sessions, goal adherence, top lesson, streak, trend, week-over-week change, top recommendation
@@ -145,7 +165,9 @@ score = w1*retentionUrgency + w2*balanceNeglect + w3*dueSoon + w4*streakContinui
 - Tests: `test/fa_search_test.dart` (incl. Dart↔SQL folding agreement over real-style
   names) + a search group in `test/review_repository_test.dart`.
 
-**Remaining (Path A — true semantics, verified feasible 2026-10-20, report below):**
+**CLOSED (2026-10-23): Path A is not pursued.** The feasibility report below stays as
+the research record only; normalization-only search (Path D, shipped above) is the final
+state of search in this app.
 - Embedding: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384-dim) via its
   own int8 ONNX export (~118 MB, ships in the same HF repo — no conversion step) run through
   `flutter_onnxruntime` 1.9.0 (declares Windows, maintained, ORT 1.28.3 fetched from the
@@ -210,6 +232,63 @@ service, like the FSRS APIs.
   interval uses pointwise Greenwood read-off (sigma evaluated at each t).
 - Honesty: steps with fewer than 3 completions are not published at all, and
   a median that never crosses inside the observed horizon stays null.
+
+### 3.2.1 Manual persona override ✅ (2026-10-21)
+**Files:** `lib/services/study_persona_preference_service.dart`,
+`lib/widgets/persona_dialog.dart` (labels shared with the menu handler),
+persisted in SharedPreferences via refresh + `AppViewModel.setStudyPersona`.
+
+- The `StudyPersona` ranking weights become a real user choice: «پیش‌تنظیم
+  پیشنهادها» in the three-dot menu, four options with Persian names, saved
+  like the daily-goal and review-schedule preferences and loaded before the
+  insights pass of every aggregates refresh.
+- Discipline: only the smart ranking recomputes after a change (one shared
+  `_recomputeInsights` owner of the parameter list, so refresh and persona
+  change cannot drift); the measured `StudyArchetype` appears in the picker
+  as a hint and never overwrites the choice - the preference/measurement
+  separation stated in §3.2 stays true end to end.
+
+## 🔄 Phase 4: Review-flow Intelligence (Local)
+
+### 4.1 Queue order by forgetting risk ✅ (2026-10-23)
+**Files:** `lib/services/queue_risk_order.dart` (pure) +
+`test/queue_risk_order_test.dart`; wired in `AppViewModel._rebuildSchedule`.
+
+- The score is borrowed, not invented: `SmartRecommender.forgettingRiskByLesson`
+  (the public wrapper over the ranking's due signal - `1 - retrievability`
+  under the shared FSRS parameters, or the spent interval share when no FSRS
+  state can be replayed) supplies one value per lesson. The new service only
+  sorts; it constructs no FSRS and changes no formula.
+- The plan's `dueAt` order stays the recorded product decision («overdue
+  first»): the due class (same local-midnight boundaries as the review tab's
+  buckets) is the first sort key, risk only breaks ties inside it, and inside
+  one lesson the older debt still comes first (`riskOrderSchedule`).
+- Silence contract: an unpersonalized `FsrsCalibration`, fewer than five due
+  items, or an empty score map returns null, and the view model keeps the
+  plan's order untouched. Determinism: risk desc -> dueAt asc -> input index.
+- `buildSchedule` / `dueItems` / `review_tab.dart` keep their behavior; the
+  smart ranking's own order is deliberately unaffected (the map feeds it
+  exactly as before).
+
+### 4.2 Predicted completion date per lesson ✅ (2026-10-23)
+**Files:** `CompletionPredictor.predictCompletion` (pure) +
+`test/completion_predictor_test.dart`; surface: the lesson detail sheet
+(`roundTimelines`, `targetRounds`) fed by `StatisticsTab.reviewIntervalRounds`.
+
+- "Finished" is the end of the **configured plan**, not an empty queue: the
+  review chain never ends (`AdaptiveMemoryService` keeps reusing the last
+  interval past the configured list), so a lesson is done at round
+  `targetRounds` = `reviewIntervalsDays.length` (three by default). The
+  first draft used the queue length as the remaining count, which
+  double-counted overdue links; the configured round count is the only
+  honest target.
+- Sums the Kaplan-Meier medians of the steps from `currentRound` to
+  `targetRounds - 1` and adds them as calendar days (`addLocalDays`, so a DST
+  transition cannot drift the date). The sheet prints «تاریخ تقریبی اتمام:
+  ...» with `faDate` inside the existing round-timing block; a lesson at or
+  past its configured round, or outside the chains, stays silent.
+- Honesty: one step without a median (thin pool) silences the whole date -
+  no total built from the steps that happen to have numbers.
 
 ---
 

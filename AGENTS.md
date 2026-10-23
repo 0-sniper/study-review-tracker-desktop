@@ -23,7 +23,7 @@ optional sync.
 flutter pub get
 dart format --output=none .        # what CI gates on
 flutter analyze --no-fatal-infos  # exactly what CI runs
-flutter test                       # 59 test files, 610 tests
+flutter test                       # 63 test files, 665 tests
 flutter test --coverage
 ```
 
@@ -326,5 +326,16 @@ goal chip outside the forecast chart, the dashed average line, and the percentag
   environment.
 - Digital-signature validity of the builds is unverified; `ARTIFACT_SIGNING_ENABLED` is `false`
   and builds are **unsigned**.
-- Whether the "queue favors overdue items in running mode" behavior should change is an
-  unresolved user decision (the current code in `review_tab.dart` does exactly that).
+
+## Resolved user decisions (no longer unknowns)
+
+- **The review queue keeps favoring overdue items in running mode** (2026-10-23):
+  the behavior in `review_tab.dart` is the product decision; do not re-rank it toward a
+  FIFO/insertion order because a test or report finds it surprising. It is overdue-debt
+  by design. The calibrated risk order (`lib/services/queue_risk_order.dart`) does not
+  weaken this: the due class is its first key and risk only breaks ties inside it, so an
+  overdue item still precedes anything due today, however close it is to forgetting.
+- **Path A (true semantic search) is closed** (2026-10-23): the stats report in AI.md §2.2
+  stays as research history; `fa_search.dart` normalization-only search (Path D) is the
+  final shipped state. Do not resurrect the ONNX/tflite path without a fresh explicit
+  request.

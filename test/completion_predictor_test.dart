@@ -198,4 +198,97 @@ void main() {
     );
     expect(first.toString(), equals(second.toString()));
   });
+
+  // The per-lesson completion date: the configured plan ends at round
+  // `targetRounds` (the chain itself never ends), and every step up to that
+  // round contributes its pooled median. A step the pool cannot answer
+  // silences the whole date rather than being left out of the sum.
+  group('predictCompletion', () {
+    RoundTimeline step(int round, double? median) => RoundTimeline(
+          fromRound: round,
+          deaths: 5,
+          censored: 0,
+          medianDays: median,
+          lowDays: null,
+          highDays: null,
+        );
+
+    test('sums the medians up to the configured round', () {
+      final date = const CompletionPredictor().predictCompletion(
+        timelines: {1: step(1, 3), 2: step(2, 4)},
+        currentRound: 1,
+        targetRounds: 3,
+        now: DateTime(2026, 10, 23, 18),
+      );
+
+      expect(date, DateTime(2026, 10, 30));
+    });
+
+    test('one missing step silences the whole date', () {
+      final date = const CompletionPredictor().predictCompletion(
+        timelines: {1: step(1, 3)},
+        currentRound: 1,
+        targetRounds: 3,
+        now: DateTime(2026, 10, 23, 18),
+      );
+
+      expect(date, isNull);
+    });
+
+    test('a lesson at its configured round has no date', () {
+      final date = const CompletionPredictor().predictCompletion(
+        timelines: {1: step(1, 3)},
+        currentRound: 3,
+        targetRounds: 3,
+        now: DateTime(2026, 10, 23),
+      );
+
+      expect(date, isNull);
+    });
+
+    test('a lesson past its configured rounds has no date', () {
+      final date = const CompletionPredictor().predictCompletion(
+        timelines: {1: step(1, 3)},
+        currentRound: 4,
+        targetRounds: 3,
+        now: DateTime(2026, 10, 23),
+      );
+
+      expect(date, isNull);
+    });
+
+    test('a lesson outside the chains has no date', () {
+      final date = const CompletionPredictor().predictCompletion(
+        timelines: {1: step(1, 3)},
+        currentRound: 0,
+        targetRounds: 3,
+        now: DateTime(2026, 10, 23),
+      );
+
+      expect(date, isNull);
+    });
+
+    test('steps start at the lesson own round, not at round one', () {
+      final date = const CompletionPredictor().predictCompletion(
+        timelines: {1: step(1, 3), 2: step(2, 4), 3: step(3, 5)},
+        currentRound: 2,
+        targetRounds: 4,
+        now: DateTime(2026, 10, 23),
+      );
+
+      // Steps 2 and 3 only: 4 + 5 days, not the round-1 curve.
+      expect(date, DateTime(2026, 11, 1));
+    });
+
+    test('a zero-day median lands on today', () {
+      final date = const CompletionPredictor().predictCompletion(
+        timelines: {1: step(1, 0)},
+        currentRound: 1,
+        targetRounds: 2,
+        now: DateTime(2026, 10, 23, 18),
+      );
+
+      expect(date, DateTime(2026, 10, 23));
+    });
+  });
 }

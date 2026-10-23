@@ -12,6 +12,7 @@ import '../../models/session_digest.dart';
 import '../../models/statistics.dart';
 import '../../services/analytics_service.dart';
 import '../../services/completion_predictor.dart';
+import '../../services/insight_generator.dart';
 import '../../services/smart_recommender.dart';
 import '../../services/stats_range_service.dart';
 import '../../theme/app_theme.dart';
@@ -29,6 +30,7 @@ import 'range_selector.dart';
 import 'stat_tile.dart';
 import 'stats_type.dart';
 import 'weekly_bars_chart.dart';
+import 'weekly_report_card.dart';
 
 /// The statistics dashboard.
 ///
@@ -52,6 +54,7 @@ class StatisticsTab extends StatefulWidget {
     this.now,
     this.calibration,
     this.flaggedSessions = const [],
+    this.reviewIntervalRounds = 0,
   });
 
   final OverallStats? stats;
@@ -84,6 +87,11 @@ class StatisticsTab extends StatefulWidget {
   /// database query - the per-lesson question is answered by calling the
   /// service, the same way the page reaches the FSRS APIs.
   final List<ReviewSession> flaggedSessions;
+
+  /// How many review rounds the user configured (`reviewIntervalsDays`
+  /// length). The detail sheet predicts the lesson's completion date against
+  /// this target, because the chain itself never ends - the *plan* does.
+  final int reviewIntervalRounds;
 
   @override
   State<StatisticsTab> createState() => _StatisticsTabState();
@@ -132,6 +140,9 @@ class _StatisticsTabState extends State<StatisticsTab>
       peakHour: stats.lessonPeakHour[lesson.lessonId],
       currentRound: _currentRoundOf(lesson.lessonId),
       roundTimeline: _timelineFor(lesson.lessonId),
+      roundTimelines: _timelinesOf(),
+      targetRounds: widget.reviewIntervalRounds,
+      now: widget.now,
     );
   }
 
@@ -163,7 +174,9 @@ class _StatisticsTabState extends State<StatisticsTab>
     var round = 0;
     for (final session in widget.flaggedSessions) {
       final explicit = session.reviewRound;
-      if (session.lessonId == lessonId && explicit != null && explicit > round) {
+      if (session.lessonId == lessonId &&
+          explicit != null &&
+          explicit > round) {
         round = explicit;
       }
     }
@@ -224,6 +237,19 @@ class _StatisticsTabState extends State<StatisticsTab>
     );
 
     final radarLessons = _radarLessons(rangeStats);
+
+    // The week's own three sentences, composed from the same insights pass
+    // everything else on this page reads - so the report can never tell a
+    // different story than the cards around it. Null report or an empty
+    // week simply contributes no sliver, never an empty frame.
+    final weeklyReport = insights == null
+        ? null
+        : const InsightGenerator().generate(
+            insights: insights,
+            stats: stats,
+            dailyGoalMinutes: widget.dailyGoalMinutes,
+            now: widget.now ?? DateTime.now(),
+          );
 
     // The radar's time, and so the height it shares with the table: with no
     // lesson time there is nothing to draw and each card keeps its own.
@@ -313,6 +339,20 @@ class _StatisticsTabState extends State<StatisticsTab>
                       archetype: insights.studyArchetype,
                       anomalies: insights.studyAnomalies,
                     ),
+                  ),
+                ),
+              ),
+
+            // --- Weekly report ---------------------------------------------
+            // The report's home: under the pattern card, one collapsible
+            // card, the week's total from the same source the numbers band
+            // prints.
+            if (weeklyReport != null && !weeklyReport.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                  child: _Card(
+                    child: WeeklyReportCard(report: weeklyReport),
                   ),
                 ),
               ),

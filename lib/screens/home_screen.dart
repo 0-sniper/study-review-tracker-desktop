@@ -25,6 +25,7 @@ import '../widgets/liquid_glass_nav_bar.dart';
 import '../widgets/nav_pill.dart';
 import '../widgets/manual_review_dialog.dart';
 import '../core/layout/app_breakpoints.dart';
+import '../widgets/persona_dialog.dart';
 import '../widgets/quality_rating_dialog.dart';
 import '../widgets/review_tab.dart';
 import '../widgets/stats/statistics_tab.dart';
@@ -36,6 +37,7 @@ enum _MenuAction {
   edit,
   archive,
   delete,
+  persona,
   importCsv,
   exportCsv,
   exportExcel,
@@ -486,6 +488,25 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  /// Opens the smart-recommendation persona picker. The measured archetype
+  /// rides along as a hint only; the choice itself is the user's. A success
+  /// snackbar names the picked persona so the change is confirmed in words,
+  /// not silence.
+  Future<void> _pickPersona() async {
+    final picked = await showPersonaDialog(
+      context,
+      current: _appViewModel.studyPersona,
+      measured: _appViewModel.analyticsInsights?.studyArchetype,
+    );
+    if (picked == null) return;
+    final error = await _appViewModel.setStudyPersona(picked);
+    if (error != null) {
+      _showInfo(error);
+    } else {
+      _showInfo('پیش‌تنظیم پیشنهادها به «${personaLabel(picked)}» تغییر کرد.');
+    }
+  }
+
   void _showInfo(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -558,10 +579,15 @@ class _HomeScreenState extends State<HomeScreen>
       narrowOnly: true,
     ),
     _MenuEntry(
+      action: _MenuAction.persona,
+      icon: Icons.tune_rounded,
+      label: 'پیش‌تنظیم پیشنهادها',
+      dividerBefore: true,
+    ),
+    _MenuEntry(
       action: _MenuAction.shortcuts,
       icon: Icons.keyboard_outlined,
       label: 'میان‌برهای صفحه‌کلید',
-      dividerBefore: true,
     ),
     _MenuEntry(
       action: _MenuAction.diagnostics,
@@ -580,6 +606,9 @@ class _HomeScreenState extends State<HomeScreen>
         break;
       case _MenuAction.delete:
         _deleteLesson();
+        break;
+      case _MenuAction.persona:
+        _pickPersona();
         break;
       case _MenuAction.importCsv:
         _dataActions.importCsv(context);
@@ -744,6 +773,7 @@ class _HomeScreenState extends State<HomeScreen>
           dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
           calibration: _appViewModel.memoryCalibration,
           flaggedSessions: _appViewModel.recentFlaggedSessions,
+          reviewIntervalRounds: _appViewModel.reviewIntervalsDays.length,
         ),
       ],
     );

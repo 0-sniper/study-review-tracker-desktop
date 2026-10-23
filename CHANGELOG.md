@@ -8,12 +8,32 @@ shipped in a release build.
 
 ### Added
 
+- **Queue order by forgetting risk** - a calibrated memory model now orders the review queue inside each due class by how close each lesson is to being forgotten (`queue_risk_order.dart`, fed by the ranking's own `forgettingRiskByLesson`). The overdue class still comes first - that policy is unchanged - and within one lesson the older debt still wins. The reorder speaks only when the calibration is this user's own and at least five items are due; otherwise the plan's `dueAt` order is served untouched. No FSRS formula, parameter, or recommendation weight changed.
+
+- **Predicted completion date per lesson** - the lesson detail sheet now answers "when does this lesson's review plan finish": the Kaplan-Meier medians of the steps up to the configured round count are summed as calendar days and shown as «تاریخ تقریبی اتمام» beside the existing round timing. A step the pool cannot answer silences the whole date instead of summing the parts it happens to have, and a lesson already at its configured round shows nothing.
+
+- **Manual smart-recommendation persona** - the ranking's lean is now a
+  real choice, persisted in `SharedPreferences` the way the daily goal and
+  review schedule already are: «پیش‌تنظیم پیشنهادها» in the three-dot menu
+  opens a picker over the four personas (پیگیر رشته / هدف‌گرا / متعادل /
+  جبران‌گر) with each one's lever named in Persian, the choice survives
+  restarts, and only the `"بعدی بخوان"` ranking recomputes afterwards - one
+  shared insights call, so a refresh and a persona change cannot disagree
+  about how the pass is built. The measured archetype appears in the picker
+  as a hint about the picker's owner's own behaviour; it never overrides
+  the choice, keeping the measurement and the preference separate as the
+  clustering design stated.
+
 - **Pattern section on the statistics page** - the anomaly window and the
   study archetype stop being insights-side-only data and get a card: the
   archetype's name with its vote share and Persian description, and the
   flagged days listed with their Jalali dates beside the reason each rule
   wrote. Every half hides when its data is missing, and a history the pass
   said nothing about hides the whole card instead of framing emptiness.
+
+- **The weekly report on the statistics page** - three decisive Persian sentences about the current Iranian week, composed deterministically from the measurements the insights pass already makes: «تمرکز زمانی» (week total, peak hour, goal adherence against elapsed days), «دشمن اصلی هفته» (a this-week anomaly, else the top forgetting risk, else elevated burnout), and «عمل پیشنهادی» - where elevated burnout makes the burnout action the advice, and an empty smart-recommendation list contributes no line at all.
+
+A week with zero flagged study time renders nothing instead of framing emptiness, and a Jalali week-range footer stays visible even collapsed, so the reader never has to remember which Saturday the window opened on. Determinism is the contract: the same week data always produces the same lines.
 
 - **Round timing in the lesson detail sheet** - opening a lesson from the
   statistics table now answers "how long does this lesson's next round
