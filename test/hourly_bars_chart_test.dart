@@ -191,7 +191,9 @@ void main() {
     );
     expect(
       paints
-          .where((paint) => paint.painter.runtimeType.toString() == '_DashedLine')
+          .where(
+            (paint) => paint.painter.runtimeType.toString() == '_DashedLine',
+          )
           .length,
       1,
     );

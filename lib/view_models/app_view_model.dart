@@ -16,7 +16,9 @@ import '../services/daily_goal_service.dart';
 import '../services/fsrs.dart';
 import '../services/fsrs_optimizer.dart';
 import '../services/smart_recommender.dart';
+import '../services/study_persona_preference_service.dart';
 import '../services/import_service.dart';
+import '../services/queue_risk_order.dart';
 import '../services/review_schedule_preferences_service.dart';
 import '../services/review_schedule_service.dart';
 import '../services/statistics_service.dart';
@@ -93,11 +95,17 @@ class AppViewModel extends ChangeNotifier {
   /// colliding hash would silently keep a stale fit.
   String? _calibrationSignature;
 
-  /// Ranking persona for smart recommendations. Balanced until a settings UI
-  /// lets the user pick their own.
+  /// Ranking persona for smart recommendations. Loaded from the persisted
+  /// preference on every aggregates refresh (the choice survives restarts)
+  /// and changeable by hand from the three-dot menu - the measurement of the
+  /// same page ([StudyArchetype]) shows its behaviour-reading as a hint
+  /// there, but never overrides this choice on its own. (`StudyArchetype`
+  /// is documented where it is served, from `study_archetype_service.dart`.)
   StudyPersona studyPersona = StudyPersona.balanced;
   final ReviewSchedulePreferencesService reviewSchedulePreferencesService =
       const ReviewSchedulePreferencesService();
+  final StudyPersonaPreferenceService studyPersonaPreferenceService =
+      const StudyPersonaPreferenceService();
   final ImportService importService;
 
   bool isLoading = true;
@@ -129,6 +137,13 @@ class AppViewModel extends ChangeNotifier {
   List<ReviewSession> recentFlaggedSessions = [];
   List<DueReview> dueReviews = [];
   List<DueReview> scheduledReviews = [];
+
+  /// The ranking's per-lesson forgetting score from the last insights pass,
+  /// reused by the queue's in-class order ([riskOrderSchedule]) so the page's
+  /// "at risk" answer and the queue order are one computation. Empty until
+  /// the first aggregates load (or when the pass produced nothing), which is
+  /// also the silent state for the reorder.
+  Map<int, double> _forgettingRiskByLesson = const {};
   List<int> reviewIntervalsDays = List<int>.from(
     ReviewSchedulePreferencesService.defaultIntervalsDays,
   );
@@ -222,6 +237,7 @@ class AppViewModel extends ChangeNotifier {
         reviewRepository.getSessionDigests(),
         dailyGoalService.loadMinutes(),
         reviewSchedulePreferencesService.loadIntervals(),
+        studyPersonaPreferenceService.load(),
       ]);
       if (_disposed || token != _aggregateToken) return;
 
@@ -250,6 +266,9 @@ class AppViewModel extends ChangeNotifier {
       reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(
         results[6] as List<int>,
       );
+      // Before the insights pass below reads it, so the ranking it prints
+      // from this refresh is already the saved choice.
+      studyPersona = results[7] as StudyPersona;
       // The memory model is refit before anything reads it: the insights
       // pass below and the plan rebuilt after it must run on the same
       // parameters, or the warnings and the due dates would disagree. The
@@ -257,21 +276,7 @@ class AppViewModel extends ChangeNotifier {
       // that ordering without blocking a frame.
       await _calibrateMemoryModel(flaggedSessions, token);
       if (_disposed || token != _aggregateToken) return;
-      analyticsInsights = analyticsService.calculateInsights(
-        sessions: digests,
-        dailyActivity: loadedActivity,
-        overallStats: loadedStats,
-        lessons: loadedLessons,
-        now: _now(),
-        baseIntervalsDays: reviewIntervalsDays,
-        fsrs: fsrs,
-        adaptiveMemory: AdaptiveMemoryService(fsrs: fsrs),
-        // The same graded sessions the review queue schedules from: without
-        // them the retention estimate cannot use FSRS.
-        ratedSessions: flaggedSessions,
-        persona: studyPersona,
-        dailyGoalMinutes: dailyGoalMinutes,
-      );
+      _recomputeInsights();
       _rebuildSchedule(flaggedSessions);
 
       if (selectedLessonId == null && lessons.isNotEmpty) {
@@ -389,11 +394,22 @@ class AppViewModel extends ChangeNotifier {
   }
 
   void _rebuildSchedule(List<ReviewSession> flaggedSessions) {
-    scheduledReviews = reviewScheduleService.buildSchedule(
+    final plan = reviewScheduleService.buildSchedule(
       lessons: lessons,
       sessions: flaggedSessions,
       intervalsDays: reviewIntervalsDays,
     );
+    // The plan's dueAt order is the product decision (overdue first); the
+    // reorder only breaks ties inside a due class, and only when the memory
+    // model is this user's own - an uncalibrated or tiny queue keeps the
+    // plan untouched (`riskOrderSchedule` returns null).
+    scheduledReviews = riskOrderSchedule(
+          schedule: plan,
+          forgettingRiskByLesson: _forgettingRiskByLesson,
+          calibrated: memoryCalibration?.personalized ?? false,
+          now: _now(),
+        ) ??
+        plan;
     // Single overdue predicate - dueItems owns the boundary definition.
     dueReviews = reviewScheduleService.dueItems(
       schedule: scheduledReviews,
@@ -420,6 +436,62 @@ class AppViewModel extends ChangeNotifier {
       return null;
     } catch (e) {
       return 'ذخیرهٔ برنامهٔ مرور ناموفق بود: $e';
+    }
+  }
+
+  /// Recommputes only the insights pass, from the state the last successful
+  /// aggregates refresh left - never a database query. Called after every
+  /// refresh (one owner of the parameter list, so a new signal cannot drift
+  /// between "on refresh" and "on persona change") and from the persona
+  /// setter below.
+  void _recomputeInsights() {
+    // The queue's risk order reads the next two fields; the schedule rebuild
+    // runs right after this pass, so the two always speak from one refresh.
+    _forgettingRiskByLesson = SmartRecommender(
+      fsrs: fsrs,
+      adaptiveMemory: AdaptiveMemoryService(fsrs: fsrs),
+    ).forgettingRiskByLesson(
+      lessons: lessons,
+      sessions: sessionDigests,
+      baseIntervalsDays: reviewIntervalsDays,
+      ratedSessions: recentFlaggedSessions,
+      now: _now(),
+    );
+    analyticsInsights = analyticsService.calculateInsights(
+      sessions: sessionDigests,
+      dailyActivity: dailyActivity,
+      overallStats: overallStats!,
+      lessons: lessons,
+      now: _now(),
+      baseIntervalsDays: reviewIntervalsDays,
+      fsrs: fsrs,
+      adaptiveMemory: AdaptiveMemoryService(fsrs: fsrs),
+      // The same graded sessions the review queue schedules from: without
+      // them the retention estimate cannot use FSRS.
+      ratedSessions: recentFlaggedSessions,
+      persona: studyPersona,
+      dailyGoalMinutes: dailyGoalMinutes,
+    );
+  }
+
+  /// Priority of the smart "what to study next" ranking, chosen by hand from
+  /// the menu and persisted like the other preferences. Only the ranking is
+  /// recomputed afterwards - the schedule and the statistics read nothing
+  /// from this choice while it changes.
+  ///
+  /// Same contract as [setReviewIntervals] / [setDailyGoalMinutes]: null on
+  /// success, the Persian failure message otherwise.
+  Future<String?> setStudyPersona(StudyPersona persona) async {
+    try {
+      await studyPersonaPreferenceService.save(persona);
+      studyPersona = persona;
+      if (overallStats != null) {
+        _recomputeInsights();
+      }
+      _safeNotifyListeners();
+      return null;
+    } catch (e) {
+      return 'ذخیرهٔ پیش‌تنظیم ناموفق بود: $e';
     }
   }
 

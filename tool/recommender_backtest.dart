@@ -99,15 +99,19 @@ void _report(
   stdout.writeln('== $title ==');
   stdout.writeln('lesson | flagged | graded | days since last graded | '
       'dueSoon OLD -> NOW | score OLD -> NOW | reason OLD -> NOW');
-  final blindBy = {for (final r in blind.smartRecommendations) r.lesson.lessonId: r};
-  final nowBy = {for (final r in now.smartRecommendations) r.lesson.lessonId: r};
+  final blindBy = {
+    for (final r in blind.smartRecommendations) r.lesson.lessonId: r,
+  };
+  final nowBy = {
+    for (final r in now.smartRecommendations) r.lesson.lessonId: r,
+  };
   for (final lesson in lessons) {
-    final mine =
-        sessions.where((s) => s.lessonId == lesson.lessonId).toList(growable: false);
+    final mine = sessions
+        .where((s) => s.lessonId == lesson.lessonId)
+        .toList(growable: false);
     final g = mine.where(_graded).toList(growable: false);
-    final lastGraded = g.isEmpty
-        ? null
-        : DateTime.parse(g.last.startTime).toLocal();
+    final lastGraded =
+        g.isEmpty ? null : DateTime.parse(g.last.startTime).toLocal();
     final idle = lastGraded == null
         ? 'n/a'
         : '${DateTime.now().difference(lastGraded).inDays}';
@@ -127,9 +131,8 @@ void _report(
     stdout.writeln('    OLD  "${b?.explanation ?? '(not recommended)'}"');
     stdout.writeln('    NOW  "${n?.explanation ?? '(not recommended)'}"');
   }
-  final top = now.smartRecommendations.isEmpty
-      ? null
-      : now.smartRecommendations.first;
+  final top =
+      now.smartRecommendations.isEmpty ? null : now.smartRecommendations.first;
   stdout.writeln('');
   stdout.writeln('top card NOW: ${top?.lesson.name ?? '(none)'} -> '
       '"${top?.explanation ?? ''}"');
@@ -189,7 +192,9 @@ List<DailyActivity> _daily(List<ReviewSession> sessions, DateTime now) {
         seconds += s.durationSeconds;
       }
     }
-    out.add(DailyActivity(date: day, reviewCount: count, totalSeconds: seconds));
+    out.add(
+      DailyActivity(date: day, reviewCount: count, totalSeconds: seconds),
+    );
   }
   return out;
 }

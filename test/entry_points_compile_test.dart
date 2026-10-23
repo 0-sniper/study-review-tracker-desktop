@@ -14,6 +14,8 @@ import 'package:study_review_tracker/services/adaptive_memory_service.dart';
 import 'package:study_review_tracker/services/anomaly_detector.dart';
 import 'package:study_review_tracker/services/burnout_predictor.dart';
 import 'package:study_review_tracker/services/completion_predictor.dart';
+import 'package:study_review_tracker/services/insight_generator.dart';
+import 'package:study_review_tracker/services/queue_risk_order.dart';
 import 'package:study_review_tracker/services/study_archetype_service.dart';
 import 'package:study_review_tracker/services/export_service.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
@@ -21,8 +23,10 @@ import 'package:study_review_tracker/services/fsrs_optimizer.dart';
 import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/widgets/common/async_state_view.dart';
 import 'package:study_review_tracker/widgets/history_tab.dart';
+import 'package:study_review_tracker/widgets/persona_dialog.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
 import 'package:study_review_tracker/widgets/stats/ai_pattern_panels.dart';
+import 'package:study_review_tracker/widgets/stats/weekly_report_card.dart';
 import 'package:study_review_tracker/widgets/stats/backtest_card.dart';
 import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
@@ -106,5 +110,19 @@ void main() {
     // The archetype/anomaly panels behind the statistics pattern section -
     // same resolve-everything reasoning as above.
     expect(StudyPatternSection, isNotNull);
+    // The persona picker and its persisted preference - same
+    // resolve-everything reasoning as above.
+    expect(PersonaDialog, isNotNull);
+    expect(personaLabel(StudyPersona.balanced), isNotNull);
+    // The weekly report generator and its card - same reasoning: the
+    // analyzer never types-checks the whole graph the way the compiler
+    // does.
+    expect(InsightGenerator, isNotNull);
+    expect(WeeklyReportLineKind.focus, isNotNull);
+    expect(WeeklyReportCard, isNotNull);
+    // The queue's in-class risk order - a top-level function, so call it to
+    // force the file to resolve the way the class checks above do.
+    expect(riskOrderSchedule, isNotNull);
+    expect(defaultMinimumDue, 5);
   });
 }

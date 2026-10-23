@@ -8,6 +8,7 @@ import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/services/anomaly_detector.dart';
+import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/services/burnout_predictor.dart';
 import 'package:study_review_tracker/services/study_archetype_service.dart';
 import 'package:study_review_tracker/widgets/activity_heatmap.dart';
@@ -121,6 +122,7 @@ void main() {
     BurnoutRisk? burnoutRisk,
     StudyArchetype? archetype,
     List<StudyAnomaly> anomalies = const [],
+    List<SmartRecommendation> smart = const [],
   }) =>
       AnalyticsInsights(
         learningVelocity: 0.2,
@@ -134,6 +136,7 @@ void main() {
         weekOverWeekReviewChangePercent: 12,
         recommendations: const [],
         burnoutRisk: burnoutRisk,
+        smartRecommendations: smart,
         studyArchetype: archetype,
         studyAnomalies: anomalies,
       );
@@ -158,6 +161,7 @@ void main() {
     AnalyticsInsights? insightData,
     List<Lesson>? lessonList,
     List<SessionDigest>? digests,
+    OverallStats? statsOverride,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -165,7 +169,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: StatisticsTab(
-            stats: stats,
+            stats: statsOverride ?? stats,
             dailyActivity: const [],
             sessionDigests: digests ?? digestsAt(today),
             lessons: lessonList ?? lessons,
@@ -1722,6 +1726,85 @@ void main() {
 
       expect(find.textContaining('الگوی مطالعه'), findsNothing);
       expect(find.textContaining('روزهای نامتعارف'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('weekly report', () {
+    testWidgets('focus facts print, and collapsing hides the lines', (
+      tester,
+    ) async {
+      // The default fixtures give the week 500 minutes over a Wednesday:
+      // five days elapsed, so the daily average is 100 of a 250 goal.
+      await pumpTab(tester);
+
+      expect(find.textContaining('گزارش هفته'), findsOneWidget);
+      expect(find.textContaining('جمع هفته: ۵۰۰ دقیقه'), findsOneWidget);
+      expect(find.textContaining('ساعت اوج تمرکز: ۰۹:۰۰'), findsOneWidget);
+      expect(find.textContaining('هدف روزانه: ۲۵۰ دقیقه'), findsOneWidget);
+      expect(find.textContaining('رسیدن به ۴۰٪ آن'), findsOneWidget);
+
+      // Collapse: the lines disappear, the header and its week range stay.
+      await tester.tap(find.text('گزارش هفته'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('جمع هفته:'), findsNothing);
+      expect(find.textContaining('هفتهٔ شنبه'), findsOneWidget);
+
+      // And re-opening brings the story back.
+      await tester.tap(find.text('گزارش هفته'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('جمع هفته: ۵۰۰ دقیقه'), findsOneWidget);
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the smart pick becomes the action line', (tester) async {
+      final smart = const SmartRecommendation(
+        lesson: Lesson(
+          lessonId: 1,
+          name: 'زیست‌شناسی',
+          createdAt: '2026-01-01T00:00:00Z',
+        ),
+        score: 0.8,
+        signals: {},
+        primaryReason: 'due',
+        explanation: 'زیست‌شناسی رسیده است؛ پیش از شام مرورش کنید',
+      );
+      await pumpTab(tester, insightData: insightsWith(smart: [smart]));
+
+      expect(find.textContaining('عمل پیشنهادی'), findsOneWidget);
+      // The same explanation also rides the head of the advice card -
+      // both surfaces read the same insight by design.
+      expect(
+        find.textContaining('زیست‌شناسی رسیده است؛ پیش از شام مرورش کنید'),
+        findsWidgets,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a week with no flagged minutes shows no section', (
+      tester,
+    ) async {
+      final emptyWeek = OverallStats(
+        totalLessons: stats.totalLessons,
+        totalReviews: stats.totalReviews,
+        totalSeconds: stats.totalSeconds,
+        reviewSeconds: stats.reviewSeconds,
+        mostReviewed: stats.mostReviewed,
+        perLesson: stats.perLesson,
+        today: stats.today,
+        // The gate the generator reads: a zero-time week contributes no
+        // sliver, not an empty frame.
+        thisWeek: const PeriodSummary(
+          label: 'این هفته',
+          reviewCount: 0,
+          totalSeconds: 0,
+        ),
+        thisMonth: stats.thisMonth,
+      );
+      await pumpTab(tester, statsOverride: emptyWeek);
+
+      expect(find.textContaining('گزارش هفته'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

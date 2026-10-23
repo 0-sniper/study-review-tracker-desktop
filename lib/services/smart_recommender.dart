@@ -395,6 +395,30 @@ class SmartRecommender {
     'streak': 'رکورد را ادامه می‌دهد',
   };
 
+  /// The per-lesson forgetting score this ranking's due signal is built from:
+  /// `1 - retrievability` under the shared FSRS parameters, or the spent share
+  /// of the adaptive interval when no FSRS state can be reconstructed. Zero
+  /// means "nothing is owed".
+  ///
+  /// Exposed as one owner so the review queue can order by the same evidence
+  /// (`queue_risk_order.dart`) instead of re-deriving it, while the ranking
+  /// itself is untouched and still consumes the map through [recommend].
+  Map<int, double> forgettingRiskByLesson({
+    required List<Lesson> lessons,
+    required List<SessionDigest> sessions,
+    required List<int> baseIntervalsDays,
+    List<ReviewSession>? ratedSessions,
+    DateTime? now,
+  }) {
+    return _buildDueSignals(
+      lessons,
+      sessions,
+      baseIntervalsDays,
+      now ?? DateTime.now(),
+      ratedByLesson: _groupRatedByLesson(ratedSessions),
+    );
+  }
+
   Map<int, double> _buildRetentionSignals(
     AnalyticsInsights insights,
     Map<int, Lesson> lessonMap,

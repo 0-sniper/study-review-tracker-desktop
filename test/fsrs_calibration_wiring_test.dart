@@ -145,11 +145,15 @@ void main() {
       intervalsDays: viewModel.reviewIntervalsDays,
     );
     expect(viewModel.scheduledReviews, hasLength(withFitted.length));
-    for (var i = 0; i < withFitted.length; i++) {
-      expect(
-        viewModel.scheduledReviews[i].intervalDays,
-        withFitted[i].intervalDays,
-      );
+    // Compared per session, not per position: the personalized model turns
+    // the queue's in-class risk order on, so the view model's list is no
+    // longer the plan's dueAt order - the intervals are what must match.
+    final actualBySession = {
+      for (final item in viewModel.scheduledReviews)
+        if (item.sessionId != null) item.sessionId!: item.intervalDays,
+    };
+    for (final item in withFitted) {
+      expect(actualBySession[item.sessionId], item.intervalDays);
     }
 
     final withPublished = {

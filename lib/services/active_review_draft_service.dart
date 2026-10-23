@@ -34,8 +34,7 @@ class ActiveReviewDraft {
   /// Active seconds as of the draft save, including the open segment.
   int get activeSecondsAtSave {
     if (isPaused || activeSegmentStartedAt == null) return accumulatedSeconds;
-    final partial =
-        draftSavedAt.difference(activeSegmentStartedAt!).inSeconds;
+    final partial = draftSavedAt.difference(activeSegmentStartedAt!).inSeconds;
     return (accumulatedSeconds + partial).clamp(0, 1 << 31);
   }
 
@@ -56,7 +55,9 @@ class ActiveReviewDraft {
       final lessonId = map['lessonId'];
       final sessionStartedAt = DateTime.tryParse('${map['sessionStartedAt']}');
       final draftSavedAt = DateTime.tryParse('${map['draftSavedAt']}');
-      if (lessonId is! int || sessionStartedAt == null || draftSavedAt == null) {
+      if (lessonId is! int ||
+          sessionStartedAt == null ||
+          draftSavedAt == null) {
         return null;
       }
       final accumulated = map['accumulatedSeconds'];
@@ -64,11 +65,13 @@ class ActiveReviewDraft {
         lessonId: lessonId,
         title: '${map['title'] ?? ''}',
         countsAsReview: map['countsAsReview'] == true,
-        sourceSessionId:
-            map['sourceSessionId'] is int ? map['sourceSessionId'] as int : null,
+        sourceSessionId: map['sourceSessionId'] is int
+            ? map['sourceSessionId'] as int
+            : null,
         sessionStartedAt: sessionStartedAt,
-        accumulatedSeconds:
-            accumulated is int ? accumulated : int.tryParse('$accumulated') ?? 0,
+        accumulatedSeconds: accumulated is int
+            ? accumulated
+            : int.tryParse('$accumulated') ?? 0,
         isPaused: map['isPaused'] != false,
         activeSegmentStartedAt: map['activeSegmentStartedAt'] == null
             ? null

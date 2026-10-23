@@ -7,11 +7,13 @@ import 'package:flutter/material.dart';
 /// baseline. Values above it clip at the top edge - the peak stays visible
 /// as a clipped tip rather than distorting the whole shape.
 double sparklineScaleTop(List<double> values) {
-  final positive = <double>[for (final value in values) if (value > 0) value]
-    ..sort();
+  final positive = <double>[
+    for (final value in values)
+      if (value > 0) value,
+  ]..sort();
   if (positive.isEmpty) return 1.0;
-  final index = ((positive.length * 0.95).ceil() - 1)
-      .clamp(0, positive.length - 1);
+  final index =
+      ((positive.length * 0.95).ceil() - 1).clamp(0, positive.length - 1);
   return math.max(1.0, positive[index]);
 }
 
@@ -33,6 +35,7 @@ class StatSparkline extends StatelessWidget {
     this.fill = true,
     this.baseline = true,
   });
+
   /// Oldest-first. A single value still draws (a dot on the right edge).
   final List<double> values;
   final Color color;

@@ -387,10 +387,9 @@ class RangeStats {
     DateTime today, {
     required bool week,
   }) {
-    final currentStart =
-        week
-            ? startOfIranianWeek(today)
-            : Jalali.fromDateTime(today).firstOfMonth.toDateTime();
+    final currentStart = week
+        ? startOfIranianWeek(today)
+        : Jalali.fromDateTime(today).firstOfMonth.toDateTime();
     // Inclusive day count of the period so far, at least 1.
     final length = math.max(
       1,

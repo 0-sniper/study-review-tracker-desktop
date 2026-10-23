@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
 import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/data/review_repository.dart';
 import 'package:study_review_tracker/models/review_session.dart';
+import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/view_models/app_view_model.dart';
 
 /// `refresh()` is fired from many places, including fire-and-forget calls in
@@ -34,6 +36,39 @@ void main() {
 
   tearDown(() async {
     await appDatabase.close();
+  });
+
+  group('study persona preference', () {
+    test('setStudyPersona persists and answers null on success', () async {
+      SharedPreferences.setMockInitialValues({});
+
+      final error = await viewModel.setStudyPersona(StudyPersona.catchUp);
+
+      expect(error, isNull);
+      expect(viewModel.studyPersona, StudyPersona.catchUp);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('study_persona'), StudyPersona.catchUp.name);
+    });
+
+    test('a fresh refresh loads the saved choice before ranking', () async {
+      SharedPreferences.setMockInitialValues({});
+      await viewModel.setStudyPersona(StudyPersona.goalOriented);
+
+      // A brand-new instance on the same database and the same preference
+      // store: the choice must already be installed when the insights pass
+      // of this refresh ranks with it, not applied afterwards.
+      final reloaded = AppViewModel(
+        lessonRepository: LessonRepository(appDatabase.db),
+        reviewRepository: ReviewRepository(appDatabase.db),
+        clock: () => now,
+      );
+      await reloaded.refresh();
+
+      expect(reloaded.loadError, isNull);
+      expect(reloaded.studyPersona, StudyPersona.goalOriented);
+      expect(reloaded.analyticsInsights, isNotNull);
+      reloaded.dispose();
+    });
   });
 
   test('refresh leaves the fit unpersonalized on ungraded flagged sessions',
@@ -99,6 +134,52 @@ void main() {
     expect(viewModel.scheduledReviews, hasLength(1));
     // A lesson auto-selects so the review tab is immediately usable.
     expect(viewModel.selectedLessonId, lessonId);
+
+    viewModel.dispose();
+  });
+
+  test('an uncalibrated plan keeps its dueAt order in the queue', () async {
+    // Two lessons, no grades: the calibration is rejected, so the risk
+    // reorder stays silent and the plan's own order (oldest debt first) is
+    // what the queue shows - the same order dueItems filters, not a second
+    // ordering of its own.
+    final older = (await viewModel.lessonRepository.create(
+      'کهن',
+      null,
+      null,
+    ))
+        .lessonId!;
+    final newer = (await viewModel.lessonRepository.create(
+      'تازه',
+      null,
+      null,
+    ))
+        .lessonId!;
+    await viewModel.reviewRepository.create(
+      older,
+      now.subtract(const Duration(days: 10)),
+      now.subtract(const Duration(days: 10)).add(const Duration(minutes: 30)),
+      countsAsReview: true,
+    );
+    await viewModel.reviewRepository.create(
+      newer,
+      now.subtract(const Duration(days: 8)),
+      now.subtract(const Duration(days: 8)).add(const Duration(minutes: 30)),
+      countsAsReview: true,
+    );
+
+    await viewModel.refresh();
+
+    expect(viewModel.loadError, isNull);
+    expect(viewModel.memoryCalibration?.personalized, isFalse);
+    expect(
+      viewModel.scheduledReviews.map((review) => review.lesson.lessonId),
+      [older, newer],
+    );
+    expect(
+      viewModel.dueReviews.map((review) => review.lesson.lessonId),
+      [older, newer],
+    );
 
     viewModel.dispose();
   });
