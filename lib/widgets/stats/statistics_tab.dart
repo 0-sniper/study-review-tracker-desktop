@@ -11,6 +11,7 @@ import '../../models/review_session.dart';
 import '../../models/session_digest.dart';
 import '../../models/statistics.dart';
 import '../../services/analytics_service.dart';
+import '../../services/anomaly_detector.dart';
 import '../../services/completion_predictor.dart';
 import '../../services/insight_generator.dart';
 import '../../services/smart_recommender.dart';
@@ -238,6 +239,16 @@ class _StatisticsTabState extends State<StatisticsTab>
 
     final radarLessons = _radarLessons(rangeStats);
 
+    // The anomaly pass reads the whole history, so the panel is scoped to the
+    // page's own window here - the same window every other card obeys.
+    final windowAnomalies = insights == null
+        ? const <StudyAnomaly>[]
+        : filterAnomaliesInRange(
+            anomalies: insights.studyAnomalies,
+            range: _range,
+            now: widget.now ?? DateTime.now(),
+          );
+
     // The week's own three sentences, composed from the same insights pass
     // everything else on this page reads - so the report can never tell a
     // different story than the cards around it. Null report or an empty
@@ -249,6 +260,15 @@ class _StatisticsTabState extends State<StatisticsTab>
             stats: stats,
             dailyGoalMinutes: widget.dailyGoalMinutes,
             now: widget.now ?? DateTime.now(),
+            // The calendar week's own previous half, from the same window the
+            // numbers band totals.
+            weekComparison: rangeStats.thisWeek,
+            // The pattern card above already prints these sentences beside
+            // their dates and advice; the report must not reprint one as its
+            // enemy.
+            shownAnomalyMessages: {
+              for (final anomaly in windowAnomalies) anomaly.message,
+            },
           );
 
     // The radar's time, and so the height it shares with the table: with no
@@ -329,15 +349,14 @@ class _StatisticsTabState extends State<StatisticsTab>
             // baseline. A missing half hides rather than showing an empty
             // frame; the whole card hides when both are empty.
             if (insights != null &&
-                (insights.studyArchetype != null ||
-                    insights.studyAnomalies.isNotEmpty))
+                (insights.studyArchetype != null || windowAnomalies.isNotEmpty))
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                   child: _Card(
                     child: StudyPatternSection(
                       archetype: insights.studyArchetype,
-                      anomalies: insights.studyAnomalies,
+                      anomalies: windowAnomalies,
                     ),
                   ),
                 ),
@@ -402,6 +421,7 @@ class _StatisticsTabState extends State<StatisticsTab>
                 child: _Card(
                   child: WeeklyBarsChart(
                     dailyMinutes: rangeStats.thisWeek.dailyMinutes,
+                    comparison: rangeStats.thisWeek,
                   ),
                 ),
               ),
@@ -412,6 +432,7 @@ class _StatisticsTabState extends State<StatisticsTab>
                 child: _Card(
                   child: MonthlyBarsChart(
                     dailyMinutes: rangeStats.thisMonth.dailyMinutes,
+                    comparison: rangeStats.thisMonth,
                   ),
                 ),
               ),

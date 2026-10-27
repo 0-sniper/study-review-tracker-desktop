@@ -98,6 +98,24 @@ class PeriodComparison {
     if (previousReviews <= 0) return null;
     return ((currentReviews - previousReviews) / previousReviews * 100).round();
   }
+
+  /// One line naming the baseline and both changes, or null when neither
+  /// side can be expressed - a change from zero is not a number, and the
+  /// caller must then say nothing rather than print an infinity.
+  ///
+  /// [against] is the caller's own name for the baseline: the week and month
+  /// charts compare calendar periods and say «دورهٔ قبل», while the weekly
+  /// report names the week it is talking about.
+  String? deltaSummary({String against = 'دورهٔ قبل'}) {
+    final time = timeDeltaPercent;
+    final reviews = reviewDeltaPercent;
+    if (time == null && reviews == null) return null;
+    return faDotJoin([
+      'نسبت به $against',
+      if (time != null) 'زمان ${faChangePercent(time)}',
+      if (reviews != null) 'مرور ${faChangePercent(reviews)}',
+    ]);
+  }
 }
 
 /// Everything the statistics dashboard shows, for ONE window.

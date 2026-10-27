@@ -19,6 +19,7 @@
 // split-brain this codebase keeps closing.
 
 import '../core/formatting/fa_format.dart';
+import '../models/range_stats.dart';
 import '../models/statistics.dart';
 import '../utils/time_utils.dart';
 import 'analytics_service.dart';
@@ -89,6 +90,8 @@ class InsightGenerator {
     required OverallStats stats,
     required int dailyGoalMinutes,
     required DateTime now,
+    PeriodComparison? weekComparison,
+    Set<String> shownAnomalyMessages = const {},
   }) {
     final weekStart = startOfIranianWeek(now);
     final weekMinutes = (stats.thisWeek.totalSeconds / 60).round();
@@ -110,11 +113,20 @@ class InsightGenerator {
         weekMinutes,
         averageDailyMinutes,
         dailyGoalMinutes,
+        weekComparison,
       ),
     );
     return WeeklyReport._(
       weekStart,
-      [focus, ..._riskAndActionLines(insights, now, weekStart)],
+      [
+        focus,
+        ..._riskAndActionLines(
+          insights,
+          now,
+          weekStart,
+          shownAnomalyMessages,
+        ),
+      ],
     );
   }
 
@@ -128,6 +140,7 @@ class InsightGenerator {
     int weekMinutes,
     double averageDailyMinutes,
     int dailyGoalMinutes,
+    PeriodComparison? weekComparison,
   ) {
     final parts = <String>[
       'جمع هفته: ${faNum(weekMinutes)} دقیقه',
@@ -144,6 +157,12 @@ class InsightGenerator {
       parts.add('هدف روزانه: ${faNum(dailyGoalMinutes)} دقیقه');
       parts.add('رسیدن به ${faPercent(percent)} آن');
     }
+    // The calendar week's own change, when the caller has it: the page passes
+    // `rangeStats.thisWeek`, whose previous half is the week before this one.
+    // Absent when there is nothing to divide by, so the line never claims a
+    // comparison it did not measure.
+    final delta = weekComparison?.deltaSummary(against: 'هفتهٔ قبل');
+    if (delta != null) parts.add(delta);
     return faDotJoin(parts);
   }
 
@@ -156,11 +175,17 @@ class InsightGenerator {
     AnalyticsInsights insights,
     DateTime now,
     DateTime weekStart,
+    Set<String> shownAnomalyMessages,
   ) {
     final lines = <WeeklyReportLine>[];
 
     String? enemyText;
-    final anomaly = _anomalyThisWeek(insights, now, weekStart);
+    final anomaly = _anomalyThisWeek(
+      insights,
+      now,
+      weekStart,
+      shownAnomalyMessages,
+    );
     if (anomaly != null) {
       // The message is the rule's own Persian sentence with the day's
       // numbers - shown as-is, never re-worded.
@@ -220,9 +245,14 @@ class InsightGenerator {
     AnalyticsInsights insights,
     DateTime now,
     DateTime weekStart,
+    Set<String> shownAnomalyMessages,
   ) {
     final today = localMidnight(now);
     for (final anomaly in insights.studyAnomalies) {
+      // A sentence the caller is already printing is not a second story: the
+      // statistics page's pattern card shows every flagged day with its date
+      // and advice directly above the report, so its rows are taken as told.
+      if (shownAnomalyMessages.contains(anomaly.message)) continue;
       final date = localMidnight(anomaly.date);
       if (!date.isBefore(weekStart) && !date.isAfter(today)) {
         return anomaly;

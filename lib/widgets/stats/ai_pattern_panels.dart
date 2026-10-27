@@ -12,10 +12,34 @@
 import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
+import '../../models/range_stats.dart';
 import '../../services/anomaly_detector.dart';
 import '../../services/study_archetype_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/time_utils.dart';
 import 'stats_type.dart';
+
+/// The flagged days that actually fall inside [range].
+///
+/// The anomaly pass reads the whole history, so the page has to scope its
+/// list the same way it scoped everything else - otherwise a card standing
+/// for «۷ روز اخیر» lists a day from June. The detector's ranking is kept as
+/// it is; this only removes days the window cannot own.
+List<StudyAnomaly> filterAnomaliesInRange({
+  required List<StudyAnomaly> anomalies,
+  required StatsRange range,
+  required DateTime now,
+}) {
+  final today = localMidnight(now);
+  final start =
+      range.days == null ? null : addLocalDays(today, -(range.days! - 1));
+  return [
+    for (final anomaly in anomalies)
+      if (!localMidnight(anomaly.date).isAfter(today) &&
+          (start == null || !localMidnight(anomaly.date).isBefore(start)))
+        anomaly,
+  ];
+}
 
 /// One card's worth of the measured pattern: the archetype summary on top
 /// (when the history is long enough to deserve one) and the anomaly window
@@ -119,6 +143,16 @@ class _ArchetypePanel extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              // What the classification actually read: the fixed lookback and
+              // the active days inside it. Without this the vote share sits
+              // beside a member count that looks like the whole history.
+              Text(
+                faDotJoin([
+                  '${faNum(archetype.windowDays)} روز اخیر',
+                  '${faNum(archetype.activeDays)} روز فعال',
+                ]),
+                style: StatsType.micro(context),
+              ),
             ],
           ),
         ),
@@ -182,11 +216,24 @@ class AnomalyPanel extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    anomaly.message,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        anomaly.message,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      // Never a diagnosis without the next step: the rule's own
+                      // advice sits under its own reason.
+                      Text(
+                        anomaly.suggestion,
+                        style: StatsType.micro(context, muted: true),
+                      ),
+                    ],
                   ),
                 ),
               ],

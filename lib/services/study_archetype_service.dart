@@ -18,6 +18,8 @@ class StudyArchetype {
     required this.title,
     required this.description,
     required this.memberDays,
+    required this.windowDays,
+    required this.activeDays,
   });
 
   final ArchetypeKind kind;
@@ -30,6 +32,15 @@ class StudyArchetype {
 
   /// Active days inside the winning vote.
   final int memberDays;
+
+  /// The lookback the classification always reads - `StudyArchetypeService`'s
+  /// fixed window, not the member count. Stated beside the pattern so the
+  /// vote share cannot imply the service only saw the winning cluster's days.
+  final int windowDays;
+
+  /// How many of those days were active at all: the other half of the basis,
+  /// and the number [memberDays] is a share of the window's activity.
+  final int activeDays;
 
   @override
   String toString() {
@@ -157,6 +168,8 @@ class StudyArchetypeService {
           'الگوی عادتی: مطالعهٔ تقریباً روزانه حدود ${faNum(winning.minutesRound)} دقیقه',
       },
       memberDays: winningCount,
+      windowDays: windowDays,
+      activeDays: activeDays.length,
     );
   }
 

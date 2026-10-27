@@ -34,6 +34,14 @@ void main() {
     expect(faPercent(0), '۰٪');
   });
 
+  group('faChangePercent', () {
+    test('states the direction as a word instead of a signed number', () {
+      expect(faChangePercent(25), '۲۵٪ بیشتر');
+      expect(faChangePercent(-10), '۱۰٪ کمتر');
+      expect(faChangePercent(0), 'بی‌تغییر');
+    });
+  });
+
   group('faDurationPlain', () {
     // Same expected values as the pre-rebuild formatDuration tests - the
     // rebuild moved this function, not its behavior.

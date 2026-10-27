@@ -74,6 +74,19 @@ String faNum(num value, {int fractionDigits = 0}) {
 /// `۴۸۰٪`. The percent sign is the Arabic one so it sits correctly in RTL.
 String faPercent(num value) => '${faNum(value)}٪';
 
+/// `۲۵٪ بیشتر`, `۱۰٪ کمتر`, `بی‌تغییر` - a change stated as a word, never as
+/// a signed number.
+///
+/// A bare «-۱۰٪» inside an RTL sentence reorders unpredictably and the
+/// hyphen reads as a range dash, so the direction is spelled out instead:
+/// the same sentence can then be joined with `faDotJoin` beside the baseline
+/// it was measured against.
+String faChangePercent(int percent) {
+  if (percent == 0) return 'بی‌تغییر';
+  final direction = percent > 0 ? 'بیشتر' : 'کمتر';
+  return '${faPercent(percent.abs())} $direction';
+}
+
 /// Whole-percent shares that always add up to exactly 100.
 ///
 /// Rounding each row independently (`.round()` per share) can hand out 101 or

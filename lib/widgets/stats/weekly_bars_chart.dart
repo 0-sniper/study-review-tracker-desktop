@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../core/formatting/jalali.dart';
+import '../../models/range_stats.dart';
 import '../../theme/app_theme.dart';
 import 'stats_type.dart';
 
@@ -15,11 +16,17 @@ import 'stats_type.dart';
 /// the rest step back. Days past today are the future, not zeros, so they
 /// render as blank slots with dimmed letters rather than flat "empty" bars.
 class WeeklyBarsChart extends StatefulWidget {
-  const WeeklyBarsChart({super.key, required this.dailyMinutes});
+  const WeeklyBarsChart(
+      {super.key, required this.dailyMinutes, this.comparison});
 
   /// Oldest-first minutes per day, index 0 = Saturday. Length is the days
   /// elapsed so far (1..7); the tail is the future.
   final List<double> dailyMinutes;
+
+  /// The week and the week before it, when the caller measured both. Renders
+  /// one line stating the change in words; a week with no previous total
+  /// says nothing at all rather than «از صفر».
+  final PeriodComparison? comparison;
 
   @override
   State<WeeklyBarsChart> createState() => _WeeklyBarsChartState();
@@ -61,6 +68,7 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
     final summary = total <= 0
         ? 'نمای روزانه هفته: هنوز جلسه‌ای ثبت نشده است'
         : 'نمای روزانه هفته: مجموع ${faNum(total.round())} دقیقه';
+    final delta = widget.comparison?.deltaSummary();
 
     return Semantics(
       label: summary,
@@ -77,6 +85,10 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
               'هر میله یک روز $kMiddleDot شنبه تا جمعه',
               style: StatsType.micro(context),
             ),
+            if (delta != null) ...[
+              const SizedBox(height: 2),
+              Text(delta, style: StatsType.micro(context)),
+            ],
             const SizedBox(height: 12),
             // Elapsed days only, as fixed-width columns centred as a group:
             // seven full-width slots left 60% of the card blank early in the

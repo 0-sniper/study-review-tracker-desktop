@@ -147,26 +147,30 @@ class SmartRecommender {
     required AnalyticsInsights insights,
     required List<int> baseIntervalsDays,
     List<ReviewSession>? ratedSessions,
+    Map<int, double>? retentionSignals,
+    Map<int, double>? balanceSignals,
     int maxResults = 5,
     DateTime? now,
   }) {
     final reference = now ?? DateTime.now();
-    final lessonMap = {for (var l in lessons) l.lessonId!: l};
     final ratedByLesson = _groupRatedByLesson(ratedSessions);
 
     // Build signals for each lesson
     final lessonSignals = <int, _LessonSignals>{};
 
-    // 1. Retention urgency (from AnalyticsService)
-    final retentionSignals = _buildRetentionSignals(insights, lessonMap);
-    for (final e in retentionSignals.entries) {
+    // 1. Retention urgency. AnalyticsService passes the full per-lesson map
+    // when it has one; direct callers that only have the capped insights
+    // list keep the original fallback.
+    final retentionByLesson =
+        retentionSignals ?? _buildRetentionSignals(insights);
+    for (final e in retentionByLesson.entries) {
       lessonSignals.putIfAbsent(e.key, () => _LessonSignals()).retention =
           e.value;
     }
 
-    // 2. Balance neglect (from AnalyticsService balance recommendations)
-    final balanceSignals = _buildBalanceSignals(insights, lessonMap);
-    for (final e in balanceSignals.entries) {
+    // 2. Balance neglect, same contract as retention above.
+    final balanceByLesson = balanceSignals ?? _buildBalanceSignals(insights);
+    for (final e in balanceByLesson.entries) {
       lessonSignals.putIfAbsent(e.key, () => _LessonSignals()).balance =
           e.value;
     }
@@ -419,10 +423,7 @@ class SmartRecommender {
     );
   }
 
-  Map<int, double> _buildRetentionSignals(
-    AnalyticsInsights insights,
-    Map<int, Lesson> lessonMap,
-  ) {
+  Map<int, double> _buildRetentionSignals(AnalyticsInsights insights) {
     final result = <int, double>{};
     for (final rec in insights.recommendations) {
       if (rec.reason == RecommendationReason.forgetting) {
@@ -434,10 +435,7 @@ class SmartRecommender {
     return result;
   }
 
-  Map<int, double> _buildBalanceSignals(
-    AnalyticsInsights insights,
-    Map<int, Lesson> lessonMap,
-  ) {
+  Map<int, double> _buildBalanceSignals(AnalyticsInsights insights) {
     final result = <int, double>{};
     for (final rec in insights.recommendations) {
       if (rec.reason == RecommendationReason.balance) {

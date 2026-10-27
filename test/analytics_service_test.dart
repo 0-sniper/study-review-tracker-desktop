@@ -519,5 +519,28 @@ void main() {
 
       expect(insights.weekOverWeekReviewChangePercent, 0);
     });
+
+    test('leading unobserved days do not fake an improving trend', () {
+      // Ten zero-filled days before the learner's first session, then eight
+      // days of a steady two reviews. The full series' midpoint falls inside
+      // the zeros, which made the old half-over-half comparison read
+      // «improving»; the observed window is flat, so the honest answer is
+      // stable.
+      final start = DateTime(2026, 7, 1);
+      final activity = [
+        for (var i = 0; i < 10; i++) day(start.add(Duration(days: i))),
+        for (var i = 10; i < 18; i++)
+          day(start.add(Duration(days: i)), reviewCount: 2),
+      ];
+
+      final insights = service.calculateInsights(
+        sessions: const [],
+        dailyActivity: activity,
+        overallStats: stats(reviews: 16, totalSeconds: 9600),
+        lessons: const [],
+      );
+
+      expect(insights.efficiencyTrend, EfficiencyTrend.stable);
+    });
   });
 }

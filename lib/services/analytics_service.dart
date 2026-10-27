@@ -259,28 +259,53 @@ class AnalyticsService {
     // Core insights (existing)
     final consistencyScore = _calculateConsistency(observedWindow);
     final peakStudyHour = _findPeakHour(sessions);
-    final forgettingRiskLessons = _countAtRisk(
-      summaryByLesson,
-      referenceTime,
-      ratedByLesson: ratedByLesson,
-      fsrs: fsrs,
-    );
-    final efficiencyTrend = _calculateEfficiencyTrend(dailyActivity);
-    final averageSessionMinutes = _calculateAverageSessionMinutes(overallStats);
-    final studyStreakDays = _calculateStreak(dailyActivity, referenceTime);
-    final longestStreakDays = _calculateLongestStreak(dailyActivity);
-    final weekOverWeekReviewChangePercent = _calculateWeekOverWeekChange(
-      dailyActivity,
-    );
-
-    // Core recommendations (existing)
-    final recommendations = _buildRecommendations(
-      lessons: lessons,
-      sessions: sessions,
+    final retentionByLesson = _retentionByLesson(
       summaryByLesson: summaryByLesson,
       ratedByLesson: ratedByLesson,
       fsrs: fsrs,
       referenceTime: referenceTime,
+    );
+    final forgettingRiskLessons = _countAtRisk(retentionByLesson);
+
+    // Trend and week-over-week comparisons must start at the first observed
+    // day: the zero-filled stretch before it is unobserved time, not a
+    // baseline of inactivity. When there is no activity at all, the full
+    // series is still the right input - both weeks are genuinely empty, and
+    // the week-over-week answer is a truthful zero rather than null.
+    final comparisonWindow =
+        observedWindow.isEmpty ? dailyActivity : observedWindow;
+    final efficiencyTrend = _calculateEfficiencyTrend(comparisonWindow);
+    final averageSessionMinutes = _calculateAverageSessionMinutes(overallStats);
+    final studyStreakDays = _calculateStreak(dailyActivity, referenceTime);
+    final longestStreakDays = _calculateLongestStreak(dailyActivity);
+    final weekOverWeekReviewChangePercent = _calculateWeekOverWeekChange(
+      comparisonWindow,
+    );
+
+    final lessonNameById = <int, String>{
+      for (final lesson in lessons)
+        if (lesson.lessonId != null) lesson.lessonId!: lesson.name,
+    };
+
+    // Core recommendations (existing)
+    final recommendations = _buildRecommendations(
+      lessonNameById: lessonNameById,
+      sessions: sessions,
+      summaryByLesson: summaryByLesson,
+      retentionByLesson: retentionByLesson,
+      referenceTime: referenceTime,
+    );
+
+    // The smart recommender gets the full per-lesson signal maps, not just
+    // the display list above: that list is capped at three entries, and a
+    // fourth at-risk lesson must still be rankable.
+    final retentionSignals = _buildRetentionSignalMap(retentionByLesson);
+    final balanceSignals = _buildBalanceSignalMap(
+      lessonNameById: lessonNameById,
+      summaryByLesson: summaryByLesson,
+      sessions: sessions,
+      referenceTime: referenceTime,
+      excludeLessonIds: retentionSignals.keys.toSet(),
     );
 
     // AI: Burnout risk
@@ -289,6 +314,10 @@ class AnalyticsService {
       dailyActivity: dailyActivity,
       sessions: sessions,
       dailyGoalMinutes: dailyGoalMinutes,
+      // One clock for the whole pass: AppViewModel's injectable clock must
+      // also decide which calendar day is "today" for burnout, otherwise the
+      // burnout card can judge a different day than the charts above it.
+      now: referenceTime,
       insights: AnalyticsInsights(
         learningVelocity: _roundToTwoDecimals(velocity),
         consistencyScore: consistencyScore,
@@ -339,6 +368,8 @@ class AnalyticsService {
       ),
       baseIntervalsDays: baseIntervalsDays ?? const [1, 3, 7, 14, 30],
       ratedSessions: ratedSessions,
+      retentionSignals: retentionSignals,
+      balanceSignals: balanceSignals,
       // The pass owns one clock: the caller already fixed the reference
       // time (AppViewModel passes its injectable clock), and the recommender
       // must rank on the same instant the rest of these insights used.
@@ -562,24 +593,34 @@ class AnalyticsService {
     return fsrs.getRetrievability(state, elapsed);
   }
 
-  int _countAtRisk(
-    Map<int, _LessonReviewSummary> summaryByLesson,
-    DateTime referenceTime, {
+  /// Retention for every lesson that has any history, computed once and
+  /// shared by the risk count, the recommendation list, and the recommender's
+  /// full-coverage signal map.
+  Map<int, double> _retentionByLesson({
+    required Map<int, _LessonReviewSummary> summaryByLesson,
     required Map<int, List<ReviewSession>> ratedByLesson,
+    required DateTime referenceTime,
     FSRS? fsrs,
   }) {
-    var count = 0;
-    for (final entry in summaryByLesson.entries) {
-      final retention = _retentionForLesson(
-        entry.key,
-        entry.value,
-        ratedByLesson,
-        fsrs,
-        referenceTime,
-      );
-      if (retention < _AnalyticsConstants.criticalRetentionThreshold) count++;
-    }
-    return count;
+    return {
+      for (final entry in summaryByLesson.entries)
+        entry.key: _retentionForLesson(
+          entry.key,
+          entry.value,
+          ratedByLesson,
+          fsrs,
+          referenceTime,
+        ),
+    };
+  }
+
+  int _countAtRisk(Map<int, double> retentionByLesson) {
+    return retentionByLesson.values
+        .where(
+          (retention) =>
+              retention < _AnalyticsConstants.criticalRetentionThreshold,
+        )
+        .length;
   }
 
   /// Ranks lessons by estimated retention (lowest first), turns the most
@@ -591,18 +632,12 @@ class AnalyticsService {
   /// started", a different situation from "at risk of being forgotten", and
   /// is left to whatever other part of the UI surfaces new/empty lessons.
   List<LessonRecommendation> _buildRecommendations({
-    required List<Lesson> lessons,
+    required Map<int, String> lessonNameById,
     required List<SessionDigest> sessions,
     required Map<int, _LessonReviewSummary> summaryByLesson,
-    required Map<int, List<ReviewSession>> ratedByLesson,
+    required Map<int, double> retentionByLesson,
     required DateTime referenceTime,
-    FSRS? fsrs,
   }) {
-    final lessonNameById = <int, String>{
-      for (final lesson in lessons)
-        if (lesson.lessonId != null) lesson.lessonId!: lesson.name,
-    };
-
     final candidates = <LessonRecommendation>[];
     for (final entry in summaryByLesson.entries) {
       final lessonName = lessonNameById[entry.key];
@@ -613,13 +648,7 @@ class AnalyticsService {
       final daysSince =
           referenceTime.difference(entry.value.lastReviewedAt).inDays;
       final safeDays = daysSince < 0 ? 0 : daysSince;
-      final retention = _retentionForLesson(
-        entry.key,
-        entry.value,
-        ratedByLesson,
-        fsrs,
-        referenceTime,
-      );
+      final retention = retentionByLesson[entry.key]!;
       if (retention >= _AnalyticsConstants.moderateRetentionThreshold) continue;
 
       final urgency = retention < _AnalyticsConstants.criticalRetentionThreshold
@@ -656,8 +685,7 @@ class AnalyticsService {
       lessonNameById: lessonNameById,
       summaryByLesson: summaryByLesson,
       sessions: sessions,
-      ratedByLesson: ratedByLesson,
-      fsrs: fsrs,
+      retentionByLesson: retentionByLesson,
       referenceTime: referenceTime,
       // A lesson with a forgetting-based concern of its own - critical or
       // just moderate, cut from the final list or not - never also gets a
@@ -713,9 +741,8 @@ class AnalyticsService {
     required Map<int, String> lessonNameById,
     required Map<int, _LessonReviewSummary> summaryByLesson,
     required List<SessionDigest> sessions,
-    required Map<int, List<ReviewSession>> ratedByLesson,
+    required Map<int, double> retentionByLesson,
     required DateTime referenceTime,
-    FSRS? fsrs,
     required Set<int> excludeLessonIds,
   }) {
     if (summaryByLesson.length < 2) return null;
@@ -723,16 +750,11 @@ class AnalyticsService {
     final windowStart = referenceTime.subtract(
       const Duration(days: _AnalyticsConstants.balanceWindowDays),
     );
-    final recentSecondsByLesson = <int, int>{};
-    for (final session in sessions) {
-      if (session.startedAt.isBefore(windowStart)) continue;
-      if (!lessonNameById.containsKey(session.lessonId)) continue;
-      recentSecondsByLesson.update(
-        session.lessonId,
-        (seconds) => seconds + session.durationSeconds,
-        ifAbsent: () => session.durationSeconds,
-      );
-    }
+    final recentSecondsByLesson = _recentSecondsByLesson(
+      sessions: sessions,
+      lessonNameById: lessonNameById,
+      windowStart: windowStart,
+    );
 
     final totalRecentSeconds = recentSecondsByLesson.values.fold<int>(
       0,
@@ -779,13 +801,7 @@ class AnalyticsService {
     return LessonRecommendation(
       lessonId: neglectedId,
       lessonName: neglectedName,
-      retentionEstimate: _retentionForLesson(
-        neglectedId,
-        neglectedSummary,
-        ratedByLesson,
-        fsrs,
-        referenceTime,
-      ),
+      retentionEstimate: retentionByLesson[neglectedId]!,
       daysSinceLastReview: safeDays,
       reviewCount: neglectedSummary.count,
       urgency: RetentionUrgency.moderate,
@@ -798,6 +814,84 @@ class AnalyticsService {
               'کمتر از ${faPercent((_AnalyticsConstants.balanceNeglectedShareThreshold * 100).round())} '
               'از وقتت رسیده - بد نیست امروز بهش سر بزنی.',
     );
+  }
+
+  /// The retention signal for every lesson with history, not just the three
+  /// the display list has room for. Critical and moderate mirror the two
+  /// urgencies the recommendation list uses, so the ranking and the card
+  /// cannot disagree about a lesson's retention state.
+  Map<int, double> _buildRetentionSignalMap(
+    Map<int, double> retentionByLesson,
+  ) {
+    final result = <int, double>{};
+    for (final entry in retentionByLesson.entries) {
+      if (entry.value < _AnalyticsConstants.criticalRetentionThreshold) {
+        result[entry.key] = 1.0;
+      } else if (entry.value < _AnalyticsConstants.moderateRetentionThreshold) {
+        result[entry.key] = 0.6;
+      }
+    }
+    return result;
+  }
+
+  /// The balance signal for every lesson whose recent share of study time is
+  /// low enough to count, excluding lessons that already carry a forgetting
+  /// concern (balance must not soften a more urgent message). The display
+  /// list still shows one balance entry; the ranking can see all of them.
+  Map<int, double> _buildBalanceSignalMap({
+    required Map<int, String> lessonNameById,
+    required Map<int, _LessonReviewSummary> summaryByLesson,
+    required List<SessionDigest> sessions,
+    required DateTime referenceTime,
+    required Set<int> excludeLessonIds,
+  }) {
+    if (summaryByLesson.length < 2) return const {};
+    final windowStart = referenceTime.subtract(
+      const Duration(days: _AnalyticsConstants.balanceWindowDays),
+    );
+    final recentSecondsByLesson = _recentSecondsByLesson(
+      sessions: sessions,
+      lessonNameById: lessonNameById,
+      windowStart: windowStart,
+    );
+    final totalRecentSeconds = recentSecondsByLesson.values.fold<int>(
+      0,
+      (a, b) => a + b,
+    );
+    if (totalRecentSeconds < _AnalyticsConstants.balanceMinTotalSeconds) {
+      return const {};
+    }
+    final result = <int, double>{};
+    for (final lessonId in summaryByLesson.keys) {
+      if (excludeLessonIds.contains(lessonId)) continue;
+      if (!lessonNameById.containsKey(lessonId)) continue;
+      final share = (recentSecondsByLesson[lessonId] ?? 0) / totalRecentSeconds;
+      if (share <= _AnalyticsConstants.balanceNeglectedShareThreshold) {
+        result[lessonId] = 1.0;
+      }
+    }
+    return result;
+  }
+
+  /// Study seconds per lesson inside the trailing balance window, limited to
+  /// lessons that still exist. One owner for the balance recommendation and
+  /// the full-coverage balance signal map.
+  Map<int, int> _recentSecondsByLesson({
+    required List<SessionDigest> sessions,
+    required Map<int, String> lessonNameById,
+    required DateTime windowStart,
+  }) {
+    final result = <int, int>{};
+    for (final session in sessions) {
+      if (session.startedAt.isBefore(windowStart)) continue;
+      if (!lessonNameById.containsKey(session.lessonId)) continue;
+      result.update(
+        session.lessonId,
+        (seconds) => seconds + session.durationSeconds,
+        ifAbsent: () => session.durationSeconds,
+      );
+    }
+    return result;
   }
 
   /// Compares first half vs second half of daily activity to detect trend.

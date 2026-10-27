@@ -42,6 +42,19 @@ class StudyAnomaly {
   /// Ready-to-show Persian sentence with the actual numbers.
   final String message;
 
+  /// The next step that fits this kind of day, ready to print under
+  /// [message]. Constant per kind and free of numbers on purpose: the
+  /// diagnosis already carries the day's figures, and a second sentence
+  /// restating them would read as a second explanation instead of advice.
+  String get suggestion => switch (kind) {
+        StudyAnomalyKind.unusuallyLong =>
+          'دفعهٔ بعد حجم مطالعه را پله‌ای بالا ببر و بین جلسه‌ها استراحت بگذار.',
+        StudyAnomalyKind.oddHour =>
+          'جلسه‌های بامداد را به ساعت همیشگی مطالعه منتقل کن.',
+        StudyAnomalyKind.suddenDrop =>
+          'یک جلسهٔ کوتاه امروز کافی است تا رشتهٔ مطالعه دوباره راه بیفتد.',
+      };
+
   @override
   String toString() => 'StudyAnomaly($kind, ${date.toIso8601String()}, '
       'score=${score.toStringAsFixed(3)})';

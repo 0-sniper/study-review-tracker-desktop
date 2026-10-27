@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="960" viewBox="0 0 1440 960" role="img" aria-labelledby="title desc">
+  <title id="title">پیش‌نمایش خوانایی نمودار آمار</title>
+  <desc id="desc">ماکاپ رابط فارسی ردیاب مرور مطالعه با نمودار ساعتی خواناتر، مقدار ساعت انتخاب‌شده و جدول خلاصهٔ متنی.</desc>
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="5" stdDeviation="12" flood-color="#173e36" flood-opacity="0.08"/>
+    </filter>
+    <pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#c7d7d1"/>
+    </pattern>
+  </defs>
+  <rect width="1440" height="960" fill="#edf3f0"/>
+  <rect x="0" y="0" width="1440" height="36" fill="#f8faf9"/>
+  <circle cx="22" cy="18" r="5" fill="#e07b70"/>
+  <circle cx="40" cy="18" r="5" fill="#e5bd62"/>
+  <circle cx="58" cy="18" r="5" fill="#6cac8a"/>
+  <text x="1414" y="24" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="14" fill="#52655f">ردیاب مرور مطالعه</text>
+  <rect x="0" y="36" width="1440" height="70" fill="#ffffff"/>
+  <line x1="0" y1="105" x2="1440" y2="105" stroke="#dce6e1"/>
+  <text x="1395" y="78" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#183b34">آمار مطالعه</text>
+  <rect x="1033" y="54" width="108" height="36" rx="9" fill="#e7f2ee"/>
+  <text x="1087" y="78" text-anchor="middle" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#176b5b">مرور</text>
+  <rect x="915" y="54" width="108" height="36" rx="9" fill="#e7f2ee"/>
+  <text x="969" y="78" text-anchor="middle" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#176b5b">تاریخچه</text>
+  <rect x="797" y="54" width="108" height="36" rx="9" fill="#176b5b"/>
+  <text x="851" y="78" text-anchor="middle" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#ffffff">آمار</text>
+  <text x="704" y="77" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="14" fill="#60736d">بازه: ۲۸ روز اخیر</text>
+
+  <rect x="1176" y="106" width="264" height="854" fill="#f7faf8"/>
+  <line x1="1176" y1="106" x2="1176" y2="960" stroke="#dce6e1"/>
+  <text x="1404" y="157" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#203d36">درس‌ها</text>
+  <text x="1404" y="184" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" fill="#657770">آمار همهٔ درس‌ها</text>
+  <rect x="1194" y="207" width="228" height="58" rx="10" fill="#e5f0ec"/>
+  <rect x="1408" y="218" width="4" height="36" rx="2" fill="#18715e"/>
+  <circle cx="1380" cy="236" r="16" fill="#d9ece5"/>
+  <text x="1380" y="241" text-anchor="middle" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#176b5b">ز</text>
+  <text x="1349" y="233" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#1f433a">زیست</text>
+  <text x="1349" y="252" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="12" fill="#62766f">۷۱ ساعت · ۲۰۲ مرور</text>
+  <text x="1404" y="310" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="15" fill="#3d554d">ریاضی</text>
+  <text x="1404" y="333" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="12" fill="#71817b">۴۶ ساعت · ۱۳۳ مرور</text>
+  <line x1="1194" y1="353" x2="1422" y2="353" stroke="#e1e9e5"/>
+  <text x="1404" y="391" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="15" fill="#3d554d">شیمی</text>
+  <text x="1404" y="414" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="12" fill="#71817b">۸۴ ساعت · ۲۰۱ مرور</text>
+  <line x1="1194" y1="434" x2="1422" y2="434" stroke="#e1e9e5"/>
+  <text x="1404" y="472" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="15" fill="#3d554d">فیزیک</text>
+  <text x="1404" y="495" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="12" fill="#71817b">۴۳ ساعت · ۱۳۹ مرور</text>
+
+  <text x="1138" y="157" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="14" fill="#52675f">۱۶ دقیقه از هدف روزانهٔ ۴۸۰ دقیقه</text>
+  <rect x="277" y="137" width="822" height="6" rx="3" fill="#dbe7e2"/>
+  <rect x="277" y="137" width="28" height="6" rx="3" fill="#18715e"/>
+  <text x="1138" y="184" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" fill="#72817b">۱۲ روز پیوسته · احتمال فرسودگی پایین</text>
+
+  <rect x="276" y="211" width="858" height="670" rx="14" fill="#ffffff" stroke="#dce6e1" filter="url(#shadow)"/>
+  <text x="1098" y="254" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#203d36">ساعات مطالعه در روز</text>
+  <text x="1098" y="282" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="14" fill="#52665f">دقیقهٔ مطالعه در هر ساعت؛ خط نقطه‌چین نشان‌دهندهٔ میانگین است</text>
+
+  <rect x="900" y="303" width="72" height="38" rx="8" fill="#176b5b"/>
+  <text x="936" y="328" text-anchor="middle" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#ffffff">امروز</text>
+  <rect x="821" y="303" width="72" height="38" rx="8" fill="#f1f5f3" stroke="#dbe5e0"/>
+  <text x="857" y="328" text-anchor="middle" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="14" fill="#475e56">دیروز</text>
+  <rect x="742" y="303" width="72" height="38" rx="8" fill="#f1f5f3" stroke="#dbe5e0"/>
+  <text x="778" y="328" text-anchor="middle" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="14" fill="#475e56">میانگین</text>
+
+  <text x="1098" y="382" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#314d44">کل امروز</text>
+  <text x="1030" y="382" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#183b34">۱۶ دقیقه</text>
+  <line x1="980" y1="365" x2="980" y2="391" stroke="#cbd9d3"/>
+  <text x="954" y="382" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#314d44">اوج</text>
+  <text x="900" y="382" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#183b34">ساعت ۱۷</text>
+  <text x="357" y="382" text-anchor="start" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" fill="#61736d">مقیاس: دقیقه</text>
+
+  <text x="347" y="417" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#425950">دقیقه</text>
+  <line x1="374" y1="432" x2="1082" y2="432" stroke="#dbe5e0" stroke-width="1.5"/>
+  <line x1="374" y1="500" x2="1082" y2="500" stroke="#dbe5e0" stroke-width="1.5"/>
+  <line x1="374" y1="568" x2="1082" y2="568" stroke="#dbe5e0" stroke-width="1.5"/>
+  <line x1="374" y1="636" x2="1082" y2="636" stroke="#b9cbc3" stroke-width="2"/>
+  <text x="358" y="437" text-anchor="end" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#425950">۴۵</text>
+  <text x="358" y="505" text-anchor="end" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#425950">۳۰</text>
+  <text x="358" y="573" text-anchor="end" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#425950">۱۵</text>
+  <text x="358" y="641" text-anchor="end" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#425950">۰</text>
+
+  <line x1="374" y1="589" x2="1082" y2="589" stroke="#16735f" stroke-width="2" stroke-dasharray="7 6"/>
+  <rect x="383" y="570" width="111" height="27" rx="6" fill="#ffffff" stroke="#c8d9d2"/>
+  <text x="438" y="589" text-anchor="middle" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#176b5b">میانگین ۱۰</text>
+
+  <rect x="388" y="625" width="15" height="11" rx="3" fill="#76b7a3"/>
+  <rect x="417" y="613" width="15" height="23" rx="3" fill="#76b7a3"/>
+  <rect x="446" y="630" width="15" height="6" rx="3" fill="#76b7a3"/>
+  <rect x="475" y="618" width="15" height="18" rx="3" fill="#76b7a3"/>
+  <rect x="504" y="600" width="15" height="36" rx="3" fill="#76b7a3"/>
+  <rect x="533" y="582" width="15" height="54" rx="3" fill="#76b7a3"/>
+  <rect x="562" y="609" width="15" height="27" rx="3" fill="#76b7a3"/>
+  <rect x="591" y="570" width="15" height="66" rx="3" fill="#76b7a3"/>
+  <rect x="620" y="591" width="15" height="45" rx="3" fill="#76b7a3"/>
+  <rect x="649" y="552" width="15" height="84" rx="3" fill="#76b7a3"/>
+  <rect x="678" y="579" width="15" height="57" rx="3" fill="#76b7a3"/>
+  <rect x="707" y="606" width="15" height="30" rx="3" fill="#76b7a3"/>
+  <rect x="736" y="561" width="15" height="75" rx="3" fill="#76b7a3"/>
+  <rect x="765" y="534" width="15" height="102" rx="3" fill="#76b7a3"/>
+  <rect x="794" y="582" width="15" height="54" rx="3" fill="#76b7a3"/>
+  <rect x="823" y="543" width="15" height="93" rx="3" fill="#76b7a3"/>
+  <rect x="852" y="491" width="15" height="145" rx="3" fill="#176b5b" stroke="#ffffff" stroke-width="2"/>
+  <rect x="849" y="488" width="21" height="151" rx="6" fill="none" stroke="#0d493e" stroke-width="2.5" stroke-dasharray="5 4"/>
+  <rect x="881" y="561" width="15" height="75" rx="3" fill="#76b7a3"/>
+  <rect x="910" y="600" width="15" height="36" rx="3" fill="#76b7a3"/>
+  <rect x="939" y="615" width="15" height="21" rx="3" fill="#76b7a3"/>
+  <rect x="968" y="627" width="15" height="9" rx="3" fill="#76b7a3"/>
+  <rect x="997" y="630" width="15" height="6" rx="3" fill="#76b7a3"/>
+  <rect x="1026" y="624" width="15" height="12" rx="3" fill="#76b7a3"/>
+
+  <rect x="777" y="446" width="176" height="54" rx="8" fill="#173f36" filter="url(#shadow)"/>
+  <text x="935" y="469" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" fill="#d9ebe4">ساعت ۱۷</text>
+  <text x="935" y="490" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#ffffff">۳۲ دقیقه مطالعه</text>
+  <path d="M 860 500 L 860 508" stroke="#173f36" stroke-width="2"/>
+
+  <text x="395" y="661" text-anchor="middle" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#52675f">۰</text>
+  <text x="569" y="661" text-anchor="middle" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#52675f">۶</text>
+  <text x="743" y="661" text-anchor="middle" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#52675f">۱۲</text>
+  <text x="917" y="661" text-anchor="middle" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#52675f">۱۸</text>
+  <text x="1034" y="661" text-anchor="middle" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#52675f">۲۳</text>
+  <text x="730" y="686" text-anchor="middle" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" fill="#52675f">ساعت شبانه‌روز</text>
+
+  <line x1="309" y1="714" x2="1101" y2="714" stroke="#e1e9e5"/>
+  <text x="1097" y="749" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#203d36">خلاصهٔ قابل خواندن</text>
+  <text x="1097" y="776" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="13" fill="#52665f">همان داده‌ها به‌صورت متنی</text>
+  <rect x="310" y="794" width="786" height="54" rx="8" fill="#f6f9f7" stroke="#dce6e1"/>
+  <line x1="833" y1="794" x2="833" y2="848" stroke="#dce6e1"/>
+  <line x1="571" y1="794" x2="571" y2="848" stroke="#dce6e1"/>
+  <text x="1074" y="817" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="12" fill="#687971">ساعت اوج</text>
+  <text x="1074" y="838" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#203d36">۱۷:۰۰ · ۳۲ دقیقه</text>
+  <text x="807" y="817" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="12" fill="#687971">پس از آن</text>
+  <text x="807" y="838" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#203d36">۱۳:۰۰ · ۲۴ دقیقه</text>
+  <text x="545" y="817" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="12" fill="#687971">پیش از آن</text>
+  <text x="545" y="838" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#203d36">۰۹:۰۰ · ۱۸ دقیقه</text>
+
+  <circle cx="1090" cy="867" r="4" fill="#176b5b"/>
+  <text x="1078" y="872" text-anchor="end" direction="rtl" font-family="Vazirmatn, Segoe UI, sans-serif" font-size="12" fill="#60736d">با صفحه‌کلید هم می‌توان ساعت‌ها را انتخاب کرد؛ مقدار دقیق در خلاصه اعلام می‌شود.</text>
+</svg>

@@ -99,8 +99,17 @@ class BurnoutPredictor {
     final reference = now ?? DateTime.now();
     final factors = <BurnoutFactor>[];
 
+    // Today is still in progress: an empty afternoon is not a zero day, and
+    // a partial day's minutes must not be measured against a full day's goal.
+    // Every window below is the observed history minus that unfinished day.
+    final completedWindow = _recentObservedWindow(
+      dailyActivity,
+      insights.observedDays,
+      reference,
+    );
+
     // 1. Streak break frequency
-    final streakFactor = _streakBreakFactor(insights, dailyActivity);
+    final streakFactor = _streakBreakFactor(insights, completedWindow);
     factors.add(streakFactor);
 
     // 2. Efficiency trend
@@ -111,19 +120,18 @@ class BurnoutPredictor {
     final wowFactor = _weekOverWeekFactor(insights);
     factors.add(wowFactor);
 
-    // 4. Zero-day ratio (recent 30 days or the observed window, if shorter)
-    final zeroDayFactor = _zeroDayFactor(dailyActivity, insights.observedDays);
+    // 4. Zero-day ratio (recent 30 completed days, or the whole window)
+    final zeroDayFactor = _zeroDayFactor(completedWindow);
     factors.add(zeroDayFactor);
 
-    // 5. Session duration variance (recent 30 days)
+    // 5. Session duration variance (completed sessions in the last 30 days)
     final varianceFactor = _sessionVarianceFactor(sessions);
     factors.add(varianceFactor);
 
-    // 6. Goal adherence (recent 7 days vs goal, or the observed window)
+    // 6. Goal adherence (recent 7 completed days vs goal, or the window)
     final goalFactor = _goalAdherenceFactor(
-      dailyActivity,
+      completedWindow,
       dailyGoalMinutes,
-      insights.observedDays,
     );
     factors.add(goalFactor);
 
@@ -172,11 +180,38 @@ class BurnoutPredictor {
     );
   }
 
+  /// The part of [daily] that is observed history and already complete: the
+  /// last [observedDays] buckets, minus today when the series ends on the
+  /// reference day.
+  ///
+  /// [observedDays] comes from AnalyticsService, which counts from the first
+  /// active day. Taking the trailing slice keeps the zero-filled stretch
+  /// before that day out of every burnout window. When there is no observed
+  /// history the result is empty and the factors report "not enough data"
+  /// instead of inventing a collapse.
+  List<DailyActivity> _recentObservedWindow(
+    List<DailyActivity> daily,
+    int observedDays,
+    DateTime reference,
+  ) {
+    if (daily.isEmpty || observedDays <= 0) return const [];
+    final window = daily.length >= observedDays
+        ? daily.sublist(daily.length - observedDays)
+        : daily;
+    if (window.isNotEmpty && _isSameDay(window.last.date, reference)) {
+      return window.sublist(0, window.length - 1);
+    }
+    return window;
+  }
+
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
   BurnoutFactor _streakBreakFactor(
     AnalyticsInsights insights,
-    List<DailyActivity> daily,
+    List<DailyActivity> completed,
   ) {
-    if (insights.observedDays < 14) {
+    if (completed.length < 14) {
       return const BurnoutFactor(
         name: 'streakBreaks',
         description: 'دادهٔ ناکافی برای محاسبه',
@@ -185,8 +220,8 @@ class BurnoutPredictor {
       );
     }
 
-    final activeDays = daily.where((d) => d.totalSeconds > 0).length;
-    final streakRatio = activeDays / insights.observedDays;
+    final activeDays = completed.where((d) => d.totalSeconds > 0).length;
+    final streakRatio = activeDays / completed.length;
     final breakRatio = 1.0 - streakRatio;
 
     // If longest streak is much longer than current, frequent breaks
@@ -260,13 +295,14 @@ class BurnoutPredictor {
     );
   }
 
-  /// Zero-day share over the last 30 observed days (or fewer, for a younger
+  /// Zero-day share over the last 30 completed days (or fewer, for a younger
   /// history). The zero-filled stretch before the learner's first session is
-  /// unobserved, not inactive, so it must not be counted - but silence inside
-  /// the observed window is exactly the disengagement this factor is for.
-  BurnoutFactor _zeroDayFactor(List<DailyActivity> daily, int observedDays) {
-    final windowDays = math.min(30, observedDays);
-    if (windowDays <= 0 || daily.isEmpty) {
+  /// unobserved, not inactive, and the unfinished today is not a zero day yet
+  /// - but silence inside the completed window is exactly the disengagement
+  /// this factor is for.
+  BurnoutFactor _zeroDayFactor(List<DailyActivity> completed) {
+    final windowDays = math.min(30, completed.length);
+    if (windowDays <= 0 || completed.isEmpty) {
       return const BurnoutFactor(
         name: 'zeroDays',
         description: 'دادهٔ ناکافی',
@@ -274,9 +310,9 @@ class BurnoutPredictor {
         value: 0,
       );
     }
-    final recent = daily.length >= windowDays
-        ? daily.sublist(daily.length - windowDays)
-        : daily;
+    final recent = completed.length >= windowDays
+        ? completed.sublist(completed.length - windowDays)
+        : completed;
     final zeroDays = recent.where((d) => d.totalSeconds == 0).length;
     final ratio = zeroDays / recent.length;
 
@@ -341,14 +377,14 @@ class BurnoutPredictor {
     );
   }
 
-  /// How much of the recent week's goal the user actually studied. Like the
-  /// zero-day factor, the window never reaches before the first observed day:
-  /// a learner three days in is judged on three days, not on four zero-filled
-  /// days they were not around for.
+  /// How much of the recent week's goal the user actually studied, measured
+  /// over completed days only. Like the zero-day factor, the window never
+  /// reaches before the first observed day - a learner three days in is judged
+  /// on the completed days, not on zero-filled days they were not around for,
+  /// and not on a partial today whose goal is still in reach.
   BurnoutFactor _goalAdherenceFactor(
-    List<DailyActivity> daily,
+    List<DailyActivity> completed,
     int? dailyGoalMinutes,
-    int observedDays,
   ) {
     if (dailyGoalMinutes == null || dailyGoalMinutes <= 0) {
       return const BurnoutFactor(
@@ -358,8 +394,8 @@ class BurnoutPredictor {
         value: 0,
       );
     }
-    final windowDays = math.min(7, observedDays);
-    if (windowDays <= 0 || daily.isEmpty) {
+    final windowDays = math.min(7, completed.length);
+    if (windowDays <= 0 || completed.isEmpty) {
       return const BurnoutFactor(
         name: 'goalAdherence',
         description: 'دادهٔ ناکافی',
@@ -367,9 +403,9 @@ class BurnoutPredictor {
         value: 0,
       );
     }
-    final recent = daily.length >= windowDays
-        ? daily.sublist(daily.length - windowDays)
-        : daily;
+    final recent = completed.length >= windowDays
+        ? completed.sublist(completed.length - windowDays)
+        : completed;
     final actual = recent.fold<int>(0, (sum, d) => sum + d.totalSeconds) ~/ 60;
     final target = dailyGoalMinutes * recent.length;
     final ratio = target <= 0 ? 1.0 : actual / target;

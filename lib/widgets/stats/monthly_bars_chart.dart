@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../core/painting/dashed_path.dart';
+import '../../models/range_stats.dart';
 import '../../theme/app_theme.dart';
 import 'stats_type.dart';
 
@@ -16,11 +17,17 @@ import 'stats_type.dart';
 /// full strength while the rest step back. Row heights stay tight (11px bar,
 /// 4px gap) so a 31-day month costs no dead space.
 class MonthlyBarsChart extends StatefulWidget {
-  const MonthlyBarsChart({super.key, required this.dailyMinutes});
+  const MonthlyBarsChart(
+      {super.key, required this.dailyMinutes, this.comparison});
 
   /// Month-to-date minutes, oldest-first, index 0 = the 1st. The last entry
   /// is today.
   final List<double> dailyMinutes;
+
+  /// The month and the month before it, when the caller measured both. One
+  /// line stating the change in words - a bare signed percentage reorders
+  /// inside an RTL sentence and reads as a range dash.
+  final PeriodComparison? comparison;
 
   @override
   State<MonthlyBarsChart> createState() => _MonthlyBarsChartState();
@@ -56,6 +63,7 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
     final summary = total <= 0
         ? 'نمای روزانه ماه: هنوز جلسه‌ای ثبت نشده است'
         : 'نمای روزانه ماه: مجموع ${faNum(total.round())} دقیقه';
+    final delta = widget.comparison?.deltaSummary();
 
     return Semantics(
       label: summary,
@@ -67,6 +75,10 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
             Text('نمای روزانهٔ ماه', style: StatsType.chartTitle(context)),
             const SizedBox(height: 2),
             Text(subtitle, style: StatsType.micro(context)),
+            if (delta != null) ...[
+              const SizedBox(height: 2),
+              Text(delta, style: StatsType.micro(context)),
+            ],
             const SizedBox(height: 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
