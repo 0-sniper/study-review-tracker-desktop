@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
+import 'package:study_review_tracker/models/range_stats.dart';
 import 'package:study_review_tracker/theme/app_theme.dart';
 import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
@@ -67,6 +68,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('week chart shows its measured comparison to the prior week', (
+    tester,
+  ) async {
+    const comparison = PeriodComparison(
+      label: 'این هفته',
+      currentSeconds: 3600,
+      previousSeconds: 1800,
+      currentReviews: 2,
+      previousReviews: 2,
+      dailyMinutes: [30, 30],
+    );
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _card(
+        const WeeklyBarsChart(
+          dailyMinutes: [30, 30],
+          comparison: comparison,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('نسبت به دورهٔ قبل'), findsOneWidget);
+    expect(find.textContaining('زمان ۱۰۰٪ بیشتر'), findsOneWidget);
+    expect(find.textContaining('مرور بی‌تغییر'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byType(WeeklyBarsChart)).label,
+      contains('زمان ۱۰۰٪ بیشتر'),
+    );
+
+    semantics.dispose();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('week chart survives an empty week', (tester) async {
     await tester.pumpWidget(
       _card(const WeeklyBarsChart(dailyMinutes: [0, 0, 0])),
@@ -74,6 +109,33 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('نمای روزانهٔ هفته'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('month chart compares against the elapsed previous period', (
+    tester,
+  ) async {
+    const comparison = PeriodComparison(
+      label: 'این ماه',
+      currentSeconds: 900,
+      previousSeconds: 1800,
+      currentReviews: 1,
+      previousReviews: 2,
+      dailyMinutes: [15],
+    );
+    await tester.pumpWidget(
+      _card(
+        const MonthlyBarsChart(
+          dailyMinutes: [15],
+          comparison: comparison,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('نسبت به دورهٔ قبل'), findsOneWidget);
+    expect(find.textContaining('زمان ۵۰٪ کمتر'), findsOneWidget);
+    expect(find.textContaining('مرور ۵۰٪ کمتر'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

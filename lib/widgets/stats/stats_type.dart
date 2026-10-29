@@ -20,9 +20,6 @@ class StatsType {
   /// The one number that matters on the page.
   static const double sizeHero = 44;
 
-  /// Bento lead tile - the window's headline figure.
-  static const double sizeBig = 32;
-
   /// Regular tile and period card.
   static const double sizeTile = 22;
 
@@ -40,9 +37,6 @@ class StatsType {
 
   static TextStyle heroNumber(BuildContext context, Color color) =>
       _style(context, sizeHero, FontWeight.w800, color);
-
-  static TextStyle bigNumber(BuildContext context, Color color) =>
-      _style(context, sizeBig, FontWeight.w800, color);
 
   static TextStyle tileNumber(BuildContext context, Color color) =>
       _style(context, sizeTile, FontWeight.w800, color);

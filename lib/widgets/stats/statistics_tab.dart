@@ -18,6 +18,7 @@ import '../../services/smart_recommender.dart';
 import '../../services/stats_range_service.dart';
 import '../../theme/app_theme.dart';
 import '../activity_heatmap.dart';
+import '../common/async_state_view.dart';
 import '../common/stat_sparkline.dart';
 import '../forecast_fan_chart.dart';
 import '../hourly_bars_chart.dart';
@@ -196,7 +197,6 @@ class _StatisticsTabState extends State<StatisticsTab>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final theme = Theme.of(context);
     final stats = widget.stats;
     final insights = widget.insights;
 
@@ -205,27 +205,14 @@ class _StatisticsTabState extends State<StatisticsTab>
     }
 
     if (stats.totalLessons == 0) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.insights_outlined, size: 48),
-              const SizedBox(height: 12),
-              Text(
-                'هنوز آماری برای نمایش نیست',
-                style: theme.textTheme.titleMedium,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'یک درس اضافه کنید و اولین مرور را ثبت کنید تا نمودارها ساخته شوند.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
+      // The shared medallion-and-two-lines empty state, not a private one: the
+      // bare 48px glyph this page drew in the default icon colour was the only
+      // empty state in the app without the round tint behind it.
+      return const EmptyStateView(
+        icon: Icons.insights_outlined,
+        title: 'هنوز آماری برای نمایش نیست',
+        message:
+            'یک درس اضافه کنید و اولین مرور را ثبت کنید تا نمودارها ساخته شوند.',
       );
     }
 

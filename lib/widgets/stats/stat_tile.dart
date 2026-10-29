@@ -145,7 +145,7 @@ class StatTile extends StatelessWidget {
             // the way there.
             format: (shown) => numericValue == null ? value : faNum(shown),
             style: (lead
-                    ? StatsType.bigNumber(context, colors.onSurface)
+                    ? StatsType.heroNumber(context, colors.onSurface)
                     : StatsType.tileNumber(context, colors.onSurface))
                 .copyWith(letterSpacing: -0.4),
           ),
