@@ -104,6 +104,8 @@ void main() {
         title: 'عادتی',
         description: 'الگوی عادتی',
         memberDays: 12,
+        windowDays: 90,
+        activeDays: 12,
       ),
     );
 

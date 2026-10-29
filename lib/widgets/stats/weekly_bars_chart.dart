@@ -16,8 +16,11 @@ import 'stats_type.dart';
 /// the rest step back. Days past today are the future, not zeros, so they
 /// render as blank slots with dimmed letters rather than flat "empty" bars.
 class WeeklyBarsChart extends StatefulWidget {
-  const WeeklyBarsChart(
-      {super.key, required this.dailyMinutes, this.comparison});
+  const WeeklyBarsChart({
+    super.key,
+    required this.dailyMinutes,
+    this.comparison,
+  });
 
   /// Oldest-first minutes per day, index 0 = Saturday. Length is the days
   /// elapsed so far (1..7); the tail is the future.

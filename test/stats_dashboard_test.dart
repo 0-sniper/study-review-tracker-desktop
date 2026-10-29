@@ -12,13 +12,16 @@ import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/services/burnout_predictor.dart';
 import 'package:study_review_tracker/services/study_archetype_service.dart';
 import 'package:study_review_tracker/widgets/activity_heatmap.dart';
+import 'package:study_review_tracker/widgets/common/async_state_view.dart';
 import 'package:study_review_tracker/widgets/hourly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/lesson_radar_chart.dart';
 import 'package:study_review_tracker/widgets/stats/hud_bar.dart';
+import 'package:study_review_tracker/widgets/stats/lesson_detail_sheet.dart';
 import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
 import 'package:study_review_tracker/widgets/stats/range_selector.dart';
 import 'package:study_review_tracker/widgets/stats/stat_tile.dart';
 import 'package:study_review_tracker/widgets/stats/statistics_tab.dart';
+import 'package:study_review_tracker/widgets/stats/stats_type.dart';
 import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
 
 /// The rebuilt dashboard: one range-scoped source, a pinned HUD, and a bento
@@ -286,6 +289,8 @@ void main() {
       await tester.pump();
 
       expect(find.text('هنوز آماری برای نمایش نیست'), findsOneWidget);
+      // The app has one empty-state widget; this page must not dry its own.
+      expect(find.byType(EmptyStateView), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -316,6 +321,64 @@ void main() {
       // they must not be repeated as tiles above them.
       expect(find.text('این هفته'), findsNothing);
       expect(find.text('این ماه'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the lead number follows readable surface text in both themes',
+        (
+      tester,
+    ) async {
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            home: const Scaffold(
+              body: StatTile(
+                role: StatRole.total,
+                label: 'کل زمان مطالعه',
+                value: '۱۲س ۳۰د',
+                lead: true,
+              ),
+            ),
+          ),
+        );
+
+        final number = tester.widget<CountUpText>(find.byType(CountUpText));
+        final colors = Theme.of(tester.element(find.byType(StatTile)));
+        expect(number.style.fontSize, StatsType.sizeHero);
+        expect(number.style.color, colors.colorScheme.onSurface);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('the window total is the page hero, set in surface ink', (
+      tester,
+    ) async {
+      await pumpTab(tester);
+      await tester.scrollUntilVisible(
+        find.byType(StatTile),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump(const Duration(milliseconds: 800));
+
+      final tileFinder = find.byWidgetPredicate(
+        (widget) => widget is StatTile && widget.label == 'کل زمان مطالعه',
+      );
+      final total = tester.widget<StatTile>(tileFinder);
+      final number = tester.widget<CountUpText>(
+        find.descendant(
+          of: tileFinder,
+          matching: find.byType(CountUpText),
+        ),
+      );
+
+      expect(total.lead, isTrue);
+      expect(number.style.fontSize, StatsType.sizeHero);
+      expect(
+        number.style.color,
+        Theme.of(tester.element(tileFinder)).colorScheme.onSurface,
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -1649,6 +1712,8 @@ void main() {
       title: 'عادتی',
       description: 'الگوی عادتی: مطالعهٔ تقریباً روزانه حدود ۴۵ دقیقه',
       memberDays: 18,
+      windowDays: 90,
+      activeDays: 18,
     );
 
     StudyAnomaly anomaly(DateTime date, String message) => StudyAnomaly(
@@ -1677,11 +1742,11 @@ void main() {
         insightData: insightsWith(
           anomalies: [
             anomaly(
-              DateTime(2026, 9, 21),
+              DateTime(2026, 8, 21),
               'مطالعهٔ غیرمعمول طولانی: ۱۳۵ دقیقه',
             ),
             anomaly(
-              DateTime(2026, 9, 22),
+              DateTime(2026, 8, 22),
               'مطالعه در ساعت نامتعارف: شروع ساعت ۰۴',
             ),
           ],
@@ -1691,8 +1756,8 @@ void main() {
       expect(find.textContaining('روزهای نامتعارف'), findsOneWidget);
       expect(find.textContaining('مطالعهٔ غیرمعمول طولانی'), findsOneWidget);
       expect(find.textContaining('مطالعه در ساعت نامتعارف'), findsOneWidget);
-      // Jalali dates: 2026-09-21 falls in the Jalali year 1405, month 6.
-      expect(find.textContaining('شهریور'), findsWidgets);
+      // Jalali dates: 2026-08-21 falls in Mordad, Jalali year 1405.
+      expect(find.textContaining('مرداد'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 
@@ -1704,7 +1769,7 @@ void main() {
         insightData: insightsWith(
           archetype: archetype,
           anomalies: [
-            anomaly(DateTime(2026, 9, 21), 'افت ناگهانی پس از یک رشتهٔ پیوسته'),
+            anomaly(DateTime(2026, 8, 21), 'افت ناگهانی پس از یک رشتهٔ پیوسته'),
           ],
         ),
       );

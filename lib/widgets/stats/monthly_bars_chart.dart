@@ -17,8 +17,11 @@ import 'stats_type.dart';
 /// full strength while the rest step back. Row heights stay tight (11px bar,
 /// 4px gap) so a 31-day month costs no dead space.
 class MonthlyBarsChart extends StatefulWidget {
-  const MonthlyBarsChart(
-      {super.key, required this.dailyMinutes, this.comparison});
+  const MonthlyBarsChart({
+    super.key,
+    required this.dailyMinutes,
+    this.comparison,
+  });
 
   /// Month-to-date minutes, oldest-first, index 0 = the 1st. The last entry
   /// is today.
