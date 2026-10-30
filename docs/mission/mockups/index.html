@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>گالری سه جهت بصری — ردیاب مرور مطالعه</title>
+<link rel="stylesheet" href="mockup.css?v=6">
+<style>
+  html, body { background: #101214; }
+  body { color: #e9eaee; padding: 28px 32px 64px; }
+  h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+  h2 { font-size: 18px; font-weight: 700; margin: 34px 0 4px; }
+  p.lead { font-size: 13px; color: #a9aeb8; line-height: 1.9; max-width: 78ch; }
+  .dirhead { display: flex; align-items: baseline; gap: 14px; border-bottom: 1px solid #2a2e35; padding-bottom: 8px; margin-top: 40px; }
+  .dirhead .tag { font-size: 12px; color: #8f97a5; }
+  .pair { display: flex; gap: 26px; flex-wrap: wrap; margin-top: 16px; }
+  .col { flex: 1 1 596px; min-width: 0; }
+  .col > .cap { font-size: 12px; color: #8f97a5; margin-bottom: 8px; }
+  .holder { position: relative; width: 100%; overflow: hidden; border-radius: 10px; box-shadow: 0 12px 34px rgba(0,0,0,.45); }
+  .holder > .frame { transform-origin: top right; }
+  table { border-collapse: collapse; font-size: 12.5px; margin-top: 10px; width: 100%; }
+  th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid #23272e; vertical-align: top; }
+  th { color: #9aa2b1; font-weight: 700; }
+  code { font-size: 12px; color: #9fd3c8; direction: ltr; display: inline-block; }
+  .note { font-size: 12px; color: #8f97a5; margin-top: 10px; line-height: 1.9; }
+  a { color: #7fb6ff; }
+</style>
+</head>
+<body>
+<h1>گالری سه جهت بصری</h1>
+<p class="lead">
+  سه جهت مستقل برای «ردیاب مرور مطالعه»، هر سه با یک خانوادهٔ فونت (Vazirmatn، فقط وزن ۴۰۰ و ۷۰۰)،
+  یک خانوادهٔ آیکون و یک مقیاس فاصله. تفاوت در ترکیب‌بندی و پالت سطوح است، نه در اجزا.
+  هر قاب در ابعاد واقعی پنجره (۱۳۶۶×۷۳۶) رندر شده و فقط برای نمایش در این گالری کوچک شده است.
+  تصویرهای PNG در این دور تولید نشدند (سطح تصویربرداری این محیط در دسترس نبود)؛ دلیل و روش ساختشان
+  در <a href="VALIDATION.md">VALIDATION.md</a> آمده است.
+</p>
+
+<div id="gallery"></div>
+
+<script src="data.js"></script>
+<script src="screens.js"></script>
+<script>
+  const DIRECTIONS = [
+    { key: 'ledger', name: 'دفتر (Persian Ledger)', tag: 'تک‌ستون تحریریه‌ای · خطوط مویی · ستون حاشیهٔ جلالی · بدون کارت' },
+    { key: 'lab', name: 'برگهٔ آزمایشگاه (Lab Sheet)', tag: 'شبکهٔ ۱۲ ستونی · اعداد تراز‌شده · سرستون خط‌دار · تراکم کنترل‌شده' },
+    { key: 'midnight', name: 'شب‌خوان (Midnight Study)', tag: 'اول‌ویت تیره · سطوح ذغالی · مرکب استخوانی · بدون Glow' },
+  ];
+  const SCREEN_LIST = [
+    ['review', 'مرور'], ['session', 'جلسه'], ['history', 'تاریخچه'],
+    ['stats', 'آمار'], ['settings', 'تنظیمات'], ['specimen', 'برگهٔ اجزا'],
+  ];
+  const root = document.getElementById('gallery');
+  const only = new URLSearchParams(location.search).get('only');
+  if (only) document.querySelector('p.lead').style.display = 'none';
+  for (const d of DIRECTIONS.filter((x) => !only || x.key === only)) {
+    const head = document.createElement('div');
+    head.className = 'dirhead';
+    head.innerHTML = `<h2>${d.name}</h2><span class="tag">${d.tag}</span>`;
+    root.appendChild(head);
+    const pair = document.createElement('div');
+    pair.className = 'pair';
+    for (const theme of ['light', 'dark']) {
+      const col = document.createElement('div');
+      col.className = 'col';
+      col.innerHTML = `<div class="cap">${theme === 'light' ? 'روشن' : 'تیره'} · ${SCREEN_LIST.length} نما · ۱۳۶۶×۷۳۶</div>`;
+      const grid = document.createElement('div');
+      grid.style.cssText = 'display:flex;flex-direction:column;gap:14px';
+      for (const [screen, label] of SCREEN_LIST) {
+        const cell = document.createElement('div');
+        cell.innerHTML = `<div class="cap" style="margin:0 0 5px">${label}</div>`;
+        const holder = document.createElement('div');
+        holder.className = 'holder';
+        const k = 0.436;
+        holder.style.cssText = `width:${1366 * k}px;height:${736 * k}px`;
+        holder.innerHTML = window.renderScreen(screen, d.key, theme, 'regular', 1);
+        holder.querySelector('.frame').style.transform = `scale(${k})`;
+        cell.appendChild(holder);
+        grid.appendChild(cell);
+      }
+      col.appendChild(grid);
+      pair.appendChild(col);
+    }
+    root.appendChild(pair);
+  }
+
+  // Sizes other than 1366x736 are shown once per direction, since they exist to
+  // prove the layout bends, not to be admired.
+  const sizesHead = document.createElement('div');
+  sizesHead.className = 'dirhead';
+  sizesHead.innerHTML = '<h2>واکنش‌گرایی و مقیاس متن</h2><span class="tag">۱۰۰۰×۷۰۰ · ۱۹۲۰×۱۰۸۰ · متن ۲۰۰٪</span>';
+  root.appendChild(sizesHead);
+  const sizeTable = document.createElement('table');
+  sizeTable.innerHTML = `
+    <tr><th>جهت</th><th>۱۰۰۰×۷۰۰ (کوچک)</th><th>۱۹۲۰×۱۰۸۰ (بزرگ)</th><th>متن ۲۰۰٪</th></tr>
+    ${DIRECTIONS.map((d) => `<tr>
+      <td>${d.name}</td>
+      <td><a href="shot.html?screen=review&size=compact&dirs=${d.key}&themes=light">مرور</a> · <a href="shot.html?screen=stats&size=compact&dirs=${d.key}&themes=light">آمار</a></td>
+      <td><a href="shot.html?screen=review&size=wide&dirs=${d.key}&themes=dark">مرور</a> · <a href="shot.html?screen=stats&size=wide&dirs=${d.key}&themes=dark">آمار</a></td>
+      <td><a href="shot.html?screen=review&dirs=${d.key}&themes=light&tscale=2">مرور</a> · <a href="shot.html?screen=stats&dirs=${d.key}&themes=light&tscale=2">آمار</a></td>
+    </tr>`).join('')}`;
+  root.appendChild(sizeTable);
+
+  const notes = document.createElement('div');
+  notes.className = 'note';
+  notes.innerHTML = `
+    <p>پنجرهٔ شناور مرور در نماهای «جلسه» و «تنظیمات» با ابعاد واقعی خودش (۳۸۰×۱۰۰) رسم شده است.</p>
+    <p>گزارش اعتبارسنجی: <a href="VALIDATION.md">VALIDATION.md</a> — راهنمای تبدیل به Flutter: <a href="CONVERSION.md">CONVERSION.md</a></p>`;
+  root.appendChild(notes);
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fa" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>Mockup capture</title>
+<link rel="stylesheet" href="mockup.css?v=6">
+<style>
+  html, body { margin: 0; background: #eef0f3; }
+  /* 60px of empty stage above the first frame keeps the host window's chrome
+     out of the crop; every frame starts at y = 60. */
+  #stage { display: block; padding: 60px 0 0 0; direction: ltr; }
+  #stage .frame { display: block; margin: 0; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="data.js"></script>
+<script src="screens.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  // list=screen:dir:theme:size:tscale,...
+  const list = (params.get('list') || '').split(',').filter(Boolean);
+  const stage = document.getElementById('stage');
+  const rendered = [];
+  for (const item of list) {
+    const [screen, dir, theme, size, ts] = item.split(':');
+    stage.insertAdjacentHTML(
+      'beforeend',
+      window.renderScreen(screen, dir, theme, size || 'regular', Number(ts || 1)),
+    );
+    rendered.push({ screen, dir, theme, size: size || 'regular', tscale: Number(ts || 1) });
+  }
+
+  window.__capReady = (async () => {
+    await document.fonts.ready;
+    const frames = [...document.querySelectorAll('.frame')].map((f, i) => {
+      const r = f.getBoundingClientRect();
+      return {
+        ...rendered[i],
+        x: Math.round(r.x),
+        y: Math.round(r.y + window.scrollY),
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+      };
+    });
+    // A frame that is taller/wider than its own scroll area is a layout bug in
+    // the mockup itself; report it here so the capture is never a silent lie.
+    const clipped = frames.filter((f) => {
+      const el = document.querySelectorAll('.frame')[frames.indexOf(f)];
+      return el.scrollHeight - el.clientHeight > 1 || el.scrollWidth - el.clientWidth > 1;
+    }).map((f) => `${f.dir}/${f.theme}/${f.screen}/${f.size}`);
+    return { frames, clipped, docWidth: document.body.scrollWidth, docHeight: document.body.scrollHeight };
+  })();
+</script>
+</body>
+</html>

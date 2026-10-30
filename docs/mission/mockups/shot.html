@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Mockup capture stage</title>
+<link rel="stylesheet" href="mockup.css?v=6">
+<style>
+  html, body { margin: 0; }
+  .stage { gap: 14px; padding: 14px; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<script src="data.js"></script>
+<script src="screens.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const screen = params.get('screen') || 'stats';
+  const size = params.get('size') || 'regular';
+  const tscale = Number(params.get('tscale') || 1);
+  const dirs = (params.get('dirs') || 'ledger,lab,midnight').split(',');
+  const themes = tscale === 2 ? ['light'] : (params.get('themes') || 'light,dark').split(',');
+
+  const errors = [];
+  window.addEventListener('error', (e) => errors.push(String(e.message)));
+  window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+
+  const stage = document.getElementById('stage');
+  const order = [];
+  for (const d of dirs) {
+    for (const t of themes) {
+      stage.insertAdjacentHTML('beforeend', window.renderScreen(screen, d, t, size, tscale));
+      order.push({ direction: d, theme: t });
+    }
+  }
+
+  const widthOf = (el) => el.getBoundingClientRect().width;
+
+  async function audit() {
+    await document.fonts.ready;
+    const frames = [...document.querySelectorAll('.frame')];
+    const fontLoaded = document.fonts.check('16px Vazirmatn');
+
+    // Persian digits must be tabular: with tnum '۱۱۱' and '۹۹۹' measure equal.
+    const probe = document.createElement('span');
+    probe.className = 'num';
+    probe.style.cssText = 'position:absolute;visibility:hidden;font-size:40px';
+    document.body.appendChild(probe);
+    probe.textContent = '۱۱۱';
+    const w1 = widthOf(probe);
+    probe.textContent = '۹۹۹';
+    const w9 = widthOf(probe);
+    probe.remove();
+
+    const overflow = [];
+    const clippedFrames = [];
+    frames.forEach((frame, fi) => {
+      const label = `${order[fi].direction}/${order[fi].theme}`;
+      if (frame.scrollWidth - frame.clientWidth > 1) {
+        clippedFrames.push({ frame: label, scrollWidth: frame.scrollWidth, clientWidth: frame.clientWidth });
+      }
+      frame.querySelectorAll('*').forEach((el) => {
+        const inScroll = el.closest('.scroll') || el.classList.contains('scroll');
+        const cs = getComputedStyle(el);
+        const scrollable = ['auto', 'scroll'].includes(cs.overflowX);
+        if (inScroll || scrollable) return;
+        if (el.scrollWidth - el.clientWidth > 1 && el.clientWidth > 0) {
+          overflow.push({ frame: label, sel: el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).split(' ')[0] : ''), extra: el.scrollWidth - el.clientWidth });
+        }
+      });
+    });
+
+    // Text that collides with other text is the failure this project has hit
+    // twice at 150%/200%, so it is measured rather than eyeballed: compare the
+    // boxes of leaf text nodes inside each frame.
+    const overlaps = [];
+    frames.forEach((frame, fi) => {
+      const label = `${order[fi].direction}/${order[fi].theme}`;
+      const leaves = [...frame.querySelectorAll('*')].filter((el) => {
+        if (!el.textContent.trim()) return false;
+        if (el.querySelector('*')) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden';
+      });
+      const rects = leaves.map((el) => ({ el, r: el.getBoundingClientRect() }));
+      for (let i = 0; i < rects.length; i += 1) {
+        for (let j = i + 1; j < rects.length; j += 1) {
+          const a = rects[i].r;
+          const b = rects[j].r;
+          const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (ox > 2 && oy > 2 && rects[i].el.parentElement !== rects[j].el && rects[j].el.parentElement !== rects[i].el) {
+            overlaps.push({
+              frame: label,
+              a: rects[i].el.textContent.trim().slice(0, 26),
+              b: rects[j].el.textContent.trim().slice(0, 26),
+              area: Math.round(ox * oy),
+            });
+          }
+        }
+      }
+    });
+
+    const counts = {
+      nav: [...document.querySelectorAll('.nav-item')].length,
+      lessons: [...document.querySelectorAll('.lesson-row')].length,
+      chips: [...document.querySelectorAll('.chip')].length,
+      rules: [...document.querySelectorAll('.rule, table.grid th, .queue-row')].length,
+    };
+
+    const text = frames.map((f) => f.textContent.replace(/\s+/g, ' ')).join(' | ');
+    const expected = [
+      window.MOCK_FMT.faLong(window.MOCK_DATA.TOTAL_SECONDS),
+      window.MOCK_FMT.fa(window.MOCK_DATA.TOTAL_REVIEWS),
+    ];
+    const dataChecks = {
+      anchorPresent: screen === 'stats' || screen === 'review' ? text.includes(expected[0]) : null,
+      reviewTotalPresent: text.includes(expected[1]),
+      totals: { seconds: window.MOCK_DATA.TOTAL_SECONDS, reviews: window.MOCK_DATA.TOTAL_REVIEWS },
+    };
+
+    const family = frames[0] ? getComputedStyle(frames[0].querySelector('.body') || frames[0]).fontFamily : null;
+    const headingFamily = frames[0] ? getComputedStyle(frames[0].querySelector('.lesson-name') || frames[0]).fontFamily : null;
+
+    return {
+      screen, size, tscale,
+      frames: frames.length,
+      order,
+      fontLoaded,
+      fontFamilyBody: family,
+      fontFamilyHeading: headingFamily,
+      faces: [...document.fonts].map((f) => `${f.family} ${f.weight} ${f.status}`),
+      tabularDigits: { w1, w9, equal: Math.abs(w1 - w9) <= 0.5 },
+      clippedFrames,
+      unwantedOverflow: overflow.slice(0, 12),
+      unwantedOverflowCount: overflow.length,
+      textOverlaps: overlaps.sort((x, y) => y.area - x.area).slice(0, 14),
+      textOverlapCount: overlaps.length,
+      counts,
+      dataChecks,
+      errors,
+      imageHeight: document.body.scrollHeight,
+      imageWidth: document.body.scrollWidth,
+    };
+  }
+
+  window.__auditReady = audit().then((a) => { window.__audit = a; return a; });
+</script>
+</body>
+</html>
