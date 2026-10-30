@@ -815,7 +815,7 @@ String gradedHistorySignature(List<ReviewSession> sessions) {
   final entries = <String>[];
   for (final session in sessions) {
     final quality = session.quality;
-    if (quality == null || quality < 0 || quality > 2) continue;
+    if (quality == null || quality < 0 || quality > 3) continue;
     // endTime included: the fit replays completion-to-completion gaps
     // ([fsrsGapDays]), so editing a duration must change the key.
     entries.add(

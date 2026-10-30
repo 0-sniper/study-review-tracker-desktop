@@ -150,6 +150,7 @@ void main() {
       expect(FSRSGrade.fromQuality(0), FSRSGrade.again);
       expect(FSRSGrade.fromQuality(1), FSRSGrade.good);
       expect(FSRSGrade.fromQuality(2), FSRSGrade.easy);
+      expect(FSRSGrade.fromQuality(3), FSRSGrade.hard);
       expect(FSRSGrade.fromQuality(null), isNull);
       expect(FSRSGrade.fromQuality(99), isNull);
     });

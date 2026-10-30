@@ -5,11 +5,13 @@ import '../theme/app_theme.dart';
 
 /// The optional self-rating asked after a review session is saved.
 ///
-/// Records one of three qualities (0 = forgot, 1 = normal, 2 = easy) on the
-/// just-saved session, which is what lets the adaptive review plan tune that
-/// lesson's next interval. Always dismissible: a session the user does not
-/// rate simply stays unrated (null), exactly like every pre-v8 row - no
-/// session is ever held hostage by the dialog.
+/// Records one of four qualities (0 = forgot, 1 = normal, 2 = easy,
+/// 3 = hard) on the just-saved session, which is what lets the adaptive
+/// review plan tune that lesson's next interval - and the hard grade is
+/// what lets the FSRS calibration fit its hard-keyed parameters (w1/w15).
+/// Always dismissible: a session the user does not rate simply stays
+/// unrated (null), exactly like every pre-v8 row - no session is ever held
+/// hostage by the dialog.
 ///
 /// [sessionId] is null only when the session could not be identified after
 /// saving (an unsaved lesson row); the dialog is skipped by the caller then.
@@ -49,6 +51,15 @@ class _QualityRatingDialog extends StatelessWidget {
             color: colors.error,
             onTap: () =>
                 Navigator.of(context).pop(AdaptiveMemoryService.qualityForgot),
+          ),
+          const SizedBox(height: 8),
+          _QualityOption(
+            icon: Icons.sentiment_dissatisfied_rounded,
+            label: 'سخت بود',
+            description: 'یادم ماند، اما با زحمت — مرور بعدی کمی زودتر',
+            color: ChartColors.amber,
+            onTap: () =>
+                Navigator.of(context).pop(AdaptiveMemoryService.qualityHard),
           ),
           const SizedBox(height: 8),
           _QualityOption(

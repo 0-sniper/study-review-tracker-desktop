@@ -139,7 +139,7 @@ class FsrsBacktestService {
           // score - the same clamp the optimizer fits with, so a
           // sure-but-wrong model pays 9.21, not infinity.
           final p = r.clamp(1e-4, 1 - 1e-4).toDouble();
-          final recalled = step.session.quality! > 0; // quality 1 or 2
+          final recalled = step.session.quality! > 0; // any non-forget grade
           final outcome = recalled ? 1.0 : 0.0;
           final q = recalled ? p : 1.0 - p;
           expectedCorrect += p;

@@ -627,7 +627,7 @@ class SmartRecommender {
     if (ratedSessions == null) return byLesson;
     for (final session in ratedSessions) {
       final quality = session.quality;
-      if (quality == null || quality < 0 || quality > 2) continue;
+      if (quality == null || quality < 0 || quality > 3) continue;
       byLesson
           .putIfAbsent(session.lessonId, () => <ReviewSession>[])
           .add(session);

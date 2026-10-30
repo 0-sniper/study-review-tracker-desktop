@@ -19,14 +19,21 @@ enum FSRSGrade {
   const FSRSGrade(this.value);
   final int value;
 
-  /// Maps our quality ratings (0=forgot, 1=normal, 2=easy) to FSRS grades.
-  /// Returns null for missing or out-of-range ratings so callers fall back
-  /// explicitly instead of silently upgrading unrated reviews to "good".
+  /// Maps our quality ratings (0=forgot, 1=normal, 2=easy, 3=hard) to FSRS
+  /// grades. Returns null for missing or out-of-range ratings so callers fall
+  /// back explicitly instead of silently upgrading unrated reviews to "good".
+  ///
+  /// The numeric scale is an ID list, not a ladder: 3 is "hard" (recalled
+  /// with difficulty), which sits *between* forgot and normal on the FSRS
+  /// grade axis, so every "was it recalled?" check must read
+  /// `grade != FSRSGrade.again` (or `quality > 0`) rather than compare
+  /// against a cutoff on the number itself.
   static FSRSGrade? fromQuality(int? quality) {
     return switch (quality) {
       0 => FSRSGrade.again,
       1 => FSRSGrade.good,
       2 => FSRSGrade.easy,
+      3 => FSRSGrade.hard,
       _ => null,
     };
   }

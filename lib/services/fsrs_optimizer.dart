@@ -24,10 +24,11 @@
 //    trained on. A fit that merely memorized the training history is rejected
 //    and the app keeps the defaults.
 // 3. **Identifiable-only.** Only the parameters this app's data can speak to
-//    are fitted: the grade is never "hard" (quality 0/1/2 map to
-//    Again/Good/Easy, see [FSRSGrade.fromQuality]), and same-day repeats are
-//    excluded because the model's curve says R(t=0) == 1 for every parameter
-//    set - those events carry no information about it.
+//    are fitted: the hard-keyed pair w1/w15 joins the search only when the
+//    history holds enough "hard" grades (quality 3, see
+//    [FSRSGrade.fromQuality]), and same-day repeats are excluded because the
+//    model's curve says R(t=0) == 1 for every parameter set - those events
+//    carry no information about it.
 //
 // Pure Dart, no Flutter, no clock, no RNG: the same history always produces the
 // same parameters.
@@ -110,7 +111,8 @@ class FsrsCalibration {
 
   /// How many parameters the search was allowed to move, from the size of the
   /// training set. Two on a thin history, fifteen once enough reviews exist
-  /// to support the full identifiable set.
+  /// to support the full identifiable set, and seventeen when that same
+  /// richness also holds enough hard grades for w1/w15 to join.
   final int fittedParameters;
 
   /// Mean log-loss on the held-out reviews: what the app's memory model
@@ -348,11 +350,13 @@ class FsrsOptimizer {
   /// training set (see [_fittedFor]), so a thin history fits two numbers
   /// instead of fifteen.
   ///
-  /// `w1` (Hard) and `w15` (the hard bonus) never move: this app records no
-  /// "hard" grade at all, so those two cannot change a prediction in any
-  /// history it can produce, and a search dimension nothing can move is only
-  /// a way to fit noise. `w17`/`w18` are absent for the same reason - they
-  /// only fire on the zero-day gaps the fit excludes.
+  /// `w1` (the Hard stability seed) and `w15` (the hard penalty) sit outside
+  /// this list and join only through [_hardTier] - the quality dialog only
+  /// started recording "hard" grades with the fourth rating option, so a
+  /// history must show enough of them before a search dimension keyed to
+  /// hard events can move anything but noise. `w17`/`w18` are absent for the
+  /// structural reason - they only fire on the zero-day gaps the fit
+  /// excludes.
   static const List<int> _bySupport = [
     2, 8, 9, // initial stability for "good", then how a success grows it
     0, 3, 10, // the "again" and "easy" seeds, then growth damping
@@ -361,17 +365,41 @@ class FsrsOptimizer {
     16, // easy bonus
   ];
 
+  /// The hard parameters, appended to the tier only when the training
+  /// history actually speaks for them (see [_hardEventsNeeded]). They come
+  /// last: a hard event is the rarest kind, so they are the first to lose
+  /// their slot when the history thins.
+  static const List<int> _hardParams = [1, 15];
+
+  /// Hard-grade events the training window needs before w1/w15 may move.
+  /// Below this the fit would be extrapolating a grade the history barely
+  /// demonstrates - the same reasoning as the forget/recall mix the
+  /// held-out gate requires.
+  static const int _hardEventsNeeded = 8;
+
   /// Graded reviews the search wants behind each parameter it fits. A
   /// 12-event history supports two numbers; a 60-event one, fifteen.
   static const int _reviewsPerParameter = 4;
 
   /// Reviews at which the model has earned the full trust region: one full
-  /// parameter set's worth ([_reviewsPerParameter] x 15).
+  /// parameter set's worth ([_reviewsPerParameter] x 15). The hard pair rides
+  /// the same leash once [_hardEventsNeeded] lets it join.
   static const int _richHistoryEvents = _reviewsPerParameter * 15;
 
   List<int> _fittedFor(int trainEvents) => _bySupport
       .take(math.min(_bySupport.length, trainEvents ~/ _reviewsPerParameter))
       .toList(growable: false);
+
+  /// The tier the search actually runs: the support-ordered list, plus the
+  /// hard pair only when the training window holds enough hard grades to
+  /// make moving w1/w15 evidence rather than noise. Counts as two extra
+  /// parameters, so a history fitting fifteen numbers now needs the same
+  /// richness again in hard events before the pair joins.
+  List<int> _tierFor(int trainEvents, int hardEvents) {
+    final base = _fittedFor(trainEvents);
+    if (hardEvents < _hardEventsNeeded) return base;
+    return [...base, ..._hardParams];
+  }
 
   /// How far the search may move a parameter, as a fraction of its trust
   /// region. Shrinkage toward the published values: full width once the
@@ -461,7 +489,14 @@ class FsrsOptimizer {
     }
 
     final trainIndices = all.sublist(0, events.length - holdoutCount);
-    final tier = _fittedFor(trainIndices.length);
+    final hardEvents = trainIndices
+        .where(
+          (i) =>
+              chains[events[i].chain].steps[events[i].step].grade ==
+              FSRSGrade.hard,
+        )
+        .length;
+    final tier = _tierFor(trainIndices.length, hardEvents);
     if (tier.isEmpty) {
       return _rejected(
         defaults,

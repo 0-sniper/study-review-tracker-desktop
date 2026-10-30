@@ -49,13 +49,15 @@ void main() {
   });
 
   group('boundary validation', () {
-    test('accepts 0..2 and null quality only', () {
+    test('accepts 0..3 and null quality only', () {
       expect(isValidQuality(null), isTrue);
       expect(isValidQuality(0), isTrue);
       expect(isValidQuality(1), isTrue);
       expect(isValidQuality(2), isTrue);
+      // 3 is "hard" - an ID on the list, not a rung above easy.
+      expect(isValidQuality(3), isTrue);
       expect(isValidQuality(-1), isFalse);
-      expect(isValidQuality(3), isFalse);
+      expect(isValidQuality(4), isFalse);
     });
 
     test('accepts 1-based rounds and null only', () {

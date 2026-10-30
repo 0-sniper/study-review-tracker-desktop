@@ -306,7 +306,8 @@ void main() {
           createdAt: '2026-10-11T00:00:00',
           quality: 1,
         ),
-        // Out-of-range grade: no FSRS grade exists for it.
+        // Out-of-range grade: no FSRS grade exists for it (3 is "hard"
+        // since the fourth rating option, so the invalid example is 4).
         ReviewSession(
           sessionId: 3,
           lessonId: 1,
@@ -314,7 +315,7 @@ void main() {
           endTime: now.toIso8601String(),
           durationSeconds: 600,
           createdAt: '2026-10-11T00:00:00',
-          quality: 3,
+          quality: 4,
         ),
         ReviewSession(
           sessionId: 4,

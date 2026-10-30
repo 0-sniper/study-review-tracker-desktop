@@ -865,6 +865,90 @@ void main() {
       );
     });
   });
+
+  group('the hard tier - w1/w15 unlock only on hard evidence', () {
+    /// A learner whose recalls are labelled "hard" (quality 3) and whose
+    /// post-hard stability follows a truth [w1]/[w15] far below the
+    /// published ones. The only parameters that can describe this
+    /// history's forgets after a hard recall are the hard-keyed pair.
+    List<ReviewSession> simulateHardLearner({
+      required double hardShare,
+      required int seed,
+      int lessons = 6,
+      int reviewsPerLesson = 16,
+    }) {
+      final truth = List<double>.from(published.w);
+      truth[1] = 0.5;
+      truth[15] = 0.05;
+      final fsrs = FSRS(FSRSParameters(w: truth));
+      var state = seed;
+      double next() {
+        state = (state * 1103515245 + 12345) & 0x7fffffff;
+        return state / 0x7fffffff;
+      }
+
+      final recorded = <ReviewSession>[];
+      for (var lesson = 1; lesson <= lessons; lesson++) {
+        var memory = fsrs.initState();
+        var moment = DateTime(2026, 1, 1).add(Duration(days: lesson * 2));
+        for (var r = 0; r < reviewsPerLesson; r++) {
+          int quality;
+          if (r == 0) {
+            quality = next() < hardShare ? 3 : 1;
+          } else {
+            final gap = 4 + (next() * 26).floor();
+            moment = moment.add(Duration(days: gap));
+            memory = memory.copyWith(elapsedDays: gap);
+            final probability = fsrs.getRetrievability(
+              memory,
+              memory.elapsedDays,
+            );
+            quality = next() < probability ? (next() < hardShare ? 3 : 1) : 0;
+          }
+          recorded.add(
+            ReviewSession(
+              sessionId: recorded.length + 1,
+              lessonId: lesson,
+              startTime: moment.toIso8601String(),
+              endTime:
+                  moment.add(const Duration(minutes: 25)).toIso8601String(),
+              durationSeconds: 1500,
+              countsAsReview: true,
+              quality: quality,
+              reviewRound: 1,
+              createdAt: moment.toIso8601String(),
+            ),
+          );
+          memory = fsrs.repeat(memory, FSRSGrade.fromQuality(quality)!).state;
+        }
+      }
+      return recorded;
+    }
+
+    test('a history rich in hard grades fits seventeen parameters', () {
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: simulateHardLearner(hardShare: 0.5, seed: 42),
+      );
+
+      expect(calibration.fittedParameters, 17);
+      expect(calibration.personalized, isTrue);
+      expect(calibration.parameters.w[15], lessThan(published.w[15]));
+      expect(calibration.parameters.w[1], lessThan(published.w[1]));
+    });
+
+    test('too few hard grades keep w1/w15 published', () {
+      // No hard events at all: under the floor, the pair stays out of the
+      // tier no matter how rich the rest of the history is - exactly the
+      // pre-hard-grade behavior every existing history keeps.
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: simulateHardLearner(hardShare: 0.0, seed: 42),
+      );
+
+      expect(calibration.fittedParameters, 15);
+      expect(calibration.parameters.w[1], published.w[1]);
+      expect(calibration.parameters.w[15], published.w[15]);
+    });
+  });
 }
 
 /// Minimal stand-in for a scheduled item, so the queue assertions do not

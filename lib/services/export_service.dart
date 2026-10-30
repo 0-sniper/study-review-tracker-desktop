@@ -30,10 +30,13 @@ const List<String> _headers = [
 ];
 
 /// Persian labels for the post-session self-rating, shared by CSV and Excel.
+/// IDs, not a ladder - 3 is «سخت», which sits between forgot and normal on
+/// the grade axis.
 String _qualityLabel(int? quality) => switch (quality) {
       0 => 'فراموش شد',
       1 => 'عادی',
       2 => 'آسان',
+      3 => 'سخت',
       _ => '—',
     };
 

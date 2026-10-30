@@ -81,6 +81,12 @@ class AdaptiveMemoryService {
   static const int qualityNormal = 1;
   static const int qualityEasy = 2;
 
+  /// Recalled, but with difficulty. The value 3 is an ID, not a rung: it
+  /// carries no ordering against 1 and 2 (FSRS puts "hard" between forgot
+  /// and good), and it exists so the FSRS parameters w1/w15 - the hard
+  /// stability seed and the hard penalty - can be fitted from real history.
+  static const int qualityHard = 3;
+
   static const double _easeEasyMultiplier = 1.15;
   static const double _easeNormalMultiplier = 1.0;
   static const double _easeForgotMultiplier = 0.7;
@@ -189,7 +195,7 @@ class AdaptiveMemoryService {
     final safeSeed = math.max(1, seed);
     final ratedSessions = flaggedSessions
         .where(
-          (s) => s.quality != null && s.quality! >= 0 && s.quality! <= 2,
+          (s) => s.quality != null && s.quality! >= 0 && s.quality! <= 3,
         )
         .toList();
 

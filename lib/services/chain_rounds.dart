@@ -24,10 +24,14 @@ List<int> assignChainRounds(List<ReviewSession> orderedSessions) {
 /// Boundary validation for values entering the chain from sync, import, or
 /// editors. Out-of-range quality used to be silently coerced to "normal";
 /// rejecting it surfaces corrupt payloads instead of hiding them.
+///
+/// The range runs 0..3 by ID (forgot/normal/easy/hard), not as a ladder -
+/// [AdaptiveMemoryService.qualityHard] is 3 despite sitting *between* forgot
+/// and normal on the FSRS grade axis.
 bool isValidQuality(int? quality) =>
     quality == null ||
     (quality >= AdaptiveMemoryService.qualityForgot &&
-        quality <= AdaptiveMemoryService.qualityEasy);
+        quality <= AdaptiveMemoryService.qualityHard);
 
 /// Rounds are 1-based chain links; 0/negative can only come from corrupt
 /// payloads (the schedule clamps them silently, which hides the corruption).
