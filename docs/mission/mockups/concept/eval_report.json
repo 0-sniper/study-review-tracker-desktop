@@ -1,0 +1,146 @@
+[
+  {
+    "case": "900x640 @100%",
+    "checks": [
+      {
+        "label": "بازه ۹۰",
+        "pageOverflowX": false,
+        "frameOverflowX": false,
+        "clippedElements": [],
+        "sheetInternalScroll": 3261,
+        "docContentHeight": 3744,
+        "heatRows": 13,
+        "radarLabels": 4,
+        "disclosures": 8,
+        "heatRowsOk": true
+      }
+    ],
+    "shot": "concept-900x640-ts1.png"
+  },
+  {
+    "case": "1000x700 @100%",
+    "checks": [
+      {
+        "label": "بازه ۹۰",
+        "pageOverflowX": false,
+        "frameOverflowX": false,
+        "clippedElements": [],
+        "sheetInternalScroll": 3179,
+        "docContentHeight": 3722,
+        "heatRows": 13,
+        "radarLabels": 4,
+        "disclosures": 8,
+        "heatRowsOk": true
+      }
+    ],
+    "shot": "concept-1000x700-ts1.png"
+  },
+  {
+    "case": "1366x736 @100%",
+    "checks": [
+      {
+        "label": "بازه ۹۰",
+        "pageOverflowX": false,
+        "frameOverflowX": false,
+        "clippedElements": [],
+        "sheetInternalScroll": 2078,
+        "docContentHeight": 2643,
+        "heatRows": 13,
+        "radarLabels": 4,
+        "disclosures": 8,
+        "heatRowsOk": true
+      },
+      {
+        "label": "بازه ۷",
+        "pageOverflowX": false,
+        "frameOverflowX": false,
+        "clippedElements": [],
+        "sheetInternalScroll": 1804,
+        "docContentHeight": 2369,
+        "heatRows": 1,
+        "radarLabels": 3,
+        "disclosures": 8,
+        "heatRowsOk": true
+      },
+      {
+        "label": "بازه ۲۸",
+        "pageOverflowX": false,
+        "frameOverflowX": false,
+        "clippedElements": [],
+        "sheetInternalScroll": 1817,
+        "docContentHeight": 2382,
+        "heatRows": 4,
+        "radarLabels": 4,
+        "disclosures": 8,
+        "heatRowsOk": true
+      },
+      {
+        "label": "بازه کل",
+        "pageOverflowX": false,
+        "frameOverflowX": false,
+        "clippedElements": [],
+        "sheetInternalScroll": 2455,
+        "docContentHeight": 3020,
+        "heatRows": 26,
+        "radarLabels": 4,
+        "disclosures": 8,
+        "heatRowsOk": true
+      }
+    ],
+    "shot": "concept-1366x736-ts1.png"
+  },
+  {
+    "case": "1920x1080 @100%",
+    "checks": [
+      {
+        "label": "بازه ۹۰",
+        "pageOverflowX": false,
+        "frameOverflowX": false,
+        "clippedElements": [],
+        "sheetInternalScroll": 1753,
+        "docContentHeight": 2646,
+        "heatRows": 13,
+        "radarLabels": 4,
+        "disclosures": 8,
+        "heatRowsOk": true
+      }
+    ],
+    "shot": "concept-1920x1080-ts1.png"
+  },
+  {
+    "case": "1366x736 @150%",
+    "checks": [
+      {
+        "label": "بازه ۹۰",
+        "pageOverflowX": false,
+        "frameOverflowX": false,
+        "clippedElements": [],
+        "sheetInternalScroll": 3139,
+        "docContentHeight": 3666,
+        "heatRows": 13,
+        "radarLabels": 4,
+        "disclosures": 8,
+        "heatRowsOk": true
+      }
+    ],
+    "shot": "concept-1366x736-ts1_5.png"
+  },
+  {
+    "case": "1366x736 @200%",
+    "checks": [
+      {
+        "label": "بازه ۹۰",
+        "pageOverflowX": false,
+        "frameOverflowX": false,
+        "clippedElements": [],
+        "sheetInternalScroll": 5831,
+        "docContentHeight": 6313,
+        "heatRows": 13,
+        "radarLabels": 4,
+        "disclosures": 8,
+        "heatRowsOk": true
+      }
+    ],
+    "shot": "concept-1366x736-ts2.png"
+  }
+]

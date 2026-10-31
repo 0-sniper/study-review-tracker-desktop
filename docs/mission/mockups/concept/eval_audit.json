@@ -1,0 +1,512 @@
+{
+  "environment": {
+    "playwrightVersion": "1.60.0",
+    "resolvedModule": "C:\\Users\\Administrator\\AppData\\Local\\Playwright\\runtime-1.60.0\\node_modules\\playwright\\index.js",
+    "browsersPath": "C:\\Users\\Administrator\\AppData\\Local\\Playwright\\browsers",
+    "usesExecutablePath": false,
+    "usesChannel": false
+  },
+  "matrix": [
+    {
+      "case": "900x640@100%",
+      "dir": "rtl",
+      "pageOverflowX": false,
+      "pageOverflowPx": 0,
+      "frameOverflowX": false,
+      "clippedElements": [],
+      "overlaps": [],
+      "scrollableTables": [],
+      "minFontSizePx": 12,
+      "minFontWho": "م",
+      "sheetInternalScroll": 3261,
+      "docContentHeight": 3744,
+      "heatRows": 13,
+      "shareRowsSum": 100,
+      "shareCells": 5,
+      "ledgerHeroEqualsTableTotal": true,
+      "hero": "۶۸س ۳۹د",
+      "totalRow": "۶۸س ۳۹د",
+      "saturdayAligned": true,
+      "fanOk": true,
+      "fanLabeled": true,
+      "tokens": {
+        "paper": "#f2ecdd",
+        "ink": "#1d1a14",
+        "ink-2": "#453f34",
+        "ink-3": "#6a6252",
+        "accent": "#8b3a2b",
+        "forecast": "#2563eb",
+        "data": "#2a3540"
+      },
+      "radarLabels": 4,
+      "disclosures": 8,
+      "contrasts": {}
+    },
+    {
+      "case": "1000x700@100%",
+      "dir": "rtl",
+      "pageOverflowX": false,
+      "pageOverflowPx": 0,
+      "frameOverflowX": false,
+      "clippedElements": [],
+      "overlaps": [],
+      "scrollableTables": [],
+      "minFontSizePx": 12,
+      "minFontWho": "م",
+      "sheetInternalScroll": 3179,
+      "docContentHeight": 3722,
+      "heatRows": 13,
+      "shareRowsSum": 100,
+      "shareCells": 5,
+      "ledgerHeroEqualsTableTotal": true,
+      "hero": "۶۸س ۳۹د",
+      "totalRow": "۶۸س ۳۹د",
+      "saturdayAligned": true,
+      "fanOk": true,
+      "fanLabeled": true,
+      "tokens": {
+        "paper": "#f2ecdd",
+        "ink": "#1d1a14",
+        "ink-2": "#453f34",
+        "ink-3": "#6a6252",
+        "accent": "#8b3a2b",
+        "forecast": "#2563eb",
+        "data": "#2a3540"
+      },
+      "radarLabels": 4,
+      "disclosures": 8,
+      "contrasts": {}
+    },
+    {
+      "case": "1366x736@100%",
+      "dir": "rtl",
+      "pageOverflowX": false,
+      "pageOverflowPx": 0,
+      "frameOverflowX": false,
+      "clippedElements": [],
+      "overlaps": [],
+      "scrollableTables": [],
+      "minFontSizePx": 12,
+      "minFontWho": "م",
+      "sheetInternalScroll": 2078,
+      "docContentHeight": 2643,
+      "heatRows": 13,
+      "shareRowsSum": 100,
+      "shareCells": 5,
+      "ledgerHeroEqualsTableTotal": true,
+      "hero": "۶۸س ۳۹د",
+      "totalRow": "۶۸س ۳۹د",
+      "saturdayAligned": true,
+      "fanOk": true,
+      "fanLabeled": true,
+      "tokens": {
+        "paper": "#f2ecdd",
+        "ink": "#1d1a14",
+        "ink-2": "#453f34",
+        "ink-3": "#6a6252",
+        "accent": "#8b3a2b",
+        "forecast": "#2563eb",
+        "data": "#2a3540"
+      },
+      "radarLabels": 4,
+      "disclosures": 8,
+      "contrasts": {}
+    },
+    {
+      "case": "1920x1080@100%",
+      "dir": "rtl",
+      "pageOverflowX": false,
+      "pageOverflowPx": 0,
+      "frameOverflowX": false,
+      "clippedElements": [],
+      "overlaps": [],
+      "scrollableTables": [],
+      "minFontSizePx": 12,
+      "minFontWho": "م",
+      "sheetInternalScroll": 1753,
+      "docContentHeight": 2646,
+      "heatRows": 13,
+      "shareRowsSum": 100,
+      "shareCells": 5,
+      "ledgerHeroEqualsTableTotal": true,
+      "hero": "۶۸س ۳۹د",
+      "totalRow": "۶۸س ۳۹د",
+      "saturdayAligned": true,
+      "fanOk": true,
+      "fanLabeled": true,
+      "tokens": {
+        "paper": "#f2ecdd",
+        "ink": "#1d1a14",
+        "ink-2": "#453f34",
+        "ink-3": "#6a6252",
+        "accent": "#8b3a2b",
+        "forecast": "#2563eb",
+        "data": "#2a3540"
+      },
+      "radarLabels": 4,
+      "disclosures": 8,
+      "contrasts": {}
+    },
+    {
+      "case": "1366x736@150%",
+      "dir": "rtl",
+      "pageOverflowX": false,
+      "pageOverflowPx": 0,
+      "frameOverflowX": false,
+      "clippedElements": [],
+      "overlaps": [],
+      "scrollableTables": [],
+      "minFontSizePx": 16,
+      "minFontWho": "۳۸ از ۶۰ دقیقه ·",
+      "sheetInternalScroll": 3916,
+      "docContentHeight": 4443,
+      "heatRows": 13,
+      "shareRowsSum": 100,
+      "shareCells": 5,
+      "ledgerHeroEqualsTableTotal": true,
+      "hero": "۶۸س ۳۹د",
+      "totalRow": "۶۸س ۳۹د",
+      "saturdayAligned": true,
+      "fanOk": true,
+      "fanLabeled": true,
+      "tokens": {
+        "paper": "#f2ecdd",
+        "ink": "#1d1a14",
+        "ink-2": "#453f34",
+        "ink-3": "#6a6252",
+        "accent": "#8b3a2b",
+        "forecast": "#2563eb",
+        "data": "#2a3540"
+      },
+      "radarLabels": 4,
+      "disclosures": 8,
+      "contrasts": {}
+    },
+    {
+      "case": "1366x736@200%",
+      "dir": "rtl",
+      "pageOverflowX": false,
+      "pageOverflowPx": 0,
+      "frameOverflowX": false,
+      "clippedElements": [],
+      "overlaps": [],
+      "scrollableTables": [],
+      "minFontSizePx": 16,
+      "minFontWho": "۳۸ از ۶۰ دقیقه ·",
+      "sheetInternalScroll": 5831,
+      "docContentHeight": 6313,
+      "heatRows": 13,
+      "shareRowsSum": 100,
+      "shareCells": 5,
+      "ledgerHeroEqualsTableTotal": true,
+      "hero": "۶۸س ۳۹د",
+      "totalRow": "۶۸س ۳۹د",
+      "saturdayAligned": true,
+      "fanOk": true,
+      "fanLabeled": true,
+      "tokens": {
+        "paper": "#f2ecdd",
+        "ink": "#1d1a14",
+        "ink-2": "#453f34",
+        "ink-3": "#6a6252",
+        "accent": "#8b3a2b",
+        "forecast": "#2563eb",
+        "data": "#2a3540"
+      },
+      "radarLabels": 4,
+      "disclosures": 8,
+      "contrasts": {}
+    },
+    {
+      "case": "900x640@200%",
+      "dir": "rtl",
+      "pageOverflowX": false,
+      "pageOverflowPx": 0,
+      "frameOverflowX": false,
+      "clippedElements": [],
+      "overlaps": [],
+      "scrollableTables": [
+        "table-wrap +24px"
+      ],
+      "minFontSizePx": 16,
+      "minFontWho": "۳۸ از ۶۰ دقیقه ·",
+      "sheetInternalScroll": 6979,
+      "docContentHeight": 7379,
+      "heatRows": 13,
+      "shareRowsSum": 100,
+      "shareCells": 5,
+      "ledgerHeroEqualsTableTotal": true,
+      "hero": "۶۸س ۳۹د",
+      "totalRow": "۶۸س ۳۹د",
+      "saturdayAligned": true,
+      "fanOk": true,
+      "fanLabeled": true,
+      "tokens": {
+        "paper": "#f2ecdd",
+        "ink": "#1d1a14",
+        "ink-2": "#453f34",
+        "ink-3": "#6a6252",
+        "accent": "#8b3a2b",
+        "forecast": "#2563eb",
+        "data": "#2a3540"
+      },
+      "radarLabels": 4,
+      "disclosures": 8,
+      "contrasts": {}
+    },
+    {
+      "case": "1000x700@200%",
+      "dir": "rtl",
+      "pageOverflowX": false,
+      "pageOverflowPx": 0,
+      "frameOverflowX": false,
+      "clippedElements": [],
+      "overlaps": [],
+      "scrollableTables": [],
+      "minFontSizePx": 16,
+      "minFontWho": "۳۸ از ۶۰ دقیقه ·",
+      "sheetInternalScroll": 6363,
+      "docContentHeight": 6823,
+      "heatRows": 13,
+      "shareRowsSum": 100,
+      "shareCells": 5,
+      "ledgerHeroEqualsTableTotal": true,
+      "hero": "۶۸س ۳۹د",
+      "totalRow": "۶۸س ۳۹د",
+      "saturdayAligned": true,
+      "fanOk": true,
+      "fanLabeled": true,
+      "tokens": {
+        "paper": "#f2ecdd",
+        "ink": "#1d1a14",
+        "ink-2": "#453f34",
+        "ink-3": "#6a6252",
+        "accent": "#8b3a2b",
+        "forecast": "#2563eb",
+        "data": "#2a3540"
+      },
+      "radarLabels": 4,
+      "disclosures": 8,
+      "contrasts": {}
+    },
+    {
+      "case": "1920x1080@200%",
+      "dir": "rtl",
+      "pageOverflowX": false,
+      "pageOverflowPx": 0,
+      "frameOverflowX": false,
+      "clippedElements": [],
+      "overlaps": [],
+      "scrollableTables": [],
+      "minFontSizePx": 16,
+      "minFontWho": "۳۸ از ۶۰ دقیقه ·",
+      "sheetInternalScroll": 5505,
+      "docContentHeight": 6315,
+      "heatRows": 13,
+      "shareRowsSum": 100,
+      "shareCells": 5,
+      "ledgerHeroEqualsTableTotal": true,
+      "hero": "۶۸س ۳۹د",
+      "totalRow": "۶۸س ۳۹د",
+      "saturdayAligned": true,
+      "fanOk": true,
+      "fanLabeled": true,
+      "tokens": {
+        "paper": "#f2ecdd",
+        "ink": "#1d1a14",
+        "ink-2": "#453f34",
+        "ink-3": "#6a6252",
+        "accent": "#8b3a2b",
+        "forecast": "#2563eb",
+        "data": "#2a3540"
+      },
+      "radarLabels": 4,
+      "disclosures": 8,
+      "contrasts": {}
+    },
+    {
+      "case": "1366x736@100% dark-theme spot",
+      "dir": "rtl",
+      "pageOverflowX": false,
+      "pageOverflowPx": 0,
+      "frameOverflowX": false,
+      "clippedElements": [],
+      "overlaps": [],
+      "scrollableTables": [],
+      "minFontSizePx": 12,
+      "minFontWho": "م",
+      "sheetInternalScroll": 2078,
+      "docContentHeight": 2643,
+      "heatRows": 13,
+      "shareRowsSum": 100,
+      "shareCells": 5,
+      "ledgerHeroEqualsTableTotal": true,
+      "hero": "۶۸س ۳۹د",
+      "totalRow": "۶۸س ۳۹د",
+      "saturdayAligned": true,
+      "fanOk": true,
+      "fanLabeled": true,
+      "tokens": {
+        "paper": "#17150f",
+        "ink": "#ece4d2",
+        "ink-2": "#c3b9a4",
+        "ink-3": "#9a9080",
+        "accent": "#d99276",
+        "forecast": "#3b82f6",
+        "data": "#e0d7c1"
+      },
+      "radarLabels": 4,
+      "disclosures": 8
+    }
+  ],
+  "ranges": [
+    {
+      "range": "7",
+      "expectedRows": 1,
+      "actualRows": 1,
+      "ok": true,
+      "shareRowsSum": 100,
+      "frameOverflowX": false,
+      "clipped": 0
+    },
+    {
+      "range": "28",
+      "expectedRows": 4,
+      "actualRows": 4,
+      "ok": true,
+      "shareRowsSum": 100,
+      "frameOverflowX": false,
+      "clipped": 0
+    },
+    {
+      "range": "90",
+      "expectedRows": 13,
+      "actualRows": 13,
+      "ok": true,
+      "shareRowsSum": 100,
+      "frameOverflowX": false,
+      "clipped": 0
+    },
+    {
+      "range": "all",
+      "expectedRows": 26,
+      "actualRows": 26,
+      "ok": true,
+      "shareRowsSum": 100,
+      "frameOverflowX": false,
+      "clipped": 0
+    }
+  ],
+  "tokensLight": {
+    "paper": "#f2ecdd",
+    "ink": "#1d1a14",
+    "ink-2": "#453f34",
+    "ink-3": "#6a6252",
+    "accent": "#8b3a2b",
+    "forecast": "#2563eb",
+    "data": "#2a3540"
+  },
+  "tokensDark": {
+    "paper": "#17150f",
+    "ink": "#ece4d2",
+    "ink-2": "#c3b9a4",
+    "ink-3": "#9a9080",
+    "accent": "#d99276",
+    "forecast": "#3b82f6",
+    "data": "#e0d7c1"
+  },
+  "contrastLight": {
+    "text": [
+      {
+        "name": "ink/paper",
+        "ratio": 14.72,
+        "need": 4.5
+      },
+      {
+        "name": "ink-2/paper",
+        "ratio": 8.85,
+        "need": 4.5
+      },
+      {
+        "name": "ink-3/paper",
+        "ratio": 5.12,
+        "need": 4.5
+      },
+      {
+        "name": "accent/paper",
+        "ratio": 6.51,
+        "need": 4.5
+      },
+      {
+        "name": "forecast/paper",
+        "ratio": 4.39,
+        "need": 4.5
+      }
+    ],
+    "heatCellsVsPaper": [
+      {
+        "alpha": 0.22,
+        "ratio": 1.48
+      },
+      {
+        "alpha": 0.45,
+        "ratio": 2.41
+      },
+      {
+        "alpha": 0.7,
+        "ratio": 4.52
+      },
+      {
+        "alpha": 1,
+        "ratio": 10.59
+      }
+    ]
+  },
+  "contrastDark": {
+    "text": [
+      {
+        "name": "ink/paper",
+        "ratio": 14.42,
+        "need": 4.5
+      },
+      {
+        "name": "ink-2/paper",
+        "ratio": 9.38,
+        "need": 4.5
+      },
+      {
+        "name": "ink-3/paper",
+        "ratio": 5.8,
+        "need": 4.5
+      },
+      {
+        "name": "accent/paper",
+        "ratio": 7.23,
+        "need": 4.5
+      },
+      {
+        "name": "forecast/paper",
+        "ratio": 4.96,
+        "need": 4.5
+      }
+    ],
+    "heatCellsVsPaper": [
+      {
+        "alpha": 0.22,
+        "ratio": 1.76
+      },
+      {
+        "alpha": 0.45,
+        "ratio": 3.49
+      },
+      {
+        "alpha": 0.7,
+        "ratio": 6.76
+      },
+      {
+        "alpha": 1,
+        "ratio": 12.74
+      }
+    ]
+  }
+}

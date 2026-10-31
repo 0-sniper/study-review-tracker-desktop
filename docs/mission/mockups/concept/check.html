@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Concept checks</title>
+<link rel="stylesheet" href="concept.css?v=1">
+<style>
+  html, body { margin: 0; background: #e9e5db; }
+  /* Frames are laid out at their real size and stacked at the origin; geometry
+     stays valid and nothing is hidden with display:none (which would zero it). */
+  .stage { position: relative; overflow: hidden; height: 1px; }
+  .stage > .frame { position: absolute; top: 0; left: 0; }
+  #report { direction: ltr; font: 12px/1.4 ui-monospace, monospace; padding: 10px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<pre id="report"></pre>
+<script src="../data.js"></script>
+<script src="concept.js?v=1"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const list = (value, fallback) => (value || fallback).split(',').filter(Boolean);
+  const sizes = list(params.get('sizes'), '1366x736');
+  const themes = list(params.get('themes'), 'light,dark');
+  const tscale = Number(params.get('ts') || 1);
+  const widthParam = params.get('widths');
+  const widths = widthParam ? list(widthParam).map(Number) : null;
+  const height = Number(params.get('h') || 736);
+
+  const stage = document.getElementById('stage');
+  const combos = [];
+  if (widths) {
+    for (const theme of themes) for (const width of widths) combos.push({ theme, width, height });
+  } else {
+    for (const theme of themes) {
+      for (const size of sizes) {
+        const [w, h] = size.split('x').map(Number);
+        combos.push({ theme, width: w, height: h });
+      }
+    }
+  }
+  for (const combo of combos) {
+    stage.insertAdjacentHTML(
+      'beforeend',
+      window.renderConcept({ theme: combo.theme, width: combo.width, height: combo.height, tscale }),
+    );
+  }
+
+  const visible = (el) => {
+    const cs = getComputedStyle(el);
+    return cs.visibility !== 'hidden' && cs.display !== 'none' && el.getBoundingClientRect().width > 1;
+  };
+
+  function parseRgb(value) {
+    const hex = (value || '').trim().match(/^#([\da-f]{3}|[\da-f]{6})$/i);
+    if (hex) {
+      const digits = hex[1].length === 3 ? [...hex[1]].map((d) => d + d).join('') : hex[1];
+      return [0, 2, 4].map((i) => Number.parseInt(digits.slice(i, i + 2), 16));
+    }
+    const rgb = (value || '').match(/[\d.]+/g);
+    return rgb ? rgb.slice(0, 3).map(Number) : null;
+  }
+  function luminance(color) {
+    const channels = parseRgb(color);
+    if (!channels) return null;
+    const [r, g, b] = channels.map((c) => {
+      const s = c / 255;
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  const ratio = (a, b) => {
+    const la = luminance(a);
+    const lb = luminance(b);
+    if (la === null || lb === null) return null;
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  };
+
+  function measure(frame) {
+    const sheet = frame.querySelector('.sheet');
+    const sheetRect = sheet.getBoundingClientRect();
+    const frameRect = frame.getBoundingClientRect();
+    const tokens = getComputedStyle(frame);
+
+    const badOverflow = [];
+    for (const el of frame.querySelectorAll('*')) {
+      if (el.closest('details:not([open])') || el.closest('details.data table')) continue;
+      if (['auto', 'scroll', 'hidden'].includes(getComputedStyle(el).overflowX)) continue;
+      if (el.clientWidth > 0 && el.scrollWidth - el.clientWidth > 1) {
+        badOverflow.push({
+          sel: el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).split(' ')[0] : ''),
+          extra: el.scrollWidth - el.clientWidth,
+        });
+      }
+    }
+
+    const escaped = [];
+    for (const el of frame.querySelectorAll('*')) {
+      if (el === frame) continue;
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= frameRect.bottom + 1 && r.right <= frameRect.right + 1) continue;
+      let parent = el.parentElement;
+      let clipped = false;
+      while (parent && parent !== frame) {
+        if (['auto', 'scroll', 'hidden'].includes(getComputedStyle(parent).overflowY)) {
+          clipped = true;
+          break;
+        }
+        parent = parent.parentElement;
+      }
+      if (!clipped) escaped.push(el.tagName.toLowerCase() + '.' + String(el.className).split(' ')[0]);
+    }
+
+    const leaves = [...frame.querySelectorAll('*')].filter((el) => {
+      if (!el.textContent.trim() || el.querySelector('*')) return false;
+      if (el.closest('.sr-only') || el.classList.contains('sr-only')) return false;
+      if (el.closest('details:not([open])')) return false;
+      return visible(el);
+    });
+
+    let minFont = Infinity;
+    const belowFloor = [];
+    const spacings = new Set();
+    for (const el of leaves) {
+      const cs = getComputedStyle(el);
+      const px = Number.parseFloat(cs.fontSize);
+      if (px < minFont) minFont = px;
+      if (px < 11.9) belowFloor.push({ text: el.textContent.trim().slice(0, 18), px });
+      if (cs.letterSpacing !== 'normal' && cs.letterSpacing !== '0px') spacings.add(cs.letterSpacing);
+    }
+
+    // A row scrolled out of the index list still has a rect; only the part that
+    // survives its ancestors' clipping can actually collide.
+    const visibleRect = (el) => {
+      let r = el.getBoundingClientRect();
+      let parent = el.parentElement;
+      while (parent && parent !== frame) {
+        const cs = getComputedStyle(parent);
+        if (['auto', 'scroll', 'hidden'].includes(cs.overflowY) || ['auto', 'scroll', 'hidden'].includes(cs.overflowX)) {
+          const p = parent.getBoundingClientRect();
+          r = new DOMRect(
+            Math.max(r.left, p.left),
+            Math.max(r.top, p.top),
+            Math.min(r.right, p.right) - Math.max(r.left, p.left),
+            Math.min(r.bottom, p.bottom) - Math.max(r.top, p.top),
+          );
+          if (r.width < 2 || r.height < 2) return null;
+        }
+        parent = parent.parentElement;
+      }
+      return r;
+    };
+
+    const rects = leaves
+      .map((el) => ({ text: el.textContent.trim().slice(0, 20), r: visibleRect(el) }))
+      .filter((item) => item.r);
+    const overlaps = [];
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const a = rects[i].r;
+        const b = rects[j].r;
+        const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (ox > 2 && oy > 2) overlaps.push({ a: rects[i].text, b: rects[j].text });
+      }
+    }
+
+    const focusables = [...frame.querySelectorAll('button, [tabindex], a[href], summary')].filter(visible);
+    const unnamed = focusables.filter((el) => !(el.getAttribute('aria-label') || el.textContent.trim())).length;
+
+    const belowFold = [...sheet.children[0].children]
+      .filter((el) => el.getBoundingClientRect().bottom > sheetRect.bottom + 1)
+      .map((el) => el.textContent.trim().replace(/\s+/g, ' ').slice(0, 22));
+
+    const pairs = [
+      ['متن اصلی', 'ink', 'paper'],
+      ['متن ثانویه', 'ink-2', 'paper'],
+      ['متن کم‌رنگ', 'ink-3', 'paper'],
+      ['متن کم‌رنگ روی نوار بالا', 'ink-3', 'paper-lift'],
+      ['تأکید', 'accent', 'paper'],
+      ['داده', 'data', 'paper'],
+      ['سری ۲', 'series-2', 'paper'],
+      ['سری ۳', 'series-3', 'paper'],
+      ['سری ۴', 'series-4', 'paper'],
+      ['کاغذ روی متن (چیپ فعال)', 'paper', 'ink'],
+    ].map(([label, fg, bg]) => {
+      const value = ratio(tokens.getPropertyValue(`--${fg}`).trim(), tokens.getPropertyValue(`--${bg}`).trim());
+      return { label, fg, bg, ratio: value === null ? null : Number(value.toFixed(2)), aa: value !== null && value >= 4.5 };
+    });
+
+    return {
+      label: `${frame.dataset.theme}/${Math.round(frameRect.width)}x${Math.round(frameRect.height)}@${frame.dataset.tscale}`,
+      pageClipX: frame.scrollWidth - frame.clientWidth,
+      escapedCount: escaped.length,
+      escaped: escaped.slice(0, 4),
+      badOverflowCount: badOverflow.length,
+      badOverflow: badOverflow.slice(0, 4),
+      minFontPx: Number(minFont.toFixed(2)),
+      belowFloor,
+      letterSpacing: [...spacings],
+      textOverlapCount: overlaps.length,
+      textOverlaps: overlaps.slice(0, 6),
+      sheetScrollExtra: sheet.scrollHeight - sheet.clientHeight,
+      belowFoldCount: belowFold.length,
+      belowFold: belowFold.slice(0, 6),
+      focusableCount: focusables.length,
+      unnamedFocusables: unnamed,
+      contrast: pairs,
+      contrastFailures: pairs.filter((p) => p.ratio !== null && !p.aa).length,
+    };
+  }
+
+  window.__errors = [];
+  window.addEventListener('error', (e) => window.__errors.push(String(e.message)));
+
+  window.__checkReady = (async () => {
+    await document.fonts.ready;
+    const results = [...stage.querySelectorAll('.frame')].map(measure);
+    const summary = {
+      frames: results.length,
+      pageClips: results.filter((r) => r.pageClipX > 1).length,
+      escaped: results.reduce((sum, r) => sum + r.escapedCount, 0),
+      overflows: results.reduce((sum, r) => sum + r.badOverflowCount, 0),
+      overlaps: results.reduce((sum, r) => sum + r.textOverlapCount, 0),
+      belowFloor: results.reduce((sum, r) => sum + r.belowFloor.length, 0),
+      letterSpacingViolations: results.filter((r) => r.letterSpacing.length > 0).length,
+      unnamedFocusables: results.reduce((sum, r) => sum + r.unnamedFocusables, 0),
+      contrastFailures: results.reduce((sum, r) => sum + r.contrastFailures, 0),
+      minFontPx: Math.min(...results.map((r) => r.minFontPx)),
+      fontLoaded: document.fonts.check('16px Vazirmatn'),
+      errors: window.__errors,
+    };
+    window.__check = { summary, results };
+    document.getElementById('report').textContent = JSON.stringify(summary, null, 1);
+    return window.__check;
+  })();
+</script>
+</body>
+</html>

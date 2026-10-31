@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Mockup capture</title>
-<link rel="stylesheet" href="mockup.css?v=6">
+<link rel="stylesheet" href="mockup.css?v=8">
 <style>
   html, body { margin: 0; background: #eef0f3; }
   /* 60px of empty stage above the first frame keeps the host window's chrome
@@ -15,7 +15,7 @@
 <body>
 <div id="stage"></div>
 <script src="data.js"></script>
-<script src="screens.js"></script>
+<script src="screens.js?v=8"></script>
 <script>
   const params = new URLSearchParams(location.search);
   // list=screen:dir:theme:size:tscale,...
@@ -33,6 +33,7 @@
 
   window.__capReady = (async () => {
     await document.fonts.ready;
+    const contrastMeasurements = window.measureContrastTables(document);
     const frames = [...document.querySelectorAll('.frame')].map((f, i) => {
       const r = f.getBoundingClientRect();
       return {
@@ -49,7 +50,7 @@
       const el = document.querySelectorAll('.frame')[frames.indexOf(f)];
       return el.scrollHeight - el.clientHeight > 1 || el.scrollWidth - el.clientWidth > 1;
     }).map((f) => `${f.dir}/${f.theme}/${f.screen}/${f.size}`);
-    return { frames, clipped, docWidth: document.body.scrollWidth, docHeight: document.body.scrollHeight };
+    return { frames, clipped, contrastMeasurements, docWidth: document.body.scrollWidth, docHeight: document.body.scrollHeight };
   })();
 </script>
 </body>

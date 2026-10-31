@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Mockup audit</title>
+<link rel="stylesheet" href="mockup.css?v=9">
+<style>
+  html, body { margin: 0; background: #eef0f3; }
+  /* Frames are laid out at their real size and stacked at the origin: their
+     geometry is valid and overlapping paint does not affect measurement. */
+  .audit-stage { position: relative; overflow: hidden; height: 1px; }
+  .audit-stage > .frame { position: absolute; top: 0; left: 0; }
+  #report { direction: ltr; font: 12px/1.4 ui-monospace, monospace; padding: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="audit-stage" id="stage"></div>
+<pre id="report"></pre>
+<script src="data.js"></script>
+<script src="screens.js?v=9"></script>
+<script>
+  const stage = document.getElementById('stage');
+  const params = new URLSearchParams(location.search);
+  const list = (value, fallback) => (value || fallback).split(',').filter(Boolean);
+  const screens = list(params.get('screens'), SCREEN_NAMES.join(','));
+  const dirs = list(params.get('dirs'), 'ledger,lab,midnight');
+  const themes = list(params.get('themes'), 'light,dark');
+  const sizes = list(params.get('sizes'), '1000x700,1366x736,1920x1080');
+  const tscale = Number(params.get('tscale') || 1);
+
+  function mount(screen, dir, theme, w, h) {
+    const html = window.renderScreen(screen, dir, theme, `${w}x${h}`, tscale, 'system', w, h);
+    stage.insertAdjacentHTML('beforeend', html);
+    return stage.lastElementChild;
+  }
+
+  const visible = (el) => {
+    const cs = getComputedStyle(el);
+    return cs.visibility !== 'hidden' && cs.display !== 'none' && el.getBoundingClientRect().width > 1;
+  };
+
+  function measure(frame) {
+    const main = frame.querySelector('.main');
+    const mainRect = main.getBoundingClientRect();
+    const frameRect = frame.getBoundingClientRect();
+
+    const badOverflow = [];
+    for (const el of frame.querySelectorAll('*')) {
+      if (el.closest('.data-table > table')) continue; // documented inner scroller
+      if (['auto', 'scroll', 'hidden'].includes(getComputedStyle(el).overflowX)) continue;
+      if (el.clientWidth > 0 && el.scrollWidth - el.clientWidth > 1) {
+        badOverflow.push({
+          sel: el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).split(' ')[0] : ''),
+          extra: el.scrollWidth - el.clientWidth,
+        });
+      }
+    }
+
+    // A closed <details> keeps layout boxes in modern Chromium
+    // (content-visibility: hidden), so its rows would count as overlapping text.
+    const leaves = [...frame.querySelectorAll('*')].filter((el) => {
+      if (!el.textContent.trim() || el.querySelector('*')) return false;
+      if (el.closest('.sr-only') || el.classList.contains('sr-only')) return false;
+      if (el.closest('details:not([open])')) return false;
+      return visible(el);
+    });
+
+    let minFont = Infinity;
+    let belowFloor = [];
+    const spacings = new Set();
+    for (const el of leaves) {
+      const cs = getComputedStyle(el);
+      const px = Number.parseFloat(cs.fontSize);
+      if (px < minFont) minFont = px;
+      if (px < 11.9) belowFloor.push({ text: el.textContent.trim().slice(0, 20), px });
+      if (cs.letterSpacing !== 'normal' && cs.letterSpacing !== '0px') spacings.add(cs.letterSpacing);
+    }
+
+    // Text collisions: sibling-independent boxes that intersect (the failure
+    // mode this project hit at 150%/200% is clipped or stacked text).
+    const rects = leaves.map((el) => ({ text: el.textContent.trim().slice(0, 22), r: el.getBoundingClientRect() }));
+    const overlaps = [];
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const a = rects[i].r;
+        const b = rects[j].r;
+        const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (ox > 2 && oy > 2) overlaps.push({ a: rects[i].text, b: rects[j].text });
+      }
+    }
+
+    const focusables = [...frame.querySelectorAll('button, [tabindex], a[href], summary, input, select, textarea')].filter(visible);
+    const unnamed = focusables.filter((el) => {
+      const name = el.getAttribute('aria-label') || el.textContent.trim();
+      return !name;
+    }).length;
+
+    const charts = [...main.querySelectorAll('figure.chart')];
+    const chartsWithoutAlternative = charts.filter(
+      (figure) => !figure.querySelector('.chart-summary') || !figure.querySelector('.data-table, table.grid'),
+    ).length;
+
+    // Content that paints outside the window: not clipped by the main scroller
+    // (Chromium's frame.scrollHeight counts scroller content, so it is not a
+    // clipping test by itself).
+    const escaped = [];
+    for (const el of frame.querySelectorAll('*')) {
+      if (el === frame) continue;
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= frameRect.bottom + 1 && r.right <= frameRect.right + 1) continue;
+      let parent = el.parentElement;
+      let clipped = false;
+      while (parent && parent !== frame) {
+        if (['auto', 'scroll', 'hidden'].includes(getComputedStyle(parent).overflowY)) {
+          clipped = true;
+          break;
+        }
+        parent = parent.parentElement;
+      }
+      if (!clipped) escaped.push({ sel: el.tagName.toLowerCase() + '.' + String(el.className).split(' ')[0], bottom: Math.round(r.bottom) });
+    }
+
+    const allSections = [...main.children];
+    const belowFold = allSections
+      .filter((el) => el.getBoundingClientRect().bottom > mainRect.bottom + 1)
+      .map((el) => el.textContent.trim().replace(/\s+/g, ' ').slice(0, 24));
+
+    return {
+      label: `${frame.dataset.screen}/${frame.dataset.direction}/${frame.dataset.theme}/${Math.round(frameRect.width)}x${Math.round(frameRect.height)}@${frame.dataset.tscale}`,
+      size: `${Math.round(frameRect.width)}x${Math.round(frameRect.height)}`,
+      tscale: Number(frame.dataset.tscale),
+      pageClipX: frame.scrollWidth - frame.clientWidth,
+      frameClipY: frame.scrollHeight - frame.clientHeight,
+      escapedCount: escaped.length,
+      escaped: escaped.slice(0, 4),
+      badOverflow: badOverflow.slice(0, 4),
+      badOverflowCount: badOverflow.length,
+      minFontPx: Number(minFont.toFixed(2)),
+      belowFloorCount: belowFloor.length,
+      belowFloor: belowFloor.slice(0, 5),
+      letterSpacing: [...spacings],
+      textOverlapCount: overlaps.length,
+      textOverlaps: overlaps.slice(0, 6),
+      mainScrollExtra: main.scrollHeight - main.clientHeight,
+      mainScrollExtraX: main.scrollWidth - main.clientWidth,
+      mainScrollPercent: Math.round(((main.scrollHeight - main.clientHeight) / main.clientHeight) * 100),
+      belowFoldCount: belowFold.length,
+      belowFold: belowFold.slice(0, 6),
+      focusableCount: focusables.length,
+      unnamedFocusables: unnamed,
+      chartCount: charts.length,
+      chartsWithoutAlternative,
+      contrastMeasured: null,
+    };
+  }
+
+  async function run() {
+    await document.fonts.ready;
+    const frames = [...stage.querySelectorAll('.frame')];
+    const results = frames.map(measure);
+    const contrast = window.measureContrastTables(document);
+    const summary = {
+      frames: results.length,
+      pageClips: results.filter((r) => r.pageClipX > 1).length,
+      escaped: results.reduce((sum, r) => sum + r.escapedCount, 0),
+      overflows: results.reduce((sum, r) => sum + r.badOverflowCount, 0),
+      overlaps: results.reduce((sum, r) => sum + r.textOverlapCount, 0),
+      belowFloor: results.reduce((sum, r) => sum + r.belowFloorCount, 0),
+      letterSpacingViolations: results.filter((r) => r.letterSpacing.length > 0).length,
+      unnamedFocusables: results.reduce((sum, r) => sum + r.unnamedFocusables, 0),
+      chartsWithoutAlternative: results.reduce((sum, r) => sum + r.chartsWithoutAlternative, 0),
+      minFontPx: Math.min(...results.map((r) => r.minFontPx)),
+      fontLoaded: document.fonts.check('16px Vazirmatn'),
+      contrastFailing: contrast.filter((c) => !c.aa),
+      errors: window.__errors || [],
+    };
+    const payload = { summary, results, contrast };
+    window.__audit = payload;
+    document.getElementById('report').textContent = JSON.stringify(summary, null, 1);
+    return payload;
+  }
+
+  window.__errors = [];
+  window.addEventListener('error', (e) => window.__errors.push(String(e.message)));
+
+  const mode = params.get('mode') || 'frames';
+  if (mode === 'sweep') {
+    // One frame per width, all screens: proves the layout bends continuously
+    // rather than at the two class names the previous pass shipped.
+    const widths = list(params.get('widths'), '1000,1100,1200,1300,1366,1500,1700,1920');
+    const height = Number(params.get('height') || 736);
+    for (const screen of screens) {
+      for (const dir of dirs) {
+        for (const width of widths) mount(screen, dir, themes[0] || 'light', Number(width), height);
+      }
+    }
+  } else {
+    for (const screen of screens) {
+      for (const dir of dirs) {
+        for (const theme of themes) {
+          for (const size of sizes) {
+            const [w, h] = size.split('x').map(Number);
+            mount(screen, dir, theme, w, h);
+          }
+        }
+      }
+    }
+  }
+
+  window.__auditReady = run();
+</script>
+</body>
+</html>

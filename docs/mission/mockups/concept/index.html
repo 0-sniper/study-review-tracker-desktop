@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>کارنامه — مفهوم صفحهٔ آمار</title>
+<link rel="stylesheet" href="concept.css?v=1">
+<style>
+  html, body { margin: 0; }
+  body { background: #8e8a80; }
+  .bare { margin: 0; }
+  .page { padding: 18px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .cap { font: 12px/1.6 ui-monospace, monospace; color: #f3efe6; direction: ltr; }
+  .cap a { color: #ffe0b8; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="../data.js"></script>
+<script src="concept.js?v=1"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
+  const themeMode = params.get('mode') || 'system';
+  const width = Number(params.get('w') || 1366);
+  const height = Number(params.get('h') || 736);
+  const tscale = Number(params.get('ts') || 1);
+  const bare = params.get('bare') === '1';
+
+  const html = window.renderConcept({ theme, themeMode, width, height, tscale });
+  document.getElementById('root').innerHTML = bare
+    ? `<div class="bare">${html}</div>`
+    : `<div class="page">${html}<div class="cap">${theme} · ${width}x${height} · text ${tscale * 100}% · <a href="?theme=${theme === 'dark' ? 'light' : 'dark'}&amp;w=${width}&amp;h=${height}&amp;ts=${tscale}${bare ? '&amp;bare=1' : ''}">switch theme</a> · <a href="check.html?w=${width}&amp;h=${height}&amp;ts=${tscale}">checks</a></div></div>`;
+</script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Mockup capture stage</title>
-<link rel="stylesheet" href="mockup.css?v=6">
+<link rel="stylesheet" href="mockup.css?v=8">
 <style>
   html, body { margin: 0; }
   .stage { gap: 14px; padding: 14px; }
@@ -12,7 +12,7 @@
 <body>
 <div class="stage" id="stage"></div>
 <script src="data.js"></script>
-<script src="screens.js"></script>
+<script src="screens.js?v=8"></script>
 <script>
   const params = new URLSearchParams(location.search);
   const screen = params.get('screen') || 'stats';
@@ -38,6 +38,7 @@
 
   async function audit() {
     await document.fonts.ready;
+    const contrastMeasurements = window.measureContrastTables(document);
     const frames = [...document.querySelectorAll('.frame')];
     const fontLoaded = document.fonts.check('16px Vazirmatn');
 
@@ -138,6 +139,7 @@
       textOverlapCount: overlaps.length,
       counts,
       dataChecks,
+      contrastMeasurements,
       errors,
       imageHeight: document.body.scrollHeight,
       imageWidth: document.body.scrollWidth,

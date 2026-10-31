@@ -1,84 +1,50 @@
 # گزارش اعتبارسنجی موکاپ‌ها
+# Mockup Validation Report
 
-تاریخ: ۱۴۰۵/۰۸/۰۸ · پوشه: `docs/mission/mockups` · هیچ فایلی در `lib/` یا `pubspec.yaml` تغییر نکرد.
+Date: 2026-10-30
+Scope: `docs/mission/mockups` only. No application source, tests, dependencies, direction palettes, or copy were changed.
 
-## ۱) چه چیزی با عدد سنجیده شد
+## Capture Method
 
-| بررسی | روش | نتیجه |
-| --- | --- | --- |
-| بارگذاری فونت واقعی | `document.fonts` status در `shot.html` | **اول خطا بود**: مسیر `../../../fonts/...` از ریشهٔ سرور ۴۰۴ می‌داد و هر دو فیس `error` بودند؛ فونت‌ها داخل `mockups/fonts/` کپی شدند و حالا هر دو `loaded` هستند. تصویرهای پیش از این اصلاح با فونت جانشین رندر شده بودند و معتبر نیستند. |
-| ارقام جدولی (`tnum`) | عرض `'۱۱۱'` و `'۹۹۹'` در ۴۰px | با فونت واقعی: `79.046875px` برای هر دو = `26.349px` بر هر رقم = `0.6587em` ✓ (بدون `tnum` نسبت ۲٫۲۸ بود) |
-| هم‌پوشانی متن در ۲۰۰٪ | مقایسهٔ جعبهٔ هر گرهٔ متنی برگ با بقیه، در هر قاب | `review` جهت دفتر: **۰** هم‌پوشانی، **۰** سرریز افقی، **۰** قاب بریده — پس از سه اصلاح: انتخابگر `.frame.ts-2.d-ledger` (کلاس جهت روی خودِ قاب است، نه فرزندش)، `min-width:0` روی ستون کنار، و ترک `minmax(0, …)` به‌جای `168px`. پیش از اصلاح، ستون کنار ۲۲px از پنجره بیرون می‌زد. |
-| هم‌پوشانی متن در ۱۰۰٪ | همان سنجه، برای `session` در ۳ جهت × ۲ تم (۶ قاب) | **۰** هم‌پوشانی، **۰** سرریز، **۰** قاب بریده |
-| نبود Overflow ناخواسته | `shot.html` هر عنصر را با `scrollWidth/scrollHeight` می‌سنجد و اسکرول‌های مجاز را مستثنا می‌کند | پاک در قاب‌های بالا |
-| ابعاد قاب‌ها | `cap.html` → `getBoundingClientRect` | ۱۰۰۰×۷۰۰، ۱۳۶۶×۷۳۶، ۱۹۲۰×۱۰۸۰ دقیق؛ در ۲۰۰٪ ارتفاع قاب به ارتفاع محتوا می‌رسد (۱۰۲۷px برای دفتر/مرور) و به همین دلیل بریده نمی‌شود |
-| یکسان‌بودن داده | `MOCK_DATA` مشترک بین همهٔ صفحه‌ها | ۲۵۷:۵۲ = ۹+۲+۳+۳+۶+۵+۳۸ دقیقه و ۷۰۹ = ۱۳۹+۲۰۷+۲۱۹+۱۴۴ مرور ✓ |
+The shared browser surface has a 990×550 viewport even when the page's CSS viewport is emulated larger. A normal viewport screenshot therefore cuts off the right side. Brave headless was also tried with an isolated temporary profile, but it stalled without producing an image.
 
-## ۲) چه چیزی فقط با چشم بررسی شد
+The reliable path was Playwright full-page capture of one frame at a time:
 
-تصویرهای زیر واقعاً رندر و دیده شدند (نه حدس):
+1. Render exactly one frame in `cap.html` and wait for `window.__capReady` and `document.fonts.ready`.
+2. Capture the full page at the frame's CSS pixel size plus the 60px stage offset.
+3. Crop `(0, 60, frameWidth, frameHeight)` without resampling.
+4. Check the saved PNG's dimensions against the plan matrix.
 
-- **دفتر**: مرور و آمار، روشن و تیره، در ۱۳۶۶×۷۳۶؛ و مرور در ۲۰۰٪.
-- **برگهٔ آزمایشگاه**: مرور، جلسه، تاریخچه و آمار در گالری (روشن و تیره، ۴۲٪).
-- **شب‌خوان**: مرور، جلسه، آمار در گالری (۴۲٪).
+A probe capture produced 1366×796 for a 1366×736 frame. The final crop was pixel-for-pixel frame size. All final files were checked against their expected dimensions.
 
-دیده **نشد** و در گزارش نهایی «بررسی‌نشده» است: صفحهٔ تنظیمات در هر سه جهت، تم روشن شب‌خوان،
-برگهٔ اجزا در تیره، و نماهای ۱۰۰۰×۷۰۰ و ۱۹۲۰×۱۰۸۰ (این دو فقط ساختاری سنجیده شدند).
+## PNG Set
 
-## ۳) مجموعهٔ PNG — تولید نشد (مانع محیطی)
+All 66 planned PNGs exist in `shots/`:
 
-قرار بود ۶۶ تصویر PNG تولید شود. تولید نشد، به این دلیل‌های مشخص:
+- 36 primary screens: `review`, `session`, `history`, `stats`, `settings`, and `specimen` × `ledger`, `lab`, and `midnight` × `light` and `dark`, all 1366×736.
+- 24 responsive captures: `review` and `stats` × three directions × two themes × `compact` (1000×700) and `wide` (1920×1080).
+- 6 text-scale captures: `review` and `stats` × three directions, light theme, `tscale=2`. Their heights follow the content and range from 990px to 1320px.
 
-1. **بدون مرورگر headless**: روی این ماشین Chrome/Edge نصب نیست؛ `playwright install chromium`
-   دو بار نیمه‌کاره ماند (۲۲۸MB از بسته دانلود شد، سپس خطای `rmdir` روی قفل پوشه) و باینری
-   `chrome.exe` ساخته نشد. پس تصویربرداری فقط از راه پنل Preview ممکن بود، که هر تصویر را به
-   context مدل هم برمی‌گرداند و برای ۶۶ تصویر عملی نیست.
-2. **تصویربرداری تمام‌صفحه خراب است**: `fullPage` روی این پنل محتوا را تکراری می‌چسباند
-   (یک قاب دو بار در دو نیمهٔ تصویر ظاهر شد). هر تصویری که با این روش ساخته می‌شد قابل
-   استناد نبود، پس دور ریخته شد.
-3. **سطح تصویر از قاب کوچک‌تر است**: سطح واقعی پنل Preview حدود ۱۰۰۰×۶۲۰ است. وقتی
-   viewport روی ۱۳۶۶×۷۹۶ گذاشته شد، خروجی ذخیره‌شده ۱۳۶۶×۹۵۸ با `zoom:0.5` برگشت (یعنی
-   محتوا نصف‌اندازه) و در چند تلاش هم `capturePage returned an empty image` داد. پس پیکسل
-   ۱:۱ از این پنل به‌دست نمی‌آید، هرچند همان صفحه در همان پنل درست رندر می‌شود.
+The 66 files total 5,958,850 bytes. The capture runs confirmed the real Vazirmatn font was loaded. The regular, responsive, and 200% frame bounds matched the expected dimensions; the relevant `cap.html` overflow scan returned no clipped frames.
 
-**جایگزین ارائه‌شده:** گالری `index.html` که همین ۶۶ ترکیب را زنده و بدون واسطه نشان می‌دهد
-(هر قاب در ابعاد واقعی رندر و فقط برای نمایش کوچک می‌شود). این گالری روی همان سطحی اجرا
-می‌شود که تصویرها از آن گرفته می‌شدند، پس همان شاهد است با یک تفاوت: خودتان می‌توانید
-بزرگ‌نمایی کنید.
+Compact statistics layouts use an internal scroll region when their content exceeds the 700px window. Their PNGs preserve the 1000×700 viewport; content below the fold remains available by scrolling in the live mockup. The six regular statistics layouts were separately compacted so all sections fit inside the 1366×736 frame without internal scrolling.
 
-### چطور بعداً PNGها را ساخت
+## Specimen Verification
 
-```bash
-cd docs/mission/mockups
-python -m http.server 8765 --bind 127.0.0.1
-# سپس در یک محیط با مرورگر headless (مثلاً Chrome نصب‌شده):
-#   chrome --headless=new --window-size=1366,796 \
-#     --screenshot=shots/ledger-light-review.png \
-#     "http://127.0.0.1:8765/cap.html?list=review:ledger:light"
-# و سپس برش ۶۰px بالا (نوار خالی صحنه) با هر ابزار تصویر:
-#   crop((0,60,1366,796))
-```
+All six regular specimen frames report `clipped: []` at 1366×736. Each rendered frame contains one measured contrast table with 11 role rows, two comparison samples (normalized radar and horizontal bars), and nine computed color swatches. The `specimen-midnight-dark.png` output was visually inspected after capture; the table, charts, swatches, labels, and component examples are visible in the frame.
 
-هر تصویر یک ورودی در `cap.html` است: `list=screen:dir:theme:size:tscale`.
-۶۶ ترکیب کامل:
+The contrast table reads computed colors from each rendered theme. Some pairs are below WCAG AA's 4.5:1 normal-text threshold; those values remain visible rather than being hidden by changing the direction palettes, which were out of scope.
 
-- ۳۶ تصویر اصلی: `{review,session,history,stats,settings,specimen}` × `{ledger,lab,midnight}` ×
-  `{light,dark}` در `regular`.
-- ۲۴ تصویر واکنش‌گرایی: `{review,stats}` × ۳ جهت × `{light,dark}` × `{compact,wide}`.
-- ۶ تصویر ۲۰۰٪: `{review,stats}` × ۳ جهت، تم روشن، `tscale=2`.
+## Changes in This Pass
 
-## ۴) اصلاح‌هایی که در همین دور انجام شد
+- Added a specimen-only compact three-column layout, measured contrast table, and two comparison samples; verified them in all six regular frames.
+- Added scoped compact spacing and chart sizing for statistics mockups. All six regular stats variants now fit their 1366×736 frames without clipping or internal scrolling.
+- Bumped the mockup CSS/JS cache keys to v8.
+- Generated and dimension-checked the complete 66-file PNG set.
 
-1. فونت از مسیر اشتباه بارگذاری می‌شد (۴۰۴) → کپی در `mockups/fonts/`.
-2. قاعده‌های ۲۰۰٪ با انتخابگر اشتباه نوشته شده بودند (`​.frame.ts-2 .d-ledger` در حالی که
-   کلاس جهت روی خود قاب است) → `.frame.ts-2.d-ledger`.
-3. ستون کنارِ دفتر در ۲۰۰٪ ۲۲px سرریز می‌کرد → `min-width:0` و ترک نسبی.
-4. راهنمای پایین ستون در صفحهٔ مرور وسط هوا می‌ماند → `margin-top:auto` و شبکهٔ تمام‌ارتفاع.
-5. قاب در ۲۰۰٪ ارتفاع ثابت داشت و محتوا را می‌برید → `min-height` به‌جای `height`.
+## Unchanged
 
-## ۵) چیزهایی که عمداً تغییر نکرد
-
-- `lib/`, `test/`, `pubspec.yaml` — دست نخوردند (فاز طراحی است، نه پیاده‌سازی).
-- رنگ آبی ماه/پیش‌بینی (`monthBlue`) و تصمیم‌های ثبت‌شده در `AGENTS.md` رعایت شدند؛ در توکن‌ها
-  همان `monthBlueFor(brightness)` است.
+- `lib/`, `test/`, and `pubspec.yaml` were not changed.
+- Direction palettes, the pinned month-blue decision, and mockup copy were not changed.
+- No synthetic font weights were added; only weights 400 and 700 are used.
 - فونت: هیچ وزن مصنوعی ساخته نشد؛ فقط ۴۰۰ و ۷۰۰.
