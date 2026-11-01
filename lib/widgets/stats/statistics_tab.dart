@@ -42,9 +42,16 @@ import 'weekly_report_card.dart';
 /// instead of four differently-windowed answers stacked down the page. The
 /// window itself is the reader's to choose, and the choice is remembered.
 ///
-/// The page is a `CustomScrollView` because the band headers are pinned
-/// slivers - the reader always knows which chapter of the dashboard they
-/// are in, without a jump bar or an extra tap.
+/// The page reads as one analytical instrument panel (V10): the forecast
+/// opens the sheet as a full-width instrument whose own header carries the
+/// horizon readout, and the advice reads as the console band fused beneath
+/// it; the rhythm instruments dock in a leaning pair; the interpretation is
+/// typeset open on the paper in a deck beneath them - no permanent margin
+/// lane to starve when a section is short; the comparison closes into one
+/// frame whose week panel carries the weekly report as its own caption; the
+/// ledger (the window total, then the lesson annex) closes the page. Amber
+/// numerals fused with the section rules carry the reading order ۰۱–۰۹; the
+/// one pinned sliver is the HUD, the lede band that opens the sheet.
 class StatisticsTab extends StatefulWidget {
   const StatisticsTab({
     super.key,
@@ -295,193 +302,253 @@ class _StatisticsTabState extends State<StatisticsTab>
               ),
             ),
 
-            // --- Advice ---------------------------------------------------
-            // The smart engine's top pick answers "what now"; the analytics
-            // recommendations answer "why", with the numbers attached (days
-            // since the last review, this week's share of attention). Both
-            // were computed on every refresh; only the first had a surface.
-            if (insights != null &&
-                (insights.smartRecommendations.isNotEmpty ||
-                    insights.recommendations.isNotEmpty))
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                  child: _Card(
-                    child: _Advice(
-                      top: insights.smartRecommendations.isEmpty
-                          ? null
-                          : insights.smartRecommendations.first,
-                      recommendations: insights.recommendations,
+            // --- Movement 1: the instrument, then its console --------------
+            // V10: the forecast still opens the sheet - the page's
+            // forward-looking statement - but as an instrument whose own
+            // header carries the horizon readout, with the decision fused
+            // into a console band beneath it: the smart pick on one side,
+            // the ranked reasons on the other. Trajectory and decision
+            // share the first screen at every width.
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // The lede band's own 2px rule is this section's rule -
+                    // the numeral rides alone above the plate instead of
+                    // drawing a second one.
+                    _PlateHead(_zoneNo(1), ruled: false),
+                    _Card(
+                      child: ForecastFanChart(
+                        days: _trailing(rangeStats.dailySeries, 7),
+                        dailyGoalMinutes: widget.dailyGoalMinutes,
+                      ),
                     ),
-                  ),
-                ),
-              ),
-
-            // --- Backtest -----------------------------------------------
-            // The calibration's own held-out evidence for "your fit helps":
-            // default vs fitted penalties on the recent reviews the search
-            // never trained on. Null hides the card; a rejected fit shows
-            // the card's not-enough-data state instead of nothing.
-            if (widget.calibration != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                  child: BacktestCard(calibration: widget.calibration),
-                ),
-              ),
-
-            // --- Pattern ---------------------------------------------------
-            // The measurement the insights pass extracts from the same daily
-            // feed the charts below draw: the archetype the chosen history
-            // falls into, and the days that genuinely broke the reader's own
-            // baseline. A missing half hides rather than showing an empty
-            // frame; the whole card hides when both are empty.
-            if (insights != null &&
-                (insights.studyArchetype != null || windowAnomalies.isNotEmpty))
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                  child: _Card(
-                    child: StudyPatternSection(
-                      archetype: insights.studyArchetype,
-                      anomalies: windowAnomalies,
-                    ),
-                  ),
-                ),
-              ),
-
-            // --- Weekly report ---------------------------------------------
-            // The report's home: under the pattern card, one collapsible
-            // card, the week's total from the same source the numbers band
-            // prints.
-            if (weeklyReport != null && !weeklyReport.isEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                  child: _Card(
-                    child: WeeklyReportCard(report: weeklyReport),
-                  ),
-                ),
-              ),
-
-            // --- Rhythm ---------------------------------------------------
-            // The heatmap always shows the last 4 weeks from the 90-day
-            // activity feed, independent of the range - a 7-day window cannot
-            // fill a 4-week calendar, and scoping it would only blank cells.
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                child: _ChartPair(
-                  left: _Card(
-                    child: HourlyBarsChart(
-                      digests: widget.sessionDigests,
-                      hoursForPage: rangeStats.hourlyPages,
-                    ),
-                  ),
-                  right: _Card(
-                    child: ActivityHeatmap(days: widget.dailyActivity),
-                  ),
+                    // The smart engine's top pick answers "what now"; the
+                    // analytics recommendations answer "why", with the
+                    // numbers attached. Both were computed on every refresh;
+                    // only the first had a surface.
+                    if (insights != null &&
+                        (insights.smartRecommendations.isNotEmpty ||
+                            insights.recommendations.isNotEmpty)) ...[
+                      const SizedBox(height: 24),
+                      _Advice(
+                        top: insights.smartRecommendations.isEmpty
+                            ? null
+                            : insights.smartRecommendations.first,
+                        recommendations: insights.recommendations,
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
 
-            // --- Trend ----------------------------------------------------
+            // --- Movement 2: the instrument dock, then the deck -------------
+            // V10: the rhythm instruments lean further toward the hourly
+            // chart (7:5 - twenty-four columns need the wider track), each
+            // carrying its numeral on the plate; the interpretation moves
+            // out of the permanent margin lane into the annotation deck
+            // below - pattern and model trust side by side on open paper,
+            // divided by one hairline. A narrow window stacks the dock
+            // first, then the deck: charts before words, at every width.
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                child: _Card(
-                  child: ForecastFanChart(
-                    days: _trailing(rangeStats.dailySeries, 7),
-                    dailyGoalMinutes: widget.dailyGoalMinutes,
-                  ),
-                ),
-              ),
-            ),
-
-            // --- Allocation ----------------------------------------------
-            // Week and month day-charts, then the window total (which now
-            // carries the range pills), then the radar and table that answer
-            // "which lessons". Each card takes its own height so a 31-row month
-            // never leaves dead space beside it.
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                child: _Card(
-                  child: WeeklyBarsChart(
-                    dailyMinutes: rangeStats.thisWeek.dailyMinutes,
-                    comparison: rangeStats.thisWeek,
-                  ),
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                child: _Card(
-                  child: MonthlyBarsChart(
-                    dailyMinutes: rangeStats.thisMonth.dailyMinutes,
-                    comparison: rangeStats.thisMonth,
-                  ),
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                child: _NumbersBand(
-                  rangeStats: rangeStats,
-                  range: _range,
-                  onRangeChanged: _setRange,
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 160),
-                child: _ChartPair(
-                  // Both sides' content, stated to the pixel, under the
-                  // pair's own width and text scale, plus the card's chrome -
-                  // so the table can fill the same box instead of stopping
-                  // ~200px short, and neither side clips at large text.
-                  fixedHeightOf: radarSeconds <= 0
-                      ? null
-                      : (pairWidth) {
-                          final contentWidth = math.max(
-                            0.0,
-                            _Card.contentWidthOf(
-                              (pairWidth - _ChartPair._gap) / 2,
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 26),
+                    _ChartPair(
+                      flexes: (7, 5),
+                      minSideBySide: 640,
+                      left: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _PlateHead(_zoneNo(3), ruled: false, tight: true),
+                          _Card(
+                            child: HourlyBarsChart(
+                              digests: widget.sessionDigests,
+                              hoursForPage: rangeStats.hourlyPages,
                             ),
-                          );
-                          return _Card.verticalPadding +
-                              math.max(
-                                LessonRadarChart.contentHeightOf(
-                                  context,
-                                  maxWidth: contentWidth,
-                                  // The real total, so the header's width
-                                  // budget is the one the card will use.
-                                  lessons: radarLessons,
+                          ),
+                        ],
+                      ),
+                      // The heatmap always shows the last 4 weeks from the
+                      // 90-day activity feed, independent of the range - a
+                      // 7-day window cannot fill a 4-week calendar, and
+                      // scoping it would only blank cells.
+                      right: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _PlateHead(_zoneNo(4), ruled: false, tight: true),
+                          _Card(
+                            child: ActivityHeatmap(
+                              days: widget.dailyActivity,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // The annotation deck: the words that interpret the
+                    // instruments above, open on the paper.
+                    ..._buildDeck(
+                      insights: insights,
+                      windowAnomalies: windowAnomalies,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // --- Movement 3: the comparative frame --------------------------
+            // V10: one plate, two internal panels; the week's own report
+            // typesets as the week panel's caption - inside the frame it
+            // describes - instead of an intro stacked above the pair. The
+            // frame's 2px rule is the page's major division here. Each
+            // chart keeps its natural height; the row aligns at the top.
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _PlateHead(_zoneNo(7), major: true),
+                    _Card(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final hasReport =
+                              weeklyReport != null && !weeklyReport.isEmpty;
+                          final weekPanel = Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              WeeklyBarsChart(
+                                dailyMinutes: rangeStats.thisWeek.dailyMinutes,
+                                comparison: rangeStats.thisWeek,
+                              ),
+                              if (hasReport) ...[
+                                const SizedBox(height: 12),
+                                Divider(
+                                  height: 1,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .outlineVariant
+                                      .withValues(alpha: 0.5),
                                 ),
-                                _LessonTable.contentHeightOf(
-                                  context,
-                                  lessons: rangeStats.perLesson,
-                                  // The card below opens each row's detail
-                                  // sheet, so the chevron takes its width.
-                                  interactive: true,
-                                  maxWidth: contentWidth,
+                                WeeklyReportCard(report: weeklyReport),
+                              ],
+                            ],
+                          );
+                          final monthChart = MonthlyBarsChart(
+                            dailyMinutes: rangeStats.thisMonth.dailyMinutes,
+                            comparison: rangeStats.thisMonth,
+                          );
+                          if (constraints.maxWidth < 880) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                weekPanel,
+                                const SizedBox(height: 20),
+                                monthChart,
+                              ],
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 5, child: weekPanel),
+                              const SizedBox(width: 20),
+                              Expanded(flex: 7, child: monthChart),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // --- Movement 4: the ledger --------------------------------
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _PlateHead(_zoneNo(8)),
+                    _NumbersBand(
+                      rangeStats: rangeStats,
+                      range: _range,
+                      onRangeChanged: _setRange,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _PlateHead(_zoneNo(9), major: true),
+                    _ChartPair(
+                      // Both sides' content, stated to the pixel, under the
+                      // pair's own width and text scale, plus the card's chrome -
+                      // so the table can fill the same box instead of stopping
+                      // ~200px short, and neither side clips at large text.
+                      fixedHeightOf: radarSeconds <= 0
+                          ? null
+                          : (pairWidth) {
+                              final contentWidth = math.max(
+                                0.0,
+                                _Card.contentWidthOf(
+                                  (pairWidth - _ChartPair._gap) / 2,
                                 ),
                               );
-                        },
-                  left: _Card(
-                    key: const Key('stats-radar-card'),
-                    child: LessonRadarChart(lessons: radarLessons),
-                  ),
-                  right: _Card(
-                    key: const Key('stats-lessons-card'),
-                    child: _LessonTable(
-                      lessons: rangeStats.perLesson,
-                      onOpen: (lesson) => _openDetail(rangeStats, lesson),
+                              return _Card.verticalPadding +
+                                  math.max(
+                                    LessonRadarChart.contentHeightOf(
+                                      context,
+                                      maxWidth: contentWidth,
+                                      // The real total, so the header's width
+                                      // budget is the one the card will use.
+                                      lessons: radarLessons,
+                                    ),
+                                    _LessonTable.contentHeightOf(
+                                      context,
+                                      lessons: rangeStats.perLesson,
+                                      // The card below opens each row's detail
+                                      // sheet, so the chevron takes its width.
+                                      interactive: true,
+                                      maxWidth: contentWidth,
+                                    ),
+                                  );
+                            },
+                      left: _Card(
+                        key: const Key('stats-radar-card'),
+                        child: LessonRadarChart(lessons: radarLessons),
+                      ),
+                      right: _Card(
+                        key: const Key('stats-lessons-card'),
+                        child: _LessonTable(
+                          lessons: rangeStats.perLesson,
+                          onOpen: (lesson) => _openDetail(rangeStats, lesson),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -489,6 +556,105 @@ class _StatisticsTabState extends State<StatisticsTab>
         ),
       ),
     );
+  }
+
+  /// The annotation deck: the pattern and the model's trust - the words that
+  /// interpret the instruments above them - typeset open on the paper. Two
+  /// columns divided by one hairline on a wide window, stacked on a narrow
+  /// one. This replaces the permanent margin lane: nothing here reserves
+  /// width, so a short section starves nothing beside it.
+  List<Widget> _buildDeck({
+    required AnalyticsInsights? insights,
+    required List<StudyAnomaly> windowAnomalies,
+  }) {
+    final sections = <Widget>[];
+
+    // --- ۰۵ · the pattern -------------------------------------------------
+    // The archetype the chosen history falls into, and the days that
+    // genuinely broke the reader's own baseline. A missing half hides rather
+    // than showing an empty frame.
+    if (insights != null &&
+        (insights.studyArchetype != null || windowAnomalies.isNotEmpty)) {
+      sections.add(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _PlateHead(_zoneNo(5)),
+            StudyPatternSection(
+              archetype: insights.studyArchetype,
+              anomalies: windowAnomalies,
+            ),
+          ],
+        ),
+      );
+    }
+
+    // --- ۰۶ · the model's trust --------------------------------------------
+    // The calibration's own held-out evidence. Null hides it; a rejected fit
+    // shows the card's not-enough-data state instead of nothing.
+    if (widget.calibration != null) {
+      sections.add(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _PlateHead(_zoneNo(6)),
+            BacktestCard(calibration: widget.calibration),
+          ],
+        ),
+      );
+    }
+
+    if (sections.isEmpty) return const <Widget>[];
+    if (sections.length == 1) {
+      // A lone section keeps the reading measure instead of stretching a
+      // line of 12px text across the whole row.
+      return [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: sections.single,
+          ),
+        ),
+      ];
+    }
+    return [
+      LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 720) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                sections[0],
+                const SizedBox(height: 24),
+                sections[1],
+              ],
+            );
+          }
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: sections[0]),
+                VerticalDivider(
+                  width: 48,
+                  indent: 4,
+                  endIndent: 4,
+                  color: Theme.of(context)
+                      .colorScheme
+                      .outlineVariant
+                      .withValues(alpha: 0.5),
+                ),
+                Expanded(child: sections[1]),
+              ],
+            ),
+          );
+        },
+      ),
+    ];
   }
 
   /// The fan reads a trailing week regardless of the page window: a
@@ -574,16 +740,19 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// The advice the analytics pass computes, finally shown: the smart engine's
-/// top pick ("what now") with the reason behind it, and the rest of the
-/// lesson recommendations under it ("which lessons need attention, and why").
+/// The advice console: the smart engine's top pick ("what now") with the
+/// reason behind it on one side, and the rest of the lesson recommendations
+/// ("which lessons need attention, and why") on the other - one band between
+/// hairlines, so the decision reads as part of the instrument above it
+/// rather than a card after it. On a narrow window the band stacks: pick,
+/// then the ranked reasons.
 ///
 /// The two engines overlap by design - the smart recommender ranks the
 /// analytics recommendations among its own signals - so each lesson is shown
 /// once: the top pick's lesson carries the analytics sentence when one exists
 /// (it is the quantified one: how many days since the last review, what share
 /// of this week's attention the lesson got), and the remaining analytics
-/// recommendations follow underneath. Nothing computed is dropped, and
+/// recommendations follow on the other side. Nothing computed is dropped, and
 /// nothing is said twice.
 class _Advice extends StatelessWidget {
   const _Advice({this.top, required this.recommendations});
@@ -610,6 +779,7 @@ class _Advice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final head = top;
     final headLessonId = head?.lesson.lessonId;
     final headReason = _messageFor(headLessonId) ?? head?.explanation;
@@ -618,19 +788,28 @@ class _Advice extends StatelessWidget {
         if (recommendation.lessonId != headLessonId) recommendation,
     ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final pickColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              _zoneNo(2),
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1,
+                color: ChartColors.amber,
+              ),
+            ),
+            const SizedBox(width: 10),
             Container(
               width: 30,
               height: 30,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: ChartColors.interactive.withValues(alpha: 0.20),
+                color: ChartColors.interactive.withValues(alpha: 0.2),
               ),
               child: Icon(
                 head == null
@@ -642,50 +821,106 @@ class _Advice extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    head == null ? 'پیشنهادهای مرور' : 'بعدی بخوان',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  if (head != null) ...[
-                    Text(
-                      head.lesson.name,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      headReason ?? '',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ],
+              child: Text(
+                head == null ? 'پیشنهادهای مرور' : 'بعدی بخوان',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ],
         ),
-        if (rest.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Divider(
-            height: 1,
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-          ),
+        if (head != null) ...[
           const SizedBox(height: 8),
-          for (var i = 0; i < rest.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
-            _AdviceRow(recommendation: rest[i]),
-          ],
+          Text(
+            head.lesson.name,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              height: 1.25,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            headReason ?? '',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
         ],
       ],
+    );
+
+    Widget recsBlock(List<LessonRecommendation> rows) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              _AdviceRow(recommendation: rows[i]),
+            ],
+          ],
+        );
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
+          bottom: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.5),
+          ),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 720) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                pickColumn,
+                if (rest.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Divider(
+                    height: 1,
+                    color: colors.outlineVariant.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(height: 10),
+                  recsBlock(rest),
+                ],
+              ],
+            );
+          }
+          final half = (rest.length + 1) ~/ 2;
+          final recsSide = rest.length < 2
+              ? recsBlock(rest)
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: recsBlock(rest.sublist(0, half))),
+                    const SizedBox(width: 24),
+                    Expanded(child: recsBlock(rest.sublist(half))),
+                  ],
+                );
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(width: 300, child: pickColumn),
+                const SizedBox(width: 24),
+                Container(
+                  width: 1,
+                  color: colors.outlineVariant.withValues(alpha: 0.5),
+                ),
+                const SizedBox(width: 24),
+                Expanded(child: recsSide),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -745,6 +980,8 @@ class _ChartPair extends StatelessWidget {
     required this.left,
     required this.right,
     this.fixedHeightOf,
+    this.flexes = const (1, 1),
+    this.minSideBySide = _defaultSideBySide,
   });
 
   final Widget left;
@@ -757,10 +994,17 @@ class _ChartPair extends StatelessWidget {
   /// have to measure their text against the width they will really get.
   final double Function(double maxWidth)? fixedHeightOf;
 
-  /// Below this the two charts stop fitting side by side and reading as a pair.
-  /// 880 is roughly 700px of content after the 300px sidebar - below that a
-  /// chart is narrower than a chart should be and the pair stacks.
-  static const _sideBySide = 880;
+  /// The two sides' flex shares. The comparative spread gives the month the
+  /// wider track (5:7) and the rhythm pair leans toward the hourly chart's
+  /// twenty-four columns (6:5) - a pair is not always an even split.
+  final (int, int) flexes;
+
+  /// Below this pair width the two charts stop fitting side by side and
+  /// reading as a pair. The default is tuned for even splits of a full
+  /// content row; a leaning pair (the rhythm pair, whose narrow side must
+  /// still hold a 7-column calendar) sits closer together.
+  static const _defaultSideBySide = 880.0;
+  final double minSideBySide;
 
   // 20, not 16: the page's own spec makes negative space active, and paired
   // cards need the gap to read as a pair rather than one split card.
@@ -774,7 +1018,7 @@ class _ChartPair extends StatelessWidget {
     // have stacked.
     return LayoutBuilder(
       builder: (context, constraints) {
-        final sideBySide = constraints.maxWidth >= _sideBySide;
+        final sideBySide = constraints.maxWidth >= minSideBySide;
         if (!sideBySide) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -788,9 +1032,9 @@ class _ChartPair extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: left),
+                Expanded(flex: flexes.$1, child: left),
                 const SizedBox(width: _gap),
-                Expanded(child: right),
+                Expanded(flex: flexes.$2, child: right),
               ],
             ),
           );
@@ -801,12 +1045,73 @@ class _ChartPair extends StatelessWidget {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: left),
+            Expanded(flex: flexes.$1, child: left),
             const SizedBox(width: _gap),
-            Expanded(child: right),
+            Expanded(flex: flexes.$2, child: right),
           ],
         );
       },
+    );
+  }
+}
+
+/// The instrument head: the amber numeral fused with the section rule - the
+/// numbering the page reads by, without ever printing a second title above a
+/// chart's own. [ruled] false leaves the numeral alone: the plate's own ink
+/// rule then carries the section (and under the lede band, the band's rule
+/// already does). [tight] pulls the numeral onto its plate for the paired
+/// instruments; [major] opens a movement with the 2px ink rule the lede band
+/// carries.
+class _PlateHead extends StatelessWidget {
+  const _PlateHead(
+    this.number, {
+    this.ruled = true,
+    this.major = false,
+    this.tight = false,
+  });
+
+  final String number;
+
+  /// Major transitions (the comparative frame, the annex) open with the
+  /// 2px ink rule and the widest gap, so the page's big divisions read at
+  /// a glance.
+  final bool major;
+
+  final bool ruled;
+
+  final bool tight;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      // Not const on purpose: the insets follow the head's mode.
+      padding: EdgeInsets.only(
+        top: major ? 40 : (tight ? 6 : 24),
+        bottom: tight ? 6 : 8,
+      ),
+      child: Row(
+        children: [
+          Text(
+            number,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1,
+              color: ChartColors.amber,
+            ),
+          ),
+          if (ruled) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                height: major ? 2 : 1,
+                color: major ? colors.onSurface : colors.outlineVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -828,6 +1133,10 @@ double _textBlockHeight(
   )..layout(maxWidth: maxWidth);
   return painter.height;
 }
+
+/// The two-digit Persian zone number: 1 → «۰۱». The marks are typeset
+/// ornament, numbered in reading order down the page.
+String _zoneNo(int number) => faNum(number).padLeft(2, '۰');
 
 /// The height of one flexed cell row: each cell is measured at its flex
 /// share of [maxWidth], and the row is as tall as its tallest cell.

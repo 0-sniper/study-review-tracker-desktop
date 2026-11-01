@@ -9,17 +9,19 @@ import '../../services/burnout_predictor.dart';
 import '../../theme/app_theme.dart';
 import 'stats_type.dart';
 
-/// The page's single sticky control bar: the window selector and the three
-/// facts that describe "right now".
+/// The page's single sticky control bar, and the sheet's opening statement:
+/// today's studied minutes set as the band's own numeral, the one sentence
+/// that carries the day's facts, and the readings nothing else on the page
+/// says (the streak record, the study status).
 ///
 /// The HUD and the range selector used to be two stacked strips that ate
-/// ~260px of chrome above the first band, together with the per-band window
-/// caption repeating what the selector already said. They are one row now.
+/// ~260px of chrome above the first band. They are one row now, and the row
+/// opens like a masthead: the numeral is the sentence's own today figure, so
+/// today's facts keep exactly one home while the first viewport gains its
+/// focal point.
 ///
-/// It carries only what nothing else on the page says: today's progress, the
-/// streak record, and the study status. The peak hour and the
-/// risk count used to appear here *and* as tiles in the numbers band - the
-/// tiles are gone, so each fact has exactly one home.
+/// The peak hour and the risk count used to appear here *and* as tiles in the
+/// numbers band - the tiles are gone, so each fact has exactly one home.
 class HudBar extends StatelessWidget {
   const HudBar({
     super.key,
@@ -52,36 +54,53 @@ class HudBar extends StatelessWidget {
 
   int get _studiedSeconds => today.totalSeconds;
 
-  /// Facts give up their labels below this width rather than overflowing: the
-  /// range selector is the control that must survive.
+  /// Facts give up their seats below this content width rather than
+  /// overflowing: the range selector is the control that must survive.
+  ///
+  /// Measured against the row's inner width - the bar spans its sliver edge
+  /// to edge, so the sliver says nothing about the room the row really has
+  /// after its own 24px side padding.
   static const _factsFitWidth = 900.0;
 
-  /// The bar's height at 1.0 text - the floor, and the exact height the page
-  /// pinned before text scaling existed.
-  ///
-  /// The row's height is set by its tallest child, and that is the two-line
-  /// `_Fact` (value over label, ~36px) - not the range pills, which were never
-  /// the tallest thing here. 52 is that 36 plus 7px of padding either side and
-  /// the 1px bottom border. The bar is 4px slimmer than the 56 it was when the
-  /// pills were still in it, and no thinner: the pills were not what made it
-  /// tall.
-  static const double height = 52;
+  /// The bar's own horizontal padding; the difference between the sliver
+  /// width the [LayoutBuilder] sees and the width the row lives in.
+  static const _horizontalPadding = 24.0;
 
-  /// The bar's height at the current text scale: the fact's two lines from
-  /// the theme's own styles plus the same chrome [height] accounts for. The
-  /// page pins its sliver with this, so a doubled scaler gets a taller bar
-  /// instead of a clipped fact.
+  /// The lede numeral's size - today's minutes as the band opens with them.
+  static const double _numeralSize = 38;
+
+  /// The band's height at 1.0 text - the floor.
+  ///
+  /// The row's tallest child at 1.0 is the lede numeral (38px line) over the
+  /// 7px padding either side and the 2px section rule it closes with. The
+  /// band grew from the 52 it had as a bare fact strip: the numeral is what
+  /// makes the sheet open like a masthead instead of a toolbar.
+  static const double height = 68;
+
+  /// The band's height at the current text scale: the numeral line and the
+  /// fact's two lines, from the theme's own styles plus the same chrome
+  /// [height] accounts for. The page pins its sliver with this, so a doubled
+  /// scaler gets a taller band instead of a clipped one.
   static double heightFor(BuildContext context) {
     final theme = Theme.of(context);
     final scaler = MediaQuery.textScalerOf(context);
+    final numeral = _lineHeight(_numeralStyle(theme), '۳', scaler);
     final value = _lineHeight(
       theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
       'م',
       scaler,
     );
     final label = _lineHeight(theme.textTheme.labelSmall, 'م', scaler);
-    return math.max(height, value + label + 16);
+    return math.max(height, math.max(numeral + 16, value + label + 16));
   }
+
+  static TextStyle _numeralStyle(ThemeData theme) =>
+      (theme.textTheme.headlineSmall ?? const TextStyle()).copyWith(
+        fontSize: _numeralSize,
+        fontWeight: FontWeight.w800,
+        height: 1.05,
+        color: theme.colorScheme.onSurface,
+      );
 
   static double _lineHeight(TextStyle? style, String text, TextScaler scaler) {
     final painter = TextPainter(
@@ -110,7 +129,8 @@ class HudBar extends StatelessWidget {
       // how much room this row actually has.
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final showFacts = constraints.maxWidth >= _factsFitWidth;
+          final showFacts =
+              constraints.maxWidth - 2 * _horizontalPadding >= _factsFitWidth;
           // Below that width a warning still gets the row - it gives up its
           // label and the streak fact gives up its seat - because a burnout
           // warning that only exists on a wide window is not a warning. The
@@ -130,7 +150,12 @@ class HudBar extends StatelessWidget {
             // every plate below carries across its top - so the control bar
             // reads as the sheet's masthead line.
             height: heightFor(context),
-            padding: const EdgeInsets.fromLTRB(24, 7, 24, 7),
+            padding: const EdgeInsets.fromLTRB(
+              _horizontalPadding,
+              7,
+              _horizontalPadding,
+              7,
+            ),
             decoration: BoxDecoration(
               color: colors.surface,
               border: Border(
@@ -139,17 +164,62 @@ class HudBar extends StatelessWidget {
             ),
             child: Row(
               children: [
-                // The pills live in the window-total card now, so the bar opens
-                // with the active window as text: the reader can always see
+                // The lede: today's studied minutes at masthead size. It is
+                // the same figure the sentence below carries - one fact, one
+                // home, set at the size the sheet opens with.
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Text(
+                      faNum(studied ~/ 60),
+                      style: _numeralStyle(theme),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'دقیقهٔ امروز',
+                          style: StatsType.micro(context, muted: true),
+                        ),
+                        Text(
+                          'از هدف ${faNum(goalMinutes)}',
+                          style: StatsType.micro(context, muted: true),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 14),
+                // The hairline that separates the lede from the readings.
+                Container(
+                  width: 1,
+                  height: 30,
+                  color: colors.outlineVariant,
+                ),
+                const SizedBox(width: 14),
+                // The pills live in the window-total card now, so the band
+                // keeps the active window as text: the reader can always see
                 // which scope they are looking at, and the control itself sits
-                // with the number it re-scopes.
-                Text(
-                  'بازه: ${range.label}',
-                  style: StatsType.micro(context, muted: true),
+                // with the number it re-scopes. Under width pressure the
+                // flexibles yield in reading importance - the warning first,
+                // then the sentence, then this caption - so at the widths
+                // where everything fits (every wide desktop) nothing is cut.
+                Flexible(
+                  fit: FlexFit.loose,
+                  child: Text(
+                    'بازه: ${range.label}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: StatsType.micro(context, muted: true),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Flexible(
                   fit: FlexFit.loose,
+                  flex: 2,
                   child: Text(
                     // One sentence with the facts in it, not two facts joined
                     // by a dot: «۲ مرور، ۶۲ از ۲۵۰ دقیقهٔ امروز».
@@ -203,8 +273,11 @@ class HudBar extends StatelessWidget {
                     ),
                 ] else if (compactStatus != null) ...[
                   const SizedBox(width: 8),
+                  // The widest share: a burnout warning that only exists on a
+                  // wide window is not a warning, so on the narrow bar it
+                  // outbids the sentence and the caption for the room there is.
                   Flexible(
-                    flex: 5,
+                    flex: 6,
                     child: _Fact(
                       icon: compactStatus.icon,
                       accent: compactStatus.accent,

@@ -1801,7 +1801,14 @@ void main() {
     ) async {
       // The default fixtures give the week 500 minutes over a Wednesday:
       // five days elapsed, so the daily average is 100 of a 250 goal.
+      // V9 opens movement 3 with the report, below the first frame's
+      // horizon - scroll it into view before asserting, like a reader would.
       await pumpTab(tester);
+      await tester.scrollUntilVisible(
+        find.textContaining('گزارش هفته'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
 
       expect(find.textContaining('گزارش هفته'), findsOneWidget);
       expect(find.textContaining('جمع هفته: ۵۰۰ دقیقه'), findsOneWidget);
@@ -1836,6 +1843,11 @@ void main() {
         explanation: 'زیست‌شناسی رسیده است؛ پیش از شام مرورش کنید',
       );
       await pumpTab(tester, insightData: insightsWith(smart: [smart]));
+      await tester.scrollUntilVisible(
+        find.textContaining('عمل پیشنهادی'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
 
       expect(find.textContaining('عمل پیشنهادی'), findsOneWidget);
       // The same explanation also rides the head of the advice card -
