@@ -180,24 +180,34 @@ class StatTile extends StatelessWidget {
     }
 
     final tile = Container(
+      // The same plate every chart on the page wears: ink rule on top,
+      // hairline body. A standalone tile is a plate, not a floating chip.
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        // Same hairline every card on the page wears: wherever a tile renders
-        // standalone, it must read as the same surface treatment.
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.45),
+          color: colors.outlineVariant.withValues(alpha: 0.6),
         ),
       ),
       clipBehavior: Clip.antiAlias,
-      child: body,
+      child: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Container(height: 2, color: colors.onSurface),
+          ),
+          body,
+        ],
+      ),
     );
 
     if (onTap == null) return tile;
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(6),
         onTap: onTap,
         child: tile,
       ),

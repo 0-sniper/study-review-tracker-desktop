@@ -19,6 +19,7 @@ import '../../services/stats_range_service.dart';
 import '../../theme/app_theme.dart';
 import '../activity_heatmap.dart';
 import '../common/async_state_view.dart';
+import '../common/editorial_plate.dart';
 import '../common/stat_sparkline.dart';
 import '../forecast_fan_chart.dart';
 import '../hourly_bars_chart.dart';
@@ -544,54 +545,32 @@ class _HudDelegate extends SliverPersistentHeaderDelegate {
       oldDelegate.height != height || oldDelegate.child != child;
 }
 
-/// A chart in one card. The chart owns its own title - every chart here
+/// A chart on one plate. The chart owns its own title - every chart here
 /// already prints one, and a second header above it is what made the cards
 /// read as "title, then title".
+///
+/// The plate is the shared [EditorialPlate]: flat surface, hairline body,
+/// and the ink section rule across the top. Its geometry lives there in one
+/// place, because the paired heights below are measured from it.
 class _Card extends StatelessWidget {
   const _Card({super.key, required this.child});
 
-  /// The card's own vertical chrome, shared with the height a paired card is
-  /// given: two places measuring the same padding is how they drift apart.
-  /// The hairline border sits inside the box as well, so it counts here too -
-  /// leaving it out handed each card 2px less than its content was measured
-  /// for.
-  static const double _padTop = 12;
-  static const double _padBottom = 14;
-  static const double _padSide = 14;
-  static const double _borderWidth = 1;
-  static const double verticalPadding = _padTop + _padBottom + 2 * _borderWidth;
+  /// The plate's own vertical chrome, shared with the height a paired plate
+  /// is given: two places measuring the same padding is how they drift
+  /// apart. Stated once in [EditorialPlate]; re-exported here so the pair's
+  /// arithmetic keeps one name.
+  static const double verticalPadding = EditorialPlate.verticalPadding;
 
-  /// The width this card's child really gets: the padding and the hairline
-  /// border are both inside the card's box, so a measurement that subtracts
-  /// only [_padSide] wraps words 2px later than the layout does.
+  /// The width this plate's child really gets - delegated to the one owner
+  /// of the geometry.
   static double contentWidthOf(double cardWidth) =>
-      cardWidth - 2 * (_padSide + _borderWidth);
+      EditorialPlate.contentWidthOf(cardWidth);
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        // A hairline, not a rule: every card on the page wears this same
-        // border, so it reads as one surface treatment rather than seven
-        // competing frames.
-        border: Border.all(
-          width: _borderWidth,
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      padding:
-          const EdgeInsets.fromLTRB(_padSide, _padTop, _padSide, _padBottom),
-      // No Flexible or Expanded here: the card lives in a sliver, so the
-      // height is unbounded and a flex child would throw. Every child that
-      // scrolls declares its own height.
-      child: child,
-    );
+    return EditorialPlate(child: child);
   }
 }
 

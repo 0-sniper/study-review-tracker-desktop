@@ -206,24 +206,19 @@ class _WeekSlot extends StatelessWidget {
             decoration: BoxDecoration(
               color: base.withValues(alpha: 0.22),
               borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(2),
+                top: Radius.circular(1),
               ),
             ),
           )
         : Container(
             height: height,
             width: barWidth,
+            // Solid ink, no gradient wash: the observatory's bars print in
+            // one flat tone so the lengths, not the fills, carry the story.
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  base.withValues(alpha: strength),
-                  base.withValues(alpha: strength * 0.62),
-                ],
-              ),
+              color: base.withValues(alpha: strength),
               borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(4),
+                top: Radius.circular(1),
               ),
             ),
           );

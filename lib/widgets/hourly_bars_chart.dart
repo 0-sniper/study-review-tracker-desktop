@@ -8,6 +8,7 @@ import '../models/session_digest.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
 import 'common/chart_chip.dart';
+import 'stats/stats_type.dart';
 
 /// Pure hourly bucketing over [SessionDigest]s, whose [startedAt] is
 /// already local time. A session crossing an hour boundary is split across
@@ -181,11 +182,11 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('ساعات مطالعه در روز', style: theme.textTheme.titleMedium),
+            Text('ساعات مطالعه در روز', style: StatsType.chartTitle(context)),
             const SizedBox(height: 2),
             Text(
               'هر میله یک ساعت از شبانه‌روز $kMiddleDot خط چین، میانگین',
-              style: theme.textTheme.bodySmall,
+              style: StatsType.micro(context),
             ),
             const SizedBox(height: 12),
             // Page chips: the touch/keyboard path (a drag alone would
@@ -560,9 +561,11 @@ class _HourBar extends StatelessWidget {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 150),
               height: lifted,
+              // One flat teal column, squared at the top like the week and
+              // month bars - the whole plot prints in the same voice.
               decoration: BoxDecoration(
                 color: color,
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(1),
               ),
             ),
           ),

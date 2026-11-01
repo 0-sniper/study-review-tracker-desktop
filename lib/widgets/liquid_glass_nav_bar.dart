@@ -1,11 +1,12 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
 import 'nav_pill.dart';
 
-/// A single, compact frosted navigation surface. The lesson action belongs in
-/// the same visual group as the tabs instead of floating as an unrelated orb.
+/// The narrow-window navigation: one solid plate, not a frosted orb. The
+/// lesson action belongs in the same visual group as the tabs instead of
+/// floating as an unrelated button. The active section is a solid ink block,
+/// matching the desktop navigation's language.
 class LiquidGlassNavBar extends StatelessWidget {
   const LiquidGlassNavBar({
     super.key,
@@ -28,7 +29,19 @@ class LiquidGlassNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    return _GlassPill(
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outlineVariant),
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: 0.10),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
       child: Padding(
         padding: const EdgeInsets.all(6),
         child: Row(
@@ -77,12 +90,11 @@ class _NavTabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final color =
-        selected ? colors.onPrimaryContainer : colors.onSurfaceVariant;
+    final color = selected ? colors.onPrimary : colors.onSurfaceVariant;
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
       child: PillSemantics(
         selected: selected,
         child: AnimatedContainer(
@@ -90,8 +102,8 @@ class _NavTabButton extends StatelessWidget {
           curve: Curves.easeOut,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            color: selected ? colors.primaryContainer : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            color: selected ? colors.primary : Colors.transparent,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -102,7 +114,7 @@ class _NavTabButton extends StatelessWidget {
                 label,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: color,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
                 ),
               ),
             ],
@@ -145,13 +157,13 @@ class _NavActionButton extends StatelessWidget {
         opacity: enabled ? 1 : 0.42,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           child: PillSemantics(
             selected: false,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
                 color: colors.secondaryContainer.withValues(alpha: 0.72),
               ),
               child: Column(
@@ -170,50 +182,6 @@ class _NavActionButton extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GlassPill extends StatelessWidget {
-  const _GlassPill({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: BackdropFilter(
-        // sigma 18 blurs a much smaller kernel than 24 (cost grows with the
-        // radius) while the slightly more opaque fill keeps the same frosted
-        // look. The RepaintBoundary-style ClipRRect above already confines
-        // the blur to the pill instead of the whole screen.
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            color: theme.colorScheme.surface.withValues(
-              alpha: isDark ? 0.62 : 0.84,
-            ),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.12)
-                  : Colors.white.withValues(alpha: 0.75),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.1),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: child,
         ),
       ),
     );

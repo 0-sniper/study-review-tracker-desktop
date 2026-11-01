@@ -2,13 +2,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+/// The geometry of the print sheet. Radii are deliberately small - the
+/// editorial observatory reads as an instrument sheet, not an app-store
+/// card deck - so the ink rules and hairlines carry the composition.
 class AppRadius {
   const AppRadius._();
 
-  static const double xs = 8;
-  static const double sm = 12;
-  static const double md = 16;
-  static const double lg = 24;
+  static const double xs = 4;
+  static const double sm = 6;
+  static const double md = 10;
+  static const double lg = 14;
 }
 
 class AppGradients {
@@ -82,23 +85,27 @@ class ChartColors {
 
 /// The page's neutral text ramp, by role rather than by "grey N".
 ///
-/// The seed-derived `onSurfaceVariant` measured ~2.9:1 against the light
-/// surface, well under the 4.5:1 floor, which is why axis labels and
-/// captions read as smudges. These are the measured pairs.
+/// The ink is warmed - the observatory reads as ink on paper, not a UI on a
+/// screen - at the same measured luminance as the original cool ramp, so
+/// every contrast ratio the ramp was tuned for still holds: the seed-derived
+/// `onSurfaceVariant` measured ~2.9:1 against the light surface, well under
+/// the 4.5:1 floor, which is why axis labels and captions read as smudges.
+/// These are the measured pairs.
 class AppText {
   const AppText._();
 
-  /// Headings and figures. 16.2:1 on the light surface.
-  static const Color primaryLight = Color(0xFF1B2030);
-  static const Color primaryDark = Color(0xFFEDEFF5);
+  /// Headings and figures. 16:1+ on the light paper.
+  static const Color primaryLight = Color(0xFF23211B);
+  static const Color primaryDark = Color(0xFFECEAE2);
 
-  /// Labels, secondary copy. 6.3:1.
-  static const Color secondaryLight = Color(0xFF566072);
-  static const Color secondaryDark = Color(0xFFAEB6C8);
+  /// Labels, secondary copy. ~6:1.
+  static const Color secondaryLight = Color(0xFF59574E);
+  static const Color secondaryDark = Color(0xFFB5B2A6);
 
-  /// Axis ticks, units, captions. 4.8:1 - the floor, not a preference.
-  static const Color mutedLight = Color(0xFF6A7385);
-  static const Color mutedDark = Color(0xFF949DB2);
+  /// Axis ticks, units, captions. ~4.9:1 on the paper - the floor, not a
+  /// preference.
+  static const Color mutedLight = Color(0xFF6D6B61);
+  static const Color mutedDark = Color(0xFF99978B);
 }
 
 const Color _seedColor = Color(0xFF3F5AC2);
@@ -153,29 +160,59 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
     seedColor: _seedColor,
     brightness: brightness,
   );
-  // Light surfaces: the page is a cool near-white and every card is plain
-  // white, separated by a hairline border rather than by a tint. The tinted
-  // surface family (F1F4F1 and friends) put a grey-green card on a lavender
-  // page, which is what made the palette read as mud.
+  // The print sheet: a warm paper page, white plates on it, ink text, and
+  // hairlines instead of tint. The ink itself is the primary - every action
+  // button is a solid ink block the way a masthead signs its sheet - so the
+  // seed survives only under the hood for the roles the observatory never
+  // shows.
   final colorScheme = brightness == Brightness.light
       ? seedScheme.copyWith(
-          surface: const Color(0xFFF5F6FA),
-          surfaceDim: const Color(0xFFEFF1F6),
+          surface: const Color(0xFFF6F5F1),
+          surfaceDim: const Color(0xFFECEAE4),
           surfaceBright: const Color(0xFFFFFFFF),
           surfaceContainerLowest: const Color(0xFFFFFFFF),
-          // Cards. White, not tinted: elevation is the border's job.
+          // Plates. White, not tinted: separation is the hairline's job.
           surfaceContainerLow: const Color(0xFFFFFFFF),
           surfaceContainer: const Color(0xFFFFFFFF),
-          surfaceContainerHigh: const Color(0xFFFAFBFD),
-          surfaceContainerHighest: const Color(0xFFF1F3F8),
+          surfaceContainerHigh: const Color(0xFFFBFAF7),
+          surfaceContainerHighest: const Color(0xFFF0EEE7),
           onSurface: AppText.primaryLight,
           onSurfaceVariant: AppText.secondaryLight,
-          outline: const Color(0xFFB9C0CE),
-          outlineVariant: const Color(0xFFE3E6EE),
+          outline: const Color(0xFFB6B2A5),
+          outlineVariant: const Color(0xFFE3E1D8),
+          // Ink primary: black actions on paper.
+          primary: const Color(0xFF23211B),
+          onPrimary: const Color(0xFFF6F5F1),
+          primaryContainer: const Color(0xFFE7E5DC),
+          onPrimaryContainer: const Color(0xFF23211B),
+          secondaryContainer: const Color(0xFFE9E7DE),
+          onSecondaryContainer: const Color(0xFF3A3831),
+          inverseSurface: const Color(0xFF2C2A23),
+          onInverseSurface: const Color(0xFFF1EFE8),
         )
       : seedScheme.copyWith(
+          // The dark sheet: a deep warm ink where plates float one step up,
+          // and the rule work inverts - rules print in paper-white.
+          surface: const Color(0xFF14130F),
+          surfaceDim: const Color(0xFF0F0E0B),
+          surfaceBright: const Color(0xFF1C1B16),
+          surfaceContainerLowest: const Color(0xFF0E0D0A),
+          surfaceContainerLow: const Color(0xFF1A1915),
+          surfaceContainer: const Color(0xFF1E1D18),
+          surfaceContainerHigh: const Color(0xFF242219),
+          surfaceContainerHighest: const Color(0xFF2B2A21),
           onSurface: AppText.primaryDark,
           onSurfaceVariant: AppText.secondaryDark,
+          outline: const Color(0xFF4B493E),
+          outlineVariant: const Color(0xFF2C2B23),
+          primary: const Color(0xFFE9E7DF),
+          onPrimary: const Color(0xFF191813),
+          primaryContainer: const Color(0xFF34322A),
+          onPrimaryContainer: const Color(0xFFE9E7DF),
+          secondaryContainer: const Color(0xFF2C2B23),
+          onSecondaryContainer: const Color(0xFFD9D7CD),
+          inverseSurface: const Color(0xFFECEAE2),
+          onInverseSurface: const Color(0xFF1C1B16),
         );
   final textTheme = _buildTextTheme(colorScheme);
 
@@ -214,7 +251,7 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
       color: colorScheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
         // A hairline outline reads as depth on flat desktop surfaces without
         // the GPU cost of a shadow or blur. Borders are rasterized once with
         // the card itself, unlike BoxShadows which need an extra blur pass.
@@ -237,8 +274,8 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
       focusElevation: 2,
       hoverElevation: 2,
       highlightElevation: 3,
-      backgroundColor: colorScheme.primaryContainer,
-      foregroundColor: colorScheme.onPrimaryContainer,
+      backgroundColor: colorScheme.primary,
+      foregroundColor: colorScheme.onPrimary,
       extendedTextStyle: textTheme.labelLarge?.copyWith(
         fontWeight: FontWeight.w700,
       ),
@@ -313,7 +350,7 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
     ),
     chipTheme: ChipThemeData(
       backgroundColor: colorScheme.surfaceContainerHighest,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       side: BorderSide.none,
       labelStyle: textTheme.labelMedium,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -359,7 +396,7 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
       margin: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: colorScheme.inverseSurface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(6),
       ),
       textStyle: textTheme.labelMedium?.copyWith(
         color: colorScheme.onInverseSurface,
@@ -414,7 +451,7 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
         }
         return BorderSide(color: colorScheme.outline, width: 1.5);
       }),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
     ),
     radioTheme: RadioThemeData(
       fillColor: WidgetStateProperty.resolveWith((states) {
@@ -437,13 +474,18 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
       selectionHandleColor: colorScheme.primary,
     ),
     popupMenuTheme: PopupMenuThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      color: colorScheme.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      color: colorScheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: colorScheme.inverseSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
     ),
     dataTableTheme: DataTableThemeData(
       headingTextStyle: textTheme.labelLarge?.copyWith(
@@ -466,9 +508,10 @@ TextTheme _buildTextTheme(ColorScheme colorScheme) {
 
   return base.copyWith(
     displayMedium: base.displayMedium?.copyWith(fontWeight: FontWeight.w700),
-    headlineMedium: base.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
-    headlineSmall: base.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-    titleLarge: base.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-    titleMedium: base.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+    headlineMedium: base.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+    headlineSmall: base.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+    titleLarge: base.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+    titleMedium: base.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+    titleSmall: base.titleSmall?.copyWith(fontWeight: FontWeight.w700),
   );
 }

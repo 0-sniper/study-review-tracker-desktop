@@ -282,7 +282,7 @@ class _WeekRow extends StatelessWidget {
   }
 }
 
-class _DayCell extends StatefulWidget {
+class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.day,
     required this.busiest,
@@ -300,42 +300,16 @@ class _DayCell extends StatefulWidget {
   final String? monthTag;
   final ValueChanged<DateTime>? onTap;
 
-  @override
-  State<_DayCell> createState() => _DayCellState();
-}
-
-class _DayCellState extends State<_DayCell> {
-  bool _hovered = false;
-
-  /// Five steps over the busiest day in the window, so a typical week
-  /// spreads across the scale instead of collapsing onto its darkest step.
-  ///
-  /// The cut points sit low. With the old 0.18 / 0.42 / 0.68 an ordinary week
-  /// piled most of its days onto steps 1 and 2 - the two palest ones - which
-  /// is what made the whole grid look like a flat wash.
-  static const _thresholds = [0.0, 0.10, 0.30, 0.58];
-
-  /// This day's time as a fraction of the busiest day in the window, 0..1.
-  ///
-  /// [busiest] is in **seconds** and [DailyActivity.totalSeconds] is too, so
-  /// both sides of the division stay in seconds. This used to convert the day
-  /// to minutes and then divide by a seconds-valued busiest, which made every
-  /// share 1/60th of its true size - every cell pinned to the lowest step and
-  /// a whole study week rendered as an empty grid.
-  double get _share {
-    if (widget.busiest <= 0) return 0;
-    return (widget.day?.totalSeconds ?? 0) / widget.busiest;
-  }
-
   /// Which of the five steps this day sits on. 0 is "no study", so a day with
   /// any minutes always gets at least step 1 and can never be mistaken for an
   /// untouched one.
-  int get _step {
-    if ((widget.day?.totalSeconds ?? 0) <= 0) return 0;
-    final share = _share;
+  int _stepOf() {
+    if ((day?.totalSeconds ?? 0) <= 0) return 0;
+    final share = busiest <= 0 ? 0.0 : (day?.totalSeconds ?? 0) / busiest;
     var step = 1;
-    for (var i = 1; i < _thresholds.length; i++) {
-      if (share > _thresholds[i]) step = i;
+    const thresholds = [0.0, 0.10, 0.30, 0.58];
+    for (var i = 1; i < thresholds.length; i++) {
+      if (share > thresholds[i]) step = i;
     }
     return step;
   }
@@ -344,19 +318,18 @@ class _DayCellState extends State<_DayCell> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final day = widget.day;
-    final step = _step;
+    final step = _stepOf();
     final hot = step >= 3;
     final empty = day == null;
 
     final details = empty
         ? 'روز بدون داده'
-        : '${faDatePlain(day.date)}\n${faNum(day.reviewCount)} مرور '
-            '$kMiddleDot ${faDurationPlain(day.totalSeconds)}';
+        : '${faDatePlain(day!.date)}\n${faNum(day!.reviewCount)} مرور '
+            '$kMiddleDot ${faDurationPlain(day!.totalSeconds)}';
 
     // Minutes inside the cell, so a light day is still legible as a number
     // rather than only as a tint.
-    final showMinutes = day != null && step >= 3 && widget.busiest > 0;
+    final showMinutes = day != null && step >= 3 && busiest > 0;
 
     final cell = AspectRatio(
       aspectRatio: 1,
@@ -370,30 +343,25 @@ class _DayCellState extends State<_DayCell> {
               // ramp over teal bottoms out into the card on a light theme and
               // every studied cell ends up the same tint. Step 0 (untouched)
               // is a hair off the card so the grid is legible as a grid.
+              //
+              // Squared cells, like every other plot on the sheet: the
+              // calendar reads as a printed register, not a sticker sheet.
               color: step == 0
                   ? ChartColors.heatmapRamp[0]
                   : ChartColors.heatmapRamp[step],
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(3),
               border: Border.all(
                 // The today ring wins over every fill; the darkest step takes
                 // a surface edge so it reads on both themes.
-                color: widget.isNewest
+                color: isNewest
                     ? ChartColors.amber
                     : step == 0
                         ? colors.outlineVariant
                         : hot
                             ? colors.surface.withValues(alpha: 0.5)
                             : Colors.transparent,
-                width: widget.isNewest ? 2 : 1,
+                width: isNewest ? 2 : 1,
               ),
-              boxShadow: hot
-                  ? [
-                      BoxShadow(
-                        color: ChartColors.teal.withValues(alpha: 0.14),
-                        blurRadius: _hovered ? 12 : 7,
-                      ),
-                    ]
-                  : null,
             ),
           ),
           if (showMinutes)
@@ -404,7 +372,7 @@ class _DayCellState extends State<_DayCell> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Text(
-                      faNum((day.totalSeconds / 60).round()),
+                      faNum((day!.totalSeconds / 60).round()),
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
@@ -415,7 +383,7 @@ class _DayCellState extends State<_DayCell> {
                 ),
               ),
             ),
-          if (widget.monthTag != null)
+          if (monthTag != null)
             // The month pill straddles the row boundary: 6px over the gap,
             // 6px over the cell, on a solid surface so it reads over either.
             // It takes no layout space of its own, which is what keeps every
@@ -430,12 +398,12 @@ class _DayCellState extends State<_DayCell> {
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
                   color: colors.surface,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(3),
                   border: Border.all(color: colors.outlineVariant),
                 ),
                 child: Center(
                   child: Text(
-                    widget.monthTag!,
+                    monthTag!,
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontSize: 9,
                       fontWeight: FontWeight.w800,
@@ -449,22 +417,18 @@ class _DayCellState extends State<_DayCell> {
       ),
     );
 
-    final interactive = widget.onTap == null || day == null
+    final interactive = onTap == null || day == null
         ? cell
         : InkWell(
-            borderRadius: BorderRadius.circular(9),
-            onTap: () => widget.onTap!(day.date),
+            borderRadius: BorderRadius.circular(3),
+            onTap: () => onTap!(day!.date),
             child: cell,
           );
 
     return Tooltip(
       message: details,
       waitDuration: const Duration(milliseconds: 250),
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: interactive,
-      ),
+      child: interactive,
     );
   }
 }

@@ -168,7 +168,7 @@ class _LessonSidebarState extends State<LessonSidebar> {
                           color: isSelected
                               ? color.withValues(alpha: 0.15)
                               : Colors.transparent,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(8),
                           border: BorderDirectional(
                             start: BorderSide(
                               color: isSelected ? color : Colors.transparent,

@@ -9,6 +9,7 @@ import '../models/statistics.dart';
 import '../theme/app_theme.dart';
 import 'common/chart_chip.dart';
 import 'common/chart_tip_card.dart';
+import 'stats/stats_type.dart';
 
 /// The x-axis label for one history column: the Jalali day of the month, in
 /// Persian digits. `DateTime.day` is Gregorian and printed ۲۸ ۲۹ ۳۰ ۱ ۲ ۳ ۴
@@ -868,12 +869,15 @@ class _ForecastFanChartState extends State<ForecastFanChart>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('پیش‌بینی روند مطالعه', style: theme.textTheme.titleMedium),
+            Text(
+              'پیش‌بینی روند مطالعه',
+              style: StatsType.chartTitle(context),
+            ),
             const SizedBox(height: 2),
             Text(
               'هر ستون دقیقهٔ همان روز $kMiddleDot خط‌چین‌ها ریتم '
               '${faNum(widget.horizonDays)} روز آینده',
-              style: theme.textTheme.bodySmall,
+              style: StatsType.micro(context),
             ),
             const SizedBox(height: 12),
             // Header: the hot scenario owns the readout; the mean holds it
@@ -899,7 +903,7 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                     ),
                     decoration: BoxDecoration(
                       color: shown.color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(99),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       'روزی ≈${faNum(shown.pacePerDay.round())} دقیقه',
@@ -922,7 +926,7 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                       color: const Color(
                         0xFFDE8A2E,
                       ).withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(99),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       'هدف ${faNum(data.goalPerDay.round())}، بالاتر از نمودار',

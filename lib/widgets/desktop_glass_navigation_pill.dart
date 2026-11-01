@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../core/formatting/fa_format.dart';
 import '../theme/app_theme.dart';
 import 'nav_pill.dart';
 
-/// A light desktop navigation control with Persian labels that stay visible.
-/// Only color and text emphasis animate, keeping every destination fixed in
-/// place while the user switches tabs.
+/// The desktop navigation: numbered editorial sections, not a floating pill.
+/// Each destination prints as «۰۱ مرور» - a small index beside its name -
+/// and the active section is a solid ink block, the way a masthead signs the
+/// page you are reading. Only color and text emphasis animate, keeping every
+/// destination fixed in place while the user switches tabs.
+///
+/// The class keeps its historical name (and [GlassNavTab] its shape) because
+/// both bars share one tab model and the shell composes them generically.
 class DesktopGlassNavigationPill extends StatelessWidget {
   const DesktopGlassNavigationPill({
     super.key,
@@ -20,75 +26,58 @@ class DesktopGlassNavigationPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-
     return RepaintBoundary(
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          color: colors.surfaceContainerHigh,
-          border: Border.all(color: colors.outlineVariant),
-          boxShadow: [
-            BoxShadow(
-              color: colors.shadow.withValues(alpha: isDark ? 0.22 : 0.05),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        textDirection: Directionality.of(context),
+        children: [
+          for (var index = 0; index < tabs.length; index++)
+            _DesktopNavTab(
+              index: index,
+              icon: tabs[index].icon,
+              label: tabs[index].label,
+              selected: selectedIndex == index,
+              onTap: () => onTabSelected(index),
             ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            textDirection: Directionality.of(context),
-            children: [
-              for (var index = 0; index < tabs.length; index++)
-                _DesktopPillTab(
-                  icon: tabs[index].icon,
-                  label: tabs[index].label,
-                  selected: selectedIndex == index,
-                  onTap: () => onTabSelected(index),
-                ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
 }
 
-class _DesktopPillTab extends StatefulWidget {
-  const _DesktopPillTab({
+class _DesktopNavTab extends StatefulWidget {
+  const _DesktopNavTab({
+    required this.index,
     required this.icon,
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
+  final int index;
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
   @override
-  State<_DesktopPillTab> createState() => _DesktopPillTabState();
+  State<_DesktopNavTab> createState() => _DesktopNavTabState();
 }
 
-class _DesktopPillTabState extends State<_DesktopPillTab> {
+class _DesktopNavTabState extends State<_DesktopNavTab> {
   bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    // The ink block is the selection; the number and the name invert on it.
     final foreground = widget.selected
         ? colors.onPrimary
         : _hovered
-            ? colors.primary
+            ? colors.onSurface
             : colors.onSurfaceVariant;
+    final indexLabel = toPersianDigits('${widget.index + 1}'.padLeft(2, '0'));
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -105,28 +94,38 @@ class _DesktopPillTabState extends State<_DesktopPillTab> {
             color: Colors.transparent,
             child: InkWell(
               onTap: widget.onTap,
-              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
                 curve: Curves.easeOutCubic,
                 width: 104,
                 height: 42,
                 alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                   color: widget.selected
                       ? colors.primary
                       : _hovered
-                          ? colors.primary
-                              .withValues(alpha: isDark ? 0.18 : 0.08)
+                          ? colors.primary.withValues(alpha: 0.06)
                           : Colors.transparent,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   textDirection: TextDirection.rtl,
                   children: [
-                    Icon(widget.icon, size: 19, color: foreground),
+                    // The section index is typeset ornament, not content: the
+                    // tab's name is the whole accessibility label, so the
+                    // number is kept out of the semantics tree.
+                    ExcludeSemantics(
+                      child: Text(
+                        indexLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: foreground.withValues(alpha: 0.65),
+                        ),
+                      ),
+                    ),
                     const SizedBox(width: 7),
                     Flexible(
                       child: AnimatedDefaultTextStyle(

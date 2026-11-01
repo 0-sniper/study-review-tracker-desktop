@@ -17,8 +17,10 @@ import '../../theme/app_theme.dart';
 class StatsType {
   const StatsType._();
 
-  /// The one number that matters on the page.
-  static const double sizeHero = 44;
+  /// The one number that matters on the page. The observatory's lead figure
+  /// prints like a headline statistic: larger than any tile, in the ink of
+  /// the sheet.
+  static const double sizeHero = 48;
 
   /// Regular tile and period card.
   static const double sizeTile = 22;

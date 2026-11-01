@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../controllers/data_actions_controller.dart';
 import '../controllers/review_overlay_controller.dart';
 import '../core/formatting/fa_format.dart';
+import '../core/formatting/jalali.dart';
 import '../core/logging/app_logger.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
@@ -781,19 +782,22 @@ class _HomeScreenState extends State<HomeScreen>
 
   List<Widget> _wideActions(bool hasSelection) {
     final colors = Theme.of(context).colorScheme;
+    // Header chrome prints, it does not float: hairline-outlined squares,
+    // no tinted fills. The border is the affordance; the ink does the rest.
     final subtleButtonStyle = IconButton.styleFrom(
       foregroundColor: colors.onSurfaceVariant,
-      backgroundColor: colors.surfaceContainerHighest.withValues(alpha: 0.52),
+      backgroundColor: Colors.transparent,
       fixedSize: const Size(40, 40),
       padding: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      side: BorderSide(color: colors.outlineVariant),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     );
 
     return [
       IconButton(
         onPressed: () => showVersionInfoDialog(context),
         icon: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(6),
           child: Image.asset(
             'assets/images/app_icon.png',
             width: 30,
@@ -804,14 +808,11 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         tooltip: 'اطلاعات برنامه',
         style: IconButton.styleFrom(
-          backgroundColor: colors.surfaceContainerHighest.withValues(
-            alpha: 0.72,
-          ),
+          backgroundColor: Colors.transparent,
           fixedSize: const Size(40, 40),
           padding: const EdgeInsets.all(4),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          side: BorderSide(color: colors.outlineVariant),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       ),
       const SizedBox(width: 6),
@@ -824,11 +825,12 @@ class _HomeScreenState extends State<HomeScreen>
       const SizedBox(width: 6),
       Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(8),
         child: Ink(
           decoration: BoxDecoration(
-            color: colors.surfaceContainerHighest.withValues(alpha: 0.52),
-            borderRadius: BorderRadius.circular(14),
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: colors.outlineVariant),
           ),
           child: PopupMenuButton<_MenuAction>(
             tooltip: 'تنظیمات و داده‌ها',
@@ -866,42 +868,98 @@ class _HomeScreenState extends State<HomeScreen>
     required bool compact,
   }) {
     // The action cluster stays anchored at the top edge. Reserve its lane so
-    // the centered navigation pill can never render beneath it on smaller
-    // desktop windows.
+    // the centered navigation can never render beneath it on smaller desktop
+    // windows.
     final actionLaneWidth = compact ? 120.0 : 230.0;
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    // The masthead's dateline: the edition date of the sheet, in the Jalali
+    // calendar the whole app reads. Hidden on compact widths, where the
+    // wordmark alone keeps the header honest.
+    final today = Jalali.fromDateTime(DateTime.now());
+    final dateline = toPersianDigits(
+      '${Jalali.weekDayNames[today.weekDay - 1]} '
+      '${today.day} ${today.monthName} ${today.year}',
+    );
     return SizedBox(
-      height: 72,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            left: actionLaneWidth,
-            child: Center(
-              child: AnimatedBuilder(
-                animation: _tabController,
-                builder: (context, _) => DesktopGlassNavigationPill(
-                  tabs: const [
-                    GlassNavTab(icon: Icons.timer_outlined, label: 'مرور'),
-                    GlassNavTab(icon: Icons.history_outlined, label: 'تاریخچه'),
-                    GlassNavTab(icon: Icons.bar_chart_outlined, label: 'آمار'),
-                  ],
-                  selectedIndex: _tabController.index,
-                  onTabSelected: _selectTab,
+      height: 64,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              left: actionLaneWidth,
+              child: Center(
+                child: AnimatedBuilder(
+                  animation: _tabController,
+                  builder: (context, _) => DesktopGlassNavigationPill(
+                    tabs: const [
+                      GlassNavTab(icon: Icons.timer_outlined, label: 'مرور'),
+                      GlassNavTab(
+                        icon: Icons.history_outlined,
+                        label: 'تاریخچه',
+                      ),
+                      GlassNavTab(
+                        icon: Icons.bar_chart_outlined,
+                        label: 'آمار',
+                      ),
+                    ],
+                    selectedIndex: _tabController.index,
+                    onTabSelected: _selectTab,
+                  ),
                 ),
               ),
             ),
-          ),
-          Positioned(
-            left: 12,
-            top: 12,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              textDirection: TextDirection.ltr,
-              children: compact
-                  ? _narrowActions(hasSelection)
-                  : _wideActions(hasSelection),
+            // The masthead's imprint: wordmark over dateline, at the reading
+            // start of the sheet. Pure type - the app icon already lives in
+            // the action lane, and the header needs no second mark.
+            Positioned.directional(
+              textDirection: TextDirection.rtl,
+              start: 24,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'ردیاب مرور مطالعه',
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colors.onSurface,
+                        height: 1.2,
+                      ),
+                    ),
+                    if (!compact)
+                      Text(
+                        dateline,
+                        style: textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 10.5,
+                          height: 1.4,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ],
+            Positioned(
+              left: 12,
+              top: 12,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                textDirection: TextDirection.ltr,
+                children: compact
+                    ? _narrowActions(hasSelection)
+                    : _wideActions(hasSelection),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -921,8 +979,9 @@ class _HomeScreenState extends State<HomeScreen>
               SizedBox(
                 width: compact ? 264 : 304,
                 child: DecoratedBox(
+                  // The lesson column is part of the paper, not a panel on
+                  // it: same surface, separated by the single end hairline.
                   decoration: BoxDecoration(
-                    color: colors.surface.withValues(alpha: 0.56),
                     border: BorderDirectional(
                       end: BorderSide(color: colors.outlineVariant),
                     ),
@@ -957,7 +1016,6 @@ class _HomeScreenState extends State<HomeScreen>
             final isNarrow = windowWidth < AppBreakpoints.narrow;
             final isCompactDesktop =
                 windowWidth < AppBreakpoints.compactDesktop;
-            final colors = Theme.of(context).colorScheme;
 
             return Scaffold(
               floatingActionButton: isNarrow
@@ -1005,22 +1063,11 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                     )
                   : null,
+              // The paper itself: one flat surface. The old radial glow
+              // belonged to the glass era - the observatory sheet is matte,
+              // and every layer on it separates by hairlines, not tints.
               body: Stack(
                 children: [
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(0.7, -0.9),
-                          radius: 1.25,
-                          colors: [
-                            colors.primaryContainer.withValues(alpha: 0.24),
-                            colors.surface,
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
                   Positioned.fill(
                     child: isInitialLoad
                         ? const SkeletonList(count: 5, itemHeight: 96)

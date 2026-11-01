@@ -8,6 +8,7 @@ import '../models/statistics.dart';
 import '../theme/app_theme.dart';
 import 'common/chart_chip.dart';
 import 'common/chart_tip_card.dart';
+import 'stats/stats_type.dart';
 
 /// One radar for all lessons: each spoke is a lesson, the radius is time
 /// spent. A single polygon over a shared scale, so the shape reads as the
@@ -122,14 +123,17 @@ class LessonRadarChart extends StatefulWidget {
     final totalText = _totalText(lessons);
     final totalWidth = _textWidth(totalStyle, totalText, scaler);
     final columnWidth = math.max(0.0, maxWidth - totalWidth);
+    // The same voices the build prints - [StatsType], like every other
+    // chart title on the page - so a scale change moves the measured height
+    // with the layout instead of leaving it stale.
     final title = _blockHeight(
-      theme.textTheme.titleMedium,
+      StatsType.chartTitle(context),
       _title,
       scaler,
       columnWidth,
     );
     final subtitle = _blockHeight(
-      theme.textTheme.bodySmall,
+      StatsType.micro(context),
       _subtitle,
       scaler,
       columnWidth,
@@ -505,12 +509,12 @@ class _LessonRadarChartState extends State<LessonRadarChart>
                     children: [
                       Text(
                         LessonRadarChart._title,
-                        style: theme.textTheme.titleMedium,
+                        style: StatsType.chartTitle(context),
                       ),
                       const SizedBox(height: LessonRadarChart._titleGap),
                       Text(
                         LessonRadarChart._subtitle,
-                        style: theme.textTheme.bodySmall,
+                        style: StatsType.micro(context),
                       ),
                     ],
                   ),

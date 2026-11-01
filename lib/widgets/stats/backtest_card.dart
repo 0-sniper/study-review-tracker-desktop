@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import '../../core/formatting/fa_format.dart';
 import '../../services/fsrs_optimizer.dart';
 import '../../theme/app_theme.dart';
+import '../common/editorial_plate.dart';
 
 class BacktestCard extends StatelessWidget {
   const BacktestCard({super.key, required this.calibration});
@@ -26,16 +27,9 @@ class BacktestCard extends StatelessWidget {
     final fit = calibration;
 
     // Every state decision lives in [FsrsCalibration] - the widget only
-    // maps the calibration's state to its copy and its numbers.
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
-        ),
-      ),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+    // maps the calibration's state to its copy and its numbers, and the
+    // surface it prints on is the page's own plate.
+    return EditorialPlate(
       child: switch (fit.cardVerdict) {
         CalibrationVerdict.notAttempted => _emptyState(theme, true),
         CalibrationVerdict.notEnoughData => _emptyState(theme, false),

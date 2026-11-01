@@ -523,7 +523,7 @@ class _ReviewTabState extends State<ReviewTab> {
 }
 
 OutlineInputBorder _outline(Color color, double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
       borderSide: BorderSide(color: color, width: width),
     );
 
@@ -1063,7 +1063,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
       color: colors.surfaceContainerLow,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         side: BorderSide(color: colors.outlineVariant),
       ),
       child: Padding(
@@ -1612,7 +1612,7 @@ class _ReviewIntervalSettings extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

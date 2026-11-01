@@ -38,12 +38,14 @@ class ChartChip extends StatelessWidget {
       button: true,
       selected: selected,
       child: Material(
+        // A squared editorial tab, not a lozenge: the chips switch a chart's
+        // readout, and the sheet's controls all share the same small radius.
         color: selected
             ? active.withValues(alpha: 0.16)
             : colors.surfaceContainerHighest.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(99),
+        borderRadius: BorderRadius.circular(6),
         child: InkWell(
-          borderRadius: BorderRadius.circular(99),
+          borderRadius: BorderRadius.circular(6),
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.symmetric(
@@ -51,7 +53,7 @@ class ChartChip extends StatelessWidget {
               vertical: _verticalPadding,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(99),
+              borderRadius: BorderRadius.circular(6),
               border: Border.all(
                 width: _borderWidth,
                 color: selected

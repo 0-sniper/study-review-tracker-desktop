@@ -241,7 +241,7 @@ class _MonthRow extends StatelessWidget {
                 .colorScheme
                 .outlineVariant
                 .withValues(alpha: 0.30),
-            borderRadius: BorderRadius.circular(3),
+            borderRadius: BorderRadius.circular(2),
           ),
           clipBehavior: Clip.antiAlias,
           child: fraction <= 0
@@ -250,6 +250,9 @@ class _MonthRow extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   child: FractionallySizedBox(
                     widthFactor: fraction < 0.02 ? 0.02 : fraction,
+                    // The month fill keeps its own gradient - the contract
+                    // test reads it off the drawn bar on purpose (the blue is
+                    // a user decision, see AGENTS.md) - squared to the sheet.
                     child: Container(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -257,10 +260,10 @@ class _MonthRow extends StatelessWidget {
                           end: Alignment.centerLeft,
                           colors: [
                             base.withValues(alpha: strength),
-                            base.withValues(alpha: strength * 0.65),
+                            base.withValues(alpha: strength * 0.75),
                           ],
                         ),
-                        borderRadius: BorderRadius.circular(3),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),

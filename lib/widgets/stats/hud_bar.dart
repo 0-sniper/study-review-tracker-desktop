@@ -125,11 +125,17 @@ class HudBar extends StatelessWidget {
             // The height is stated, not inferred: the delegate gives this sliver
             // exactly [heightFor], and a pinned header whose child comes out
             // shorter leaves unpainted space the sliver asserts on.
+            //
+            // The bottom edge is the page's section rule - the same ink rule
+            // every plate below carries across its top - so the control bar
+            // reads as the sheet's masthead line.
             height: heightFor(context),
             padding: const EdgeInsets.fromLTRB(24, 7, 24, 7),
             decoration: BoxDecoration(
               color: colors.surface,
-              border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+              border: Border(
+                bottom: BorderSide(color: colors.onSurface, width: 2),
+              ),
             ),
             child: Row(
               children: [
