@@ -12,7 +12,6 @@ import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
 import '../models/due_review.dart';
 import '../services/active_review_draft_service.dart';
-import '../services/auto_import_service.dart';
 import '../services/firestore_sync_service.dart';
 import '../view_models/active_review_view_model.dart';
 import '../view_models/app_view_model.dart';
@@ -44,7 +43,6 @@ enum _MenuAction {
   exportExcel,
   exportBackup,
   importBackup,
-  enableAutoSync,
   reviewCloudSync,
   cycleTheme,
   shortcuts,
@@ -77,11 +75,6 @@ class _MenuEntry {
   final bool narrowOnly;
 }
 
-/// Folder Syncthing keeps in sync with the "Study OS" recorder's Downloads
-/// folder on Windows. Must match the folder name picked in the Syncthing
-/// Android app - see the auto-sync setup notes.
-const String _autoSyncFolderPath = '/storage/emulated/0/Download/StudyOS_Sync';
-
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -101,7 +94,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin {
   late final AppViewModel _appViewModel;
   late final ActiveReviewViewModel _activeReviewViewModel;
   late final TabController _tabController;
@@ -124,7 +117,6 @@ class _HomeScreenState extends State<HomeScreen>
     _dataActions = DataActionsController(
       viewModel: _appViewModel,
       reviewRepository: widget.reviewRepository,
-      autoImportService: AutoImportService(folderPath: _autoSyncFolderPath),
       onMessage: _showInfo,
     );
     _firestoreSyncService = FirestoreSyncService(
@@ -139,32 +131,15 @@ class _HomeScreenState extends State<HomeScreen>
     );
     unawaited(_appViewModel.refresh().then((_) => _maybeRecoverDraft()));
     unawaited(_overlayController.attach());
-
-    WidgetsBinding.instance.addObserver(this);
-    // Picks up anything Syncthing already synced while the app was closed -
-    // silent, so it never interrupts opening the app with a permission prompt.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _dataActions.checkAutoImport(),
-    );
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     unawaited(_overlayController.detach());
     _appViewModel.dispose();
     _activeReviewViewModel.dispose();
     _tabController.dispose();
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      // Covers switching back from Syncthing (or anywhere else) after the file
-      // has just landed, without the user having to reopen the app.
-      _dataActions.checkAutoImport();
-    }
   }
 
   // --- Keyboard ---------------------------------------------------------
@@ -568,12 +543,6 @@ class _HomeScreenState extends State<HomeScreen>
       label: 'بازیابی پشتیبان',
     ),
     _MenuEntry(
-      action: _MenuAction.enableAutoSync,
-      icon: Icons.sync,
-      label: 'فعال‌سازی همگام‌سازی خودکار از Downloads',
-      dividerBefore: true,
-    ),
-    _MenuEntry(
       action: _MenuAction.cycleTheme,
       icon: Icons.brightness_6_outlined,
       label: 'تغییر پوسته',
@@ -625,9 +594,6 @@ class _HomeScreenState extends State<HomeScreen>
         break;
       case _MenuAction.importBackup:
         _dataActions.importBackup(context);
-        break;
-      case _MenuAction.enableAutoSync:
-        _dataActions.enableAutoSync();
         break;
       case _MenuAction.reviewCloudSync:
         _openSyncCenter();

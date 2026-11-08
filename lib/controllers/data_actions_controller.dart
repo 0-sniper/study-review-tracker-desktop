@@ -1,8 +1,5 @@
-import 'dart:io' show Platform;
-
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../core/formatting/fa_format.dart';
 import '../core/logging/app_logger.dart';
@@ -10,13 +7,12 @@ import '../data/exceptions.dart';
 import '../data/review_repository.dart';
 import '../models/lesson.dart';
 import '../models/review_session.dart';
-import '../services/auto_import_service.dart';
 import '../services/backup_service.dart';
 import '../services/export_service.dart';
 import '../services/import_service.dart';
 import '../view_models/app_view_model.dart';
 
-/// Import, export, and the Android auto-sync check.
+/// Import and export actions.
 ///
 /// Lifted out of `home_screen.dart`, which was 1,015 lines of screen plus
 /// overlay IPC plus these actions plus two duplicated menu builders.
@@ -24,20 +20,17 @@ class DataActionsController {
   DataActionsController({
     required this.viewModel,
     required this.reviewRepository,
-    required this.autoImportService,
     required this.onMessage,
   });
 
   final AppViewModel viewModel;
   final ReviewRepository reviewRepository;
-  final AutoImportService autoImportService;
 
   /// Shows a Persian, user-presentable message (a snackbar in the app).
   final void Function(String message) onMessage;
 
   final ExportService _exportService = const ExportService();
   final BackupService _backupService = const BackupService();
-  bool _autoImportInFlight = false;
 
   /// Asks whether imported sessions should enter the review plan, then runs the
   /// import. Returns silently if the user cancels either step.
@@ -274,51 +267,6 @@ class DataActionsController {
       AppLogger.instance.warning('$logLabel failed', error: e);
       onMessage('ساخت خروجی ناموفق بود: $e');
     }
-  }
-
-  /// Silent check for a newer backup file in the Syncthing folder. Called on
-  /// startup and app resume - never shows an error, since the user did not ask
-  /// for anything just by opening the app. [announceIfIdle] only matters for
-  /// the explicit "enable auto-sync" action, so the user gets some confirmation
-  /// even when there is nothing new yet.
-  Future<void> checkAutoImport({bool announceIfIdle = false}) async {
-    if (!Platform.isAndroid) return;
-    // Startup and app-resume can both trigger this; without a guard the same
-    // file can be imported twice before markImported records it.
-    if (_autoImportInFlight) return;
-    if (!await Permission.manageExternalStorage.isGranted) return;
-
-    _autoImportInFlight = true;
-    try {
-      final file = await autoImportService.findNewBackupFile();
-      if (file == null) {
-        if (announceIfIdle) onMessage('اطلاعات همگام‌سازی به‌روز است.');
-        return;
-      }
-      final content = await file.readAsString();
-      final result = await viewModel.importCsvContent(content);
-      await autoImportService.markImported(file);
-      onMessage('همگام‌سازی خودکار انجام شد: ${summarizeImport(result)}');
-    } catch (e) {
-      if (announceIfIdle) onMessage('بررسی همگام‌سازی خودکار ناموفق بود: $e');
-      AppLogger.instance.warning('Auto-import check failed', error: e);
-    } finally {
-      _autoImportInFlight = false;
-    }
-  }
-
-  /// One-time setup: requests the storage permission auto-sync needs, then runs
-  /// an immediate check so the user sees it work right away.
-  Future<void> enableAutoSync() async {
-    final status = await Permission.manageExternalStorage.request();
-    if (!status.isGranted) {
-      onMessage(
-        'برای همگام‌سازی خودکار به مجوز فضای ذخیره‌سازی نیاز است. می‌توانید '
-        'بعداً آن را از تنظیمات سیستم فعال کنید.',
-      );
-      return;
-    }
-    await checkAutoImport(announceIfIdle: true);
   }
 
   String summarizeImport(ImportResult result) {
