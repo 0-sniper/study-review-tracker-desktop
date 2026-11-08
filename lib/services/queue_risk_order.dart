@@ -9,9 +9,10 @@
 // happens to be two days older.
 //
 // The forgetting score itself is not computed here. It is the one
-// `SmartRecommender.forgettingRiskByLesson` already produces from the shared
-// FSRS parameters, so the queue and "what to study next" cannot disagree
-// about which lesson is at risk.
+// `SmartRecommender.forgettingRiskByLesson` already produces from each
+// lesson's own fitted model (or the aggregate model where none was
+// verified), so the queue and "what to study next" cannot disagree about
+// which lesson is at risk.
 //
 // Silence is part of the contract. An uncalibrated memory model, fewer than
 // [minimumDue] due items, or no scores at all returns null and the caller

@@ -66,7 +66,18 @@ enum AdaptiveIntervalSource {
 ///
 /// Pure and synchronous: no DB, no clock, no platform.
 class AdaptiveMemoryService {
-  const AdaptiveMemoryService({this.fsrs, this.fsrsByLesson});
+  const AdaptiveMemoryService({
+    this.fsrs,
+    this.fsrsByLesson,
+    this.targetRetention = defaultTargetRetention,
+  });
+
+  /// The chance the learner should still recall a card when its next review
+  /// comes due. Applies to the FSRS path only - the legacy ease model has no
+  /// retention curve to target. Higher values pull intervals shorter, lower
+  /// values stretch them.
+  static const double defaultTargetRetention = 0.9;
+  final double targetRetention;
 
   /// Optional FSRS instance. If provided, FSRS is used; otherwise legacy mode.
   final FSRS? fsrs;
@@ -221,7 +232,16 @@ class AdaptiveMemoryService {
       // over - the replay leaves elapsedDays at 0, so the same-day branch
       // runs and stretches every interval by exp(w17*w18) (~1.41x), and it
       // prices a grade the user has not given yet.
-      final projected = model.getInterval(state);
+      // Product paths sanitize the preset before it gets here, but this is a
+      // pure public service: a direct caller can pass NaN/Infinity, which
+      // `double.clamp` would pass through and `.round()` would throw on.
+      final retention = targetRetention.isFinite
+          ? targetRetention.clamp(0.01, 0.99)
+          : defaultTargetRetention;
+      final projected = model.getInterval(
+        state,
+        targetRetention: retention,
+      );
       final lo = (safeSeed * minIntervalScale).round();
       final hi = (safeSeed * maxIntervalScale).round();
       final interval = math.max(1, math.min(hi, math.max(lo, projected)));

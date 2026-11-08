@@ -5,6 +5,7 @@ import '../core/text/fa_search.dart';
 import '../data/exceptions.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
+import '../models/daily_plan.dart';
 import '../models/due_review.dart';
 import '../models/lesson.dart';
 import '../models/review_session.dart';
@@ -13,6 +14,7 @@ import '../models/statistics.dart';
 import '../services/adaptive_memory_service.dart';
 import '../services/analytics_service.dart';
 import '../services/daily_goal_service.dart';
+import '../services/daily_plan_service.dart';
 import '../services/fsrs.dart';
 import '../services/fsrs_optimizer.dart';
 import '../services/smart_recommender.dart';
@@ -37,6 +39,7 @@ class AppViewModel extends ChangeNotifier {
     required this.lessonRepository,
     required this.reviewRepository,
     DateTime Function()? clock,
+    this.fsrsOptimizer = const FsrsOptimizer(),
   })  : clock = clock ?? DateTime.now,
         statisticsService =
             StatisticsService(lessonRepository, reviewRepository),
@@ -63,6 +66,7 @@ class AppViewModel extends ChangeNotifier {
   final StatisticsService statisticsService;
   final AnalyticsService analyticsService = AnalyticsService();
   final DailyGoalService dailyGoalService = const DailyGoalService();
+  final DailyPlanService dailyPlanService = const DailyPlanService();
 
   /// Shared FSRS config: one canonical instance drives both the review queue
   /// (via [reviewScheduleService]) and the analytics insights, so the plan
@@ -73,6 +77,22 @@ class AppViewModel extends ChangeNotifier {
   FSRS get fsrs => _fsrs;
   FSRS _fsrs = const FSRS();
 
+  /// Lessons whose own history earned its own fitted curve, keyed by lesson
+  /// id - the same map the installed [reviewScheduleService] runs. Every
+  /// consumer that replays memory state (analytics, the recommender, the
+  /// queue) reads this one map, so a lesson cannot run one model in the plan
+  /// and another in the "at risk" answer.
+  Map<int, FSRS> get fsrsByLesson => _fsrsByLesson;
+  Map<int, FSRS> _fsrsByLesson = const {};
+
+  /// Whether any memory model the user's own history verified is running:
+  /// the aggregate fit, or at least one lesson's own curve. The review
+  /// queue's in-class risk order is gated on this - a lesson that owns a
+  /// verified curve already schedules from it, so the order may trust the
+  /// same map even when the pooled history did not clear the gate.
+  bool get hasPersonalizedMemory =>
+      (memoryCalibration?.personalized ?? false) || _fsrsByLesson.isNotEmpty;
+
   ReviewScheduleService get reviewScheduleService => _reviewScheduleService;
   ReviewScheduleService _reviewScheduleService = const ReviewScheduleService(
     adaptiveMemoryService: AdaptiveMemoryService(fsrs: FSRS()),
@@ -82,7 +102,11 @@ class AppViewModel extends ChangeNotifier {
   /// [FsrsOptimizer]. Pure and deterministic, so where it runs does not
   /// change what it returns; the refresh runs it off the UI isolate via
   /// [fitMemoryModelOffThread].
-  final FsrsOptimizer fsrsOptimizer = const FsrsOptimizer();
+  ///
+  /// The default is the product activation floor. The seam exists so a test
+  /// can observe the per-lesson installation below that floor with a lower
+  /// gate; production never passes anything else.
+  final FsrsOptimizer fsrsOptimizer;
 
   /// The latest calibration attempt: what the scheduler and the analytics
   /// pass are running on, and the evidence for it (or the reason the
@@ -124,6 +148,10 @@ class AppViewModel extends ChangeNotifier {
   List<DailyActivity> dailyActivity = [];
   AnalyticsInsights? analyticsInsights;
 
+  /// Today's composed plan: the due queue budgeted against the daily goal,
+  /// with the burnout/anomaly tone and the smart-recommendation fallback.
+  DailyPlan? dailyPlan;
+
   /// Every session's lesson, local start, and duration - kept (not just
   /// consumed by the insights pass) so the hourly chart can bucket in
   /// memory without another database query.
@@ -147,6 +175,19 @@ class AppViewModel extends ChangeNotifier {
   List<int> reviewIntervalsDays = List<int>.from(
     ReviewSchedulePreferencesService.defaultIntervalsDays,
   );
+
+  /// The recall probability the queue's FSRS interval projection aims for.
+  /// Loaded with the other preferences and passed into the one
+  /// [ReviewScheduleService] owner. It does not move the recommender's fixed
+  /// 0.35/0.60 at-risk thresholds: those answer "when is a lesson at risk",
+  /// not "when is it due".
+  double targetRetention =
+      ReviewSchedulePreferencesService.defaultTargetRetention;
+
+  /// Bumped whenever [setTargetRetention] commits a user choice. A refresh
+  /// that read the preference before that commit must not write the stale
+  /// value back over it.
+  int _targetRetentionRevision = 0;
   int dailyGoalMinutes = DailyGoalService.defaultMinutes;
 
   // --- History (paged, filtered, sorted in SQL) ---
@@ -210,6 +251,9 @@ class AppViewModel extends ChangeNotifier {
     // Concurrent refreshes would race on the field assignments below and a
     // slower one could overwrite fresher data, so only the newest wins.
     final token = ++_aggregateToken;
+    // The saved target is read concurrently with the user's ability to change
+    // it; remember which choice was current when this read started.
+    final targetRevision = _targetRetentionRevision;
     final stopwatch = Stopwatch()..start();
     isLoading = true;
     _safeNotifyListeners();
@@ -237,6 +281,7 @@ class AppViewModel extends ChangeNotifier {
         reviewRepository.getSessionDigests(),
         dailyGoalService.loadMinutes(),
         reviewSchedulePreferencesService.loadIntervals(),
+        reviewSchedulePreferencesService.loadTargetRetention(),
         studyPersonaPreferenceService.load(),
       ]);
       if (_disposed || token != _aggregateToken) return;
@@ -266,9 +311,15 @@ class AppViewModel extends ChangeNotifier {
       reviewIntervalsDays = reviewSchedulePreferencesService.sanitize(
         results[6] as List<int>,
       );
+      // A target the user changed while this refresh was in flight wins over
+      // the value this refresh read before that change.
+      if (targetRevision == _targetRetentionRevision) {
+        targetRetention = reviewSchedulePreferencesService
+            .sanitizeTargetRetention(results[7] as double);
+      }
       // Before the insights pass below reads it, so the ranking it prints
       // from this refresh is already the saved choice.
-      studyPersona = results[7] as StudyPersona;
+      studyPersona = results[8] as StudyPersona;
       // The memory model is refit before anything reads it: the insights
       // pass below and the plan rebuilt after it must run on the same
       // parameters, or the warnings and the due dates would disagree. The
@@ -371,27 +422,44 @@ class AppViewModel extends ChangeNotifier {
     int token,
   ) async {
     final signature = gradedHistorySignature(flaggedSessions);
-    if (signature == _calibrationSignature) return;
+    if (signature == _calibrationSignature) {
+      // The fitted models did not change, but the retention target the queue
+      // projects with may have: rebuild the one service so the chip, the
+      // preferences and the due dates cannot disagree after a warm refresh.
+      _reviewScheduleService = _buildReviewScheduleService();
+      return;
+    }
 
-    final lessonModels = await fitMemoryModelOffThread(flaggedSessions);
+    final lessonModels = await fitMemoryModelOffThread(
+      flaggedSessions,
+      optimizer: fsrsOptimizer,
+    );
     if (_disposed || token != _aggregateToken) return;
 
     _calibrationSignature = signature;
     memoryCalibration = lessonModels.global;
     _fsrs = FSRS(lessonModels.global.parameters);
-    _reviewScheduleService = ReviewScheduleService(
-      adaptiveMemoryService: AdaptiveMemoryService(
-        fsrs: _fsrs,
-        // Lessons whose own history passed the optimizer's gates run only
-        // what that lesson's graded chain fitted; every other lesson runs
-        // the aggregate fit exactly as before.
-        fsrsByLesson: {
-          for (final entry in lessonModels.ownedByLesson.entries)
-            entry.key: FSRS(entry.value),
-        },
-      ),
-    );
+    _fsrsByLesson = {
+      for (final entry in lessonModels.ownedByLesson.entries)
+        entry.key: FSRS(entry.value),
+    };
+    _reviewScheduleService = _buildReviewScheduleService();
   }
+
+  /// The one construction point for the queue's memory service. The target
+  /// retention must reach the same service that carries the fitted models,
+  /// or changing the preset would leave the queue on the old target while the
+  /// recommender already quotes the new interval.
+  ReviewScheduleService _buildReviewScheduleService() => ReviewScheduleService(
+        adaptiveMemoryService: AdaptiveMemoryService(
+          fsrs: _fsrs,
+          // Lessons whose own history passed the optimizer's gates run only
+          // what that lesson's graded chain fitted; every other lesson runs
+          // the aggregate fit exactly as before.
+          fsrsByLesson: _fsrsByLesson,
+          targetRetention: targetRetention,
+        ),
+      );
 
   void _rebuildSchedule(List<ReviewSession> flaggedSessions) {
     final plan = reviewScheduleService.buildSchedule(
@@ -406,13 +474,23 @@ class AppViewModel extends ChangeNotifier {
     scheduledReviews = riskOrderSchedule(
           schedule: plan,
           forgettingRiskByLesson: _forgettingRiskByLesson,
-          calibrated: memoryCalibration?.personalized ?? false,
+          calibrated: hasPersonalizedMemory,
           now: _now(),
         ) ??
         plan;
     // Single overdue predicate - dueItems owns the boundary definition.
     dueReviews = reviewScheduleService.dueItems(
       schedule: scheduledReviews,
+      now: _now(),
+    );
+    _rebuildDailyPlan();
+  }
+
+  void _rebuildDailyPlan() {
+    dailyPlan = dailyPlanService.build(
+      dueReviews: scheduledReviews,
+      insights: analyticsInsights,
+      dailyGoalMinutes: dailyGoalMinutes,
       now: _now(),
     );
   }
@@ -439,6 +517,33 @@ class AppViewModel extends ChangeNotifier {
     }
   }
 
+  /// Persists a retention preset and rebuilds both the risk map and the
+  /// queue: the target changes the interval the recommender reads, so the
+  /// insights pass has to run before the plan is reordered.
+  ///
+  /// The fallible reads happen before anything is committed: a failed
+  /// flag-list query leaves the preference, the field, the queue service and
+  /// the chip all on the old target, and reports the error. Same contract as
+  /// [setReviewIntervals]: null on success, the Persian failure message
+  /// otherwise.
+  Future<String?> setTargetRetention(double retention) async {
+    try {
+      final safeRetention =
+          reviewSchedulePreferencesService.sanitizeTargetRetention(retention);
+      final flaggedSessions = await reviewRepository.getFlaggedSessions();
+      await reviewSchedulePreferencesService.saveTargetRetention(safeRetention);
+      targetRetention = safeRetention;
+      _targetRetentionRevision += 1;
+      _reviewScheduleService = _buildReviewScheduleService();
+      if (overallStats != null) _recomputeInsights();
+      _rebuildSchedule(flaggedSessions);
+      _safeNotifyListeners();
+      return null;
+    } catch (e) {
+      return 'ذخیرهٔ هدف نگهداشت ناموفق بود: $e';
+    }
+  }
+
   /// Recommputes only the insights pass, from the state the last successful
   /// aggregates refresh left - never a database query. Called after every
   /// refresh (one owner of the parameter list, so a new signal cannot drift
@@ -449,7 +554,12 @@ class AppViewModel extends ChangeNotifier {
     // runs right after this pass, so the two always speak from one refresh.
     _forgettingRiskByLesson = SmartRecommender(
       fsrs: fsrs,
-      adaptiveMemory: AdaptiveMemoryService(fsrs: fsrs),
+      fsrsByLesson: _fsrsByLesson,
+      adaptiveMemory: AdaptiveMemoryService(
+        fsrs: fsrs,
+        fsrsByLesson: _fsrsByLesson,
+        targetRetention: targetRetention,
+      ),
     ).forgettingRiskByLesson(
       lessons: lessons,
       sessions: sessionDigests,
@@ -465,7 +575,12 @@ class AppViewModel extends ChangeNotifier {
       now: _now(),
       baseIntervalsDays: reviewIntervalsDays,
       fsrs: fsrs,
-      adaptiveMemory: AdaptiveMemoryService(fsrs: fsrs),
+      fsrsByLesson: _fsrsByLesson,
+      adaptiveMemory: AdaptiveMemoryService(
+        fsrs: fsrs,
+        fsrsByLesson: _fsrsByLesson,
+        targetRetention: targetRetention,
+      ),
       // The same graded sessions the review queue schedules from: without
       // them the retention estimate cannot use FSRS.
       ratedSessions: recentFlaggedSessions,
@@ -487,6 +602,7 @@ class AppViewModel extends ChangeNotifier {
       studyPersona = persona;
       if (overallStats != null) {
         _recomputeInsights();
+        _rebuildDailyPlan();
       }
       _safeNotifyListeners();
       return null;
@@ -503,6 +619,7 @@ class AppViewModel extends ChangeNotifier {
         DailyGoalService.minimumMinutes,
         DailyGoalService.maximumMinutes,
       );
+      _rebuildDailyPlan();
       _safeNotifyListeners();
       return null;
     } catch (e) {
@@ -789,15 +906,21 @@ class AppViewModel extends ChangeNotifier {
 /// changes, and the measured round trip hides the spawn inside the fit.
 @visibleForTesting
 Future<FsrsLessonModels> fitMemoryModelOffThread(
-  List<ReviewSession> gradedSessions,
-) =>
-    compute(_calibrateInIsolate, gradedSessions);
+  List<ReviewSession> gradedSessions, {
+  FsrsOptimizer optimizer = const FsrsOptimizer(),
+}) =>
+    compute(
+      _calibrateInIsolate,
+      (sessions: gradedSessions, optimizer: optimizer),
+    );
 
 /// One isolate pass produces both levels at once - the aggregate fit every
 /// pre-lesson-fitting consumer used, and the lessons whose own history /// passed the same gates - so the app never installs a lesson model from a
 /// different history than the aggregate fit above it.
-FsrsLessonModels _calibrateInIsolate(List<ReviewSession> gradedSessions) =>
-    const FsrsOptimizer().calibrateByLesson(gradedSessions: gradedSessions);
+FsrsLessonModels _calibrateInIsolate(
+  ({List<ReviewSession> sessions, FsrsOptimizer optimizer}) input,
+) =>
+    input.optimizer.calibrateByLesson(gradedSessions: input.sessions);
 
 /// Exact digest of the graded history: every graded session's start instant,
 /// lesson and grade, sorted and joined - a value, not a hash.

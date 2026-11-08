@@ -121,6 +121,7 @@ void main() {
     List<ReviewSession>? rated,
     FSRS? withFsrs = fsrs,
     AdaptiveMemoryService? adaptiveMemory,
+    Map<int, FSRS>? withLessonModels,
     List<LessonRecommendation> recommendations = const [],
     List<Lesson>? lessonList,
   }) {
@@ -128,6 +129,7 @@ void main() {
     final digests = digestsFor(const [0, 10, 20]);
     return SmartRecommender(
       fsrs: withFsrs,
+      fsrsByLesson: withLessonModels,
       adaptiveMemory: adaptiveMemory,
     ).recommend(
       lessons: board,
@@ -187,8 +189,8 @@ void main() {
   /// Every session below is half an hour long, so both ends of a session
   /// advance together; the wait still ends at the completion, which is the
   /// instant a due date is anchored on (see `fsrsGapDays`).
-  double replayedDue(List<int> grades) {
-    var state = fsrs.initState();
+  double replayedDue(List<int> grades, [FSRS model = fsrs]) {
+    var state = model.initState();
     final last =
         at(1, 10 * (grades.length - 1)).add(const Duration(minutes: 30));
     for (var i = 0; i < grades.length; i++) {
@@ -197,10 +199,10 @@ void main() {
           elapsedDays: 10,
         );
       }
-      state = fsrs.repeat(state, FSRSGrade.fromQuality(grades[i])!).state;
+      state = model.repeat(state, FSRSGrade.fromQuality(grades[i])!).state;
     }
     final elapsed = reference.difference(last).inDays;
-    final r = fsrs.getRetrievability(state, elapsed);
+    final r = model.getRetrievability(state, elapsed);
     return (1 - r).clamp(0.0, 1.0).toDouble();
   }
 
@@ -228,6 +230,54 @@ void main() {
         dueOf(after, 1),
         closeTo(replayedDue(const [1, 1, 1]), 1e-9),
       );
+    });
+
+    FSRS pessimisticModel() {
+      final w = List<double>.from(const FSRSParameters().w);
+      w[2] = 0.2; // a much slower "good" seed
+      w[8] = 0.2; // and slower growth
+      return FSRS(FSRSParameters(w: w));
+    }
+
+    test('a lesson with its own fitted model drives its own due signal', () {
+      final own = pessimisticModel();
+      final personalised = rank(
+        rated: gradedSessions,
+        withLessonModels: {1: own},
+      );
+
+      expect(
+        dueOf(personalised, 1),
+        closeTo(replayedDue(const [1, 1, 1], own), 1e-9),
+        reason: 'lesson 1 owns a fitted model and must read it',
+      );
+      expect(
+        dueOf(personalised, 2),
+        closeTo(replayedDue(const [1, 0, 1], fsrs), 1e-9),
+        reason: 'lesson 2 has no own model and keeps the global one',
+      );
+      // The map is what moved the number, not a different replay.
+      expect(
+        dueOf(personalised, 1),
+        isNot(closeTo(replayedDue(const [1, 1, 1], fsrs), 1e-9)),
+      );
+    });
+
+    test('forgettingRiskByLesson honours the same per-lesson map', () {
+      final own = pessimisticModel();
+      final risks = SmartRecommender(
+        fsrs: fsrs,
+        fsrsByLesson: {1: own},
+      ).forgettingRiskByLesson(
+        lessons: lessons,
+        sessions: digestsFor(const [0, 10, 20]),
+        baseIntervalsDays: const [1, 3, 7, 14, 30],
+        ratedSessions: gradedSessions,
+        now: reference,
+      );
+
+      expect(risks[1], closeTo(replayedDue(const [1, 1, 1], own), 1e-9));
+      expect(risks[2], closeTo(replayedDue(const [1, 0, 1], fsrs), 1e-9));
     });
 
     test('a lesson with too little graded history keeps the old replay', () {

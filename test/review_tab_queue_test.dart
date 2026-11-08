@@ -4,6 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
 import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/data/review_repository.dart';
+import 'package:study_review_tracker/models/daily_plan.dart';
 import 'package:study_review_tracker/models/due_review.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/services/review_schedule_service.dart';
@@ -15,6 +16,15 @@ import 'package:study_review_tracker/widgets/review_tab.dart';
 /// hands the exact row (not a position) to the completion callback.
 void main() {
   sqfliteFfiInit();
+
+  String? selectedRetentionLabel(WidgetTester tester) {
+    final selected = tester
+        .widgetList<ChoiceChip>(find.byType(ChoiceChip))
+        .where((chip) => chip.selected)
+        .toList();
+    if (selected.length != 1) return null;
+    return (selected.single.label as Text).data;
+  }
 
   late AppDatabase appDatabase;
   late Lesson lesson;
@@ -63,6 +73,10 @@ void main() {
     WidgetTester tester, {
     required void Function(DueReview review) onCompleted,
     void Function(int completedSessionId, int? sourceSessionId)? onUndone,
+    DailyPlan? dailyPlan,
+    List<DueReview>? scheduledReviews,
+    double targetRetention = 0.90,
+    Future<String?> Function(double)? onTargetRetentionChanged,
   }) async {
     final active = ActiveReviewViewModel(
       reviewRepository: ReviewRepository(appDatabase.db),
@@ -77,35 +91,48 @@ void main() {
     });
 
     DueReview? completed;
+    var liveTargetRetention = targetRetention;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ReviewTab(
-            viewModel: active,
-            selectedLesson: lesson,
-            scheduledReviews: plan,
-            onDueReviewSelected: (_) {},
-            onDueReviewStarted: (_) {},
-            onReviewCompleted: (review) async {
-              completed = review;
-              onCompleted(review);
-              return (error: null, completedSessionId: 99);
-            },
-            onReviewCompletionUndone: ({
-              required completedSessionId,
-              required sourceSessionId,
-            }) async {
-              onUndone?.call(completedSessionId, sourceSessionId);
-              return null;
-            },
-            reviewIntervalsDays: const [7, 14, 45],
-            onReviewIntervalsChanged: (_) async => null,
-            dailyGoalMinutes: 30,
-            onDailyGoalChanged: (_) async => null,
-            overallStats: null,
-            onStopped: () async {},
-            onReviewDeleted: (_) async => null,
-            onManualEntry: () {},
+          body: StatefulBuilder(
+            builder: (context, setState) => ReviewTab(
+              viewModel: active,
+              selectedLesson: lesson,
+              scheduledReviews: scheduledReviews ?? plan,
+              dailyPlan: dailyPlan,
+              onDueReviewSelected: (_) {},
+              onDueReviewStarted: (_) {},
+              onReviewCompleted: (review) async {
+                completed = review;
+                onCompleted(review);
+                return (error: null, completedSessionId: 99);
+              },
+              onReviewCompletionUndone: ({
+                required completedSessionId,
+                required sourceSessionId,
+              }) async {
+                onUndone?.call(completedSessionId, sourceSessionId);
+                return null;
+              },
+              reviewIntervalsDays: const [7, 14, 45],
+              onReviewIntervalsChanged: (_) async => null,
+              targetRetention: liveTargetRetention,
+              onTargetRetentionChanged: (value) async {
+                final error = await (onTargetRetentionChanged ??
+                    (_) async => null)(value);
+                if (error == null) {
+                  setState(() => liveTargetRetention = value);
+                }
+                return error;
+              },
+              dailyGoalMinutes: 30,
+              onDailyGoalChanged: (_) async => null,
+              overallStats: null,
+              onStopped: () async {},
+              onReviewDeleted: (_) async => null,
+              onManualEntry: () {},
+            ),
           ),
         ),
       ),
@@ -128,6 +155,137 @@ void main() {
     await tester.tap(find.text('بعدی'));
     await tester.pump();
     expect(find.textContaining('روز تأخیر'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the settings offer four retention presets and save the pick',
+      (tester) async {
+    double? changed;
+    await pumpQueue(
+      tester,
+      onCompleted: (_) {},
+      onTargetRetentionChanged: (value) async {
+        changed = value;
+        return null;
+      },
+    );
+
+    await tester.ensureVisible(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.tap(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('هدف نگهداشت'), findsOneWidget);
+    for (final label in ['۸۰٪', '۸۵٪', '۹۰٪', '۹۵٪']) {
+      expect(find.text(label), findsOneWidget);
+    }
+
+    // The current target (90%) is the selected chip.
+    expect(selectedRetentionLabel(tester), '۹۰٪');
+
+    await tester.ensureVisible(find.text('۸۰٪'));
+    await tester.tap(find.text('۸۰٪'));
+    await tester.pumpAndSettle();
+
+    expect(changed, 0.80);
+    // A successful save moves the selection, so the chips and the saved
+    // target cannot disagree.
+    expect(selectedRetentionLabel(tester), '۸۰٪');
+    expect(find.text('هدف نگهداشت با موفقیت ذخیره شد.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'the retention slider previews workload and saves a continuous target',
+      (tester) async {
+    double? changed;
+    await pumpQueue(
+      tester,
+      onCompleted: (_) {},
+      onTargetRetentionChanged: (value) async {
+        changed = value;
+        return null;
+      },
+    );
+
+    await tester.ensureVisible(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.tap(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.pumpAndSettle();
+
+    final sliderFinder = find.byType(Slider);
+    expect(sliderFinder, findsOneWidget);
+    expect(find.textContaining('مرور در روز'), findsWidgets);
+
+    final initial = tester.widget<Slider>(sliderFinder);
+    expect(initial.value, closeTo(0.90, 1e-9));
+    initial.onChanged!(0.75);
+    await tester.pump();
+
+    expect(tester.widget<Slider>(sliderFinder).value, closeTo(0.75, 1e-9));
+    expect(find.text('هدف: ۷۵٪'), findsOneWidget);
+
+    tester.widget<Slider>(sliderFinder).onChangeEnd!(0.75);
+    await tester.pumpAndSettle();
+
+    expect(changed, 0.75);
+    // A value between presets is legitimate now: no chip claims it, while
+    // the target label and the saved preference both carry the exact value.
+    expect(selectedRetentionLabel(tester), isNull);
+    expect(find.text('هدف نگهداشت با موفقیت ذخیره شد.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('closing the settings discards an unsaved retention preview',
+      (tester) async {
+    await pumpQueue(tester, onCompleted: (_) {});
+
+    await tester.ensureVisible(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.tap(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.pumpAndSettle();
+
+    final sliderFinder = find.byType(Slider);
+    tester.widget<Slider>(sliderFinder).onChanged!(0.75);
+    await tester.pump();
+    expect(tester.widget<Slider>(sliderFinder).value, closeTo(0.75, 1e-9));
+
+    await tester.ensureVisible(find.byTooltip('بستن تنظیمات مرور'));
+    await tester.tap(find.byTooltip('بستن تنظیمات مرور'));
+    await tester.pump();
+    await tester.ensureVisible(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.tap(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.pumpAndSettle();
+
+    // The preview was never saved; reopening must show the stored 90%, not
+    // leave the slider claiming an unsaved 75%.
+    expect(
+      tester.widget<Slider>(find.byType(Slider)).value,
+      closeTo(0.90, 1e-9),
+    );
+    expect(find.text('هدف: ۹۰٪'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a failed save keeps the old retention chip and shows the error',
+      (tester) async {
+    await pumpQueue(
+      tester,
+      onCompleted: (_) {},
+      onTargetRetentionChanged: (value) async =>
+          'ذخیرهٔ هدف نگهداشت ناموفق بود',
+    );
+
+    await tester.ensureVisible(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.tap(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.pumpAndSettle();
+    expect(selectedRetentionLabel(tester), '۹۰٪');
+
+    await tester.ensureVisible(find.text('۸۰٪'));
+    await tester.tap(find.text('۸۰٪'));
+    await tester.pumpAndSettle();
+
+    // The preference is the source of truth: a refused save must not leave
+    // the chip claiming a target the service never stored.
+    expect(selectedRetentionLabel(tester), '۹۰٪');
+    expect(find.text('ذخیرهٔ هدف نگهداشت ناموفق بود'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -163,6 +321,54 @@ void main() {
     await tester.pump();
     expect(undoneCompleted, 99);
     expect(undoneSource, plan.first.sessionId);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the daily plan line opens the plan sheet', (tester) async {
+    final first = plan.first;
+    final dailyPlan = DailyPlan(
+      items: [
+        DailyPlanItem(
+          lessonId: lesson.lessonId!,
+          lessonName: lesson.name,
+          dueAt: first.dueAt,
+          isOverdue: true,
+          reason: '۱ روز عقب‌افتاده',
+          estimatedMinutes: 10,
+          review: first,
+        ),
+      ],
+      totalMinutes: 10,
+      tone: DailyPlanTone.normal,
+    );
+    await pumpQueue(tester, onCompleted: (_) {}, dailyPlan: dailyPlan);
+
+    final line = find.textContaining('برنامهٔ امروز');
+    expect(line, findsOneWidget);
+    await tester.tap(line);
+    await tester.pumpAndSettle();
+
+    expect(find.text('شروع اولین مرور'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the empty queue offers the fallback lesson', (tester) async {
+    final dailyPlan = DailyPlan(
+      items: const [],
+      totalMinutes: 15,
+      tone: DailyPlanTone.normal,
+      fallbackLessonId: lesson.lessonId,
+      fallbackLessonName: lesson.name,
+    );
+    await pumpQueue(
+      tester,
+      onCompleted: (_) {},
+      dailyPlan: dailyPlan,
+      scheduledReviews: const [],
+    );
+
+    expect(find.textContaining('امروز مروری سررسید نشده'), findsOneWidget);
+    expect(find.text('انتخاب درس'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

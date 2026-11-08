@@ -5,9 +5,13 @@ import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/data/review_repository.dart';
 import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
 import 'package:study_review_tracker/services/fsrs_optimizer.dart';
+import 'package:study_review_tracker/services/fsrs_replay.dart';
+import 'package:study_review_tracker/services/queue_risk_order.dart';
 import 'package:study_review_tracker/services/review_schedule_service.dart';
+import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/view_models/app_view_model.dart';
 
 // The calibration must reach the app, not just exist: one graded history in,
@@ -193,6 +197,273 @@ void main() {
 
     // The rated sessions are the ones the fit read.
     expect(sessionIds, isNotEmpty);
+  });
+
+  /// Two lessons whose histories are the exact seeded simulation
+  /// `fsrs_optimizer_test.dart` proves ownership on: one lesson's own held-out
+  /// tail verifies a better curve, the sibling's does not. The reviewer is
+  /// never told the true curve - the recorded grades are all the fit sees.
+  ///
+  /// The product floor is 48 informative reviews per lesson, so this shape
+  /// runs through a lower gate below. That is deliberate: the floor itself is
+  /// pinned separately in `fsrs_optimizer_test.dart`, while this test is about
+  /// the *wiring* - whatever the optimizer installs must reach every surface.
+  Future<({int owned, int fallback})> seedOwnershipHistory() async {
+    final truth = List<double>.from(const FSRSParameters().w);
+    truth[0] = 0.12;
+    truth[2] = 1.1;
+    truth[3] = 5.0;
+    truth[8] = 0.32;
+    truth[9] = 0.16;
+    truth[11] = 0.9;
+    final fsrs = FSRS(FSRSParameters(w: truth));
+
+    var state = 5;
+    double next() {
+      state = (state * 1103515245 + 12345) & 0x7fffffff;
+      return state / 0x7fffffff;
+    }
+
+    final ids = <int>[];
+    for (var lesson = 1; lesson <= 2; lesson++) {
+      final lessonId = (await viewModel.lessonRepository.create(
+        lesson == 1 ? 'شیمی' : 'ریاضی',
+        null,
+        null,
+      ))
+          .lessonId!;
+      ids.add(lessonId);
+      var memory = fsrs.initState();
+      var moment = DateTime(2026, 1, 1).add(Duration(days: lesson * 2));
+      for (var r = 0; r < 18; r++) {
+        int quality;
+        if (r == 0) {
+          quality = next() < 0.3 ? 2 : 1;
+        } else {
+          final gap = 18 + (next() * 43).floor();
+          moment = moment.add(Duration(days: gap));
+          memory = memory.copyWith(elapsedDays: gap);
+          final probability = fsrs.getRetrievability(
+            memory,
+            memory.elapsedDays,
+          );
+          quality = next() < probability ? (next() < 0.3 ? 2 : 1) : 0;
+        }
+        await viewModel.reviewRepository.create(
+          lessonId,
+          moment,
+          moment.add(const Duration(minutes: 25)),
+          countsAsReview: true,
+          quality: quality,
+        );
+        memory = fsrs.repeat(memory, FSRSGrade.fromQuality(quality)!).state;
+      }
+    }
+    return (owned: ids[0], fallback: ids[1]);
+  }
+
+  /// The exact retention the analytics pass must report for one lesson if it
+  /// replays that lesson through [model] - the same contract as
+  /// `AnalyticsService._fsrsRetention`, reproduced here from public pieces.
+  double replayRetention(
+    FSRS model,
+    List<ReviewSession> rated,
+    DateTime reference,
+  ) {
+    var state = model.initState();
+    DateTime? prevEnd;
+    for (final session in rated) {
+      final end = DateTime.tryParse(session.endTime);
+      final last = prevEnd;
+      if (last != null && end != null) {
+        state = state.copyWith(
+          elapsedDays: fsrsGapDays(previousEnd: last, nextEnd: end),
+        );
+      }
+      state =
+          model.repeat(state, FSRSGrade.fromQuality(session.quality)!).state;
+      if (end != null) prevEnd = end;
+    }
+    return model.getRetrievability(
+      state,
+      fsrsDaysSinceReview(endedAt: prevEnd!, now: reference),
+    );
+  }
+
+  test('a lesson-owned model drives analytics, risk and the queue together',
+      () async {
+    // The default activation floor would refuse both 18-review lessons. The
+    // lower gate is the same one the optimizer's own ownership tests use; the
+    // production floor is pinned separately.
+    const plumbingGate = FsrsOptimizer(
+      minInformativeEvents: 12,
+      minHoldoutEvents: 4,
+      minHoldoutLapses: 1,
+      minHoldoutRecalls: 2,
+      minRelativeImprovement: 0.01,
+    );
+    viewModel.dispose();
+    viewModel = AppViewModel(
+      lessonRepository: LessonRepository(appDatabase.db),
+      reviewRepository: ReviewRepository(appDatabase.db),
+      clock: () => now,
+      fsrsOptimizer: plumbingGate,
+    );
+
+    final ids = await seedOwnershipHistory();
+    final ownedId = ids.owned;
+    final plainId = ids.fallback;
+
+    now = DateTime(2028, 10, 1, 12);
+    await viewModel.refresh();
+
+    // The premise: this history really did earn a per-lesson curve.
+    expect(
+      viewModel.fsrsByLesson.keys,
+      {ownedId},
+      reason: 'the rich lesson must own its curve and the sibling must not',
+    );
+    final own = viewModel.fsrsByLesson[ownedId]!;
+    expect(own.parameters.w, isNot(viewModel.fsrs.parameters.w));
+
+    final ratedByLesson = <int, List<ReviewSession>>{};
+    for (final session in viewModel.recentFlaggedSessions) {
+      ratedByLesson.putIfAbsent(session.lessonId, () => []).add(session);
+    }
+    for (final list in ratedByLesson.values) {
+      list.sort((a, b) => a.startTime.compareTo(b.startTime));
+    }
+
+    double retentionOf(AnalyticsInsights insights, int lessonId) =>
+        insights.recommendations
+            .firstWhere((rec) => rec.lessonId == lessonId)
+            .retentionEstimate;
+
+    // --- Analytics -------------------------------------------------------
+    final expectedOwnedRetention = replayRetention(
+      own,
+      ratedByLesson[ownedId]!,
+      now,
+    );
+    expect(
+      retentionOf(viewModel.analyticsInsights!, ownedId),
+      closeTo(expectedOwnedRetention, 1e-9),
+      reason: 'the statistics card must read the lesson-owned curve',
+    );
+
+    // The same pass without the map would have published a different number:
+    // this is what the wiring prevents.
+    final globalOnlyInsights = viewModel.analyticsService.calculateInsights(
+      sessions: viewModel.sessionDigests,
+      dailyActivity: viewModel.dailyActivity,
+      overallStats: viewModel.overallStats!,
+      lessons: viewModel.lessons,
+      now: now,
+      baseIntervalsDays: viewModel.reviewIntervalsDays,
+      fsrs: viewModel.fsrs,
+      adaptiveMemory: AdaptiveMemoryService(fsrs: viewModel.fsrs),
+      ratedSessions: viewModel.recentFlaggedSessions,
+      persona: viewModel.studyPersona,
+      dailyGoalMinutes: viewModel.dailyGoalMinutes,
+    );
+    expect(
+      retentionOf(globalOnlyInsights, ownedId),
+      isNot(closeTo(expectedOwnedRetention, 1e-4)),
+      reason: 'the owned curve must actually differ from the aggregate one',
+    );
+    // The unowned lesson keeps the aggregate model in both passes.
+    final plainWired = viewModel.analyticsInsights!.recommendations
+        .where((rec) => rec.lessonId == plainId)
+        .toList();
+    final plainGlobal = globalOnlyInsights.recommendations
+        .where((rec) => rec.lessonId == plainId)
+        .toList();
+    expect(plainWired.length, plainGlobal.length);
+    if (plainWired.isNotEmpty) {
+      expect(
+        plainWired.single.retentionEstimate,
+        plainGlobal.single.retentionEstimate,
+      );
+    }
+
+    // --- Queue and risk --------------------------------------------------
+    final flagged = viewModel.recentFlaggedSessions;
+    final fittedPlan = ReviewScheduleService(
+      adaptiveMemoryService: AdaptiveMemoryService(
+        fsrs: viewModel.fsrs,
+        fsrsByLesson: viewModel.fsrsByLesson,
+      ),
+    ).buildSchedule(
+      lessons: viewModel.lessons,
+      sessions: flagged,
+      intervalsDays: viewModel.reviewIntervalsDays,
+    );
+    final globalPlan = ReviewScheduleService(
+      adaptiveMemoryService: AdaptiveMemoryService(fsrs: viewModel.fsrs),
+    ).buildSchedule(
+      lessons: viewModel.lessons,
+      sessions: flagged,
+      intervalsDays: viewModel.reviewIntervalsDays,
+    );
+
+    final fittedRisks = SmartRecommender(
+      fsrs: viewModel.fsrs,
+      fsrsByLesson: viewModel.fsrsByLesson,
+    ).forgettingRiskByLesson(
+      lessons: viewModel.lessons,
+      sessions: viewModel.sessionDigests,
+      baseIntervalsDays: viewModel.reviewIntervalsDays,
+      ratedSessions: flagged,
+      now: now,
+    );
+    final globalRisks = SmartRecommender(
+      fsrs: viewModel.fsrs,
+    ).forgettingRiskByLesson(
+      lessons: viewModel.lessons,
+      sessions: viewModel.sessionDigests,
+      baseIntervalsDays: viewModel.reviewIntervalsDays,
+      ratedSessions: flagged,
+      now: now,
+    );
+    expect(
+      fittedRisks[ownedId],
+      isNot(closeTo(globalRisks[ownedId]!, 1e-4)),
+      reason: 'the due signal must actually move with the owned model',
+    );
+    expect(fittedRisks[plainId], closeTo(globalRisks[plainId]!, 1e-9));
+
+    final fittedQueue = riskOrderSchedule(
+          schedule: fittedPlan,
+          forgettingRiskByLesson: fittedRisks,
+          calibrated: true,
+          now: now,
+        ) ??
+        fittedPlan;
+    final globalQueue = riskOrderSchedule(
+          schedule: globalPlan,
+          forgettingRiskByLesson: globalRisks,
+          calibrated: true,
+          now: now,
+        ) ??
+        globalPlan;
+    expect(
+      [for (final item in fittedQueue) item.sessionId],
+      isNot([for (final item in globalQueue) item.sessionId]),
+      reason: 'the per-lesson map must produce its own queue order',
+    );
+    expect(
+      [for (final item in viewModel.scheduledReviews) item.sessionId],
+      [for (final item in fittedQueue) item.sessionId],
+      reason: 'the queue must be the per-lesson plan and risk order, not the '
+          'aggregate one',
+    );
+    final actualBySession = {
+      for (final item in viewModel.scheduledReviews)
+        item.sessionId: item.intervalDays,
+    };
+    for (final item in fittedQueue) {
+      expect(actualBySession[item.sessionId], item.intervalDays);
+    }
   });
 
   test('a standing history is not refitted, a changed grade is', () async {

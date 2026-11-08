@@ -56,6 +56,8 @@ void main() {
     int gapLowDays = 4,
     int gapHighDays = 29,
     int futureReviews = 6,
+    int startSessionId = 1,
+    int lessonOffset = 0,
   }) {
     final fsrs = FSRS(FSRSParameters(w: truth));
     var state = seed;
@@ -66,10 +68,11 @@ void main() {
 
     final recorded = <ReviewSession>[];
     final future = <ReviewSession>[];
-    var sessionId = 1;
+    var sessionId = startSessionId;
     for (var lesson = 1; lesson <= lessons; lesson++) {
+      final lessonId = lesson + lessonOffset;
       var memory = fsrs.initState();
-      var moment = DateTime(2026, 1, 1).add(Duration(days: lesson * 2));
+      var moment = DateTime(2026, 1, 1).add(Duration(days: lessonId * 2));
       for (var r = 0; r < reviewsPerLesson + futureReviews; r++) {
         int quality;
         if (r == 0) {
@@ -87,7 +90,7 @@ void main() {
         }
         final session = ReviewSession(
           sessionId: sessionId++,
-          lessonId: lesson,
+          lessonId: lessonId,
           startTime: moment.toIso8601String(),
           endTime: moment.add(const Duration(minutes: 25)).toIso8601String(),
           durationSeconds: 1500,
@@ -353,6 +356,134 @@ void main() {
     });
   });
 
+  group('the activation floor', () {
+    /// [count] graded reviews, one lesson, five-day gaps - so every review
+    /// after the first is informative (the first has no gap behind it).
+    List<ReviewSession> steadyHistory(int count) => [
+          for (var i = 0; i < count; i++)
+            ReviewSession(
+              lessonId: 1,
+              startTime: DateTime(2026, 1, 1 + i * 5).toIso8601String(),
+              endTime: DateTime(2026, 1, 1 + i * 5, 1).toIso8601String(),
+              durationSeconds: 1500,
+              countsAsReview: true,
+              quality: 1,
+              createdAt: DateTime(2026, 1, 1 + i * 5).toIso8601String(),
+            ),
+        ];
+
+    test('the default gate is the approved 48/8/2/6 at 2%', () {
+      const optimizer = FsrsOptimizer();
+
+      expect(optimizer.minInformativeEvents, 48);
+      expect(optimizer.minHoldoutEvents, 8);
+      expect(optimizer.minHoldoutLapses, 2);
+      expect(optimizer.minHoldoutRecalls, 6);
+      expect(optimizer.minRelativeImprovement, 0.02);
+      // The card's significance bar and the gate's acceptance floor are the
+      // same 2%: the scheduler may never run a fit the card calls noise.
+      expect(
+        FsrsCalibration.significanceThreshold,
+        optimizer.minRelativeImprovement,
+      );
+    });
+
+    test('47 informative reviews stay published and name the 48 floor', () {
+      // 48 graded reviews leave 47 informative ones: the first review of a
+      // chain has no wait behind it to score.
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: steadyHistory(48),
+      );
+
+      expect(calibration.informativeEvents, 47);
+      expect(calibration.requiredInformativeEvents, 48);
+      expect(calibration.personalized, isFalse);
+      expect(calibration.parameters.w, published.w);
+      expect(calibration.reason, contains('need 48'));
+      expect(calibration.blocker, CalibrationBlocker.belowFloor);
+      expect(calibration.attemptedHoldoutLogLoss, isNull);
+      expect(calibration.attemptedHoldoutBrier, isNull);
+      expect(calibration.verdict, CalibrationVerdict.notEnoughData);
+      // No holdout window exists, so there is no curve to draw either.
+      expect(calibration.reliability, isEmpty);
+      expect(calibration.expectedCalibrationError, 0);
+    });
+
+    test('48 informative reviews reach the held-out gate', () {
+      // 49 graded reviews leave exactly 48 informative ones. The count floor
+      // is now behind the fit, so the refusal must come from the window's
+      // own mix rule - this user recalled everything.
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: steadyHistory(49),
+      );
+
+      expect(calibration.informativeEvents, 48);
+      expect(calibration.reason, isNot(contains('need 48')));
+      expect(calibration.reason, contains('both a forget and a recall'));
+      expect(calibration.blocker, CalibrationBlocker.holdoutMix);
+      expect(calibration.holdoutEvents, 29);
+      expect(calibration.holdoutLapses, 0);
+      expect(calibration.attemptedHoldoutLogLoss, isNull);
+      expect(calibration.attemptedHoldoutBrier, isNull);
+      expect(calibration.verdict, CalibrationVerdict.notEnoughData);
+    });
+
+    test('a window that eats the training set names tierTooThin', () {
+      // Eight informative events after the chain head. The only forget sits
+      // second, so the widening holdout has to swallow seven events before
+      // it holds both grades; one training review cannot support a single
+      // parameter, and the typed blocker says exactly that.
+      final history = [
+        for (var i = 0; i < 9; i++)
+          ReviewSession(
+            lessonId: 1,
+            startTime: DateTime(2026, 1, 1 + i * 10).toIso8601String(),
+            endTime: DateTime(2026, 1, 1 + i * 10, 1).toIso8601String(),
+            durationSeconds: 1500,
+            countsAsReview: true,
+            quality: i == 2 ? 0 : 1,
+            createdAt: DateTime(2026, 1, 1 + i * 10).toIso8601String(),
+          ),
+      ];
+      const optimizer = FsrsOptimizer(
+        minInformativeEvents: 8,
+        minHoldoutEvents: 2,
+        minHoldoutLapses: 1,
+        minHoldoutRecalls: 1,
+        maxHoldoutShare: 0.9,
+      );
+
+      final calibration = optimizer.calibrate(gradedSessions: history);
+
+      expect(calibration.informativeEvents, 8);
+      // The refusal happens before any held-out score exists, so the window
+      // is not reported as scored evidence - only the typed blocker is.
+      expect(calibration.holdoutEvents, 0);
+      expect(calibration.holdoutLapses, 0);
+      expect(calibration.trainEvents, 0);
+      expect(calibration.blocker, CalibrationBlocker.tierTooThin);
+      expect(calibration.verdict, CalibrationVerdict.notEnoughData);
+      expect(calibration.attemptedHoldoutLogLoss, isNull);
+    });
+
+    test('the adoption bar is inclusive at exactly two percent', () {
+      bool bar({required double logLoss, required double brier}) =>
+          FsrsOptimizer.meetsAdoptionBar(
+            baselineLogLoss: 1,
+            attemptedLogLoss: logLoss,
+            baselineBrier: 0.5,
+            attemptedBrier: brier,
+            minRelativeImprovement: 0.02,
+          );
+
+      expect(bar(logLoss: 0.98, brier: 0.49), isTrue);
+      expect(bar(logLoss: 0.9800001, brier: 0.49), isFalse);
+      expect(bar(logLoss: 0.98, brier: 0.4900001), isFalse);
+      // A large win on one penalty cannot buy a loss on the other.
+      expect(bar(logLoss: 0.90, brier: 0.51), isFalse);
+    });
+  });
+
   group('FsrsCalibration verdict - the one significance call', () {
     FsrsCalibration fit({
       required bool personalized,
@@ -429,9 +560,12 @@ void main() {
       expect(under.verdict, CalibrationVerdict.notMeasurable);
     });
 
-    test('marginal real-database gains read as noise, not a win', () {
-      // Exactly what the previous live proof measured: accepted fit, ~0.18%
-      // log-loss and ~0.69% Brier improvement.
+    test('a stored sub-threshold win is not measurable', () {
+      // A row persisted by a build before acceptance and display shared one
+      // 2% predicate: the old optimizer accepted this ~0.18% log-loss and
+      // ~0.69% Brier gain, but the card must still refuse to call it a win.
+      // The current gate cannot produce this state; it survives as the
+      // safety read for any stored calibration whose bar was looser.
       final marginal = fit(
         personalized: true,
         defaultLogLoss: 3.5586,
@@ -477,6 +611,109 @@ void main() {
     });
   });
 
+  group('reliability - the deployed model against its own holdout', () {
+    test('bins follow the predicted probability, weighted honestly', () {
+      final bins = CalibrationBin.curve(const [
+        (predicted: 0.04, recalled: false),
+        (predicted: 0.16, recalled: false),
+        (predicted: 0.16, recalled: true),
+        (predicted: 0.84, recalled: true),
+        (predicted: 0.96, recalled: true),
+      ]);
+
+      expect(bins.map((bin) => bin.count), [1, 2, 1, 1]);
+      expect(bins[0].predicted, closeTo(0.04, 1e-9));
+      expect(bins[0].observed, closeTo(0, 1e-9));
+      expect(bins[1].predicted, closeTo(0.16, 1e-9));
+      expect(bins[1].observed, closeTo(0.5, 1e-9));
+      expect(bins[3].predicted, closeTo(0.96, 1e-9));
+
+      // ECE = sum(n_i / N * |observed_i - predicted_i|).
+      final expected = (1 / 5) * (0.04 - 0) +
+          (2 / 5) * (0.5 - 0.16) +
+          (1 / 5) * (1 - 0.84) +
+          (1 / 5) * (1 - 0.96);
+      expect(CalibrationBin.expectedError(bins), closeTo(expected, 1e-9));
+    });
+
+    test('a forecaster whose bins match reality has zero error', () {
+      final bins = CalibrationBin.curve([
+        for (var i = 0; i < 20; i++) (predicted: 0.05, recalled: i == 0),
+        for (var i = 0; i < 20; i++) (predicted: 0.95, recalled: i < 19),
+      ]);
+
+      expect(bins, hasLength(2));
+      expect(bins[0].observed, closeTo(0.05, 1e-9));
+      expect(bins[1].observed, closeTo(0.95, 1e-9));
+      expect(CalibrationBin.expectedError(bins), closeTo(0, 1e-9));
+    });
+
+    test('the deployed model gets a curve over the whole holdout', () {
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: forgetful.recorded,
+      );
+
+      expect(calibration.holdoutEvents, greaterThan(0));
+      expect(calibration.reliability, isNotEmpty);
+      expect(calibration.reliability.length, lessThanOrEqualTo(10));
+      var counted = 0;
+      for (final bin in calibration.reliability) {
+        expect(bin.count, greaterThan(0));
+        expect(bin.predicted, inInclusiveRange(0, 1));
+        expect(bin.observed, inInclusiveRange(0, 1));
+        expect(bin.lower, lessThanOrEqualTo(bin.predicted));
+        expect(bin.predicted, lessThanOrEqualTo(bin.upper));
+        counted += bin.count;
+      }
+      // Every held-out review is in exactly one bin - the curve is the same
+      // window the two columns above it score.
+      expect(counted, calibration.holdoutEvents);
+      expect(calibration.expectedCalibrationError, inInclusiveRange(0, 1));
+    });
+  });
+
+  group('coverage - what the gate can read out of what was graded', () {
+    test('the first review of every lesson is graded but not informative', () {
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: forgetful.recorded,
+      );
+
+      expect(calibration.gradedEvents, forgetful.recorded.length);
+      // Eight lessons, one chain head each.
+      expect(calibration.informativeEvents, forgetful.recorded.length - 8);
+      expect(
+        calibration.coverage,
+        closeTo(
+          calibration.informativeEvents / calibration.gradedEvents,
+          1e-9,
+        ),
+      );
+    });
+
+    test('a history with nothing informative reports zero coverage', () {
+      final sameDay = [
+        for (var i = 0; i < 60; i++)
+          ReviewSession(
+            lessonId: 1,
+            startTime: DateTime(2026, 1, 1, 9).toIso8601String(),
+            endTime: DateTime(2026, 1, 1, 9, 30).toIso8601String(),
+            durationSeconds: 1800,
+            countsAsReview: true,
+            quality: i.isEven ? 1 : 2,
+            createdAt: DateTime(2026, 1, 1, 9).toIso8601String(),
+          ),
+      ];
+
+      final calibration = const FsrsOptimizer().calibrate(
+        gradedSessions: sameDay,
+      );
+
+      expect(calibration.gradedEvents, 60);
+      expect(calibration.informativeEvents, 0);
+      expect(calibration.coverage, 0);
+    });
+  });
+
   // Per-lesson calibration uses a less extreme forgetful profile that works
   // with FSRS-5's optimistic D0 formula while still triggering ownership.
   final lessonForgetfulTruth = variant(
@@ -488,19 +725,26 @@ void main() {
     lapse: 0.9,
   );
 
+  // The ownership plumbing predates the 48-review product floor: an
+  // 18-review lesson can never own a curve under the default gate. These
+  // tests keep the plumbing observable by running the gate it was built
+  // against; the product floor itself is pinned in 'the activation floor'
+  // and by the unowned-lessons test below.
+  const plumbingGate = FsrsOptimizer(
+    minInformativeEvents: 12,
+    minHoldoutEvents: 4,
+    minHoldoutLapses: 1,
+    minHoldoutRecalls: 2,
+    minRelativeImprovement: 0.01,
+  );
+
   group('lesson-wise calibration', () {
-    test('a rich lesson owns its curve, a failing sibling falls back', () {
-      // Long gaps (18-60 days) keep forgetting dense: the per-lesson tail
-      // holds both grades and a lesson fit can beat the published curve by
-      // clear margins. On this exact seeded history, lesson 1 verifies a
-      // better curve and lesson 2's fit is not better than the published
-      // one - the honest outcome must be ownership for 1 and fallback for
-      // 2, in the same pass.
+    test('the product floor leaves every 40-review lesson unowned', () {
       final rich = simulate(
         truth: lessonForgetfulTruth,
         seed: 5,
         lessons: 2,
-        reviewsPerLesson: 18,
+        reviewsPerLesson: 40,
         gapLowDays: 18,
         gapHighDays: 60,
       ).recorded;
@@ -509,15 +753,102 @@ void main() {
         gradedSessions: rich,
       );
 
+      // The pooled history clears 48 informative reviews...
+      expect(models.global.informativeEvents, greaterThanOrEqualTo(48));
+      // ...but neither lesson's own 39 informative reviews do, so no lesson
+      // may own a curve. Both run the aggregate outcome - which may itself
+      // be personalized or not, but is always the verified pooled answer.
+      expect(models.ownedByLesson, isEmpty);
+      expect(models.parametersFor(1).w, models.global.parameters.w);
+      expect(models.parametersFor(2).w, models.global.parameters.w);
+    });
+
+    test('a distinct lesson owns its curve, a typical sibling falls back', () {
+      // The aggregate history is dominated by a typical lesson (60 reviews
+      // drawn from the published curve), so the pooled fit stays published.
+      // Lesson 1's 18 reviews come from a clearly faster-forgetting learner:
+      // its own fit beats the fallback it would actually run, so only that
+      // lesson owns a curve. The sibling's fit is not better than the
+      // published model, so it falls back in the same pass.
+      final rich = [
+        ...simulate(
+          truth: lessonForgetfulTruth,
+          seed: 5,
+          lessons: 1,
+          reviewsPerLesson: 18,
+          gapLowDays: 18,
+          gapHighDays: 60,
+          futureReviews: 0,
+        ).recorded,
+        ...simulate(
+          truth: published.w,
+          seed: 35,
+          lessons: 1,
+          reviewsPerLesson: 60,
+          gapLowDays: 18,
+          gapHighDays: 60,
+          futureReviews: 0,
+          startSessionId: 1000,
+          lessonOffset: 1,
+        ).recorded,
+      ];
+
+      final models = plumbingGate.calibrateByLesson(
+        gradedSessions: rich,
+      );
+
+      expect(models.global.personalized, isFalse);
+      expect(models.global.parameters.w, published.w);
       expect(models.ownedByLesson.keys, {1});
       expect(
         models.ownedByLesson[1]!.w,
         isNot(published.w),
         reason: 'lesson 1 owns a fitted curve, not the defaults',
       );
-      // Lesson 2 - same curve family, but the held-out comparison refused -
-      // runs the aggregate outcome, not an invented per-lesson curve.
+      // Lesson 2 - the typical curve the aggregate already represents - runs
+      // the aggregate outcome, not an invented per-lesson curve.
       expect(models.parametersFor(2).w, models.global.parameters.w);
+    });
+
+    test('a scored refusal keeps the scores it actually earned', () {
+      final both = simulate(
+        truth: lessonForgetfulTruth,
+        seed: 5,
+        lessons: 2,
+        reviewsPerLesson: 18,
+        gapLowDays: 18,
+        gapHighDays: 60,
+      ).recorded;
+      final models = plumbingGate.calibrateByLesson(gradedSessions: both);
+      expect(models.global.personalized, isTrue);
+
+      final refused = plumbingGate.calibrate(
+        gradedSessions: both.where((s) => s.lessonId == 1).toList(),
+        baseline: models.global.parameters,
+      );
+
+      expect(refused.personalized, isFalse);
+      expect(refused.blocker, CalibrationBlocker.notImproved);
+      expect(refused.parameters.w, models.global.parameters.w);
+      // The deployed fallback's score and the refused fit's own score are
+      // both kept: the card can print what lost, not the winner twice.
+      expect(
+        refused.calibratedHoldoutLogLoss,
+        refused.defaultHoldoutLogLoss,
+      );
+      expect(refused.calibratedHoldoutBrier, refused.defaultHoldoutBrier);
+      expect(refused.attemptedHoldoutLogLoss, isNotNull);
+      expect(refused.attemptedHoldoutBrier, isNotNull);
+      expect(
+        refused.attemptedHoldoutLogLoss,
+        isNot(refused.defaultHoldoutLogLoss),
+      );
+      expect(
+        refused.attemptedHoldoutBrier,
+        isNot(refused.defaultHoldoutBrier),
+      );
+      expect(refused.requiredRelativeImprovement, 0.01);
+      expect(refused.verdict, CalibrationVerdict.defaultsConfirmed);
     });
 
     test('starved lessons fall back to the published defaults', () {
@@ -541,8 +872,13 @@ void main() {
       expect(models.parametersFor(null).w, published.w);
     });
 
-    test('a thin lesson falls back to the verified global fit, not defaults',
-        () {
+    test('a lesson that only beats published still runs the global fit', () {
+      // The pooled history verifies a curve, and lesson 1's own fit also
+      // beats the published model. What it does not do is beat the verified
+      // aggregate model it would actually replace on its own held-out tail,
+      // so the product rule keeps ownership empty and both lessons run the
+      // aggregate outcome. This is the reviewer's policy case: "better than
+      // the population average" is not enough when the fallback already is.
       final both = simulate(
         truth: lessonForgetfulTruth,
         seed: 5,
@@ -551,23 +887,23 @@ void main() {
         gapLowDays: 18,
         gapHighDays: 60,
       ).recorded;
-      final graded = [
-        ...both.where((s) => s.lessonId == 1),
-        // Lesson 2 keeps only its chain head: three reviews, below the
-        // informative-event floor, so it cannot own a fit.
-        ...both.where((s) => s.lessonId == 2).take(3),
-      ];
 
-      final models = const FsrsOptimizer().calibrateByLesson(
-        gradedSessions: graded,
+      final solo = plumbingGate.calibrate(
+        gradedSessions: both.where((s) => s.lessonId == 1).toList(),
+      );
+      expect(
+        solo.personalized,
+        isTrue,
+        reason: 'lesson 1 beats the published defaults on its own',
       );
 
-      expect(models.ownedByLesson.containsKey(1), isTrue);
-      expect(models.ownedByLesson.containsKey(2), isFalse);
-      // The thin lesson runs the aggregate outcome - which the pooled
-      // history verified (its forgetting is dense across two lessons) -
-      // never the defaults outright, never its own invented curve.
+      final models = plumbingGate.calibrateByLesson(
+        gradedSessions: both,
+      );
+
       expect(models.global.personalized, isTrue);
+      expect(models.ownedByLesson, isEmpty);
+      expect(models.parametersFor(1).w, models.global.parameters.w);
       expect(models.parametersFor(2).w, models.global.parameters.w);
     });
 
@@ -608,7 +944,7 @@ void main() {
         );
       }
 
-      final models = const FsrsOptimizer().calibrateByLesson(
+      final models = plumbingGate.calibrateByLesson(
         gradedSessions: bleached,
       );
 

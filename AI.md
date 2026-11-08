@@ -6,11 +6,11 @@ The app already contains **two AI-adjacent systems**:
 
 | System | File | Approach | Limitation |
 |--------|------|----------|------------|
-| **AdaptiveMemoryService** | `lib/services/adaptive_memory_service.dart` | Pseudo-SM-2 with ease factor from quality ratings (0/1/2) + implied gaps fallback | Heuristic, not calibrated; no stability/difficulty separation; clamped to user's base intervals |
-| **AnalyticsService** | `lib/services/analytics_service.dart` | Ebbinghaus exponential decay (retention = exp(-days/stability)) + balance recommendations | Rough heuristic; no per-review recall quality; stability = 2 * (1 + sqrt(reviews)) |
+| **FSRS scheduler** | `lib/services/fsrs.dart`, `lib/services/adaptive_memory_service.dart` | FSRS-5 (19 parameters) with per-user calibration; legacy pseudo-SM-2 fallback | Personalization needs 48 informative graded reviews and a verified holdout |
+| **AnalyticsService** | `lib/services/analytics_service.dart` | FSRS replay when graded history exists; Ebbinghaus exponential-decay fallback | Per-lesson models answer to the same 48-review floor, so most lessons run the aggregate model |
 
 **Data available for ML/AI:**
-- `ReviewSession`: `lessonId`, `startTime`, `endTime`, `durationSeconds`, `countsAsReview`, `quality` (0=forgot, 1=normal, 2=easy), `reviewRound`, `notes`
+- `ReviewSession`: `lessonId`, `startTime`, `endTime`, `durationSeconds`, `countsAsReview`, `quality` (0=forgot, 1=normal, 2=easy, 3=hard), `reviewRound`, `notes`
 - `Lesson`: `name`, `category`, `description`
 - `DailyActivity`: 90-day series of `reviewCount`, `totalSeconds` per day
 - `SessionDigest`: `lessonId`, `startedAt`, `durationSeconds`
@@ -22,14 +22,14 @@ The app already contains **two AI-adjacent systems**:
 
 ### 1.1 FSRS (Free Spaced Repetition Scheduler) Integration ✅
 **Files created/modified:**
-- `lib/services/fsrs.dart` (new) — Pure Dart port of FSRS-4.5 (~300 lines)
+- `lib/services/fsrs.dart` (new) — Pure Dart port of FSRS-5 (~300 lines)
 - `lib/services/adaptive_memory_service.dart` — Updated to use FSRS when available, falls back to legacy pseudo-SM-2
 - `lib/services/smart_recommender.dart` — Uses FSRS for due-soon signals
 
 **Key features:**
-- Models **stability (S)** and **difficulty (D)** separately (FSRS-4.5 parameters)
+- Models **stability (S)** and **difficulty (D)** separately (FSRS-5, 19 parameters)
 - Parameters optimized on 100M+ real reviews (public dataset)
-- Predicts recall probability: `R = (1 + t/S)^(-1)` where `t` = days since review
+- Predicts recall probability: `R(t,S) = (1 + (19/81)·t/S)^(-0.5)` where `t` = days since review
 - Updates S, D after each review based on grade (Again/Hard/Good/Easy)
 - **Zero external dependencies** — pure Dart
 - Falls back gracefully to legacy pseudo-SM-2 when quality ratings insufficient
@@ -44,29 +44,42 @@ one thing needed to do better: the recall grades the user recorded, with real
 timestamps.
 
 - **Fit:** bounded coordinate descent (coarse scan + golden-section) on the
-  log-loss of predicted recall against recorded recall, over the 16 parameters
-  this app's data can identify. `w15` (Hard — never recorded) and `w17`/`w18`
-  (same-day — carry no curve information) stay published.
+  log-loss of predicted recall against recorded recall, over at most 17 of the
+  19 FSRS-5 parameters: the 15 support-ordered shape/stability terms, plus
+  `w1`/`w15` only when the training history holds enough Hard grades.
+  `w17`/`w18` (same-day — carry no curve information) stay published.
 - **Trust region:** every parameter is searched inside 0.1×–4× (initial
   stabilities) or 0.5×–2× (shape parameters) of its published value, with the
   S0 values kept monotone in grade.
-- **Gate:** a fit is accepted only if it beats the published parameters on the
-  most recent reviews it did not train on, on **both** log-loss and Brier, and
-  only if that held-out window contains at least 2 forgets and 6 recalls — a
-  window of easy recalls scores near zero for any parameter set and would
-  "verify" noise. Otherwise the published parameters stay.
+- **Gate:** a fit is accepted only if it beats the model it would replace on
+  the most recent reviews it did not train on, by at least **2% on both
+  log-loss and Brier**, and only if that held-out window contains at least 2
+  forgets and 6 recalls (8 reviews minimum; the 33% tail is 16 reviews at the
+  48-review floor) — a window of easy recalls scores near zero for any
+  parameter set and would "verify" noise. Otherwise that fallback stays: the
+  published parameters for the aggregate fit, the aggregate fit for a lesson.
+  The same 2% is the card's display threshold, so the scheduler never runs a
+  fit the card refuses to call a measurable win.
 - **Activation floor:** 48 informative graded reviews (a whole-day gap behind
-  them), of which at least 30 are left for the search. Thin histories keep the
-  defaults, which is the honest answer rather than a fit nobody can verify.
+  them); the older tail trains the search and the most recent tail verifies it.
+  Thin histories keep the defaults, which is the honest answer rather than a
+  fit nobody can verify.
 - **Wiring:** `AppViewModel` refits when the graded history changes (memoized
-  by a digest of the grades), and the resulting `FSRS` drives both the review
-  queue and the analytics pass, so warnings and due dates cannot disagree.
-- **Measured:** on a simulated fast-forgetting learner (144 graded reviews)
-  the fit improved prospective log-loss on 48 unseen reviews by **11.7%**
-  (0.3270 → 0.2888) and Brier by 10.3%; the stats page flagged one more lesson
-  as at risk and 57 of 144 queue intervals came due sooner, none later. On a
-  learner the published parameters already describe, and on a history with no
-  lapses to verify against, the gate kept the published values (0% change).
+  by a digest of the grades), and the resulting per-lesson models drive the
+  review queue, the analytics pass, and the recommender from the same source,
+  so warnings and due dates cannot disagree. A lesson owns a curve only when
+  its own held-out window beats the aggregate fallback it would otherwise run
+  by the same 2% bar — not merely the population average that fallback may
+  already have beaten.
+- **Measured (simulated, 2026-11-07):** the shipped 48/8/2/6 gate keeps the
+  published parameters for all three simulated learners in
+  `tool/fsrs_calibration_backtest.dart`. The average and durable learners
+  reach 78 informative reviews but no held-out window holds both a forget and
+  a recall (47 recalled / 0 forgotten); the fast forgetter reaches 136
+  informative reviews and a 45-review holdout (38 recalled / 7 forgotten) and
+  moves 15 parameters, but misses the 2% improvement on both penalties, so the
+  gate refuses it. That is the refusal path working as specified - a real
+  history export is still required to demonstrate a calibration win.
 - **Run it:** `dart run tool/fsrs_calibration_backtest.dart` (simulated
   learners) or `... <history.json>` (a real export). Read-only.
 
@@ -290,6 +303,89 @@ persisted in SharedPreferences via refresh + `AppViewModel.setStudyPersona`.
 - Honesty: one step without a median (thin pool) silences the whole date -
   no total built from the steps that happen to have numbers.
 
+### 4.3 Daily plan in the review tab ✅ (2026-11-06)
+**Files:** `lib/models/daily_plan.dart`,
+`lib/services/daily_plan_service.dart` (pure), and
+`lib/widgets/daily_plan_sheet.dart`; wired through `AppViewModel.dailyPlan`
+and `ReviewTab`.
+
+- The review tab now receives the composed plan instead of only the queue:
+  `DailyPlanService` reads the due rows the schedule already produced, the
+day's goal, and the insights pass's `burnoutRisk`, `studyAnomalies`, and
+`smartRecommendations`, then budgets a small ordered plan. It adds no model,
+no weights, and no storage; every reason comes from data already on the page.
+- Order is a contract: the service filters the input but never re-ranks it, so
+`overdue -> today` and the `riskOrderSchedule` tie-break inside each due class
+stay exactly as the product decided. A high burnout risk may cap the budget
+at 60% and set the `light` tone, and a `suddenDrop` flagged today or yesterday
+sets the `recovery` tone; neither moves the first overdue row.
+- If one review alone exceeds the goal the first item still ships - hiding the
+debt would be worse than exceeding the budget. If nothing is due, the top
+smart recommendation becomes the fallback; with no fallback the old empty
+state and its message remain untouched.
+- Surface: one `DailyPlanLine` under the queue title (not a second boxed
+surface) opens `DailyPlanSheet` with the total, the tone note, the reasons,
+and a single start/select action that reuses `onDueReviewStarted` /
+`onDueReviewSelected`. The empty queue offers the fallback lesson inline.
+- Tests: `daily_plan_service_test.dart` pins order, budget, the minimum-one
+rule, both tones, the fallback, the no-insights path, and determinism;
+`daily_plan_widget_test.dart` pins the line/sheet at 200% text scaling, the
+Persian digits, and the start/select actions. `entry_points_compile_test.dart`
+imports the new model, service, and sheet.
+
+### 4.4 Retention target presets ✅ (2026-11-07)
+**Files:** `lib/services/review_schedule_preferences_service.dart`,
+`lib/services/adaptive_memory_service.dart`, `lib/widgets/review_tab.dart`;
+wired through `AppViewModel.targetRetention` and `HomeScreen`.
+
+- The review settings expose the FSRS target retention as four presets -
+  80%, 85%, 90%, 95%. A continuous slider with the reviews/day workload
+  readout it needs is added in 4.5. 90% is the default, matching FSRS and the
+  pre-feature behavior.
+- `AdaptiveMemoryService.targetRetention` is passed into
+  `FSRS.getInterval(state, targetRetention: ...)`, so the review queue's FSRS
+  interval projection follows the preset. It does not move the recommender's
+  risk map: "at risk" is defined by fixed 0.35/0.60 retrievability thresholds,
+  which answer "when is a lesson at risk", not "when is it due" — the target
+  and those thresholds are deliberately separate questions. The legacy ease
+  path has no retention curve and is unchanged.
+- Persistence keeps every stored or requested value inside the supported
+  range (`review_schedule_target_retention`); the four presets remain exact
+  choices. 4.4 originally snapped to the nearest preset, and 4.5 removes that
+  snap once the slider makes the intermediate values explainable.
+- Tests: `review_schedule_preferences_service_test.dart` pins defaults,
+  continuous persistence and range clamping; `adaptive_memory_service_test.dart`
+  pins that 95% schedules earlier than 90% and 80% later;
+  `review_tab_queue_test.dart` pins the four Persian-digit chips and the saved
+  pick; `app_view_model_test.dart` pins persistence and an immediate interval
+  change on the queue.
+
+### 4.5 Continuous retention with a workload preview ✅ (2026-11-08)
+**Files:** `lib/services/retention_workload_service.dart`,
+`lib/services/review_schedule_preferences_service.dart`,
+`lib/widgets/review_tab.dart`.
+
+- The four presets remain shortcuts, but the target is no longer snapped to
+  them: the review settings now offer a 70–97% slider in 1% steps and persist
+  the exact value. 90% stays the default.
+- `RetentionWorkloadService` previews the next seven days from the current
+  schedule. FSRS-rated items scale by the retention curve
+  `I(r) = S/factor * (r^-2 - 1)`; legacy items keep their interval because
+  they have no retention curve. The readout shows the review count,
+  reviews/day, and minutes/day using the average session length (10-minute
+  fallback when there is no history).
+- The preview is explicitly a preview: it never re-ranks the queue and never
+  claims a reschedule that has not happened. The queue is rebuilt through the
+  existing `AppViewModel.setTargetRetention` path only when the slider is
+  committed.
+- Tests: `retention_workload_service_test.dart` pins the curve ratio, the
+  seven-day horizon, overdue items, legacy items, and the minutes estimate;
+  `review_schedule_preferences_service_test.dart` pins continuous persistence
+  and range clamping; `review_tab_queue_test.dart` pins the slider preview and
+  the committed value; `entry_points_compile_test.dart` imports the new
+  service.
+
+
 ---
 
 ## Architecture Principles (Enforced)
@@ -311,14 +407,16 @@ persisted in SharedPreferences via refresh + `AppViewModel.setStudyPersona`.
 | Burnout Predictor | ✅ Done | `burnout_predictor.dart` | Pass (new logic tested via analytics) |
 | Smart Recommender | ✅ Done | `smart_recommender.dart` | Pass (new logic tested via analytics) |
 | Insight Generator | ✅ Done | `insight_generator.dart` | Pass (template-based) |
-| AnalyticsInsights extensions | ✅ Done | `analytics_service.dart`, `statistics.dart` | All 365 tests pass |
+| AnalyticsInsights extensions | ✅ Done | `analytics_service.dart`, `statistics.dart` | All 709 tests pass |
 | FSRS fallback in AdaptiveMemory | ✅ Done | `adaptive_memory_service.dart` | Pass |
 | Smart Recommender integration | ✅ Done | `analytics_service.dart`, `smart_recommender.dart` | Pass |
+| Daily plan in the review tab | ✅ Done | `daily_plan.dart`, `daily_plan_service.dart`, `daily_plan_sheet.dart`, `app_view_model.dart` | Pass (focused tests) |
+| Continuous retention with workload preview | ✅ Done | `retention_workload_service.dart`, `review_schedule_preferences_service.dart`, `review_tab.dart` | Pass (`retention_workload_service_test.dart`, `review_schedule_preferences_service_test.dart`, `review_tab_queue_test.dart`) |
 | Persian search normalization (2.2 path D) | ✅ Done | `fa_search.dart`, `review_repository.dart`, `history_tab.dart` | Pass (`fa_search_test.dart`, search group in `review_repository_test.dart`) |
 
 **Total new files:** 4 (`fsrs.dart`, `burnout_predictor.dart`, `smart_recommender.dart`, `insight_generator.dart`)
 **Modified files:** 2 (`adaptive_memory_service.dart`, `analytics_service.dart`)
-**All 365 tests pass** ✅
+**All 709 tests pass** ✅
 
 ---
 
@@ -340,9 +438,9 @@ persisted in SharedPreferences via refresh + `AppViewModel.setStudyPersona`.
 |--------|--------|--------|
 | FSRS recall prediction RMSE | < 0.15 | Framework ready, needs user data |
 | Burnout prediction AUC | > 0.75 | Framework ready, needs validation |
-| Recommender click-through | > 40% | Framework ready, needs UI integration |
+| Recommender click-through | > 40% | Surface shipped in the review-tab daily plan; click-through is not instrumented |
 | Summary helpfulness (user survey) | > 4/5 | Template-based, ready for feedback |
-| All existing tests pass | 365/365 | ✅ Pass |
+| All existing tests pass | 709/709 | ✅ Pass |
 
 ---
 
@@ -431,4 +529,4 @@ per-embedding latency remain the real product questions.
 **Deferred to an approved CI probe (branch + `gh workflow run build-windows.yml` on a
 non-main ref — needs the user's go-ahead):** plugin link/runtime on our exact Flutter;
 the tokenizer round-trip test compiled and run; measured load/latency/installer size.
-- FSRS-4.5 paper: https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm
+- FSRS-5 paper: https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm

@@ -70,6 +70,7 @@ void main() {
     required List<SessionDigest> digests,
     List<ReviewSession>? ratedSessions,
     List<Lesson>? lessons,
+    Map<int, FSRS>? fsrsByLesson,
   }) =>
       service.calculateInsights(
         sessions: digests,
@@ -78,6 +79,7 @@ void main() {
         lessons: lessons ?? [lesson(1, 'شیمی'), lesson(2, 'ریاضی')],
         now: now,
         fsrs: ratedSessions == null ? null : fsrs,
+        fsrsByLesson: fsrsByLesson,
         ratedSessions: ratedSessions,
       );
 
@@ -286,6 +288,71 @@ void main() {
         lessThan(0.001),
         reason: 'the exponential fallback is not the validated curve',
       );
+    });
+
+    test('a lesson with its own fitted model reads that model, not the global',
+        () {
+      // Two good reviews three days apart, then 120 idle days: both lessons
+      // fall under the moderate threshold, so both retention numbers are
+      // visible in the recommendation list - the only difference is which
+      // model answers for lesson 1.
+      DateTime daysAgo(int days) => now.subtract(Duration(days: days));
+      List<SessionDigest> twoDigests(int lessonId) => [
+            digest(daysAgo(123), lessonId: lessonId),
+            digest(daysAgo(120), lessonId: lessonId),
+          ];
+      List<ReviewSession> twoRated(int lessonId) => [
+            rated(daysAgo(123), lessonId: lessonId, quality: 1),
+            rated(daysAgo(120), lessonId: lessonId, quality: 1),
+          ];
+
+      final digests = [...twoDigests(1), ...twoDigests(2)];
+      final ratedSessions = [...twoRated(1), ...twoRated(2)];
+
+      final ownW = List<double>.from(const FSRSParameters().w);
+      ownW[2] = 0.2; // a much slower "good" seed
+      ownW[8] = 0.2; // and slower growth
+      final own = FSRS(FSRSParameters(w: ownW));
+
+      final global = insightsFor(
+        digests: digests,
+        ratedSessions: ratedSessions,
+      );
+      final withLesson = insightsFor(
+        digests: digests,
+        ratedSessions: ratedSessions,
+        fsrsByLesson: {1: own},
+      );
+
+      double retentionOf(AnalyticsInsights insights, int lessonId) =>
+          insights.recommendations
+              .firstWhere((r) => r.lessonId == lessonId)
+              .retentionEstimate;
+
+      // The exact replay the analytics pass should run for lesson 1.
+      var expected = own.initState();
+      expected = own.repeat(expected, FSRSGrade.good).state;
+      expected = expected.copyWith(elapsedDays: 3);
+      expected = own.repeat(expected, FSRSGrade.good).state;
+      final completion = daysAgo(120).add(const Duration(minutes: 30));
+      final expectedRetention = own.getRetrievability(
+        expected,
+        now.difference(completion).inDays,
+      );
+
+      expect(
+        retentionOf(withLesson, 1),
+        closeTo(expectedRetention, 1e-9),
+        reason: 'lesson 1 owns a fitted model and must read it',
+      );
+      expect(
+        retentionOf(global, 1) - retentionOf(withLesson, 1),
+        greaterThan(0.05),
+        reason: 'the own model must actually differ from the global one',
+      );
+
+      // Lesson 2 has no own model: the global curve still answers for it.
+      expect(retentionOf(withLesson, 2), retentionOf(global, 2));
     });
 
     test('the fallback heuristic is untouched for digest-only callers', () {

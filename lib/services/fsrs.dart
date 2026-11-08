@@ -178,7 +178,7 @@ class FSRS {
 
   final FSRSParameters parameters;
 
-  /// Forgetting-curve constants (FSRS-4.5): R(t,S) = (1 + FACTOR*t/S)^DECAY.
+  /// Forgetting-curve constants (FSRS-5): R(t,S) = (1 + FACTOR*t/S)^DECAY.
   static const double _factor = 19 / 81;
   static const double _decay = -0.5;
   static const int _maxIntervalDays = 36500;

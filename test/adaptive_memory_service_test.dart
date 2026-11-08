@@ -466,5 +466,52 @@ void main() {
       expect(result.easeFactor, closeTo(state.stability / 3, 0.001));
       expect(state.stability / 3, inInclusiveRange(0.4, 2.0));
     });
+
+    test('a higher retention target pulls the interval shorter', () {
+      final history = goodHistoryOneDayApart();
+
+      int intervalFor(double target) => AdaptiveMemoryService(
+            fsrs: const FSRS(),
+            targetRetention: target,
+          )
+              .nextInterval(
+                flaggedSessions: history,
+                baseIntervalsDays: const [3],
+                nextIndex: 1,
+              )
+              .intervalDays;
+
+      final at80 = intervalFor(0.80);
+      final at90 = intervalFor(0.90);
+      final at95 = intervalFor(0.95);
+
+      // The untouched default is still the published 90% target and the same
+      // six days the existing projection test pins.
+      expect(at90, 6);
+      expect(at95, lessThan(at90));
+      expect(at80, greaterThan(at90));
+    });
+
+    test('a non-finite target falls back to the 90% projection', () {
+      final history = goodHistoryOneDayApart();
+
+      int intervalFor(double target) => AdaptiveMemoryService(
+            fsrs: const FSRS(),
+            targetRetention: target,
+          )
+              .nextInterval(
+                flaggedSessions: history,
+                baseIntervalsDays: const [3],
+                nextIndex: 1,
+              )
+              .intervalDays;
+
+      final at90 = intervalFor(0.90);
+      // `clamp` passes NaN through and `.round()` throws on infinity; the
+      // service's public surface must not crash on either.
+      expect(intervalFor(double.nan), at90);
+      expect(intervalFor(double.infinity), at90);
+      expect(intervalFor(double.negativeInfinity), at90);
+    });
   });
 }

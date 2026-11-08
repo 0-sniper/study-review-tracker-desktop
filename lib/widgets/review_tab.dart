@@ -6,11 +6,14 @@ import 'package:flutter/material.dart';
 import '../core/formatting/fa_format.dart';
 import '../core/layout/app_breakpoints.dart';
 import 'confirmation_dialog.dart';
+import 'daily_plan_sheet.dart';
+import '../models/daily_plan.dart';
 import '../models/due_review.dart';
 import '../models/lesson.dart';
 import '../models/statistics.dart';
 import '../services/review_schedule_preferences_service.dart';
 import '../services/adaptive_memory_service.dart';
+import '../services/retention_workload_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
 import '../view_models/active_review_view_model.dart';
@@ -41,9 +44,12 @@ class ReviewTab extends StatefulWidget {
     required this.onReviewCompletionUndone,
     required this.reviewIntervalsDays,
     required this.onReviewIntervalsChanged,
+    required this.targetRetention,
+    required this.onTargetRetentionChanged,
     required this.dailyGoalMinutes,
     required this.onDailyGoalChanged,
     required this.overallStats,
+    this.dailyPlan,
     required this.onStopped,
     required this.onReviewDeleted,
     required this.onManualEntry,
@@ -63,9 +69,12 @@ class ReviewTab extends StatefulWidget {
   }) onReviewCompletionUndone;
   final List<int> reviewIntervalsDays;
   final Future<String?> Function(List<int>) onReviewIntervalsChanged;
+  final double targetRetention;
+  final Future<String?> Function(double) onTargetRetentionChanged;
   final int dailyGoalMinutes;
   final Future<String?> Function(int minutes) onDailyGoalChanged;
   final OverallStats? overallStats;
+  final DailyPlan? dailyPlan;
   final Future<void> Function() onStopped;
   final Future<String?> Function(int sessionId) onReviewDeleted;
   final VoidCallback onManualEntry;
@@ -296,12 +305,16 @@ class _ReviewTabState extends State<ReviewTab> {
       selectedLessonId: lesson.lessonId,
       accent: accent,
       scheduledReviews: widget.scheduledReviews,
+      dailyPlan: widget.dailyPlan,
+      overallStats: widget.overallStats,
       reviewIntervalsDays: widget.reviewIntervalsDays,
       onReviewSelected: widget.onDueReviewSelected,
       onReviewStarted: widget.onDueReviewStarted,
       onReviewCompleted: widget.onReviewCompleted,
       onReviewCompletionUndone: widget.onReviewCompletionUndone,
       onReviewIntervalsChanged: widget.onReviewIntervalsChanged,
+      targetRetention: widget.targetRetention,
+      onTargetRetentionChanged: widget.onTargetRetentionChanged,
       onReviewDeleted: widget.onReviewDeleted,
     );
   }
@@ -814,18 +827,24 @@ class _ReviewPlanPanel extends StatefulWidget {
     required this.selectedLessonId,
     required this.accent,
     required this.scheduledReviews,
+    required this.dailyPlan,
+    required this.overallStats,
     required this.reviewIntervalsDays,
     required this.onReviewSelected,
     required this.onReviewStarted,
     required this.onReviewCompleted,
     required this.onReviewCompletionUndone,
     required this.onReviewIntervalsChanged,
+    required this.targetRetention,
+    required this.onTargetRetentionChanged,
     required this.onReviewDeleted,
   });
 
   final int? selectedLessonId;
   final Color accent;
   final List<DueReview> scheduledReviews;
+  final DailyPlan? dailyPlan;
+  final OverallStats? overallStats;
   final List<int> reviewIntervalsDays;
   final ValueChanged<int> onReviewSelected;
   final ValueChanged<DueReview> onReviewStarted;
@@ -837,6 +856,8 @@ class _ReviewPlanPanel extends StatefulWidget {
     required int? sourceSessionId,
   }) onReviewCompletionUndone;
   final Future<String?> Function(List<int>) onReviewIntervalsChanged;
+  final double targetRetention;
+  final Future<String?> Function(double) onTargetRetentionChanged;
   final Future<String?> Function(int sessionId) onReviewDeleted;
 
   @override
@@ -851,6 +872,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   bool _settingsExpanded = false;
   String? _validationMessage;
   bool _isSaving = false;
+  double? _draftTargetRetention;
 
   /// The tab the user picked. While null, the panel shows the most urgent
   /// non-empty bucket (overdue, then today, then upcoming).
@@ -1044,6 +1066,77 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
     }
   }
 
+  double get _displayTargetRetention {
+    final value = _draftTargetRetention ?? widget.targetRetention;
+    return value
+        .clamp(
+          ReviewSchedulePreferencesService.minimumTargetRetention,
+          ReviewSchedulePreferencesService.maximumTargetRetention,
+        )
+        .toDouble();
+  }
+
+  double get _averageSessionMinutes {
+    final seconds = widget.overallStats?.averageSessionSeconds ?? 0;
+    return seconds > 0 ? seconds / 60 : 10;
+  }
+
+  void _previewTargetRetention(double retention) {
+    setState(() {
+      _draftTargetRetention = retention
+          .clamp(
+            ReviewSchedulePreferencesService.minimumTargetRetention,
+            ReviewSchedulePreferencesService.maximumTargetRetention,
+          )
+          .toDouble();
+    });
+  }
+
+  Future<void> _saveTargetRetention(double retention) async {
+    if (_isSaving) return;
+    final safeRetention = retention
+        .clamp(
+          ReviewSchedulePreferencesService.minimumTargetRetention,
+          ReviewSchedulePreferencesService.maximumTargetRetention,
+        )
+        .toDouble();
+    if ((safeRetention - widget.targetRetention).abs() < 1e-9) {
+      if (_draftTargetRetention != null) {
+        setState(() => _draftTargetRetention = null);
+      }
+      return;
+    }
+    setState(() {
+      _draftTargetRetention = safeRetention;
+      _isSaving = true;
+    });
+    try {
+      final error = await widget.onTargetRetentionChanged(safeRetention);
+      if (!mounted) return;
+      setState(() => _draftTargetRetention = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error ?? 'هدف نگهداشت با موفقیت ذخیره شد.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  void _openDailyPlan() {
+    final plan = widget.dailyPlan;
+    if (plan == null || plan.isEmpty) return;
+    showDailyPlanSheet(
+      context,
+      plan: plan,
+      onStartReview: widget.onReviewStarted,
+      onSelectLesson: widget.onReviewSelected,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1092,8 +1185,10 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                   tooltip: _settingsExpanded
                       ? 'بستن تنظیمات مرور'
                       : 'بازکردن تنظیمات مرور',
-                  onPressed: () =>
-                      setState(() => _settingsExpanded = !_settingsExpanded),
+                  onPressed: () => setState(() {
+                    _settingsExpanded = !_settingsExpanded;
+                    if (!_settingsExpanded) _draftTargetRetention = null;
+                  }),
                   icon: Icon(
                     _settingsExpanded
                         ? Icons.close_rounded
@@ -1104,12 +1199,29 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                 ),
               ],
             ),
+            if (total > 0 &&
+                widget.dailyPlan != null &&
+                !widget.dailyPlan!.isEmpty)
+              DailyPlanLine(
+                plan: widget.dailyPlan!,
+                onTap: _openDailyPlan,
+              ),
             if (_settingsExpanded) ...[
               const SizedBox(height: 4),
               _ReviewIntervalSettings(
                 controllers: _intervalControllers,
                 isSaving: _isSaving,
                 validationMessage: _validationMessage,
+                targetRetention: _displayTargetRetention,
+                workload: const RetentionWorkloadService().estimate(
+                  schedule: widget.scheduledReviews,
+                  currentRetention: widget.targetRetention,
+                  candidateRetention: _displayTargetRetention,
+                  now: DateTime.now(),
+                  averageSessionMinutes: _averageSessionMinutes,
+                ),
+                onTargetRetentionPreview: _previewTargetRetention,
+                onTargetRetentionChanged: _saveTargetRetention,
                 onSave: _saveIntervals,
                 onAddStep: _addIntervalStep,
                 onRemoveStep: _removeIntervalStep,
@@ -1120,7 +1232,10 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
               const SizedBox(height: 8),
             ],
             if (total == 0)
-              const _EmptyQueueMessage()
+              _EmptyQueueMessage(
+                plan: widget.dailyPlan,
+                onSelectLesson: widget.onReviewSelected,
+              )
             else ...[
               _QueueTabs(
                 active: active,
@@ -1588,6 +1703,10 @@ class _ReviewIntervalSettings extends StatelessWidget {
     required this.controllers,
     required this.isSaving,
     required this.validationMessage,
+    required this.targetRetention,
+    required this.workload,
+    required this.onTargetRetentionPreview,
+    required this.onTargetRetentionChanged,
     required this.onSave,
     required this.onAddStep,
     required this.onRemoveStep,
@@ -1598,6 +1717,10 @@ class _ReviewIntervalSettings extends StatelessWidget {
   final List<TextEditingController> controllers;
   final bool isSaving;
   final String? validationMessage;
+  final double targetRetention;
+  final RetentionWorkload workload;
+  final ValueChanged<double> onTargetRetentionPreview;
+  final ValueChanged<double> onTargetRetentionChanged;
   final VoidCallback onSave;
   final VoidCallback onAddStep;
   final VoidCallback onRemoveStep;
@@ -1623,7 +1746,92 @@ class _ReviewIntervalSettings extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
           ),
+          const SizedBox(height: 10),
+          Text(
+            'هدف نگهداشت',
+            style: theme.textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'احتمال یادآوری در زمان مرور بعدی؛ هدف بالاتر مرورها را زودتر '
+            'تکرار می‌کند.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final preset
+                  in ReviewSchedulePreferencesService.targetRetentionPresets)
+                ChoiceChip(
+                  label: Text(faPercent(preset * 100)),
+                  selected: (preset - targetRetention).abs() < 1e-9,
+                  onSelected:
+                      isSaving ? null : (_) => onTargetRetentionChanged(preset),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'هدف: ${faPercent(targetRetention * 100)}',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                '${faNum(workload.reviews)} مرور در '
+                '${faNum(workload.horizonDays)} روز آینده',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            value: targetRetention,
+            min: ReviewSchedulePreferencesService.minimumTargetRetention,
+            max: ReviewSchedulePreferencesService.maximumTargetRetention,
+            divisions:
+                ((ReviewSchedulePreferencesService.maximumTargetRetention -
+                            ReviewSchedulePreferencesService
+                                .minimumTargetRetention) *
+                        100)
+                    .round(),
+            label: faPercent(targetRetention * 100),
+            semanticFormatterCallback: (value) => faPercent(value * 100),
+            onChanged: isSaving ? null : onTargetRetentionPreview,
+            onChangeEnd: isSaving ? null : onTargetRetentionChanged,
+          ),
+          Wrap(
+            spacing: 12,
+            runSpacing: 2,
+            children: [
+              Text(
+                'تقریباً ${faNum(workload.reviewsPerDay, fractionDigits: 1)} '
+                'مرور در روز',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                'حدود ${faNum(workload.minutesPerDay)} دقیقه در روز',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
           Text(
             'فاصلهٔ هر مرحله را برحسب روز تعیین کنید. این‌ها فاصله‌های '
             'پایه‌اند؛ بازخورد هر مرور فاصلهٔ بعدی همان درس را تنظیم می‌کند.',
@@ -1711,31 +1919,57 @@ class _ReviewIntervalSettings extends StatelessWidget {
 }
 
 class _EmptyQueueMessage extends StatelessWidget {
-  const _EmptyQueueMessage();
+  const _EmptyQueueMessage({
+    required this.plan,
+    required this.onSelectLesson,
+  });
+
+  final DailyPlan? plan;
+  final ValueChanged<int> onSelectLesson;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final fallbackId = plan?.fallbackLessonId;
+    final fallbackName = plan?.fallbackLessonName;
+    final hasFallback = fallbackId != null && fallbackName != null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 24, 8, 28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            Icons.event_available_outlined,
+            hasFallback
+                ? Icons.auto_awesome_rounded
+                : Icons.event_available_outlined,
             size: 36,
-            color: colors.onSurfaceVariant.withValues(alpha: 0.6),
+            color: hasFallback
+                ? colors.primary
+                : colors.onSurfaceVariant.withValues(alpha: 0.6),
           ),
           const SizedBox(height: 12),
           Text(
-            'هنوز برنامه‌ای برای مرور ثبت نشده است. '
-            'درس را انتخاب کنید و اولین جلسه را شروع کنید.',
+            hasFallback
+                ? rtl(
+                    'امروز مروری سررسید نشده؛ «$fallbackName» را '
+                    '${faNum(plan!.fallbackMinutes)} دقیقه مرور کن.',
+                  )
+                : 'هنوز برنامه‌ای برای مرور ثبت نشده است. '
+                    'درس را انتخاب کنید و اولین جلسه را شروع کنید.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: colors.onSurfaceVariant,
             ),
           ),
+          if (hasFallback) ...[
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: () => onSelectLesson(fallbackId),
+              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+              label: const Text('انتخاب درس'),
+            ),
+          ],
         ],
       ),
     );

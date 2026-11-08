@@ -5,6 +5,7 @@ import 'package:study_review_tracker/data/app_database.dart';
 import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/data/review_repository.dart';
 import 'package:study_review_tracker/models/review_session.dart';
+import 'package:study_review_tracker/services/review_schedule_preferences_service.dart';
 import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/view_models/app_view_model.dart';
 
@@ -22,6 +23,7 @@ void main() {
   late DateTime now;
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     appDatabase = await AppDatabase.openWith(
       factory: databaseFactoryFfi,
       path: inMemoryDatabasePath,
@@ -68,6 +70,115 @@ void main() {
       expect(reloaded.studyPersona, StudyPersona.goalOriented);
       expect(reloaded.analyticsInsights, isNotNull);
       reloaded.dispose();
+    });
+  });
+
+  group('target retention preference', () {
+    test('persists the preset and rebuilds the queue on it', () async {
+      SharedPreferences.setMockInitialValues({});
+      final lessonId = (await viewModel.lessonRepository.create(
+        'زیست‌شناسی',
+        null,
+        null,
+      ))
+          .lessonId!;
+      final earlier = now.subtract(const Duration(days: 2));
+      final latest = now.subtract(const Duration(days: 1));
+      await viewModel.reviewRepository.create(
+        lessonId,
+        earlier,
+        earlier.add(const Duration(hours: 1)),
+        countsAsReview: true,
+        quality: 1,
+      );
+      final newest = await viewModel.reviewRepository.create(
+        lessonId,
+        latest,
+        latest.add(const Duration(hours: 1)),
+        countsAsReview: true,
+        quality: 1,
+      );
+
+      await viewModel.refresh();
+      int intervalOf(int sessionId) => viewModel.scheduledReviews
+          .firstWhere((item) => item.sessionId == sessionId)
+          .intervalDays!;
+      final before = intervalOf(newest.sessionId!);
+
+      final error = await viewModel.setTargetRetention(0.95);
+
+      expect(error, isNull);
+      expect(viewModel.targetRetention, 0.95);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getDouble('review_schedule_target_retention'), 0.95);
+      // The newest item is the one scheduled from both ratings, so its
+      // interval is where the higher target must show up immediately.
+      expect(intervalOf(newest.sessionId!), lessThan(before));
+      viewModel.dispose();
+    });
+
+    test('a fresh refresh loads the saved target before scheduling', () async {
+      SharedPreferences.setMockInitialValues({
+        'review_schedule_target_retention': 0.80,
+      });
+
+      final reloaded = AppViewModel(
+        lessonRepository: LessonRepository(appDatabase.db),
+        reviewRepository: ReviewRepository(appDatabase.db),
+        clock: () => now,
+      );
+      await reloaded.refresh();
+
+      expect(reloaded.loadError, isNull);
+      expect(reloaded.targetRetention, 0.80);
+      reloaded.dispose();
+    });
+
+    test('a warm refresh follows a target changed outside the view model',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final lessonId = (await viewModel.lessonRepository.create(
+        'فیزیک',
+        null,
+        null,
+      ))
+          .lessonId!;
+      final earlier = now.subtract(const Duration(days: 2));
+      final latest = now.subtract(const Duration(days: 1));
+      await viewModel.reviewRepository.create(
+        lessonId,
+        earlier,
+        earlier.add(const Duration(hours: 1)),
+        countsAsReview: true,
+        quality: 1,
+      );
+      final newest = await viewModel.reviewRepository.create(
+        lessonId,
+        latest,
+        latest.add(const Duration(hours: 1)),
+        countsAsReview: true,
+        quality: 1,
+      );
+
+      await viewModel.refresh();
+      int intervalOf(int sessionId) => viewModel.scheduledReviews
+          .firstWhere((item) => item.sessionId == sessionId)
+          .intervalDays!;
+      final before = intervalOf(newest.sessionId!);
+      // The first refresh has cached the graded-history signature. Change
+      // the saved target behind the view model's back, then warm-refresh:
+      // the fit is unchanged, but the queue's projection must not stay on
+      // the old target.
+      await const ReviewSchedulePreferencesService().saveTargetRetention(
+        0.80,
+      );
+
+      await viewModel.refreshAggregates();
+
+      expect(viewModel.loadError, isNull);
+      expect(viewModel.targetRetention, 0.80);
+      expect(intervalOf(newest.sessionId!), greaterThan(before));
+      viewModel.dispose();
     });
   });
 
@@ -180,6 +291,39 @@ void main() {
       viewModel.dueReviews.map((review) => review.lesson.lessonId),
       [older, newer],
     );
+
+    viewModel.dispose();
+  });
+
+  test('the daily plan includes a review due later today', () async {
+    SharedPreferences.setMockInitialValues({
+      'review_schedule_intervals_days': ['1'],
+    });
+    final lessonId = (await viewModel.lessonRepository.create(
+      'هندسه',
+      null,
+      null,
+    ))
+        .lessonId!;
+    // Yesterday evening plus a one-day interval lands at 18:30 today, while
+    // the frozen clock is noon: the queue is not due yet, but the plan is.
+    final start = DateTime(2026, 8, 19, 18);
+    await viewModel.reviewRepository.create(
+      lessonId,
+      start,
+      start.add(const Duration(minutes: 30)),
+      countsAsReview: true,
+    );
+
+    await viewModel.refresh();
+
+    expect(viewModel.loadError, isNull);
+    expect(viewModel.dueReviews, isEmpty);
+    expect(viewModel.scheduledReviews, hasLength(1));
+    expect(viewModel.dailyPlan, isNotNull);
+    expect(viewModel.dailyPlan!.items, hasLength(1));
+    expect(viewModel.dailyPlan!.items.single.isOverdue, isFalse);
+    expect(viewModel.dailyPlan!.items.single.reason, 'امروز سررسید');
 
     viewModel.dispose();
   });

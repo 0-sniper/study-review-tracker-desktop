@@ -1,13 +1,13 @@
 // Per-user calibration of the FSRS memory model.
 //
-// The scheduler has always run on the published FSRS-4.5 parameter list, which
+// The scheduler has always run on the published FSRS-5 parameter list, which
 // is a fit to a public corpus - one average learner. `FSRSParameters` was even
 // documented as "can be personalized per user via parameter optimization", but
 // nothing did the optimization, so every user's intervals and forgetting-risk
 // estimates came from the same population average.
 //
 // This file does the optimization with what the app already stores: the
-// post-session recall grades (quality 0-2) and the real timestamps of the
+// post-session recall grades (quality 0-3) and the real timestamps of the
 // reviews. It replays the user's own history through FSRS and searches for the
 // parameters under which the grades the user actually reported were the most
 // likely - i.e. it minimizes the log-loss of "predicted recall against
@@ -45,32 +45,140 @@ import 'fsrs_replay.dart';
 /// [notEnoughData] is a rejected fit with no held-out comparison to show;
 /// [notAttempted] means no calibration attempt has been seen yet.
 enum CalibrationVerdict {
-  /// The fitted parameters beat the published ones by more than
+  /// The fitted parameters beat the published ones by at least
   /// [FsrsCalibration.significanceThreshold] on both held-out penalties.
   personalizedWin,
 
   /// The fit was accepted and runs the scheduler, but its edge over the
-  /// defaults is thinner than the threshold on this window - calling it
-  /// "better" would sell noise to the user.
+  /// model it replaced is thinner than the threshold this calibration
+  /// records - calling it "better" would sell noise to the user. The
+  /// optimizer's own gate cannot produce this state: acceptance and this
+  /// verdict share one predicate, so every accepted fit clears the bar it
+  /// was judged against. It remains a safety state for hand-built or future
+  /// stored calibrations whose acceptance bar differs from
+  /// [FsrsCalibration.requiredRelativeImprovement].
   notMeasurable,
 
-  /// The fit never beat the published parameters on the held-out reviews;
-  /// the scheduler runs the defaults.
+  /// A held-out comparison existed and the fit failed the adoption bar; the
+  /// model it replaced keeps running.
   defaultsConfirmed,
 
-  /// The fit was refused before any held-out comparison existed - there is
-  /// nothing on the curve the window could test (no forget, no data
-  /// whatever), so there is no verdict to print, only the gap.
+  /// The attempt was refused before any held-out comparison could be scored
+  /// - there is nothing on the curve the window could test, so there is no
+  /// verdict to print, only the blocker. See [CalibrationBlocker] for which
+  /// one.
   notEnoughData,
 
   /// No calibration has been attempted in this app run yet.
   notAttempted,
 }
 
+/// Why a calibration attempt stopped before it could produce a held-out
+/// verdict. Carried as a typed field so the card never parses the English
+/// `reason` string and never has to guess between "not enough reviews" and
+/// "enough reviews, but the recent window cannot test a curve".
+enum CalibrationBlocker {
+  /// No blocker: the attempt reached a verdict.
+  none,
+
+  /// Fewer informative graded reviews than the activation floor.
+  belowFloor,
+
+  /// The history has enough informative reviews, but no recent window holds
+  /// the required forget/recall mix, so nothing can verify a fit.
+  holdoutMix,
+
+  /// Too few training reviews remain after the holdout to identify even one
+  /// parameter tier.
+  tierTooThin,
+
+  /// The fit was scored on a held-out window and did not clear the adoption
+  /// bar, so the model it replaced keeps running.
+  notImproved,
+}
+
+/// Relative reduction from [baseline] to [attempt], the one formula the
+/// adoption gate and [FsrsCalibration]'s display getters share. A non-positive
+/// baseline has no meaningful relative improvement, so it reads 0.
+double relativeImprovement(double baseline, double attempt) =>
+    baseline <= 0 ? 0 : (baseline - attempt) / baseline;
+
+/// One point of the reliability curve: the held-out reviews whose predicted
+/// recall fell inside `[lower, upper)`, and what actually happened among them.
+class CalibrationBin {
+  const CalibrationBin({
+    required this.lower,
+    required this.upper,
+    required this.predicted,
+    required this.observed,
+    required this.count,
+  });
+
+  /// Probability interval this bin covers, `[lower, upper)`.
+  final double lower;
+  final double upper;
+
+  /// Mean predicted recall of the reviews in the bin.
+  final double predicted;
+
+  /// Fraction of the reviews in the bin the user actually recalled.
+  final double observed;
+
+  /// How many held-out reviews fell in this bin.
+  final int count;
+
+  /// Builds the reliability curve of a set of predictions in [binCount]
+  /// equal-width probability bins. Empty bins are dropped, so the curve only
+  /// shows where evidence exists.
+  static List<CalibrationBin> curve(
+    Iterable<({double predicted, bool recalled})> observations, {
+    int binCount = 10,
+  }) {
+    assert(binCount > 0, 'a curve needs at least one bin');
+    final counts = List<int>.filled(binCount, 0);
+    final predicted = List<double>.filled(binCount, 0);
+    final observed = List<double>.filled(binCount, 0);
+    for (final observation in observations) {
+      final p = observation.predicted.clamp(0.0, 1.0);
+      final index = math.min(binCount - 1, (p * binCount).floor());
+      counts[index] += 1;
+      predicted[index] += p;
+      observed[index] += observation.recalled ? 1 : 0;
+    }
+    return [
+      for (var i = 0; i < binCount; i++)
+        if (counts[i] > 0)
+          CalibrationBin(
+            lower: i / binCount,
+            upper: (i + 1) / binCount,
+            predicted: predicted[i] / counts[i],
+            observed: observed[i] / counts[i],
+            count: counts[i],
+          ),
+    ];
+  }
+
+  /// Expected calibration error: the count-weighted mean absolute gap
+  /// between the predicted recall and the observed recall rate. Zero is a
+  /// perfectly calibrated window; this is a *measurement of the window*, not
+  /// a second acceptance gate - the optimizer's decision stays the two
+  /// penalties it always used.
+  static double expectedError(List<CalibrationBin> bins) {
+    var total = 0;
+    var weighted = 0.0;
+    for (final bin in bins) {
+      total += bin.count;
+      weighted += bin.count * (bin.observed - bin.predicted).abs();
+    }
+    return total == 0 ? 0 : weighted / total;
+  }
+}
+
 /// Outcome of one calibration attempt, including the evidence for it.
 ///
 /// [parameters] is always safe to hand to [FSRS]: the fitted vector when
-/// [personalized] is true, the published defaults otherwise.
+/// [personalized] is true, the model this attempt would otherwise replace
+/// when it is false.
 class FsrsCalibration {
   const FsrsCalibration({
     required this.parameters,
@@ -85,12 +193,20 @@ class FsrsCalibration {
     required this.calibratedHoldoutLogLoss,
     required this.defaultHoldoutBrier,
     required this.calibratedHoldoutBrier,
+    this.gradedEvents = 0,
+    this.requiredInformativeEvents = FsrsOptimizer.defaultMinInformativeEvents,
+    this.reliability = const [],
+    this.attemptedHoldoutLogLoss,
+    this.attemptedHoldoutBrier,
+    this.blocker = CalibrationBlocker.none,
+    this.requiredRelativeImprovement =
+        FsrsOptimizer.defaultMinRelativeImprovement,
   });
 
   /// The parameters to run [FSRS] with.
   final FSRSParameters parameters;
 
-  /// Whether the fitted vector beat the published one on held-out reviews.
+  /// Whether the fitted vector beat the model it replaces on held-out reviews.
   final bool personalized;
 
   /// Why the fit was accepted or rejected. Human-readable English, for logs
@@ -110,13 +226,18 @@ class FsrsCalibration {
   final int holdoutLapses;
 
   /// How many parameters the search was allowed to move, from the size of the
-  /// training set. Two on a thin history, fifteen once enough reviews exist
-  /// to support the full identifiable set, and seventeen when that same
-  /// richness also holds enough hard grades for w1/w15 to join.
+  /// training set: one per four training reviews, up to fifteen identifiable
+  /// shape/stability terms, plus the hard-keyed pair when the training window
+  /// also holds enough hard grades.
   final int fittedParameters;
 
   /// Mean log-loss on the held-out reviews: what the app's memory model
   /// "cost" when predicting the user's recorded recalls. Lower is better.
+  ///
+  /// [defaultHoldoutLogLoss] scores the model this attempt would replace
+  /// (the published defaults for the aggregate fit, the aggregate fit for a
+  /// lesson). [calibratedHoldoutLogLoss] scores the model that actually runs:
+  /// the fitted vector when accepted, the fallback when refused.
   final double defaultHoldoutLogLoss;
   final double calibratedHoldoutLogLoss;
 
@@ -125,28 +246,76 @@ class FsrsCalibration {
   final double defaultHoldoutBrier;
   final double calibratedHoldoutBrier;
 
-  /// A holdout difference below this relative improvement is noise, not a
-  /// calibration. The fit's own acceptance floor
-  /// ([FsrsOptimizer.minRelativeImprovement], 1% on log-loss) already keeps
-  /// losing fits out of the scheduler; twice that floor is the smallest
-  /// edge on *both* penalties the card may credit as a personalization win.
-  /// The value is 2% because the differences measured on the user's real
-  /// database (~0.2% log-loss, ~0.7% Brier) are indistinguishable from
-  /// re-fit luck below it, and a larger bar would demand held-out history
-  /// most users never accumulate.
-  static const double significanceThreshold = 0.02;
+  /// The fitted vector's own scores on the held-out window, kept even when
+  /// the adoption gate refused it. Null when no fit was scored (below the
+  /// floor, no usable holdout window, too thin a tier).
+  ///
+  /// This exists so the evidence card can print what it actually judged: on
+  /// a rejection, [calibratedHoldoutLogLoss] is the deployed fallback's score
+  /// and would otherwise make the refused fit look identical to the model
+  /// that replaced it.
+  final double? attemptedHoldoutLogLoss;
+  final double? attemptedHoldoutBrier;
+
+  /// Why the attempt stopped before a verdict, if it did. A typed answer so
+  /// the card can distinguish "not enough reviews" from "enough reviews, but
+  /// the recent window cannot test a curve" without parsing [reason].
+  final CalibrationBlocker blocker;
+
+  /// The adoption bar this attempt answered to. The optimizer passes its own
+  /// [FsrsOptimizer.minRelativeImprovement] here, so a custom gate and the
+  /// card's win threshold cannot disagree.
+  final double requiredRelativeImprovement;
+
+  /// Graded reviews with a usable grade and timestamp, including the
+  /// same-day repeats and chain heads the curve cannot read. [informativeEvents]
+  /// is the part that can speak to the curve; [coverage] is that fraction.
+  ///
+  /// Zero means the caller did not say (a hand-built calibration in a test, a
+  /// stored row from before this field existed), and [coverage] then reads 0.
+  final int gradedEvents;
+
+  /// The informative-review floor this attempt answered to. The card uses it
+  /// to say how far a thin history is from earning a fit, without hard-coding
+  /// the product floor in the widget.
+  final int requiredInformativeEvents;
+
+  /// The reliability curve of the model that actually runs, on exactly the
+  /// held-out reviews the two penalties above score: [CalibrationBin.curve]'s
+  /// bins, empty when there was no window to measure.
+  final List<CalibrationBin> reliability;
+
+  /// The fraction of the graded history the curve can read. A chain head has
+  /// no wait behind it, and a same-day repeat has R == 1 under every
+  /// parameter set, so neither can train or test the fit.
+  double get coverage {
+    if (gradedEvents <= 0) return 0;
+    return (informativeEvents / gradedEvents).clamp(0, 1);
+  }
+
+  /// How far the running model's predicted recall sat from the observed
+  /// recall rate across the held-out window. See
+  /// [CalibrationBin.expectedError]; zero when nothing was measured.
+  double get expectedCalibrationError =>
+      CalibrationBin.expectedError(reliability);
+
+  /// The product's adoption bar: a holdout difference below this relative
+  /// improvement is noise, not a calibration. This is the same 2% the
+  /// optimizer's default gate applies
+  /// ([FsrsOptimizer.defaultMinRelativeImprovement]). A custom optimizer may
+  /// pass a different bar through [requiredRelativeImprovement]; the card
+  /// always renders the attempt's own value.
+  static const double significanceThreshold =
+      FsrsOptimizer.defaultMinRelativeImprovement;
 
   /// Fractional reduction in held-out log-loss (0 when nothing was gained).
-  double get logLossImprovement => defaultHoldoutLogLoss <= 0
-      ? 0
-      : (defaultHoldoutLogLoss - calibratedHoldoutLogLoss) /
-          defaultHoldoutLogLoss;
+  double get logLossImprovement =>
+      relativeImprovement(defaultHoldoutLogLoss, calibratedHoldoutLogLoss);
 
   /// The same comparison under Brier, so a win must hold on surprise *and*
   /// on raw distance, not just one of them.
-  double get brierImprovement => defaultHoldoutBrier <= 0
-      ? 0
-      : (defaultHoldoutBrier - calibratedHoldoutBrier) / defaultHoldoutBrier;
+  double get brierImprovement =>
+      relativeImprovement(defaultHoldoutBrier, calibratedHoldoutBrier);
 
   /// The two holdout gains exactly as they are displayed, rounded once by
   /// the owner of the numbers so the card merely prints them.
@@ -155,26 +324,30 @@ class FsrsCalibration {
 
   /// The one judgment the card renders: which of the honest outcomes these
   /// held-out numbers support. This getter is the single owner of the whole
-  /// state decision - nothing else decides between the states. A winner is
-  /// claimed only when *both* penalties clear [significanceThreshold]; a fit
-  /// the optimizer accepted but that sits inside the threshold is
-  /// [CalibrationVerdict.notMeasurable]: the scheduler may still run it, but
-  /// nothing here may sell it as a prediction improvement. When the fit was
-  /// rejected this reads [CalibrationVerdict.defaultsConfirmed] regardless
-  /// of the stored numbers, because on a rejection the optimizer replaces
-  /// them with the defaults (an identity comparison) - the decision owns the
-  /// state. A rejection that never reached a held-out comparison at all
-  /// ([FsrsOptimizer]'s `_rejected` path stores zero holdout reviews) is
-  /// [CalibrationVerdict.notEnoughData]: no evidence, no verdict.
+  /// state decision - nothing else decides between the states.
+  ///
+  /// A blocker state always wins over the stored numbers: an attempt that
+  /// never reached a held-out comparison is [CalibrationVerdict.notEnoughData]
+  /// (no evidence, no verdict), and a scored-but-refused attempt is
+  /// [CalibrationVerdict.defaultsConfirmed] (the fallback that actually runs
+  /// was not beaten). A winner is claimed only when *both* penalties clear
+  /// this attempt's own [requiredRelativeImprovement]. An accepted fit under
+  /// a looser custom gate can still read [CalibrationVerdict.notMeasurable];
+  /// the default 2% gate cannot produce that state.
   CalibrationVerdict get verdict {
+    if (blocker != CalibrationBlocker.none) {
+      return blocker == CalibrationBlocker.notImproved
+          ? CalibrationVerdict.defaultsConfirmed
+          : CalibrationVerdict.notEnoughData;
+    }
     if (holdoutEvents == 0) {
       return CalibrationVerdict.notEnoughData;
     }
     if (!personalized) {
       return CalibrationVerdict.defaultsConfirmed;
     }
-    final measurable = logLossImprovement >= significanceThreshold &&
-        brierImprovement >= significanceThreshold;
+    final measurable = logLossImprovement >= requiredRelativeImprovement &&
+        brierImprovement >= requiredRelativeImprovement;
     return measurable
         ? CalibrationVerdict.personalizedWin
         : CalibrationVerdict.notMeasurable;
@@ -182,6 +355,7 @@ class FsrsCalibration {
 
   @override
   String toString() => 'FsrsCalibration(personalized=$personalized, '
+      'blocker=${blocker.name}, '
       'events=$informativeEvents, train=$trainEvents, holdout=$holdoutEvents, '
       'params=$fittedParameters, '
       'logLoss=${defaultHoldoutLogLoss.toStringAsFixed(4)} -> '
@@ -216,8 +390,9 @@ class FsrsLessonModels {
   });
 
   /// The aggregate fit: the fallback for every lesson, and the model the
-  /// analytics and retention passes keep running (lesson-fitting replaces
-  /// only what the scheduler asked each lesson's replay for).
+  /// analytics and retention passes run when a lesson has no verified own
+  /// fit. Lesson-fitting replaces it only where a lesson's own replay passed
+  /// the same gates.
   final FsrsCalibration global;
 
   /// Lesson ids whose own graded history passed the optimizer's acceptance
@@ -281,11 +456,11 @@ class _Score {
 /// header for why each of those is there.
 class FsrsOptimizer {
   const FsrsOptimizer({
-    this.minInformativeEvents = 12,
-    this.minHoldoutEvents = 4,
-    this.minHoldoutLapses = 1,
-    this.minHoldoutRecalls = 2,
-    this.minRelativeImprovement = 0.01,
+    this.minInformativeEvents = defaultMinInformativeEvents,
+    this.minHoldoutEvents = defaultMinHoldoutEvents,
+    this.minHoldoutLapses = defaultMinHoldoutLapses,
+    this.minHoldoutRecalls = defaultMinHoldoutRecalls,
+    this.minRelativeImprovement = defaultMinRelativeImprovement,
     this.holdoutShare = 0.33,
     this.maxHoldoutShare = 0.6,
     this.sweeps = 3,
@@ -294,27 +469,66 @@ class FsrsOptimizer {
     this.maxGradedSessions = 600,
   }) : assert(coarseSteps >= 2, 'a coarse scan needs two endpoints');
 
-  /// Below this many informative graded reviews there is nothing to attempt.
-  /// The gap has to be a whole day - a same-day repeat has R == 1 under every
-  /// parameter set, so it can neither train nor test the curve - and the rest
-  /// of the floor follows from [_reviewsPerParameter] and [minHoldoutEvents].
-  final int minInformativeEvents;
+  /// The product activation floor: a fit is attempted only after 48
+  /// informative graded reviews. Below this the "personalised" curve would
+  /// rest on too little of the user's own behaviour to be worth the switch -
+  /// and, more importantly, too little to verify on a held-out tail.
+  static const int defaultMinInformativeEvents = 48;
 
-  /// Reviews the acceptance gate reads. Below this the "improvement" is one
-  /// lucky event, not evidence.
-  final int minHoldoutEvents;
+  /// Reviews the acceptance gate reads. Eight is the smallest window that
+  /// can hold the required 2 lapses and 6 recalls; at the 48-review floor
+  /// the 33% tail is 16 reviews.
+  static const int defaultMinHoldoutEvents = 8;
 
   /// Forgotten reviews the held-out window must contain. Below this the
   /// window is a run of easy recalls and cannot test the forgetting curve.
-  final int minHoldoutLapses;
+  static const int defaultMinHoldoutLapses = 2;
 
   /// Remembered reviews the held-out window must contain, so the gate cannot
   /// be passed by a model that predicts forgetting for everything.
+  static const int defaultMinHoldoutRecalls = 6;
+
+  /// How much better than the model it replaces the fit must be on the
+  /// held-out reviews before it is adopted, on *both* log-loss and Brier.
+  /// Two percent is the same bar [FsrsCalibration.significanceThreshold]
+  /// applies to the card's verdict, so the scheduler and the evidence card
+  /// cannot disagree about what counts as a win. Exactly 2% clears the bar;
+  /// [meetsAdoptionBar] is the one predicate both sides can use.
+  static const double defaultMinRelativeImprovement = 0.02;
+
+  /// Whether an attempted fit is at least [minRelativeImprovement] better
+  /// than its baseline on both penalties. The boundary is inclusive: a gain
+  /// of exactly the bar is adopted, matching
+  /// [FsrsCalibration]'s `>=` verdict.
+  static bool meetsAdoptionBar({
+    required double baselineLogLoss,
+    required double attemptedLogLoss,
+    required double baselineBrier,
+    required double attemptedBrier,
+    required double minRelativeImprovement,
+  }) {
+    return relativeImprovement(baselineLogLoss, attemptedLogLoss) >=
+            minRelativeImprovement &&
+        relativeImprovement(baselineBrier, attemptedBrier) >=
+            minRelativeImprovement;
+  }
+
+  /// This attempt's activation floor; defaults to
+  /// [defaultMinInformativeEvents]. A custom value exists only so tests can
+  /// exercise the plumbing below the product floor.
+  final int minInformativeEvents;
+
+  /// This attempt's minimum held-out window. See [defaultMinHoldoutEvents].
+  final int minHoldoutEvents;
+
+  /// This attempt's required held-out forgets. See [defaultMinHoldoutLapses].
+  final int minHoldoutLapses;
+
+  /// This attempt's required held-out recalls. See [defaultMinHoldoutRecalls].
   final int minHoldoutRecalls;
 
-  /// How much better than the published parameters the fit must be on the
-  /// held-out reviews before it replaces them. Small but non-zero: it keeps a
-  /// coin-flip difference from counting as personalization.
+  /// This attempt's acceptance margin. See
+  /// [defaultMinRelativeImprovement].
   final double minRelativeImprovement;
 
   /// Fraction of the most recent informative reviews held out.
@@ -378,7 +592,8 @@ class FsrsOptimizer {
   static const int _hardEventsNeeded = 8;
 
   /// Graded reviews the search wants behind each parameter it fits. A
-  /// 12-event history supports two numbers; a 60-event one, fifteen.
+  /// 40-review training window supports ten numbers; a 60-review one,
+  /// fifteen.
   static const int _reviewsPerParameter = 4;
 
   /// Reviews at which the model has earned the full trust region: one full
@@ -419,19 +634,28 @@ class FsrsOptimizer {
   FsrsCalibration calibrate({
     required List<ReviewSession> gradedSessions,
     FSRSParameters defaults = const FSRSParameters(),
+    FSRSParameters? baseline,
   }) {
     final chains = _buildChains(gradedSessions);
     final events = _buildEvents(chains);
     final all = _indexRange(events.length);
+    // The model this attempt would replace. For the aggregate fit that is
+    // the published list; for a lesson it is the aggregate model the lesson
+    // would otherwise run. The search always seeds and leashes around
+    // [defaults] - passing a fitted fallback into the search region would
+    // both shrink the lesson's own chance to prove itself and couple two
+    // independently verified curves.
+    final fallback = baseline ?? defaults;
 
     if (events.length < minInformativeEvents) {
       return _rejected(
-        defaults,
+        fallback,
         chains,
         events,
         all,
         'only ${events.length} informative graded reviews '
         '(need $minInformativeEvents)',
+        blocker: CalibrationBlocker.belowFloor,
       );
     }
 
@@ -457,11 +681,12 @@ class FsrsOptimizer {
     while (true) {
       if (holdoutCount >= events.length) {
         return _rejected(
-          defaults,
+          fallback,
           chains,
           events,
           all,
           'every informative review would be held out',
+          blocker: CalibrationBlocker.holdoutMix,
         );
       }
       holdoutIndices = all.sublist(events.length - holdoutCount);
@@ -474,12 +699,15 @@ class FsrsOptimizer {
       }
       if (holdoutCount >= maxHoldout) {
         return _rejected(
-          defaults,
+          fallback,
           chains,
           events,
           all,
           'no held-out window up to $maxHoldout reviews holds both a forget '
           'and a recall ($holdoutRecalls recalled, $holdoutLapses forgotten)',
+          blocker: CalibrationBlocker.holdoutMix,
+          holdoutEvents: holdoutIndices.length,
+          holdoutLapses: holdoutLapses,
         );
       }
       holdoutCount = math.min(
@@ -499,12 +727,13 @@ class FsrsOptimizer {
     final tier = _tierFor(trainIndices.length, hardEvents);
     if (tier.isEmpty) {
       return _rejected(
-        defaults,
+        fallback,
         chains,
         events,
         all,
         'only ${trainIndices.length} reviews left to fit on (need '
         '$_reviewsPerParameter per parameter)',
+        blocker: CalibrationBlocker.tierTooThin,
       );
     }
 
@@ -517,26 +746,33 @@ class FsrsOptimizer {
       leash: _leashFor(trainIndices.length),
     );
 
-    final baseline = _score(defaults.w, chains, events, holdoutIndices);
+    final baselineScore = _score(fallback.w, chains, events, holdoutIndices);
     final fitted = _score(fittedW, chains, events, holdoutIndices);
-    // Both scores must improve: log-loss punishes confident mistakes, Brier
-    // punishes being wrong on the events the model was unsure about. A fit
-    // that only games one of them is not a calibration.
-    final improved =
-        fitted.logLoss < baseline.logLoss * (1 - minRelativeImprovement) &&
-            fitted.brier < baseline.brier;
+    // Both scores must clear the same relative margin: log-loss punishes
+    // confident mistakes, Brier punishes being wrong on the events the model
+    // was unsure about. A fit that only games one of them is not a
+    // calibration, and a fit that wins by less than the card's threshold is
+    // one the card would call noise while the scheduler ran it. The same
+    // predicate accepts exactly 2.0%, matching the card's `>=`.
+    final improved = FsrsOptimizer.meetsAdoptionBar(
+      baselineLogLoss: baselineScore.logLoss,
+      attemptedLogLoss: fitted.logLoss,
+      baselineBrier: baselineScore.brier,
+      attemptedBrier: fitted.brier,
+      minRelativeImprovement: minRelativeImprovement,
+    );
 
     return FsrsCalibration(
       parameters:
-          improved ? FSRSParameters(w: fittedW) : FSRSParameters(w: defaults.w),
+          improved ? FSRSParameters(w: fittedW) : FSRSParameters(w: fallback.w),
       personalized: improved,
       reason: improved
           ? 'fitted on ${trainIndices.length} reviews; held-out log-loss '
               'improved by '
-              '${_percent(baseline.logLoss, fitted.logLoss)}%, Brier by '
-              '${_percent(baseline.brier, fitted.brier)}% '
+              '${_percent(baselineScore.logLoss, fitted.logLoss)}%, Brier by '
+              '${_percent(baselineScore.brier, fitted.brier)}% '
               '($holdoutRecalls recalled, $holdoutLapses forgotten)'
-          : 'fitted parameters did not beat the published ones on the '
+          : 'fitted parameters did not beat the fallback on the '
               'held-out reviews ($holdoutRecalls recalled, '
               '$holdoutLapses forgotten)',
       informativeEvents: events.length,
@@ -544,10 +780,26 @@ class FsrsOptimizer {
       holdoutEvents: holdoutIndices.length,
       holdoutLapses: holdoutLapses,
       fittedParameters: tier.length,
-      defaultHoldoutLogLoss: baseline.logLoss,
-      calibratedHoldoutLogLoss: improved ? fitted.logLoss : baseline.logLoss,
-      defaultHoldoutBrier: baseline.brier,
-      calibratedHoldoutBrier: improved ? fitted.brier : baseline.brier,
+      defaultHoldoutLogLoss: baselineScore.logLoss,
+      calibratedHoldoutLogLoss:
+          improved ? fitted.logLoss : baselineScore.logLoss,
+      defaultHoldoutBrier: baselineScore.brier,
+      calibratedHoldoutBrier: improved ? fitted.brier : baselineScore.brier,
+      attemptedHoldoutLogLoss: fitted.logLoss,
+      attemptedHoldoutBrier: fitted.brier,
+      blocker:
+          improved ? CalibrationBlocker.none : CalibrationBlocker.notImproved,
+      requiredRelativeImprovement: minRelativeImprovement,
+      gradedEvents: _gradedCount(chains),
+      requiredInformativeEvents: minInformativeEvents,
+      reliability: CalibrationBin.curve(
+        _observations(
+          improved ? fittedW : fallback.w,
+          chains,
+          events,
+          holdoutIndices,
+        ),
+      ),
     );
   }
 
@@ -555,13 +807,16 @@ class FsrsOptimizer {
   ///
   /// Each lesson gets an independent attempt through [calibrate] - the exact
   /// gates the aggregate fit answers to ([minInformativeEvents], the held-out
-  /// forget/recall mix, [minRelativeImprovement]). A lesson that passes runs
-  /// parameters fitted only to its own reviews; a lesson that fails runs
-  /// [FsrsLessonModels.global]'s parameters, which themselves degrade from
-  /// the verified aggregate fit to the published defaults. That is the
-  /// product rule: no leniency exists below the aggregate floor, so
-  /// per-lesson data poverty degrades to "run the verified model" instead of
-  /// inventing a per-lesson curve no window could verify. At least 12
+  /// forget/recall mix, [minRelativeImprovement]) - but judged against the
+  /// model it would otherwise run: [FsrsLessonModels.global]'s parameters.
+  /// The search still seeds and leashes around the published list, so the
+  /// lesson has the same room to prove itself; only the adoption comparison
+  /// moves. A lesson that passes runs parameters fitted only to its own
+  /// reviews; a lesson that fails runs the aggregate model, which itself
+  /// degrades from a verified fit to the published defaults. That is the
+  /// product rule: a lesson owns a curve only when that curve is measurably
+  /// better than the fallback it replaces - not merely better than the
+  /// population average the fallback may itself have beaten. At least 48
   /// informative reviews behind a whole-day gap plus a forget and a recall
   /// in the held-out tail are what a lesson needs before it can own
   /// anything - with the user's real current history (a handful of graded
@@ -579,7 +834,10 @@ class FsrsOptimizer {
     }
     final owned = <int, FSRSParameters>{};
     for (final entry in byLesson.entries) {
-      final attempt = calibrate(gradedSessions: entry.value);
+      final attempt = calibrate(
+        gradedSessions: entry.value,
+        baseline: global.parameters,
+      );
       if (attempt.personalized) {
         owned[entry.key] = attempt.parameters;
       }
@@ -587,36 +845,51 @@ class FsrsOptimizer {
     return FsrsLessonModels(global: global, ownedByLesson: owned);
   }
 
-  static String _percent(double before, double after) => before <= 0
-      ? '0.0'
-      : ((before - after) / before * 100).toStringAsFixed(1);
+  static String _percent(double before, double after) =>
+      (relativeImprovement(before, after) * 100).toStringAsFixed(1);
 
   bool _forgot(_Event event, List<_Chain> chains) =>
       chains[event.chain].steps[event.step].grade == FSRSGrade.again;
 
   FsrsCalibration _rejected(
-    FSRSParameters defaults,
+    FSRSParameters fallback,
     List<_Chain> chains,
     List<_Event> events,
     List<int> indices,
-    String reason,
-  ) {
-    final score = _score(defaults.w, chains, events, indices);
+    String reason, {
+    required CalibrationBlocker blocker,
+    int holdoutEvents = 0,
+    int holdoutLapses = 0,
+  }) {
+    final score = _score(fallback.w, chains, events, indices);
     return FsrsCalibration(
-      parameters: FSRSParameters(w: defaults.w),
+      parameters: FSRSParameters(w: fallback.w),
       personalized: false,
       reason: reason,
       informativeEvents: events.length,
       trainEvents: 0,
-      holdoutEvents: 0,
-      holdoutLapses: 0,
+      // The window only carries counts for the holdout-mix state; the card
+      // reads them to say what the recent tail actually held. The scores
+      // above are not held-out evidence in that case, so no attempted fit
+      // scores exist.
+      holdoutEvents: holdoutEvents,
+      holdoutLapses: holdoutLapses,
       fittedParameters: 0,
       defaultHoldoutLogLoss: score.logLoss,
       calibratedHoldoutLogLoss: score.logLoss,
       defaultHoldoutBrier: score.brier,
       calibratedHoldoutBrier: score.brier,
+      blocker: blocker,
+      requiredRelativeImprovement: minRelativeImprovement,
+      gradedEvents: _gradedCount(chains),
+      requiredInformativeEvents: minInformativeEvents,
     );
   }
+
+  /// Every graded review the history holds, including the chain heads and
+  /// same-day repeats the events leave out.
+  static int _gradedCount(List<_Chain> chains) =>
+      chains.fold<int>(0, (sum, chain) => sum + chain.steps.length);
 
   // --- History shaping ---------------------------------------------------
 
@@ -774,6 +1047,50 @@ class FsrsOptimizer {
     }
     if (count == 0) return _Score.zero;
     return _Score(logLoss / count, brier / count);
+  }
+
+  /// The same replay as [_score], but keeping each held-out prediction and
+  /// its outcome so the reliability curve can bin them. Called once per
+  /// attempt, for the model that actually deploys - never inside the search.
+  List<({double predicted, bool recalled})> _observations(
+    List<double> w,
+    List<_Chain> chains,
+    List<_Event> events,
+    List<int> indices,
+  ) {
+    if (indices.isEmpty) return const [];
+    final fsrs = FSRS(FSRSParameters(w: w));
+    final wanted = indices.toSet();
+    final eventsByChain = <int, List<int>>{};
+    for (var i = 0; i < events.length; i++) {
+      if (!wanted.contains(i)) continue;
+      eventsByChain.putIfAbsent(events[i].chain, () => []).add(i);
+    }
+
+    final observations = <({double predicted, bool recalled})>[];
+    for (final entry in eventsByChain.entries) {
+      final steps = chains[entry.key].steps;
+      final atStep = <int, List<int>>{};
+      for (final i in entry.value) {
+        atStep.putIfAbsent(events[i].step, () => []).add(i);
+      }
+      var state = fsrs.initState();
+      for (var k = 0; k < steps.length; k++) {
+        if (k > 0) {
+          state = state.copyWith(elapsedDays: steps[k].elapsedDays);
+        }
+        if (atStep.containsKey(k)) {
+          observations.add(
+            (
+              predicted: _probability(fsrs, state),
+              recalled: steps[k].grade != FSRSGrade.again,
+            ),
+          );
+        }
+        state = fsrs.repeat(state, steps[k].grade).state;
+      }
+    }
+    return observations;
   }
 
   /// Probability that a review due now is recalled, clamped away from 0 and 1

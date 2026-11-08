@@ -318,6 +318,8 @@ void main() {
                     null,
                 reviewIntervalsDays: const [1, 3, 7],
                 onReviewIntervalsChanged: (_) async => null,
+                targetRetention: 0.9,
+                onTargetRetentionChanged: (_) async => null,
                 dailyGoalMinutes: 30,
                 onDailyGoalChanged: (_) async => null,
                 overallStats: null,

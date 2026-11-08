@@ -29,8 +29,7 @@
 /// unrefreshed time, but with this app's whole-day truncation it reads a day
 /// short for every learner who reviews at their own rhythm rather than at the
 /// due instant - it dropped the audited device's informative graded reviews
-/// from 12 to 11, which is under the calibration's activation floor, and
-/// refused the fit for two of three learner profiles (see
+/// from 12 to 11, silently losing a day of usable history at the boundary (see
 /// `tool/ai_replay_contract_audit.dart`).
 library;
 

@@ -117,12 +117,19 @@ class SmartRecommender {
   SmartRecommender({
     this.persona = StudyPersona.balanced,
     this.fsrs,
+    this.fsrsByLesson,
     this.adaptiveMemory,
   }) : _weights = RecommenderWeights.forPersona(persona).normalized();
 
   final StudyPersona persona;
   final RecommenderWeights _weights;
   final FSRS? fsrs;
+
+  /// Lessons that verified their own curve, keyed by lesson id. A lesson
+  /// present here replays its own history through that model; every other
+  /// lesson keeps [fsrs]. Filled by the same calibration pass that feeds the
+  /// review queue, so the queue and this ranking cannot disagree.
+  final Map<int, FSRS>? fsrsByLesson;
   final AdaptiveMemoryService? adaptiveMemory;
 
   /// Below this many graded reviews a lesson's graded replay has nothing to
@@ -400,9 +407,9 @@ class SmartRecommender {
   };
 
   /// The per-lesson forgetting score this ranking's due signal is built from:
-  /// `1 - retrievability` under the shared FSRS parameters, or the spent share
-  /// of the adaptive interval when no FSRS state can be reconstructed. Zero
-  /// means "nothing is owed".
+  /// `1 - retrievability` under the lesson's own fitted model (or [fsrs] for
+  /// a lesson without one), or the spent share of the adaptive interval when
+  /// no FSRS state can be reconstructed. Zero means "nothing is owed".
   ///
   /// Exposed as one owner so the review queue can order by the same evidence
   /// (`queue_risk_order.dart`) instead of re-deriving it, while the ranking
@@ -470,17 +477,20 @@ class SmartRecommender {
 
       double dueScore = 0.0;
 
-      if (fsrs != null) {
+      final model = fsrsByLesson?[lesson.lessonId!] ?? fsrs;
+      if (model != null) {
         // Prefer the grades the user actually recorded. The digest-only
         // replay has to assume every past review was recalled "good", which
         // is what keeps stability high after a review the user marked
         // "forgot"; a lesson with too little graded history keeps that
         // assumption. Lower retrievability means more due.
         final state = _buildFSRSState(
+              model,
               _ratedSteps(ratedByLesson[lesson.lessonId!]),
               reference,
             ) ??
             _buildFSRSState(
+              model,
               [
                 for (final s in flagged)
                   (
@@ -494,7 +504,7 @@ class SmartRecommender {
               reference,
             );
         if (state != null) {
-          final r = fsrs!.getRetrievability(state, state.elapsedDays);
+          final r = model.getRetrievability(state, state.elapsedDays);
           dueScore = (1 - r).clamp(0.0, 1.0).toDouble();
         }
       } else if (adaptiveMemory != null) {
@@ -565,11 +575,12 @@ class SmartRecommender {
   /// completion, and [reference] minus the last completion - the same contract
   /// `AnalyticsService._fsrsRetention` and the queue's due dates use.
   FSRSState? _buildFSRSState(
+    FSRS model,
     List<({DateTime start, DateTime end, FSRSGrade grade})> steps,
     DateTime reference,
   ) {
-    if (steps.isEmpty || fsrs == null) return null;
-    var state = fsrs!.initState();
+    if (steps.isEmpty) return null;
+    var state = model.initState();
     DateTime? prevEnd;
     for (final step in steps) {
       final last = prevEnd;
@@ -578,7 +589,7 @@ class SmartRecommender {
           elapsedDays: fsrsGapDays(previousEnd: last, nextEnd: step.end),
         );
       }
-      state = fsrs!.repeat(state, step.grade).state;
+      state = model.repeat(state, step.grade).state;
       prevEnd = step.end;
     }
     return state.copyWith(

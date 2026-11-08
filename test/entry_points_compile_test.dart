@@ -8,12 +8,15 @@ import 'package:study_review_tracker/core/platform/window_service.dart';
 import 'package:study_review_tracker/core/text/fa_search.dart';
 import 'package:study_review_tracker/main.dart';
 import 'package:study_review_tracker/screens/home_screen.dart';
+import 'package:study_review_tracker/models/daily_plan.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/services/active_review_draft_service.dart';
 import 'package:study_review_tracker/services/adaptive_memory_service.dart';
 import 'package:study_review_tracker/services/anomaly_detector.dart';
 import 'package:study_review_tracker/services/burnout_predictor.dart';
 import 'package:study_review_tracker/services/completion_predictor.dart';
+import 'package:study_review_tracker/services/daily_plan_service.dart';
+import 'package:study_review_tracker/services/retention_workload_service.dart';
 import 'package:study_review_tracker/services/insight_generator.dart';
 import 'package:study_review_tracker/services/queue_risk_order.dart';
 import 'package:study_review_tracker/services/study_archetype_service.dart';
@@ -24,6 +27,7 @@ import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/widgets/common/async_state_view.dart';
 import 'package:study_review_tracker/widgets/history_tab.dart';
 import 'package:study_review_tracker/widgets/persona_dialog.dart';
+import 'package:study_review_tracker/widgets/daily_plan_sheet.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
 import 'package:study_review_tracker/widgets/stats/ai_pattern_panels.dart';
 import 'package:study_review_tracker/widgets/stats/weekly_report_card.dart';
@@ -124,5 +128,15 @@ void main() {
     // force the file to resolve the way the class checks above do.
     expect(riskOrderSchedule, isNotNull);
     expect(defaultMinimumDue, 5);
+    // The review-tab daily planner and its one-line/sheet surface - same
+    // resolve-everything reasoning as above.
+    expect(DailyPlanService, isNotNull);
+    expect(DailyPlan.empty.isEmpty, isTrue);
+    expect(DailyPlanLine, isNotNull);
+    expect(DailyPlanSheet, isNotNull);
+    // The retention preview and its range constants - same
+    // resolve-everything reasoning as above.
+    expect(RetentionWorkloadService, isNotNull);
+    expect(RetentionWorkload, isNotNull);
   });
 }

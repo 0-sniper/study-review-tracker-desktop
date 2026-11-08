@@ -221,6 +221,10 @@ class AnalyticsService {
   /// Optional AI parameters (when provided, enable advanced features):
   /// - [baseIntervalsDays]: user's configured review intervals (for FSRS/AdaptiveMemory)
   /// - [fsrs]: FSRS instance for advanced spaced repetition
+  /// - [fsrsByLesson]: lessons that verified their own curve, keyed by lesson
+  ///   id. A lesson present here reads its own model everywhere this pass
+  ///   estimates memory (retention, risk, recommendations); every other
+  ///   lesson reads [fsrs]
   /// - [adaptiveMemory]: legacy adaptive memory service (fallback)
   /// - [ratedSessions]: the flagged sessions with their recall grades
   ///   (quality 0-2). Digests carry no grade, so without these the retention
@@ -235,6 +239,7 @@ class AnalyticsService {
     DateTime? now,
     List<int>? baseIntervalsDays,
     FSRS? fsrs,
+    Map<int, FSRS>? fsrsByLesson,
     AdaptiveMemoryService? adaptiveMemory,
     List<ReviewSession>? ratedSessions,
     StudyPersona persona = StudyPersona.balanced,
@@ -263,6 +268,7 @@ class AnalyticsService {
       summaryByLesson: summaryByLesson,
       ratedByLesson: ratedByLesson,
       fsrs: fsrs,
+      fsrsByLesson: fsrsByLesson,
       referenceTime: referenceTime,
     );
     final forgettingRiskLessons = _countAtRisk(retentionByLesson);
@@ -337,6 +343,7 @@ class AnalyticsService {
     final smartRecommender = SmartRecommender(
       persona: persona,
       fsrs: fsrs,
+      fsrsByLesson: fsrsByLesson,
       adaptiveMemory: adaptiveMemory,
     );
 
@@ -537,13 +544,19 @@ class AnalyticsService {
     _LessonReviewSummary summary,
     Map<int, List<ReviewSession>> ratedByLesson,
     FSRS? fsrs,
+    Map<int, FSRS>? fsrsByLesson,
     DateTime referenceTime,
   ) {
+    // A lesson that verified its own curve reads that curve; every other
+    // lesson keeps reading the aggregate model. The two maps are filled by
+    // the same calibration pass, so the queue and this pass cannot disagree
+    // about which model a lesson runs.
+    final model = fsrsByLesson?[lessonId] ?? fsrs;
     final rated = ratedByLesson[lessonId];
-    if (fsrs != null &&
+    if (model != null &&
         rated != null &&
         rated.length >= _AnalyticsConstants.minRatedSessionsForFsrs) {
-      final viaFsrs = _fsrsRetention(fsrs, rated, referenceTime);
+      final viaFsrs = _fsrsRetention(model, rated, referenceTime);
       if (viaFsrs != null) return viaFsrs;
     }
     final daysSince = referenceTime.difference(summary.lastReviewedAt).inDays;
@@ -601,6 +614,7 @@ class AnalyticsService {
     required Map<int, List<ReviewSession>> ratedByLesson,
     required DateTime referenceTime,
     FSRS? fsrs,
+    Map<int, FSRS>? fsrsByLesson,
   }) {
     return {
       for (final entry in summaryByLesson.entries)
@@ -609,6 +623,7 @@ class AnalyticsService {
           entry.value,
           ratedByLesson,
           fsrs,
+          fsrsByLesson,
           referenceTime,
         ),
     };

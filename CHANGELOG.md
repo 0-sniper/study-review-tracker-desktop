@@ -8,6 +8,10 @@ shipped in a release build.
 
 ### Added
 
+- **Continuous retention with workload preview** - the four retention presets now sit beside a 70–97% slider; moving it previews the next seven days' review count and minutes/day from the current schedule, and the committed target still rebuilds the queue through the same FSRS path. The preview is estimated from the current plan (rated items scale with the retention curve; legacy items keep their interval), so it never claims a reschedule that has not happened.
+
+- **Daily plan in the review tab** - the review tab now answers what to do today instead of only listing due rows: `daily_plan_service.dart` budgets the queue against the daily goal, preserves the overdue-first / risk order, lightens the plan when burnout is high, adds a recovery tone after a recent sudden drop, and falls back to the top smart recommendation when nothing is due. A one-line plan under the queue title opens a sheet with the reasons and a single start action; the empty state offers the fallback lesson. No scheduling formula, weight, or stored data changed.
+
 - **Queue order by forgetting risk** - a calibrated memory model now orders the review queue inside each due class by how close each lesson is to being forgotten (`queue_risk_order.dart`, fed by the ranking's own `forgettingRiskByLesson`). The overdue class still comes first - that policy is unchanged - and within one lesson the older debt still wins. The reorder speaks only when the calibration is this user's own and at least five items are due; otherwise the plan's `dueAt` order is served untouched. No FSRS formula, parameter, or recommendation weight changed.
 
 - **Predicted completion date per lesson** - the lesson detail sheet now answers "when does this lesson's review plan finish": the Kaplan-Meier medians of the steps up to the configured round count are summed as calendar days and shown as «تاریخ تقریبی اتمام» beside the existing round timing. A step the pool cannot answer silences the whole date instead of summing the parts it happens to have, and a lesson already at its configured round shows nothing.

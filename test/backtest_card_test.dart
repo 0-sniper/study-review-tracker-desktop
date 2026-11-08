@@ -20,19 +20,35 @@ bool leaksLatinDigits(List<String> texts) {
 /// A calibration whose held-out window the fit never trained on.
 FsrsCalibration calibration({
   required bool personalized,
-  int holdoutEvents = 6,
+  int informativeEvents = 120,
+  int trainEvents = 104,
+  int gradedEvents = 128,
+  int holdoutEvents = 16,
   int holdoutLapses = 2,
   double defaultLogLoss = 0.42,
   double calibratedLogLoss = 0.31,
   double defaultBrier = 0.24,
   double calibratedBrier = 0.19,
+  double? attemptedLogLoss,
+  double? attemptedBrier,
+  CalibrationBlocker blocker = CalibrationBlocker.none,
+  double requiredRelativeImprovement = 0.02,
+  List<CalibrationBin>? reliability,
 }) {
+  final curve = reliability ??
+      (holdoutEvents == 0
+          ? const <CalibrationBin>[]
+          : CalibrationBin.curve([
+              for (var i = 0; i < holdoutEvents - 4; i++)
+                (predicted: 0.2, recalled: i < 3),
+              for (var i = 0; i < 4; i++) (predicted: 0.8, recalled: true),
+            ]));
   return FsrsCalibration(
     parameters: FSRSParameters.defaultParams(),
     personalized: personalized,
     reason: 'test',
-    informativeEvents: 18,
-    trainEvents: 12,
+    informativeEvents: informativeEvents,
+    trainEvents: trainEvents,
     holdoutEvents: holdoutEvents,
     holdoutLapses: holdoutLapses,
     fittedParameters: 2,
@@ -40,6 +56,12 @@ FsrsCalibration calibration({
     calibratedHoldoutLogLoss: calibratedLogLoss,
     defaultHoldoutBrier: defaultBrier,
     calibratedHoldoutBrier: calibratedBrier,
+    attemptedHoldoutLogLoss: attemptedLogLoss,
+    attemptedHoldoutBrier: attemptedBrier,
+    blocker: blocker,
+    requiredRelativeImprovement: requiredRelativeImprovement,
+    gradedEvents: gradedEvents,
+    reliability: curve,
   );
 }
 
@@ -89,7 +111,7 @@ void main() {
 
       expect(find.text('شخصی‌سازی‌شده'), findsOneWidget);
       expect(find.text('پیش‌فرض'), findsOneWidget);
-      expect(find.text('۶ مرور اخیر'), findsOneWidget);
+      expect(find.text('۱۶ مرور اخیر'), findsOneWidget);
       expect(find.text('خطای لگاریتمی: ۰٫۳۱'), findsOneWidget);
       expect(find.text('خطای لگاریتمی: ۰٫۴۲'), findsOneWidget);
       expect(find.text('خطای مربعی: ۰٫۱۹'), findsOneWidget);
@@ -145,7 +167,7 @@ void main() {
       );
       expect(
         find.text(
-          'قضاوت روی ۶ مرور اخیر که فیت آن‌ها را ندیده است (شامل ۲ فراموشی).',
+          'قضاوت روی ۱۶ مرور اخیر که فیت آن‌ها را ندیده است (شامل ۲ فراموشی).',
         ),
         findsOneWidget,
       );
@@ -172,11 +194,193 @@ void main() {
       );
       expect(
         find.text(
-          'قضاوت روی ۶ مرور اخیر که فیت آن‌ها را ندیده است (شامل ۲ فراموشی).',
+          'قضاوت روی ۱۶ مرور اخیر که فیت آن‌ها را ندیده است (شامل ۲ فراموشی).',
         ),
         findsOneWidget,
       );
       expect(leaksLatinDigits(visibleText(tester)), isFalse);
+    });
+
+    testWidgets('below the floor the card counts the reviews still missing', (
+      tester,
+    ) async {
+      await pumpCard(
+        tester,
+        calibration(
+          personalized: false,
+          informativeEvents: 23,
+          trainEvents: 0,
+          gradedEvents: 60,
+          holdoutEvents: 0,
+          holdoutLapses: 0,
+        ),
+      );
+
+      expect(find.text('۲۳ از ۴۸ مرور لازم'), findsOneWidget);
+      expect(find.text('۲۵ مرور مؤثر دیگر تا شخصی‌سازی'), findsOneWidget);
+      expect(
+        find.text('۲۳ مرور از ۶۰ مرور نمره‌دار قابل خواندن است.'),
+        findsOneWidget,
+      );
+      final bar = tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator),
+      );
+      expect(bar.value, closeTo(23 / 48, 1e-9));
+      expect(find.text('شخصی‌سازی‌شده'), findsNothing);
+      expect(leaksLatinDigits(visibleText(tester)), isFalse);
+    });
+
+    testWidgets('a holdout-mix refusal says what the window actually held', (
+      tester,
+    ) async {
+      await pumpCard(
+        tester,
+        calibration(
+          personalized: false,
+          informativeEvents: 48,
+          gradedEvents: 49,
+          holdoutEvents: 29,
+          holdoutLapses: 0,
+          blocker: CalibrationBlocker.holdoutMix,
+        ),
+      );
+
+      expect(
+        find.text('مرور کافی هست، اما پنجرهٔ اخیر برای سنجش کافی نیست'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'برای سنجش، پنجرهٔ اخیر باید دست‌کم ۲ فراموشی و ۶ یادآوری داشته '
+          'باشد (اکنون ۰ فراموشی و ۲۹ یادآوری).',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('یک پنجرهٔ همه‌یادآوری برای هیچ پارامتری قابل سنجش نیست.'),
+        findsOneWidget,
+      );
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(
+        find.text('۴۸ مرور از ۴۹ مرور نمره‌دار قابل خواندن است.'),
+        findsOneWidget,
+      );
+      expect(leaksLatinDigits(visibleText(tester)), isFalse);
+    });
+
+    testWidgets('a too-thin training window gets its own refusal copy', (
+      tester,
+    ) async {
+      await pumpCard(
+        tester,
+        calibration(
+          personalized: false,
+          informativeEvents: 48,
+          gradedEvents: 52,
+          holdoutEvents: 0,
+          holdoutLapses: 0,
+          blocker: CalibrationBlocker.tierTooThin,
+        ),
+      );
+
+      expect(find.text('مرورهای آموزشی برای فیت کافی نیست'), findsOneWidget);
+      expect(
+        find.textContaining('برای جست‌وجوی پارامترها چیز کافی نمانده است'),
+        findsOneWidget,
+      );
+      expect(leaksLatinDigits(visibleText(tester)), isFalse);
+    });
+
+    testWidgets(
+        'a refused fit shows its attempted scores, not the fallback '
+        'twice', (tester) async {
+      await pumpCard(
+        tester,
+        calibration(
+          personalized: false,
+          defaultLogLoss: 0.40,
+          calibratedLogLoss: 0.40,
+          defaultBrier: 0.24,
+          calibratedBrier: 0.24,
+          attemptedLogLoss: 0.46,
+          attemptedBrier: 0.27,
+          blocker: CalibrationBlocker.notImproved,
+        ),
+      );
+
+      // The deployed model's column stays the defaults; the refused attempt
+      // keeps its own real numbers under the honest label instead of being
+      // overwritten by the fallback it lost to.
+      expect(find.text('فیت‌شده'), findsOneWidget);
+      expect(find.text('پیش‌فرض'), findsOneWidget);
+      expect(find.text('خطای لگاریتمی: ۰٫۴۶'), findsOneWidget);
+      expect(find.text('خطای لگاریتمی: ۰٫۴۰'), findsOneWidget);
+      expect(find.text('خطای مربعی: ۰٫۲۷'), findsOneWidget);
+      expect(find.text('خطای مربعی: ۰٫۲۴'), findsOneWidget);
+      expect(
+        find.text(
+          'فیت پیشنهادی به مرز ۲٪ نرسید؛ پارامترهای پیش‌فرض ماندند',
+        ),
+        findsOneWidget,
+      );
+      // The "confirmed defaults" claim would be false for a scored attempt
+      // that lost; only the fallback-won copy may fire.
+      expect(
+        find.text('پارامترهای پیش‌فرض روی مرورهای کنارگذاشته‌شده تأیید شدند'),
+        findsNothing,
+      );
+      expect(leaksLatinDigits(visibleText(tester)), isFalse);
+    });
+
+    testWidgets('the results state prints coverage and calibration error', (
+      tester,
+    ) async {
+      final reliability = CalibrationBin.curve([
+        for (var i = 0; i < 12; i++) (predicted: 0.2, recalled: i < 3),
+        for (var i = 0; i < 4; i++) (predicted: 0.8, recalled: true),
+      ]);
+      await pumpCard(
+        tester,
+        calibration(
+          personalized: true,
+          informativeEvents: 85,
+          gradedEvents: 100,
+          reliability: reliability,
+        ),
+      );
+
+      expect(find.text('پوشش: ۸۵٪ از ۱۰۰ مرور نمره‌دار'), findsOneWidget);
+      // ECE = 0.75 * |0.25 - 0.20| + 0.25 * |1.00 - 0.80| = 8.75% -> 9%.
+      expect(find.text('خطای کالیبراسیون: ۹٪'), findsOneWidget);
+      expect(find.text('نمودار اعتماد'), findsOneWidget);
+      expect(find.text('خط مورب، کالیبراسیون کامل است.'), findsOneWidget);
+      expect(leaksLatinDigits(visibleText(tester)), isFalse);
+    });
+
+    testWidgets('the reliability curve is announced as one chart', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpCard(tester, calibration(personalized: true));
+
+      expect(find.bySemanticsLabel('نمودار اعتماد مدل'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('the ECE warning fires under sixteen held-out reviews', (
+      tester,
+    ) async {
+      await pumpCard(
+        tester,
+        calibration(personalized: true, holdoutEvents: 15),
+      );
+      expect(find.textContaining('شاهد کم'), findsOneWidget);
+
+      await pumpCard(
+        tester,
+        calibration(personalized: true, holdoutEvents: 16),
+      );
+      expect(find.textContaining('شاهد کم'), findsNothing);
     });
 
     testWidgets('renders without overflow at 1366 and at 360', (tester) async {
