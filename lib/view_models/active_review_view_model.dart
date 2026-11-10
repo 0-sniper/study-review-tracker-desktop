@@ -259,6 +259,9 @@ class ActiveReviewViewModel extends ChangeNotifier {
         endedAt,
         activeDuration: activeDuration,
         countsAsReview: countsAsReview,
+        // A timer launched from a queue item records a queue review; a timer
+        // started from the recorder is not one, flagged or not.
+        fromQueue: _timedSourceSessionId != null,
         notes: sessionTitle.isEmpty ? null : sessionTitle,
       );
       _lastSavedSessionId = saved.sessionId;

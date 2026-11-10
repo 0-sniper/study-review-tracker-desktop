@@ -40,6 +40,7 @@ class ReviewRepository {
     DateTime endTime, {
     Duration? activeDuration,
     bool countsAsReview = false,
+    bool fromQueue = false,
     int? quality,
     int? reviewRound,
     String? notes,
@@ -72,6 +73,10 @@ class ReviewRepository {
           (countsAsReview
               ? await _maxReviewRoundInTxn(txn, lessonId) + 1
               : null);
+      // Only the queue writes this: a recorder session stays unbadged even
+      // when the user ticked it into the queue.
+      final queueReviewNo =
+          fromQueue ? await _maxQueueReviewNoInTxn(txn, lessonId) + 1 : null;
       try {
         final id = await txn.insert('review_sessions', {
           'sync_id': syncId,
@@ -82,6 +87,7 @@ class ReviewRepository {
           'counts_as_review': countsAsReview ? 1 : 0,
           'quality': quality,
           'review_round': round,
+          'queue_review_no': queueReviewNo,
           'notes': notes,
           'created_at': now,
           'updated_at': now,
@@ -96,6 +102,7 @@ class ReviewRepository {
           countsAsReview: countsAsReview,
           quality: quality,
           reviewRound: round,
+          queueReviewNo: queueReviewNo,
           notes: notes,
           createdAt: now,
           updatedAt: now,
@@ -246,6 +253,19 @@ class ReviewRepository {
     return (rows.first['max_round'] as int?) ?? 0;
   }
 
+  /// The next queue-review number for [lessonId], counted per lesson so each
+  /// chain has its own "بار چندم" and a second lesson starts at 1.
+  Future<int> _maxQueueReviewNoInTxn(Transaction txn, int lessonId) async {
+    final rows = await txn.rawQuery(
+      '''
+      SELECT COALESCE(MAX(queue_review_no), 0) AS max_no FROM review_sessions
+       WHERE lesson_id = ? AND deleted_at IS NULL
+      ''',
+      [lessonId],
+    );
+    return (rows.first['max_no'] as int?) ?? 0;
+  }
+
   /// Flags or unflags many sessions at once.
   ///
   /// Without this the review queue was only reachable through one switch on the
@@ -363,6 +383,7 @@ class ReviewRepository {
     final now = DateTime.now().toUtc().toIso8601String();
     final syncId = newSyncId();
     return db.transaction((txn) async {
+      final queueReviewNo = await _maxQueueReviewNoInTxn(txn, lessonId) + 1;
       final id = await txn.insert('review_sessions', {
         'sync_id': syncId,
         'lesson_id': lessonId,
@@ -371,6 +392,7 @@ class ReviewRepository {
         'duration_seconds': durationSeconds,
         'counts_as_review': 1,
         'review_round': nextRound,
+        'queue_review_no': queueReviewNo,
         'notes': notes,
         'created_at': now,
         'updated_at': now,
@@ -397,6 +419,7 @@ class ReviewRepository {
         durationSeconds: durationSeconds,
         countsAsReview: true,
         reviewRound: nextRound,
+        queueReviewNo: queueReviewNo,
         notes: notes,
         createdAt: now,
         updatedAt: now,

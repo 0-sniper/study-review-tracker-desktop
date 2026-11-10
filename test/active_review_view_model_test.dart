@@ -23,6 +23,7 @@ class _FailingReviewRepository extends ReviewRepository {
     DateTime endTime, {
     Duration? activeDuration,
     bool countsAsReview = true,
+    bool fromQueue = false,
     int? quality,
     int? reviewRound,
     String? notes,
@@ -68,6 +69,56 @@ void main() {
   /// zero real waiting (the old suite slept 6 real seconds per test to pass
   /// the 5-second minimum session length - ~40s of wall time).
   _FakeClock fakeClock() => _FakeClock(DateTime(2026, 8, 20, 10));
+
+  test('a timer started from the queue records a queue review', () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final clock = fakeClock();
+    final viewModel = ActiveReviewViewModel(
+      reviewRepository: reviews,
+      clock: clock.call,
+    );
+    addTearDown(viewModel.dispose);
+    final source = await reviews.create(
+      lesson.lessonId!,
+      clock.now.subtract(const Duration(days: 1)),
+      clock.now
+          .subtract(const Duration(days: 1))
+          .add(const Duration(minutes: 10)),
+      countsAsReview: true,
+    );
+
+    viewModel.setLesson(lesson);
+    // What home_screen does for the queue's play button.
+    viewModel.start(countsAsReview: true, sourceSessionId: source.sessionId);
+    clock.advance(const Duration(minutes: 8));
+
+    expect(await viewModel.stop(), isNull);
+
+    final saved = (await reviews.getAll())
+        .firstWhere((row) => row.sessionId != source.sessionId);
+    expect(saved.queueReviewNo, 1);
+  });
+
+  test('a flagged recorder session never becomes a queue review', () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final clock = fakeClock();
+    final viewModel = ActiveReviewViewModel(
+      reviewRepository: reviews,
+      clock: clock.call,
+    );
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    // The recorder's "count it in the queue" tick, with no queue source.
+    viewModel.start(countsAsReview: true);
+    clock.advance(const Duration(minutes: 8));
+
+    expect(await viewModel.stop(), isNull);
+
+    final saved = (await reviews.getAll()).single;
+    expect(saved.countsAsReview, isTrue);
+    expect(saved.queueReviewNo, isNull);
+  });
 
   test('stop persists the session and then clears the timer', () async {
     final reviews = ReviewRepository(appDatabase.db);

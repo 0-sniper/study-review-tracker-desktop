@@ -1014,4 +1014,80 @@ void main() {
       },
     );
   });
+
+  group('queue review provenance', () {
+    test('a flagged recorder session is not a queue review', () async {
+      final lessonId = await createLesson();
+      final base = DateTime.now().toUtc().subtract(const Duration(hours: 2));
+
+      final row = await reviews.create(
+        lessonId,
+        base,
+        base.add(const Duration(minutes: 10)),
+        countsAsReview: true,
+      );
+
+      expect(row.queueReviewNo, isNull);
+    });
+
+    test('every queue completion gets the next count for its lesson', () async {
+      final lessonId = await createLesson();
+      final otherId = await createLesson('شیمی');
+      final base = DateTime.now().toUtc().subtract(const Duration(hours: 4));
+
+      final anchor = await reviews.create(
+        lessonId,
+        base,
+        base.add(const Duration(minutes: 10)),
+        countsAsReview: true,
+      );
+      final first = await reviews.recordCompletion(
+        lessonId: lessonId,
+        startTime: base.add(const Duration(hours: 1)),
+        endTime: base.add(const Duration(hours: 1, minutes: 10)),
+        durationSeconds: 600,
+        nextRound: 2,
+        sourceSessionId: anchor.sessionId!,
+      );
+      expect(first.queueReviewNo, 1);
+
+      final second = await reviews.recordCompletion(
+        lessonId: lessonId,
+        startTime: base.add(const Duration(hours: 2)),
+        endTime: base.add(const Duration(hours: 2, minutes: 10)),
+        durationSeconds: 600,
+        nextRound: 3,
+        sourceSessionId: first.sessionId!,
+      );
+      expect(second.queueReviewNo, 2);
+
+      // A timer launched from the queue records through create(), not
+      // recordCompletion, and is still a queue review.
+      final timed = await reviews.create(
+        lessonId,
+        base.add(const Duration(hours: 3)),
+        base.add(const Duration(hours: 3, minutes: 8)),
+        countsAsReview: true,
+        fromQueue: true,
+      );
+      expect(timed.queueReviewNo, 3);
+
+      // A second lesson keeps its own count.
+      final otherAnchor = await reviews.create(
+        otherId,
+        base,
+        base.add(const Duration(minutes: 10)),
+        countsAsReview: true,
+      );
+      final otherFirst = await reviews.recordCompletion(
+        lessonId: otherId,
+        startTime: base.add(const Duration(hours: 1)),
+        endTime: base.add(const Duration(hours: 1, minutes: 10)),
+        durationSeconds: 600,
+        nextRound: 2,
+        sourceSessionId: otherAnchor.sessionId!,
+      );
+      expect(otherFirst.queueReviewNo, 1);
+    });
+  });
 }

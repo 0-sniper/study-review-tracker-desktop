@@ -21,6 +21,14 @@ class ReviewSession {
   /// plain study sessions and rows predating the column (backfilled for
   /// flagged rows on upgrade).
   final int? reviewRound;
+
+  /// 1-based number of this session's own review within its lesson's queue
+  /// history; null for rows that were merely *recorded* (recorder, manual
+  /// entry, import, an older client), even when they are flagged for the
+  /// queue. This is the only proof of "born as a queue review":
+  /// [reviewRound] cannot serve, because the recorder also assigns a round to
+  /// a flagged session. History shows its badge from this field alone.
+  final int? queueReviewNo;
   final String? notes;
   final String createdAt;
   final String? updatedAt;
@@ -37,6 +45,7 @@ class ReviewSession {
     this.countsAsReview = false,
     this.quality,
     this.reviewRound,
+    this.queueReviewNo,
     this.notes,
     required this.createdAt,
     this.updatedAt,
@@ -55,6 +64,7 @@ class ReviewSession {
       countsAsReview: (map['counts_as_review'] as int? ?? 0) != 0,
       quality: map['quality'] as int?,
       reviewRound: map['review_round'] as int?,
+      queueReviewNo: map['queue_review_no'] as int?,
       notes: map['notes'] as String?,
       createdAt: map['created_at'] as String,
       updatedAt: map['updated_at'] as String?,

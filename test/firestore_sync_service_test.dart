@@ -261,6 +261,82 @@ void main() {
     expect(changes, isEmpty);
   });
 
+  test('a review from an older client keeps the local badge number', () async {
+    final local = localReview()..['queue_review_no'] = 2;
+    // An older client writes no queueReviewNo key at all.
+    final remote = remoteReview();
+
+    final changes = service.compareForTest(
+      localRows: [local],
+      remoteRows: {'review-1': remote},
+      entity: SyncEntity.review,
+    );
+    expect(changes, isEmpty, reason: 'absence is not a conflict');
+
+    await appDatabase.db.insert('lessons', {
+      'sync_id': 'lesson-1',
+      'name': 'ریاضی',
+      'created_at': '2026-08-01T10:00:00.000Z',
+      'updated_at': '2026-08-01T10:00:00.000Z',
+    });
+    await appDatabase.db.insert('review_sessions', {
+      'sync_id': 'review-1',
+      'lesson_id': 1,
+      'start_time': '2026-08-20T09:00:00.000Z',
+      'end_time': '2026-08-20T09:10:00.000Z',
+      'duration_seconds': 600,
+      'counts_as_review': 1,
+      'queue_review_no': 2,
+      'created_at': '2026-08-20T09:10:00.000Z',
+      'updated_at': '2026-08-20T10:00:00.000Z',
+    });
+
+    final applied = await service.applyRemoteReviewForTest(
+      appDatabase.db,
+      {...remote, 'syncId': 'review-1'},
+    );
+
+    expect(applied, isTrue);
+    final row = (await appDatabase.db.query(
+      'review_sessions',
+      where: 'sync_id = ?',
+      whereArgs: ['review-1'],
+    )).single;
+    expect(row['queue_review_no'], 2);
+  });
+
+  test('a remote badge number still reaches a row that has none', () async {
+    await appDatabase.db.insert('lessons', {
+      'sync_id': 'lesson-1',
+      'name': 'ریاضی',
+      'created_at': '2026-08-01T10:00:00.000Z',
+      'updated_at': '2026-08-01T10:00:00.000Z',
+    });
+    await appDatabase.db.insert('review_sessions', {
+      'sync_id': 'review-1',
+      'lesson_id': 1,
+      'start_time': '2026-08-20T09:00:00.000Z',
+      'end_time': '2026-08-20T09:10:00.000Z',
+      'duration_seconds': 600,
+      'counts_as_review': 1,
+      'created_at': '2026-08-20T09:10:00.000Z',
+      'updated_at': '2026-08-20T10:00:00.000Z',
+    });
+
+    final applied = await service.applyRemoteReviewForTest(
+      appDatabase.db,
+      {...remoteReview(), 'syncId': 'review-1', 'queueReviewNo': 1},
+    );
+
+    expect(applied, isTrue);
+    final row = (await appDatabase.db.query(
+      'review_sessions',
+      where: 'sync_id = ?',
+      whereArgs: ['review-1'],
+    )).single;
+    expect(row['queue_review_no'], 1);
+  });
+
   group('local backups', () {
     test('are listed newest first with their record counts', () async {
       await appDatabase.db.insert('sync_backups', {

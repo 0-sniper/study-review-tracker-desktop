@@ -186,6 +186,7 @@ Map<String, Object?> _reviewBackupMap(
       'countsAsReview': session.countsAsReview,
       'quality': session.quality,
       'reviewRound': session.reviewRound,
+      'queueReviewNo': session.queueReviewNo,
       'title': session.notes,
       'createdAt': session.createdAt,
       'updatedAt': session.updatedAt ?? session.createdAt,
@@ -426,6 +427,7 @@ Future<BackupApplyResult> _planBackup(
       'counts_as_review': review['countsAsReview'] == true ? 1 : 0,
       'quality': (review['quality'] as num?)?.toInt(),
       'review_round': (review['reviewRound'] as num?)?.toInt(),
+      'queue_review_no': (review['queueReviewNo'] as num?)?.toInt(),
       'notes': review['title'] is String ? review['title'] : null,
       'created_at': review['createdAt'] is String
           ? review['createdAt']

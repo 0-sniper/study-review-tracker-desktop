@@ -451,32 +451,55 @@ class HistoryTabState extends State<HistoryTab> {
     );
   }
 
-  /// Sharp outlined "مرور" tag for rows born as queue completions (a chain
-  /// link: `reviewRound != null`), so a real review is never confused with
-  /// a plain study reading - even after the anchor is settled and unflagged.
-  /// Outlined and sharp-cornered on purpose: it must not read as another
-  /// filled pill next to it. Beside the existing flag icon, never instead
-  /// of it.
-  Widget _reviewTag(BuildContext context) {
+  /// Compact "مرور ۲" badge for rows born as queue completions
+  /// (`queueReviewNo != null`); the number is that lesson's queue-review
+  /// count. A reading the recorder merely ticked into the queue wears no
+  /// badge, because only the queue writes that number.
+  ///
+  /// Smaller and quieter than a chip on purpose: no tall outlined box
+  /// competing with the queue-flag icon, and air on its end so it never
+  /// touches the date column.
+  Widget _reviewTag(BuildContext context, int number) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 10),
-      child: Tooltip(
-        message: 'از طریق صف مرور',
-        excludeFromSemantics: true,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-          decoration: BoxDecoration(
-            color: Colors.transparent,
-            border: Border.all(color: colors.primary, width: 1.5),
-            borderRadius: BorderRadius.circular(3),
-          ),
-          child: Text(
-            'مرور',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: colors.primary,
-              fontWeight: FontWeight.w700,
+      padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
+      child: Semantics(
+        label: 'مرور از صف مرور، بار ${faNum(number)}',
+        excludeSemantics: true,
+        child: Tooltip(
+          message:
+              'این جلسه از طریق صف مرور ثبت شده است (بار ${faNum(number)})',
+          child: Container(
+            padding: const EdgeInsetsDirectional.fromSTEB(5, 1, 5, 1),
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.08),
+              border: Border.all(color: colors.primary.withValues(alpha: 0.30)),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'مرور',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.primary,
+                    fontSize: 10,
+                    height: 1.4,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  faNum(number),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.primary.withValues(alpha: 0.75),
+                    fontSize: 9,
+                    height: 1.4,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -523,7 +546,10 @@ class HistoryTabState extends State<HistoryTab> {
                   ),
                 ),
                 const SizedBox(width: 9),
-                Expanded(
+                // Loose, not Expanded: the badge hugs the lesson name and the
+                // free space falls before the date column, so the badge never
+                // reads as part of the date cell.
+                Flexible(
                   child: Text(
                     session.lessonName ?? 'درس نامشخص',
                     overflow: TextOverflow.ellipsis,
@@ -532,7 +558,8 @@ class HistoryTabState extends State<HistoryTab> {
                     ),
                   ),
                 ),
-                if (session.reviewRound != null) _reviewTag(context),
+                if (session.queueReviewNo != null)
+                  _reviewTag(context, session.queueReviewNo!),
               ],
             ),
           ),
@@ -657,7 +684,8 @@ class HistoryTabState extends State<HistoryTab> {
                       ),
                     ),
                   ),
-                  if (session.reviewRound != null) _reviewTag(context),
+                  if (session.queueReviewNo != null)
+                    _reviewTag(context, session.queueReviewNo!),
                 ],
               ),
               subtitle: Text(

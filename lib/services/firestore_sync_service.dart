@@ -465,6 +465,11 @@ class FirestoreSyncService {
             (remote['countsAsReview'] as bool? ?? false) ||
         local['quality'] != ((remote['quality'] as num?)?.toInt()) ||
         local['review_round'] != ((remote['reviewRound'] as num?)?.toInt()) ||
+        // An older client omits the badge number: absence is "no opinion", not
+        // a request to clear the local one (see _applyRemoteReview).
+        (remote['queueReviewNo'] != null &&
+            local['queue_review_no'] !=
+                ((remote['queueReviewNo'] as num?)?.toInt())) ||
         local['notes'] != remote['title'] ||
         local['deleted_at'] != remote['deletedAt'];
   }
@@ -807,11 +812,18 @@ class FirestoreSyncService {
     }
     final existing = await txn.query(
       'review_sessions',
-      columns: ['session_id'],
+      columns: ['session_id', 'queue_review_no'],
       where: 'sync_id = ?',
       whereArgs: [syncId],
       limit: 1,
     );
+    // Same additive contract as the round: an older client's document has no
+    // badge number, and writing that absence through would strip the number -
+    // and the history badge - from a row the queue already recorded.
+    final remoteQueueReviewNo = (data['queueReviewNo'] as num?)?.toInt();
+    final localQueueReviewNo = existing.isEmpty
+        ? null
+        : (existing.first['queue_review_no'] as int?);
     final rawDuration = data['durationSeconds'];
     final rawTitle = data['title'];
     final rawNotes = data['notes'];
@@ -838,6 +850,7 @@ class FirestoreSyncService {
       // Same additive contract: older rows have no chain link yet and get
       // one from the backfill/assign rules on read.
       'review_round': (data['reviewRound'] as num?)?.toInt(),
+      'queue_review_no': remoteQueueReviewNo ?? localQueueReviewNo,
       'notes': rawTitle is String
           ? rawTitle
           : (rawNotes is String ? rawNotes : null),
@@ -892,6 +905,7 @@ class FirestoreSyncService {
         'countsAsReview': (row['counts_as_review'] as int? ?? 0) != 0,
         'quality': row['quality'],
         'reviewRound': row['review_round'],
+        'queueReviewNo': row['queue_review_no'],
         'title': row['notes'],
         'createdAt': row['created_at'],
         'updatedAt': row['updated_at'],

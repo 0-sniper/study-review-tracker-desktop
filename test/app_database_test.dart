@@ -233,6 +233,8 @@ void main() {
           'deleted_at',
           'counts_as_review',
           'quality',
+          'review_round',
+          'queue_review_no',
         ]),
       );
       expect(
@@ -260,6 +262,9 @@ void main() {
       // "unrated" by definition, never "bad".
       expect(review.containsKey('quality'), isTrue);
       expect(review['quality'], isNull);
+      // v10 adds the queue badge counter with no backfill: a pre-v10 row
+      // carries no proof that it came from the queue.
+      expect(review['queue_review_no'], isNull);
     });
 
     test('is idempotent when the indexes already exist', () async {

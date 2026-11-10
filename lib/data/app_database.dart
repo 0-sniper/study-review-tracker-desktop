@@ -111,6 +111,7 @@ class AppDatabase {
           counts_as_review  INTEGER NOT NULL DEFAULT 0,
           quality           INTEGER,
           review_round      INTEGER,
+          queue_review_no   INTEGER,
           notes             TEXT,
           created_at        TEXT NOT NULL,
           updated_at        TEXT,
@@ -262,6 +263,22 @@ class AppDatabase {
           );
         }
       }
+    }
+    if (oldVersion < 10) {
+      // v10 answers "was this row a queue review?" separately from
+      // review_round, which the recorder also assigns to a flagged session.
+      // queue_review_no is the 1-based count of the lesson's queue reviews and
+      // only the queue writes it, so history can badge a real review and stay
+      // silent on a reading merely ticked into the queue.
+      //
+      // No backfill on purpose: a pre-v10 row carries no proof of where it was
+      // recorded, and guessing is the bug this column exists to fix.
+      await _addColumnIfMissing(
+        db,
+        'review_sessions',
+        'queue_review_no',
+        'INTEGER',
+      );
     }
     // Version 4 adds no columns, only the composite indexes below.
     await _createIndexes(db);
