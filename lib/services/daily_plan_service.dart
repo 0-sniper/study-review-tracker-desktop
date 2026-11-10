@@ -76,6 +76,7 @@ class DailyPlanService {
         items: List.unmodifiable(items),
         totalMinutes: totalMinutes,
         tone: tone,
+        dueReviewCount: due.length,
       );
     }
 
@@ -87,6 +88,7 @@ class DailyPlanService {
         items: const [],
         totalMinutes: fallbackMinutes,
         tone: tone,
+        dueReviewCount: due.length,
         fallbackLessonId: fallback.lesson.lessonId,
         fallbackLessonName: fallback.lesson.name,
         fallbackReason: fallback.explanation,

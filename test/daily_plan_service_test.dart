@@ -91,6 +91,38 @@ void main() {
       expect(plan.totalMinutes, 10);
     });
 
+    test('says how many due reviews the five-item cap left out', () {
+      final plan = const DailyPlanService().build(
+        dueReviews: [
+          for (var i = 1; i <= 8; i++)
+            due(i, now.subtract(Duration(days: 1, hours: i))),
+        ],
+        insights: insightsFor(averageMinutes: 5),
+        dailyGoalMinutes: 200,
+        now: now,
+      );
+
+      expect(plan.items, hasLength(DailyPlanService.maxItems));
+      expect(plan.dueReviewCount, 8);
+      expect(plan.hiddenReviewCount, 3);
+      expect(plan.isTruncated, isTrue);
+      expect(plan.truncationNote, contains('۳'));
+      expect(RegExp(r'[0-9]').hasMatch(plan.truncationNote), isFalse);
+    });
+
+    test('a plan that lists every due review carries no truncation note', () {
+      final plan = const DailyPlanService().build(
+        dueReviews: [due(1, now.subtract(const Duration(days: 1)))],
+        insights: insightsFor(),
+        dailyGoalMinutes: 30,
+        now: now,
+      );
+
+      expect(plan.hiddenReviewCount, 0);
+      expect(plan.isTruncated, isFalse);
+      expect(plan.truncationNote, isEmpty);
+    });
+
     test('keeps the first overdue item even when one review exceeds the goal',
         () {
       final plan = const DailyPlanService().build(

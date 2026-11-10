@@ -155,6 +155,17 @@ class DailyPlanSheet extends StatelessWidget {
                     color: colors.onSurfaceVariant,
                   ),
                 ),
+                // The cap is deliberate, so the sheet names what it left out
+                // instead of ending a full day's list without a word.
+                if (plan.isTruncated) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    rtl(plan.truncationNote),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 if (plan.tone != DailyPlanTone.normal) ...[
                   _ToneNote(tone: plan.tone),

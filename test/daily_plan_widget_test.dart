@@ -124,6 +124,33 @@ void main() {
     expect(started, same(review));
   });
 
+  testWidgets('the sheet names the reviews the cap left out', (tester) async {
+    final truncated = DailyPlan(
+      items: plan.items,
+      totalMinutes: 10,
+      tone: DailyPlanTone.normal,
+      // Four due today, one listed: the cap must not end the list silently.
+      dueReviewCount: 4,
+    );
+    await tester.pumpWidget(
+      host(
+        DailyPlanSheet(
+          plan: truncated,
+          onStartReview: (_) {},
+          onSelectLesson: (_) {},
+        ),
+        width: 520,
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(
+      find.textContaining('۳ مرور دیگر امروز سررسید است'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('the fallback sheet offers the recommended lesson',
       (tester) async {
     const fallbackPlan = DailyPlan(

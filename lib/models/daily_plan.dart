@@ -40,6 +40,7 @@ class DailyPlan {
     required this.items,
     required this.totalMinutes,
     required this.tone,
+    this.dueReviewCount = 0,
     this.fallbackLessonId,
     this.fallbackLessonName,
     this.fallbackReason,
@@ -49,6 +50,24 @@ class DailyPlan {
   final List<DailyPlanItem> items;
   final int totalMinutes;
   final DailyPlanTone tone;
+
+  /// Every review due today, including the ones the time budget or the
+  /// five-item cap kept out of [items]. Without it the list just stops, and a
+  /// full plan looks like a light day.
+  final int dueReviewCount;
+
+  /// Today's due reviews that [items] does not list.
+  int get hiddenReviewCount {
+    final hidden = dueReviewCount - items.length;
+    return hidden > 0 ? hidden : 0;
+  }
+
+  bool get isTruncated => hiddenReviewCount > 0;
+
+  /// The sheet's one sentence about the reviews the plan left for later.
+  String get truncationNote => isTruncated
+      ? 'و ${faNum(hiddenReviewCount)} مرور دیگر امروز سررسید است'
+      : '';
 
   /// The smart-recommendation fallback when nothing is due.
   final int? fallbackLessonId;
