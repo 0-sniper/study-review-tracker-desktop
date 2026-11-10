@@ -288,4 +288,30 @@ void main() {
       expect(StatsRange.fromName(null), StatsRange.defaultRange);
     });
   });
+
+  group('archived lessons', () {
+    test('keep their row, so the rows add up to the window total', () {
+      // Archiving keeps the history: the digest is in the window total, so it
+      // must also have a row. Dropping the name used to leave the table
+      // summing to less than the number printed above it.
+      final stats = build(
+        [session(lessonId: 4, at: DateTime(2026, 8, 25, 9))],
+        lessonList: [
+          ...lessons,
+          const Lesson(
+            lessonId: 4,
+            name: 'بایگانی‌شده',
+            createdAt: '2026-01-01T00:00:00Z',
+            isArchived: true,
+          ),
+        ],
+      );
+
+      expect(stats.perLesson.single.lessonId, 4);
+      expect(
+        stats.perLesson.fold<int>(0, (sum, row) => sum + row.totalSeconds),
+        stats.totalSeconds,
+      );
+    });
+  });
 }

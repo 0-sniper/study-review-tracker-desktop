@@ -44,7 +44,12 @@ class DataActionsController {
       onMessage(summarizeImport(result));
     } catch (e) {
       AppLogger.instance.warning('CSV import failed', error: e);
-      onMessage('ورود فایل ناموفق بود: $e');
+      // ValidationException already carries a user-ready Persian sentence
+      // (an unreadable encoding, an unknown header row); anything else is a
+      // genuine failure worth naming.
+      onMessage(
+        e is ValidationException ? e.message : 'ورود فایل ناموفق بود: $e',
+      );
     }
   }
 

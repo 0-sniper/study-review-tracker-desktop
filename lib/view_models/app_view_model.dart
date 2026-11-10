@@ -136,7 +136,13 @@ class AppViewModel extends ChangeNotifier {
   bool isHistoryLoading = false;
   String? loadError;
 
+  /// Active lessons: the sidebar, the queue and the daily plan read this.
   List<Lesson> lessons = [];
+
+  /// Archived lessons. They are hidden from the active lists but keep their
+  /// history, so the statistics page needs them to attribute the sessions it
+  /// already counts in its window totals.
+  List<Lesson> archivedLessons = [];
   Map<int, LessonStats> statsByLessonId = {};
   int? selectedLessonId;
 
@@ -264,7 +270,9 @@ class AppViewModel extends ChangeNotifier {
       // flagged sessions and analytics needs only a lightweight digest per
       // session, not the full row.
       final results = await Future.wait([
-        lessonRepository.getAll(),
+        // Archived rows included: they keep their sessions, and the statistics
+        // page attributes those sessions to a lesson name.
+        lessonRepository.getAll(includeArchived: true),
         // Archived lessons keep their history, so their sessions belong in
         // the lifetime totals the page prints; only the active lists (sidebar,
         // queue, plan) leave them out.
@@ -302,7 +310,11 @@ class AppViewModel extends ChangeNotifier {
       );
       if (_disposed || token != _aggregateToken) return;
 
-      lessons = loadedLessons;
+      lessons = <Lesson>[];
+      archivedLessons = <Lesson>[];
+      for (final lesson in loadedLessons) {
+        (lesson.isArchived ? archivedLessons : lessons).add(lesson);
+      }
       statsByLessonId = {
         for (final stats in loadedPerLesson) stats.lessonId: stats,
       };
@@ -733,6 +745,14 @@ class AppViewModel extends ChangeNotifier {
 
   Future<String?> archiveLesson(int lessonId) => _guard(() async {
         await lessonRepository.setArchived(lessonId, true);
+        await refresh();
+      });
+
+  /// Brings an archived lesson back into the active lists. Archiving used to
+  /// be a one-way door: the lesson left every screen, and only restoring the
+  /// JSON backup returned it.
+  Future<String?> restoreLesson(int lessonId) => _guard(() async {
+        await lessonRepository.setArchived(lessonId, false);
         await refresh();
       });
 

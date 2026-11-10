@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
 
 import '../config/app_config.dart';
@@ -98,9 +99,28 @@ class ImportService {
 
     // Explicit UTF-8: the platform default would mangle Persian lesson names.
     final bytes = await file.readAsBytes();
-    final content = utf8.decode(bytes);
+    return importCsv(
+      decodeCsvBytes(bytes),
+      countsAsReview: countsAsReview,
+    );
+  }
 
-    return importCsv(content, countsAsReview: countsAsReview);
+  /// Decodes a CSV file's bytes as UTF-8.
+  ///
+  /// A file saved in a Windows code page - the usual shape of a Persian CSV
+  /// exported by another tool - used to reach the user as a raw
+  /// `FormatException` inside the snackbar. This message names the problem
+  /// and the fix instead.
+  @visibleForTesting
+  static String decodeCsvBytes(List<int> bytes) {
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      throw const ValidationException(
+        'این فایل با کدگذاری UTF-8 ذخیره نشده است؛ آن را با کدگذاری '
+        'UTF-8 دوباره ذخیره کنید و بعد وارد کنید.',
+      );
+    }
   }
 
   Future<ImportResult> importCsv(

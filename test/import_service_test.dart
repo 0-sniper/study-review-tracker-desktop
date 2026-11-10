@@ -1,3 +1,5 @@
+import 'package:study_review_tracker/data/exceptions.dart';
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
@@ -246,5 +248,27 @@ void main() {
     final revived = await lessons.getAll();
     expect(revived, hasLength(1));
     expect(revived.single.name, 'ریاضی');
+  });
+
+  group('file encoding', () {
+    test('a non UTF-8 file gets a Persian message, not a FormatException', () {
+      expect(
+        () => ImportService.decodeCsvBytes([0x3F, 0xFF, 0xFE]),
+        throwsA(
+          isA<ValidationException>().having(
+            (error) => error.message,
+            'message',
+            contains('UTF-8'),
+          ),
+        ),
+      );
+    });
+
+    test('UTF-8 bytes reach the parser unchanged', () {
+      expect(
+        ImportService.decodeCsvBytes(utf8.encode('درس,مرور')),
+        'درس,مرور',
+      );
+    });
   });
 }

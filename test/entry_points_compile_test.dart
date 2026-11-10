@@ -1,3 +1,4 @@
+import 'package:study_review_tracker/widgets/archived_lessons_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/controllers/data_actions_controller.dart';
 import 'package:study_review_tracker/controllers/review_overlay_controller.dart';
@@ -138,5 +139,9 @@ void main() {
     // resolve-everything reasoning as above.
     expect(RetentionWorkloadService, isNotNull);
     expect(RetentionWorkload, isNotNull);
+  });
+
+  test('the archived lessons dialog resolves and compiles', () {
+    expect(ArchivedLessonsDialog, isNotNull);
   });
 }

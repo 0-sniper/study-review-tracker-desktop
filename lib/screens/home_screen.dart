@@ -15,6 +15,7 @@ import '../services/active_review_draft_service.dart';
 import '../services/firestore_sync_service.dart';
 import '../view_models/active_review_view_model.dart';
 import '../view_models/app_view_model.dart';
+import '../widgets/archived_lessons_dialog.dart';
 import '../widgets/common/async_state_view.dart';
 import '../widgets/confirmation_dialog.dart';
 import '../widgets/desktop_glass_navigation_pill.dart';
@@ -36,6 +37,7 @@ import '../widgets/version_info_dialog.dart';
 enum _MenuAction {
   edit,
   archive,
+  archivedLessons,
   delete,
   persona,
   importCsv,
@@ -380,6 +382,27 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  /// The archive's way back: before this dialog an archived lesson was
+  /// unreachable from every screen.
+  Future<void> _showArchivedLessons() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => ListenableBuilder(
+        listenable: _appViewModel,
+        builder: (context, _) => ArchivedLessonsDialog(
+          lessons: _appViewModel.archivedLessons,
+          onRestore: _restoreLesson,
+          onClose: () => Navigator.of(dialogContext).pop(),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _restoreLesson(int lessonId) async {
+    final error = await _appViewModel.restoreLesson(lessonId);
+    _showInfo(error ?? 'درس بازگردانی شد و دوباره در فهرست فعال است.');
+  }
+
   Future<void> _deleteLesson() async {
     final lesson = _appViewModel.selectedLesson;
     if (lesson == null) return;
@@ -511,6 +534,11 @@ class _HomeScreenState extends State<HomeScreen>
       needsSelection: true,
     ),
     _MenuEntry(
+      action: _MenuAction.archivedLessons,
+      icon: Icons.inventory_2_outlined,
+      label: 'درس‌های بایگانی‌شده',
+    ),
+    _MenuEntry(
       action: _MenuAction.delete,
       icon: Icons.delete_outline,
       label: 'حذف درس',
@@ -573,6 +601,9 @@ class _HomeScreenState extends State<HomeScreen>
         break;
       case _MenuAction.archive:
         _archiveLesson();
+        break;
+      case _MenuAction.archivedLessons:
+        _showArchivedLessons();
         break;
       case _MenuAction.delete:
         _deleteLesson();
@@ -738,7 +769,12 @@ class _HomeScreenState extends State<HomeScreen>
           stats: _appViewModel.overallStats,
           dailyActivity: _appViewModel.dailyActivity,
           sessionDigests: _appViewModel.sessionDigests,
-          lessons: _appViewModel.lessons,
+          // Active first, then archived: the page's rows must add up to the
+          // window total, which already counts archived sessions.
+          lessons: [
+            ..._appViewModel.lessons,
+            ..._appViewModel.archivedLessons,
+          ],
           insights: _appViewModel.analyticsInsights,
           dailyGoalMinutes: _appViewModel.dailyGoalMinutes,
           calibration: _appViewModel.memoryCalibration,

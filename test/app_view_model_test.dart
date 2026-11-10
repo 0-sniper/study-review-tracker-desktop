@@ -900,4 +900,50 @@ void main() {
       );
     });
   });
+
+  group('archived lessons', () {
+    test('leave the active list but keep their history', () async {
+      final lessonId = (await viewModel.lessonRepository.create(
+        'بایگانی‌شده',
+        null,
+        null,
+      ))
+          .lessonId!;
+      await ReviewRepository(appDatabase.db).create(
+        lessonId,
+        now.subtract(const Duration(hours: 2)),
+        now.subtract(const Duration(hours: 1)),
+      );
+      await viewModel.lessonRepository.setArchived(lessonId, true);
+
+      await viewModel.refresh();
+
+      expect(viewModel.loadError, isNull);
+      // The sidebar, the queue and the plan are active-only...
+      expect(viewModel.lessons, isEmpty);
+      // ...the statistics page still has the lesson for its session.
+      expect(viewModel.archivedLessons, hasLength(1));
+      final stats = viewModel.overallStats!;
+      expect(stats.totalLessons, 1);
+      expect(stats.totalReviews, 1);
+    });
+
+    test('come back through restoreLesson', () async {
+      final lessonId = (await viewModel.lessonRepository.create(
+        'بازگشتی',
+        null,
+        null,
+      ))
+          .lessonId!;
+      await viewModel.lessonRepository.setArchived(lessonId, true);
+      await viewModel.refresh();
+      expect(viewModel.lessons, isEmpty);
+
+      final error = await viewModel.restoreLesson(lessonId);
+
+      expect(error, isNull);
+      expect(viewModel.lessons.single.lessonId, lessonId);
+      expect(viewModel.archivedLessons, isEmpty);
+    });
+  });
 }
