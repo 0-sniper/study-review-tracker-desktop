@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../models/range_stats.dart';
+import '../../services/analytics_service.dart';
 import '../../services/anomaly_detector.dart';
 import '../../services/study_archetype_service.dart';
 import '../../theme/app_theme.dart';
@@ -54,6 +55,7 @@ class StudyPatternSection extends StatelessWidget {
     super.key,
     required this.archetype,
     required this.anomalies,
+    this.strugglingLessons = const [],
   });
 
   /// The winning cluster of the last window, or null when the history is
@@ -64,12 +66,18 @@ class StudyPatternSection extends StatelessWidget {
   /// already capped and ordered by the service.
   final List<StudyAnomaly> anomalies;
 
+  /// Lessons the FSRS replay keeps losing. Same contract: already capped and
+  /// ordered, and an empty list hides the panel.
+  final List<StrugglingLesson> strugglingLessons;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final blocks = [
       if (archetype != null) _ArchetypePanel(archetype: archetype!),
       if (anomalies.isNotEmpty) AnomalyPanel(anomalies: anomalies),
+      if (strugglingLessons.isNotEmpty)
+        StrugglingLessonsPanel(lessons: strugglingLessons),
     ];
 
     /// Callers never build this with both halves missing.
@@ -240,6 +248,85 @@ class AnomalyPanel extends StatelessWidget {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// The lessons the memory model keeps losing: the reason (lapses and the
+/// wait behind them) beside the next step, in the same shape as
+/// [AnomalyPanel] - never a verdict without something to do about it.
+class StrugglingLessonsPanel extends StatelessWidget {
+  const StrugglingLessonsPanel({super.key, required this.lessons});
+
+  final List<StrugglingLesson> lessons;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: ChartColors.negative.withValues(alpha: 0.18),
+              ),
+              child: const Icon(
+                Icons.replay_circle_filled_outlined,
+                size: 15,
+                color: ChartColors.negative,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'درس‌های سخت',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    'درس‌هایی که چند بار فراموش شده‌اند و هنوز جا نیفتاده‌اند.',
+                    style: StatsType.micro(context, muted: true),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (final lesson in lessons)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  lesson.message,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  lesson.suggestion,
+                  style: StatsType.micro(context, muted: true),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

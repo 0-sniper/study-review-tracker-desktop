@@ -574,7 +574,9 @@ class _StatisticsTabState extends State<StatisticsTab>
     // genuinely broke the reader's own baseline. A missing half hides rather
     // than showing an empty frame.
     if (insights != null &&
-        (insights.studyArchetype != null || windowAnomalies.isNotEmpty)) {
+        (insights.studyArchetype != null ||
+            windowAnomalies.isNotEmpty ||
+            insights.strugglingLessons.isNotEmpty)) {
       sections.add(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -584,6 +586,7 @@ class _StatisticsTabState extends State<StatisticsTab>
             StudyPatternSection(
               archetype: insights.studyArchetype,
               anomalies: windowAnomalies,
+              strugglingLessons: insights.strugglingLessons,
             ),
           ],
         ),

@@ -6,7 +6,7 @@ The app already contains **two AI-adjacent systems**:
 
 | System | File | Approach | Limitation |
 |--------|------|----------|------------|
-| **FSRS scheduler** | `lib/services/fsrs.dart`, `lib/services/adaptive_memory_service.dart` | FSRS-5 (19 parameters) with per-user calibration; legacy pseudo-SM-2 fallback | Personalization needs 48 informative graded reviews and a verified holdout |
+| **FSRS scheduler** | `lib/services/fsrs.dart`, `lib/services/adaptive_memory_service.dart` | FSRS-6 (21 parameters, trainable decay) with per-user calibration; legacy pseudo-SM-2 fallback | Personalization needs 48 informative graded reviews and a verified holdout |
 | **AnalyticsService** | `lib/services/analytics_service.dart` | FSRS replay when graded history exists; Ebbinghaus exponential-decay fallback | Per-lesson models answer to the same 48-review floor, so most lessons run the aggregate model |
 
 **Data available for ML/AI:**
@@ -22,14 +22,15 @@ The app already contains **two AI-adjacent systems**:
 
 ### 1.1 FSRS (Free Spaced Repetition Scheduler) Integration ✅
 **Files created/modified:**
-- `lib/services/fsrs.dart` (new) — Pure Dart port of FSRS-5 (~300 lines)
+- `lib/services/fsrs.dart` — Pure Dart port of FSRS-6 (~330 lines); `FSRSParameters.legacyFsrs5()` keeps the old curve for comparison
 - `lib/services/adaptive_memory_service.dart` — Updated to use FSRS when available, falls back to legacy pseudo-SM-2
 - `lib/services/smart_recommender.dart` — Uses FSRS for due-soon signals
 
 **Key features:**
-- Models **stability (S)** and **difficulty (D)** separately (FSRS-5, 19 parameters)
+- Models **stability (S)** and **difficulty (D)** separately (FSRS-6, 21 parameters)
+- FSRS-6's two new slots: `w19` (the same-day stability exponent) and `w20` (a **trainable forgetting-curve decay**, 0.1-0.8)
 - Parameters optimized on 100M+ real reviews (public dataset)
-- Predicts recall probability: `R(t,S) = (1 + (19/81)·t/S)^(-0.5)` where `t` = days since review
+- Predicts recall probability: `R(t,S) = (1 + factor·t/S)^(-w20)` with `factor = 0.9^(-1/w20) - 1`, so `R = 0.9` at `t = S` for every decay; `t` = days since review
 - Updates S, D after each review based on grade (Again/Hard/Good/Easy)
 - **Zero external dependencies** — pure Dart
 - Falls back gracefully to legacy pseudo-SM-2 when quality ratings insufficient
@@ -121,7 +122,7 @@ score = w1*retentionUrgency + w2*balanceNeglect + w3*dueSoon + w4*streakContinui
 2. **Balance neglect** — from `AnalyticsService` balance recommendations
 3. **Due soon** — from FSRS/AdaptiveMemoryService intervals
 4. **Streak continuity** — lessons studied during current streak
-5. **Goal alignment** — placeholder for user goals
+5. (The former "goal alignment" placeholder is gone: it was never implemented, and the ranking's fifth weight is not a signal the app can compute.)
 
 **Output:** `SmartRecommendation { lesson, score, signals, primaryReason, explanation (Persian), confidence }`
 
@@ -385,6 +386,37 @@ wired through `AppViewModel.targetRetention` and `HomeScreen`.
   the committed value; `entry_points_compile_test.dart` imports the new
   service.
 
+### 4.6 Struggling lessons from `lapses` ✅ (2026-11-10)
+**Files:** `lib/services/analytics_service.dart`,
+`lib/widgets/stats/ai_pattern_panels.dart`.
+
+- `FSRSState.lapses` was computed by every replay and read by nothing - the
+  app counted forgetting and never showed it. `AnalyticsInsights` now carries
+  `strugglingLessons`: a lesson with at least two forgotten reviews **and** a
+  retrievability under the moderate-risk line, worst first, capped at three.
+- The count comes from the same replay the retention estimate runs
+  (`_replayFsrs`), so a lesson cannot be "at risk" for one and "fine" for the
+  other. No model, weight, ranking, or queue order changes: this reads a
+  number the scheduler already produced.
+- Surface: a panel inside `StudyPatternSection` beside the archetype and the
+  anomaly days, with the Persian reason («۳ بار فراموش شده…») and the next
+  step (shorten the interval or split the note). Empty hides the panel and,
+  when it is the only content, the whole section.
+- Tests: `struggling_lessons_test.dart` pins the two-lapse bar, the
+  at-risk bar (a lesson reviewed today is not named), the copy, and that no
+  Latin digit leaks into the card.
+
+## ✅ Engine note (2026-11-10)
+
+FSRS-7 exists (34 weights, `stabilityFast`, fractional-day intervals) but its
+own reference implementation calls it a research direction, not a stable
+release; Anki and `fsrs-rs` remain on FSRS-6. The app therefore ports
+**FSRS-6** and stops there. Revisit only after a stable reference release.
+
+`tool/fsrs_version_backtest.dart` scores FSRS-5 and FSRS-6 on the same graded
+history (mean log-loss and Brier, whole-day gaps only) and refuses to call the
+difference a win below the optimizer's own 2% bar.
+
 
 ---
 
@@ -402,7 +434,8 @@ wired through `AppViewModel.targetRetention` and `HomeScreen`.
 
 | Feature | Status | Files | Tests |
 |---------|--------|-------|-------|
-| FSRS Integration | ✅ Done | `fsrs.dart`, `adaptive_memory_service.dart` | Pass (existing tests) |
+| FSRS-6 engine | ✅ Done | `fsrs.dart`, `fsrs_optimizer.dart`, `tool/fsrs_version_backtest.dart` | Pass (`fsrs_test.dart`, optimizer/gate tests) |
+| Struggling lessons (lapses) | ✅ Done | `analytics_service.dart`, `ai_pattern_panels.dart` | Pass (`struggling_lessons_test.dart`) |
 | Per-user FSRS calibration | ✅ Done | `fsrs_optimizer.dart`, `app_view_model.dart` | Pass (`fsrs_optimizer_test.dart`, `fsrs_calibration_wiring_test.dart`) |
 | Burnout Predictor | ✅ Done | `burnout_predictor.dart` | Pass (new logic tested via analytics) |
 | Smart Recommender | ✅ Done | `smart_recommender.dart` | Pass (new logic tested via analytics) |
@@ -416,7 +449,7 @@ wired through `AppViewModel.targetRetention` and `HomeScreen`.
 
 **Total new files:** 4 (`fsrs.dart`, `burnout_predictor.dart`, `smart_recommender.dart`, `insight_generator.dart`)
 **Modified files:** 2 (`adaptive_memory_service.dart`, `analytics_service.dart`)
-**All 709 tests pass** ✅
+**All 751 tests pass** ✅
 
 ---
 

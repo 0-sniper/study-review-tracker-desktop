@@ -1,0 +1,162 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/models/lesson.dart';
+import 'package:study_review_tracker/models/review_session.dart';
+import 'package:study_review_tracker/models/session_digest.dart';
+import 'package:study_review_tracker/models/statistics.dart';
+import 'package:study_review_tracker/services/analytics_service.dart';
+import 'package:study_review_tracker/services/fsrs.dart';
+import 'package:study_review_tracker/widgets/stats/ai_pattern_panels.dart';
+
+/// `FSRSState.lapses` was counted on every replay and read by nothing. These
+/// tests pin the one surface that reads it: which lesson it names, the bar it
+/// has to clear, and the card's copy.
+void main() {
+  final service = AnalyticsService();
+  const fsrs = FSRS();
+  final now = DateTime(2026, 10, 6, 12);
+
+  Lesson lesson(int id, String name) => Lesson(
+        lessonId: id,
+        name: name,
+        createdAt: DateTime(2026, 1, 1).toUtc().toIso8601String(),
+      );
+
+  OverallStats stats({required int reviews}) {
+    const summary = PeriodSummary(
+      label: 'Today',
+      reviewCount: 0,
+      totalSeconds: 0,
+    );
+    return OverallStats(
+      totalLessons: 2,
+      totalReviews: reviews,
+      totalSeconds: reviews * 1800,
+      mostReviewed: null,
+      perLesson: const [],
+      today: summary,
+      thisWeek: summary,
+      thisMonth: summary,
+    );
+  }
+
+  /// A graded chain ending [endDaysAgo] before [now], one review per
+  /// [gapDays], with the grades the caller recorded in order.
+  ({List<SessionDigest> digests, List<ReviewSession> rated}) history({
+    int lessonId = 1,
+    required List<int?> qualities,
+    int gapDays = 10,
+    int endDaysAgo = 90,
+  }) {
+    final lastStart = now.subtract(Duration(days: endDaysAgo));
+    final digests = <SessionDigest>[];
+    final rated = <ReviewSession>[];
+    for (var i = 0; i < qualities.length; i++) {
+      final start = lastStart.subtract(
+        Duration(days: gapDays * (qualities.length - 1 - i)),
+      );
+      final end = start.add(const Duration(minutes: 30));
+      digests.add(
+        SessionDigest(
+          lessonId: lessonId,
+          startedAt: start,
+          durationSeconds: 1800,
+        ),
+      );
+      rated.add(
+        ReviewSession(
+          lessonId: lessonId,
+          startTime: start.toIso8601String(),
+          endTime: end.toIso8601String(),
+          durationSeconds: 1800,
+          countsAsReview: true,
+          quality: qualities[i],
+          createdAt: start.toIso8601String(),
+        ),
+      );
+    }
+    return (digests: digests, rated: rated);
+  }
+
+  AnalyticsInsights insightsFor(
+    ({List<SessionDigest> digests, List<ReviewSession> rated}) data,
+  ) =>
+      service.calculateInsights(
+        sessions: data.digests,
+        dailyActivity: const [],
+        overallStats: stats(reviews: data.digests.length),
+        lessons: [lesson(1, 'شیمی'), lesson(2, 'ریاضی')],
+        now: now,
+        fsrs: fsrs,
+        ratedSessions: data.rated,
+      );
+
+  test('a lesson forgotten twice and now at risk is named', () {
+    final insights = insightsFor(
+      history(qualities: const [0, 1, 0]),
+    );
+
+    expect(insights.strugglingLessons, hasLength(1));
+    final entry = insights.strugglingLessons.single;
+    expect(entry.lessonId, 1);
+    expect(entry.lapses, 2);
+    expect(entry.retentionEstimate, lessThan(0.6));
+    expect(entry.message, contains('شیمی'));
+    expect(entry.message, contains('بار فراموش'));
+    expect(entry.suggestion, contains('کوتاه'));
+  });
+
+  test('one forgotten review is not a pattern', () {
+    final insights = insightsFor(
+      history(qualities: const [1, 1, 0, 1, 1]),
+    );
+
+    expect(insights.strugglingLessons, isEmpty);
+  });
+
+  test('a lesson that is not at risk today is not named', () {
+    // Three lapses, but the chain ends inside the same day as the reference:
+    // the memory state is recent, so nothing is slipping right now.
+    final insights = insightsFor(
+      history(qualities: const [0, 1, 0, 1, 0, 1], endDaysAgo: 0),
+    );
+
+    expect(
+      insights.strugglingLessons.where((entry) => entry.lessonId == 1),
+      isEmpty,
+    );
+  });
+
+  testWidgets(
+      'the card reads the reason, the next step, and Persian digits only',
+      (tester) async {
+    final insights = insightsFor(history(qualities: const [0, 1, 0]));
+    expect(insights.strugglingLessons, isNotEmpty);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: StrugglingLessonsPanel(
+              lessons: insights.strugglingLessons,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('درس‌های سخت'), findsOneWidget);
+    expect(
+      find.textContaining(insights.strugglingLessons.single.message),
+      findsOneWidget,
+    );
+
+    final printed = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((text) => text.data ?? '')
+        .join(' ');
+    expect(RegExp('[0-9]').hasMatch(printed), isFalse);
+  });
+}

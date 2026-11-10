@@ -126,6 +126,43 @@ class LessonRecommendation {
   final RecommendationReason reason;
 }
 
+/// A lesson the memory model keeps losing: at least two forgotten reviews in
+/// its replay, and a retrievability today below the moderate-risk line.
+///
+/// `FSRSState.lapses` was computed on every replay and read by nothing. This
+/// is the one surface that reads it, so the app can say "this lesson is not
+/// sticking" without inventing a model or moving a queue.
+class StrugglingLesson {
+  const StrugglingLesson({
+    required this.lessonId,
+    required this.lessonName,
+    required this.lapses,
+    required this.daysSinceLastReview,
+    required this.retentionEstimate,
+    required this.message,
+    required this.suggestion,
+  });
+
+  /// Two forgotten reviews is the smallest count that reads as a pattern
+  /// rather than one bad day.
+  static const int minLapses = 2;
+
+  /// At most this many lessons are surfaced at once, worst first.
+  static const int maxSurfaced = 3;
+
+  final int lessonId;
+  final String lessonName;
+  final int lapses;
+  final int daysSinceLastReview;
+  final double retentionEstimate;
+
+  /// Ready-to-show Persian reason, numbers already formatted.
+  final String message;
+
+  /// The next step that follows from the reason.
+  final String suggestion;
+}
+
 /// Comprehensive learning analytics derived from study data.
 class AnalyticsInsights {
   const AnalyticsInsights({
@@ -144,6 +181,7 @@ class AnalyticsInsights {
     this.smartRecommendations = const [],
     this.studyAnomalies = const [],
     this.studyArchetype,
+    this.strugglingLessons = const [],
   });
 
   final double learningVelocity;
@@ -198,6 +236,11 @@ class AnalyticsInsights {
   /// The recurring pattern the last window of activity falls into (k-means
   /// over the active days), or null while the history is too thin.
   final StudyArchetype? studyArchetype;
+
+  /// Lessons the FSRS replay keeps forgetting (see [StrugglingLesson]),
+  /// worst first. Empty when no lesson clears the bar - the panel hides
+  /// rather than showing an empty frame.
+  final List<StrugglingLesson> strugglingLessons;
 }
 
 /// Per-lesson study summary the recommendation engine needs: how many times
@@ -292,6 +335,20 @@ class AnalyticsService {
       for (final lesson in lessons)
         if (lesson.lessonId != null) lesson.lessonId!: lesson.name,
     };
+
+    // AI: the lessons the memory model keeps losing. Every FSRS replay
+    // already counts `lapses`; this is the pass that finally reads it.
+    final strugglingLessons = _buildStrugglingLessons(
+      lessonNameById: lessonNameById,
+      summaryByLesson: summaryByLesson,
+      retentionByLesson: retentionByLesson,
+      lapsesByLesson: _lapsesByLesson(
+        ratedByLesson: ratedByLesson,
+        fsrs: fsrs,
+        fsrsByLesson: fsrsByLesson,
+      ),
+      referenceTime: referenceTime,
+    );
 
     // Core recommendations (existing)
     final recommendations = _buildRecommendations(
@@ -412,6 +469,7 @@ class AnalyticsService {
       smartRecommendations: smartRecommendations,
       studyAnomalies: studyAnomalies,
       studyArchetype: studyArchetype,
+      strugglingLessons: strugglingLessons,
     );
   }
 
@@ -583,6 +641,25 @@ class AnalyticsService {
     List<ReviewSession> ratedSessions,
     DateTime referenceTime,
   ) {
+    final replay = _replayFsrs(fsrs, ratedSessions);
+    if (replay == null) return null;
+    final elapsed = fsrsDaysSinceReview(
+      endedAt: replay.lastEnd,
+      now: referenceTime,
+    );
+    return fsrs.getRetrievability(replay.state, elapsed);
+  }
+
+  /// One graded chain replayed through FSRS: the final memory state and the
+  /// completion the last graded review is anchored to.
+  ///
+  /// This is the single replay the analytics pass runs - retention and the
+  /// lapse count both read it, so a lesson cannot be "at risk" for one and
+  /// "fine" for the other.
+  ({FSRSState state, DateTime lastEnd})? _replayFsrs(
+    FSRS fsrs,
+    List<ReviewSession> ratedSessions,
+  ) {
     var state = fsrs.initState();
     DateTime? prevEnd;
     for (final session in ratedSessions) {
@@ -602,8 +679,74 @@ class AnalyticsService {
     }
     final last = prevEnd;
     if (last == null) return null;
-    final elapsed = fsrsDaysSinceReview(endedAt: last, now: referenceTime);
-    return fsrs.getRetrievability(state, elapsed);
+    return (state: state, lastEnd: last);
+  }
+
+  /// Forgotten reviews per lesson, from the same replay the retention
+  /// estimates run. Only lessons with enough graded history to reach FSRS
+  /// have lapses at all - the heuristic fallback keeps no memory state.
+  Map<int, int> _lapsesByLesson({
+    required Map<int, List<ReviewSession>> ratedByLesson,
+    FSRS? fsrs,
+    Map<int, FSRS>? fsrsByLesson,
+  }) {
+    final result = <int, int>{};
+    for (final entry in ratedByLesson.entries) {
+      if (entry.value.length < _AnalyticsConstants.minRatedSessionsForFsrs) {
+        continue;
+      }
+      final model = fsrsByLesson?[entry.key] ?? fsrs;
+      if (model == null) continue;
+      final lapses = _replayFsrs(model, entry.value)?.state.lapses ?? 0;
+      if (lapses > 0) result[entry.key] = lapses;
+    }
+    return result;
+  }
+
+  /// The lessons worth naming as hard: [StrugglingLesson.minLapses]
+  /// forgotten reviews *and* a retrievability under the moderate-risk line -
+  /// a lesson reviewed yesterday with three old lapses is not struggling
+  /// today.
+  List<StrugglingLesson> _buildStrugglingLessons({
+    required Map<int, String> lessonNameById,
+    required Map<int, _LessonReviewSummary> summaryByLesson,
+    required Map<int, double> retentionByLesson,
+    required Map<int, int> lapsesByLesson,
+    required DateTime referenceTime,
+  }) {
+    final found = <StrugglingLesson>[];
+    for (final entry in lapsesByLesson.entries) {
+      final name = lessonNameById[entry.key];
+      final summary = summaryByLesson[entry.key];
+      final retention = retentionByLesson[entry.key];
+      if (name == null || summary == null || retention == null) continue;
+      if (entry.value < StrugglingLesson.minLapses) continue;
+      if (retention >= _AnalyticsConstants.moderateRetentionThreshold) {
+        continue;
+      }
+      final daysSince = referenceTime.difference(summary.lastReviewedAt).inDays;
+      final safeDays = daysSince < 0 ? 0 : daysSince;
+      found.add(
+        StrugglingLesson(
+          lessonId: entry.key,
+          lessonName: name,
+          lapses: entry.value,
+          daysSinceLastReview: safeDays,
+          retentionEstimate: retention,
+          message: '«$name» ${faNum(entry.value)} بار فراموش شده و آخرین '
+              'مرور ${safeDays <= 0 ? 'امروز' : '${faNum(safeDays)} روز پیش'} '
+              'بوده - هنوز جا نیفتاده.',
+          suggestion: 'بازهٔ مرورش را کوتاه‌تر کن یا یادداشتش را به چند نکتهٔ '
+              'کوتاه بشکن تا هر مرور کم‌هزینه‌تر شود.',
+        ),
+      );
+    }
+    found.sort((a, b) {
+      final byLapses = b.lapses.compareTo(a.lapses);
+      if (byLapses != 0) return byLapses;
+      return a.retentionEstimate.compareTo(b.retentionEstimate);
+    });
+    return found.take(StrugglingLesson.maxSurfaced).toList(growable: false);
   }
 
   /// Retention for every lesson that has any history, computed once and
