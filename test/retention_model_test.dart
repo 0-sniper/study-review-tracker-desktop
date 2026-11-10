@@ -142,9 +142,9 @@ void main() {
     });
 
     test('identical counts and gaps rank by grade, not by review count', () {
-      // Same shape for both lessons: three reviews three days apart, then 25
+      // Same shape for both lessons: three reviews three days apart, then 90
       // idle days. The only difference is what the user reported each time.
-      final start = now.subtract(const Duration(days: 25 + 6));
+      final start = now.subtract(const Duration(days: 90 + 6));
       List<SessionDigest> digestsFor(int id) => [
             for (var i = 0; i < 3; i++)
               digest(start.add(Duration(days: i * 3)), lessonId: id),
@@ -177,7 +177,7 @@ void main() {
       expect(
         byLesson[2]?.urgency,
         RetentionUrgency.critical,
-        reason: 'three "again" grades leave stability under a day, so 25 '
+        reason: 'three "again" grades leave stability under a day, so 90 '
             'idle days is critical',
       );
       expect(
@@ -241,11 +241,12 @@ void main() {
     });
 
     test('the estimate is the FSRS curve at the elapsed gap, not a re-fit', () {
-      // Two graded reviews three days apart, then ~120 idle days - long enough
-      // that the estimate drops under the moderate threshold and the service
-      // reports the number instead of calling the lesson healthy.
-      final first = now.subtract(const Duration(days: 123));
-      final second = now.subtract(const Duration(days: 120));
+      // Two graded reviews three days apart, then ~600 idle days - long enough
+      // under FSRS-6's slower decay that the estimate drops under the moderate
+      // threshold and the service reports the number instead of calling the
+      // lesson healthy.
+      final first = now.subtract(const Duration(days: 603));
+      final second = now.subtract(const Duration(days: 600));
       final secondCompleted = second.add(const Duration(minutes: 30));
       final digests = [digest(first), digest(second)];
       final insights = insightsFor(
@@ -272,8 +273,8 @@ void main() {
       expect(
         insights.recommendations.single.retentionEstimate,
         closeTo(retrievability, 1e-9),
-        reason: 'retention must be the FSRS curve itself (FSRS-5 defaults '
-            'leave two "good" reviews at ~0.53 after 120 idle days)',
+        reason: 'retention must be the FSRS curve itself (FSRS-6 defaults '
+            'leave two "good" reviews at ~0.56 after 600 idle days)',
       );
       expect(retrievability, greaterThan(0.5));
       expect(retrievability, lessThan(0.6));
@@ -292,18 +293,18 @@ void main() {
 
     test('a lesson with its own fitted model reads that model, not the global',
         () {
-      // Two good reviews three days apart, then 120 idle days: both lessons
+      // Two good reviews three days apart, then 600 idle days: both lessons
       // fall under the moderate threshold, so both retention numbers are
       // visible in the recommendation list - the only difference is which
       // model answers for lesson 1.
       DateTime daysAgo(int days) => now.subtract(Duration(days: days));
       List<SessionDigest> twoDigests(int lessonId) => [
-            digest(daysAgo(123), lessonId: lessonId),
-            digest(daysAgo(120), lessonId: lessonId),
+            digest(daysAgo(603), lessonId: lessonId),
+            digest(daysAgo(600), lessonId: lessonId),
           ];
       List<ReviewSession> twoRated(int lessonId) => [
-            rated(daysAgo(123), lessonId: lessonId, quality: 1),
-            rated(daysAgo(120), lessonId: lessonId, quality: 1),
+            rated(daysAgo(603), lessonId: lessonId, quality: 1),
+            rated(daysAgo(600), lessonId: lessonId, quality: 1),
           ];
 
       final digests = [...twoDigests(1), ...twoDigests(2)];
@@ -334,7 +335,7 @@ void main() {
       expected = own.repeat(expected, FSRSGrade.good).state;
       expected = expected.copyWith(elapsedDays: 3);
       expected = own.repeat(expected, FSRSGrade.good).state;
-      final completion = daysAgo(120).add(const Duration(minutes: 30));
+      final completion = daysAgo(600).add(const Duration(minutes: 30));
       final expectedRetention = own.getRetrievability(
         expected,
         now.difference(completion).inDays,

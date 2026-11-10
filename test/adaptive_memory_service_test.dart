@@ -445,8 +445,8 @@ void main() {
       // the replay leaves elapsedDays at 0, and stretch every interval by
       // exp(w17*w18) (~1.41x) for a grade that has not happened yet.
       expect(result.intervalDays, fsrs.getInterval(state));
-      // On this history that is 6 days; the same-day projection quoted 8.
-      expect(result.intervalDays, 6);
+      // On this history that is 7 days.
+      expect(result.intervalDays, 7);
       expect(result.source, AdaptiveIntervalSource.rated);
     });
 
@@ -456,15 +456,19 @@ void main() {
 
       final result = AdaptiveMemoryService(fsrs: fsrs).nextInterval(
         flaggedSessions: history,
-        baseIntervalsDays: const [3],
+        // A four-day base keeps the ratio inside the ease band: FSRS-6's
+        // stability nearly triples the seed on this history, so a three-day
+        // base would sit on the 2.0 ceiling and the clamp would do the
+        // asserting.
+        baseIntervalsDays: const [4],
         nextIndex: 1,
       );
 
       final state = replay(fsrs, history);
       // The ratio of replayed stability to seed, then the ease bounds. This
       // history lands inside them, so no clamp is doing the asserting.
-      expect(result.easeFactor, closeTo(state.stability / 3, 0.001));
-      expect(state.stability / 3, inInclusiveRange(0.4, 2.0));
+      expect(result.easeFactor, closeTo(state.stability / 4, 0.001));
+      expect(state.stability / 4, inInclusiveRange(0.4, 2.0));
     });
 
     test('a higher retention target pulls the interval shorter', () {
@@ -486,8 +490,8 @@ void main() {
       final at95 = intervalFor(0.95);
 
       // The untouched default is still the published 90% target and the same
-      // six days the existing projection test pins.
-      expect(at90, 6);
+      // seven days the existing projection test pins.
+      expect(at90, 7);
       expect(at95, lessThan(at90));
       expect(at80, greaterThan(at90));
     });

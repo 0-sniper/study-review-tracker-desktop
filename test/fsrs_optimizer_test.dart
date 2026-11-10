@@ -30,6 +30,7 @@ void main() {
     double? growth,
     double? decay,
     double? lapse,
+    double? curveDecay,
   }) {
     final w = List<double>.from(published.w);
     if (s0Again != null) w[0] = s0Again;
@@ -38,6 +39,7 @@ void main() {
     if (growth != null) w[8] = growth;
     if (decay != null) w[9] = decay;
     if (lapse != null) w[11] = lapse;
+    if (curveDecay != null) w[20] = curveDecay;
     return w;
   }
 
@@ -160,26 +162,21 @@ void main() {
     return events == 0 ? 0 : logLoss / events;
   }
 
-  // Only the initial stabilities are pushed down, and the growth term with
-  // them. FSRS-5's D0 formula (w4 - exp(w5*(G-1)) + 1) starts a card more
-  // optimistic than the FSRS-4.5 D0(G) = w4 - (G-3)*w5 it replaced - the
-  // lower difficulty feeds the (11 - D) growth term directly - so a curve
-  // that used to beat the published one needs smaller S0 values, not a
-  // different growth shape. Pushing the growth terms further collapses the
-  // history into near-total forgetting, which fits nothing and teaches
-  // nothing.
+  // The learner forgets sooner than the published curve predicts, and the
+  // only way to say so is FSRS-6's own decay: a faster w20 bends the curve
+  // down at every gap, while the seeds and the growth shape stay published.
+  // That is exactly the slot the port added, so the fit has to earn it.
   final forgetfulTruth = variant(
-    s0Again: 0.08,
-    s0Good: 0.8,
     s0Easy: 3.2,
-    growth: 0.8,
+    growth: 0.2,
+    curveDecay: 0.4,
   );
 
   final forgetful = simulate(
     truth: forgetfulTruth,
     seed: 23,
-    lessons: 8,
-    reviewsPerLesson: 18,
+    lessons: 10,
+    reviewsPerLesson: 20,
     gapLowDays: 8,
     gapHighDays: 45,
   );
@@ -679,8 +676,8 @@ void main() {
       );
 
       expect(calibration.gradedEvents, forgetful.recorded.length);
-      // Eight lessons, one chain head each.
-      expect(calibration.informativeEvents, forgetful.recorded.length - 8);
+      // Ten lessons, one chain head each.
+      expect(calibration.informativeEvents, forgetful.recorded.length - 10);
       expect(
         calibration.coverage,
         closeTo(
@@ -714,16 +711,10 @@ void main() {
     });
   });
 
-  // Per-lesson calibration uses a less extreme forgetful profile that works
-  // with FSRS-5's optimistic D0 formula while still triggering ownership.
-  final lessonForgetfulTruth = variant(
-    s0Again: 0.12,
-    s0Good: 1.1,
-    s0Easy: 5.0,
-    growth: 0.32,
-    decay: 0.16,
-    lapse: 0.9,
-  );
+  // Per-lesson calibration uses a milder version of the same learner: its
+  // curve decays faster than published, and that alone has to be enough to
+  // tell one lesson from the typical sibling.
+  final lessonForgetfulTruth = variant(curveDecay: 0.4);
 
   // The ownership plumbing predates the 48-review product floor: an
   // 18-review lesson can never own a curve under the default gate. These
@@ -1261,12 +1252,16 @@ void main() {
       return recorded;
     }
 
-    test('a history rich in hard grades fits seventeen parameters', () {
+    test('a history rich in hard grades fits nineteen parameters', () {
       final calibration = const FsrsOptimizer().calibrate(
-        gradedSessions: simulateHardLearner(hardShare: 0.5, seed: 42),
+        gradedSessions: simulateHardLearner(
+          hardShare: 0.5,
+          seed: 42,
+          lessons: 8,
+        ),
       );
 
-      expect(calibration.fittedParameters, 17);
+      expect(calibration.fittedParameters, 19);
       expect(calibration.personalized, isTrue);
       expect(calibration.parameters.w[15], lessThan(published.w[15]));
       expect(calibration.parameters.w[1], lessThan(published.w[1]));

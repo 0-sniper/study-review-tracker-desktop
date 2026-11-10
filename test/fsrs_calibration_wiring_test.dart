@@ -210,12 +210,9 @@ void main() {
   /// the *wiring* - whatever the optimizer installs must reach every surface.
   Future<({int owned, int fallback})> seedOwnershipHistory() async {
     final truth = List<double>.from(const FSRSParameters().w);
-    truth[0] = 0.12;
-    truth[2] = 1.1;
-    truth[3] = 5.0;
-    truth[8] = 0.32;
-    truth[9] = 0.16;
-    truth[11] = 0.9;
+    // FSRS-6's own slot is what separates this learner: a faster decay bends
+    // the curve down at every gap while the sibling keeps the published one.
+    truth[20] = 0.4;
     final fsrs = FSRS(FSRSParameters(w: truth));
 
     var state = 5;
@@ -233,9 +230,14 @@ void main() {
       ))
           .lessonId!;
       ids.add(lessonId);
-      var memory = fsrs.initState();
+      // The forgetful lesson carries the evidence; the sibling is a typical
+      // 60-review history from the published curve, so the aggregate cannot be
+      // beaten by the faster curve alone.
+      final model = lesson == 1 ? fsrs : const FSRS();
+      final reviews = lesson == 1 ? 18 : 60;
+      var memory = model.initState();
       var moment = DateTime(2026, 1, 1).add(Duration(days: lesson * 2));
-      for (var r = 0; r < 18; r++) {
+      for (var r = 0; r < reviews; r++) {
         int quality;
         if (r == 0) {
           quality = next() < 0.3 ? 2 : 1;
@@ -243,7 +245,7 @@ void main() {
           final gap = 18 + (next() * 43).floor();
           moment = moment.add(Duration(days: gap));
           memory = memory.copyWith(elapsedDays: gap);
-          final probability = fsrs.getRetrievability(
+          final probability = model.getRetrievability(
             memory,
             memory.elapsedDays,
           );
@@ -256,7 +258,7 @@ void main() {
           countsAsReview: true,
           quality: quality,
         );
-        memory = fsrs.repeat(memory, FSRSGrade.fromQuality(quality)!).state;
+        memory = model.repeat(memory, FSRSGrade.fromQuality(quality)!).state;
       }
     }
     return (owned: ids[0], fallback: ids[1]);

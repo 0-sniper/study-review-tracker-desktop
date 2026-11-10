@@ -559,10 +559,10 @@ class FsrsOptimizer {
   final int maxGradedSessions;
 
   /// Parameters the fit may search, most supportable first, by index into the
-  /// 19-value list. The list is a *priority* order, not a fixed set: how many
+  /// 21-value list. The list is a *priority* order, not a fixed set: how many
   /// of these the search actually touches follows from the size of the
   /// training set (see [_fittedFor]), so a thin history fits two numbers
-  /// instead of fifteen.
+  /// instead of seventeen.
   ///
   /// `w1` (the Hard stability seed) and `w15` (the hard penalty) sit outside
   /// this list and join only through [_hardTier] - the quality dialog only
@@ -577,6 +577,8 @@ class FsrsOptimizer {
     4, 5, 11, // initial difficulty, then stability after a lapse
     6, 7, 12, 13, 14, // difficulty update, remaining lapse terms
     16, // easy bonus
+    20, // the forgetting curve's own decay (FSRS-6)
+    19, // same-day exponent: only a chain with same-day steps speaks for it
   ];
 
   /// The hard parameters, appended to the tier only when the training
@@ -592,13 +594,14 @@ class FsrsOptimizer {
   static const int _hardEventsNeeded = 8;
 
   /// Graded reviews the search wants behind each parameter it fits. A
-  /// 40-review training window supports ten numbers; a 60-review one,
-  /// fifteen.
+  /// 40-review training window supports ten numbers; a 68-review one,
+  /// seventeen.
   static const int _reviewsPerParameter = 4;
 
-  /// Reviews at which the model has earned the full trust region: one full
-  /// parameter set's worth ([_reviewsPerParameter] x 15). The hard pair rides
-  /// the same leash once [_hardEventsNeeded] lets it join.
+  /// Reviews at which the model has earned the full trust region: the fifteen
+  /// FSRS-5 lines ([_reviewsPerParameter] x 15). The two FSRS-6 slots and the
+  /// hard pair ride the same leash instead of raising the bar every existing
+  /// history already had to clear.
   static const int _richHistoryEvents = _reviewsPerParameter * 15;
 
   List<int> _fittedFor(int trainEvents) => _bySupport
@@ -631,6 +634,18 @@ class FsrsOptimizer {
   static const double _wideHigh = 4.0;
   static const double _narrowLow = 0.5;
   static const double _narrowHigh = 2.0;
+
+  /// Parameters whose range is the model's own, not a multiple of the
+  /// published default. FSRS-6's decay (w20) is the reason: its default sits
+  /// near the floor of a 0.1-0.8 range, so a multiplicative region could
+  /// never reach the decays real learners show. w19's meaningful floor is
+  /// 0.01 - the reference optimizer's own bound when short-term scheduling
+  /// is on.
+  static const Map<int, ({double low, double high})> _absoluteBounds = {
+    19: (low: 0.01, high: 0.5),
+    20: (low: 0.1, high: 0.8),
+  };
+
   FsrsCalibration calibrate({
     required List<ReviewSession> gradedSessions,
     FSRSParameters defaults = const FSRSParameters(),
@@ -1159,6 +1174,18 @@ class FsrsOptimizer {
     required double leash,
   }) {
     final base = defaults[index];
+    final absolute = _absoluteBounds[index];
+    if (absolute != null) {
+      final low = math.max(
+        absolute.low,
+        base - (base - absolute.low) * leash,
+      );
+      final high = math.min(
+        absolute.high,
+        base + (absolute.high - base) * leash,
+      );
+      return (low: low, high: math.max(low * 1.0001, high));
+    }
     final wide = index <= 3;
     final lowest = base * (wide ? _wideLow : _narrowLow);
     final highest = base * (wide ? _wideHigh : _narrowHigh);

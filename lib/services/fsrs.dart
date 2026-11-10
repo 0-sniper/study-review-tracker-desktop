@@ -1,11 +1,12 @@
-// FSRS (Free Spaced Repetition Scheduler) — pure Dart port of FSRS-5.
+// FSRS (Free Spaced Repetition Scheduler) — pure Dart port of FSRS-6.
 //
-// Forgetting curve: R(t,S) = (1 + FACTOR*t/S)^DECAY with FACTOR = 19/81
-// and DECAY = -0.5 (so I(0.9, S) == S).
-// Initial difficulty: D0(G) = w4 - exp(w5*(G-1)) + 1 (FSRS-5).
+// Forgetting curve: R(t,S) = (1 + FACTOR*t/S)^(-w20) with
+// FACTOR = 0.9^(-1/w20) - 1, so I(0.9, S) == S for every decay.
+// Initial difficulty: D0(G) = w4 - exp(w5*(G-1)) + 1 (unchanged from FSRS-5).
 // Mean-reversion target: D0(4) = w4 - exp(w5*3) + 1.
+// Same-day stability: S' = S * exp(w17*(G-3+w18)) * S^(-w19)  (w19 is new).
 // Post-lapse stability cap: min(S_f, S / exp(w17*w18)).
-// 19 parameters matching the published FSRS-5 defaults.
+// 21 parameters matching the published FSRS-6 defaults.
 
 import 'dart:math' as math;
 
@@ -39,34 +40,38 @@ enum FSRSGrade {
   }
 }
 
-/// FSRS model parameters (19 values; defaults match the published list).
-/// These can be personalized per user via parameter optimization.
+/// FSRS model parameters (21 values; defaults match the published FSRS-6
+/// list). These can be personalized per user via parameter optimization.
 class FSRSParameters {
   const FSRSParameters({
     this.w = const [
-      0.40255,
-      1.18385,
-      3.173,
-      15.69105,
-      7.1949,
-      0.5345,
-      1.4604,
-      0.0046,
-      1.54575,
-      0.1192,
-      1.01925,
-      1.9395,
-      0.1105,
-      0.29605,
-      2.2698,
-      0.2315,
-      2.9898,
-      0.51655,
-      0.6621,
+      0.212,
+      1.2931,
+      2.3065,
+      8.2956,
+      6.4133,
+      0.8334,
+      3.0194,
+      0.001,
+      1.8722,
+      0.1666,
+      0.796,
+      1.4835,
+      0.0614,
+      0.2629,
+      1.6483,
+      0.6014,
+      1.8729,
+      0.5425,
+      0.0912,
+      0.0658,
+      0.1542,
     ],
   });
 
-  /// 19 parameters controlling the FSRS algorithm.
+  /// 21 parameters controlling the FSRS algorithm. `w19` is the same-day
+  /// exponent and `w20` the trainable forgetting-curve decay - the two slots
+  /// FSRS-6 adds to FSRS-5's nineteen.
   final List<double> w;
 
   /// Create default parameters.
@@ -74,11 +79,44 @@ class FSRSParameters {
 
   /// Create from a list (e.g., loaded from user settings).
   factory FSRSParameters.fromList(List<double> list) {
-    if (list.length != 19) {
-      throw ArgumentError('FSRS requires exactly 19 parameters');
+    if (list.length != 21) {
+      throw ArgumentError('FSRS requires exactly 21 parameters');
     }
     return FSRSParameters(w: List.of(list));
   }
+
+  /// The FSRS-5 model this app ran before the FSRS-6 port, expressed in the
+  /// 21-value layout: the 19 published FSRS-5 weights, `w19 = 0` (no
+  /// same-day exponent) and `w20 = 0.5` (the fixed decay). It reproduces the
+  /// old curve exactly - `0.9^(-1/0.5) - 1` is `19/81` - and exists so
+  /// `tool/fsrs_version_backtest.dart` can score both engines on one history.
+  factory FSRSParameters.legacyFsrs5() => const FSRSParameters(
+        w: [
+          0.40255,
+          1.18385,
+          3.173,
+          15.69105,
+          7.1949,
+          0.5345,
+          1.4604,
+          0.0046,
+          1.54575,
+          0.1192,
+          1.01925,
+          1.9395,
+          0.1105,
+          0.29605,
+          2.2698,
+          0.2315,
+          2.9898,
+          0.51655,
+          0.6621,
+          // FSRS-5 had no same-day exponent...
+          0.0,
+          // ...and a fixed decay of 0.5.
+          0.5,
+        ],
+      );
 
   List<double> toList() => List.of(w);
 }
@@ -178,10 +216,17 @@ class FSRS {
 
   final FSRSParameters parameters;
 
-  /// Forgetting-curve constants (FSRS-5): R(t,S) = (1 + FACTOR*t/S)^DECAY.
-  static const double _factor = 19 / 81;
-  static const double _decay = -0.5;
   static const int _maxIntervalDays = 36500;
+
+  /// The trainable decay magnitude of the forgetting curve (FSRS-6's w20).
+  /// The published range is 0.1-0.8; the clamp only keeps a malformed
+  /// parameter set from dividing by zero.
+  double get _decay => parameters.w[20].clamp(0.01, 1.0).toDouble();
+
+  /// The curve's factor, derived from [_decay] so that R(S, S) == 0.9 for
+  /// every decay: `0.9^(-1/decay) - 1`. FSRS-5 pinned this to `19/81`
+  /// because its decay was fixed at 0.5.
+  double get _factor => math.pow(0.9, -1 / _decay).toDouble() - 1;
 
   /// Initialize a new card with default state.
   FSRSState initState({DateTime? now}) => FSRSState(
@@ -198,17 +243,17 @@ class FSRS {
   double getRetrievability(FSRSState state, int elapsedDays) {
     if (state.stability <= 0) return 0.0;
     final t = math.max(0, elapsedDays).toDouble();
-    final r = math.pow(1 + _factor * t / state.stability, _decay).toDouble();
+    final r = math.pow(1 + _factor * t / state.stability, -_decay).toDouble();
     return r.clamp(0.0, 1.0).toDouble();
   }
 
   /// Get the interval for a given target retrievability (default 0.9).
-  /// I(r,S) = S/FACTOR * (r^(1/DECAY) - 1), so I(0.9, S) == S.
+  /// I(r,S) = S/FACTOR * (r^(-1/decay) - 1), so I(0.9, S) == S.
   int getInterval(FSRSState state, {double targetRetention = 0.9}) {
     if (state.stability <= 0) return 1;
     final r = targetRetention.clamp(0.01, 0.99);
     final interval =
-        (state.stability / _factor * (math.pow(r, 1 / _decay) - 1)).round();
+        (state.stability / _factor * (math.pow(r, -1 / _decay) - 1)).round();
     return math.max(1, math.min(_maxIntervalDays, interval));
   }
 
@@ -237,7 +282,11 @@ class FSRS {
       difficulty = _nextDifficulty(w, state.difficulty, g);
       final r = getRetrievability(state, state.elapsedDays);
       if (state.elapsedDays <= 0) {
-        stability = state.stability * math.exp(w[17] * (g - 3 + w[18]));
+        // FSRS-6 keeps the short-term heuristic and adds w19: repeated
+        // same-day reviews can no longer grow stability without bound.
+        stability = state.stability *
+            math.exp(w[17] * (g - 3 + w[18])) *
+            math.pow(state.stability, -w[19]).toDouble();
       } else if (grade == FSRSGrade.again) {
         double s = w[11] *
             math.pow(state.difficulty, -w[12]).toDouble() *
@@ -297,12 +346,17 @@ class FSRS {
   }
 
   /// The retention target that yields [desiredReviewsPerDay] reviews/day:
-  /// I = 1/desired interval in days, so R = 1/sqrt(1 + FACTOR/(desired*S)).
-  /// Non-positive demand saturates high.
+  /// I = 1/desired interval in days, so
+  /// R = (1 + factor/(desired*S))^(-decay). Non-positive demand saturates
+  /// high.
   double optimalRetention(FSRSState state, double desiredReviewsPerDay) {
     if (state.stability <= 0 || desiredReviewsPerDay <= 0) return 0.97;
-    final r =
-        1 / math.sqrt(1 + _factor / (desiredReviewsPerDay * state.stability));
+    final r = math
+        .pow(
+          1 + _factor / (desiredReviewsPerDay * state.stability),
+          -_decay,
+        )
+        .toDouble();
     return r.clamp(0.7, 0.97).toDouble();
   }
 }
