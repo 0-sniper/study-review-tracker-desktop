@@ -20,8 +20,19 @@ class StatisticsService {
     DateTime? now,
   }) async {
     final resolvedPerLesson =
-        perLesson ?? await _reviewRepo.getPerLessonStats();
-    final resolvedLessons = lessons ?? await _lessonRepo.getAll();
+        perLesson ?? await _reviewRepo.getPerLessonStats(includeArchived: true);
+    final resolvedLessons =
+        lessons ?? await _lessonRepo.getAll(includeArchived: true);
+    // Count every lesson that either still exists or contributes a per-lesson
+    // row. Archived lessons keep their sessions in the totals below, so
+    // counting only the active list made the lesson figure - and the page's
+    // empty state - disagree with the numbers printed beside it, and let a
+    // single archived lesson hide the whole page.
+    final countedLessonIds = <int>{
+      for (final stats in resolvedPerLesson) stats.lessonId,
+      for (final lesson in resolvedLessons)
+        if (lesson.lessonId != null) lesson.lessonId!,
+    };
 
     var totalReviews = 0;
     var totalSeconds = 0;
@@ -57,7 +68,7 @@ class StatisticsService {
     ]);
 
     return OverallStats(
-      totalLessons: resolvedLessons.length,
+      totalLessons: countedLessonIds.length,
       totalReviews: totalReviews,
       totalSeconds: totalSeconds,
       reviewSeconds: reviewSeconds,

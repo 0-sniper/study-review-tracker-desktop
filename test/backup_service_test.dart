@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
 import 'package:study_review_tracker/data/exceptions.dart';
+import 'package:study_review_tracker/data/lesson_repository.dart';
+import 'package:study_review_tracker/data/review_repository.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/services/backup_service.dart';
@@ -253,5 +255,48 @@ void main() {
       ),
       throwsA(isA<ValidationException>()),
     );
+  });
+
+  test('an archived lesson and its sessions survive a backup round trip',
+      () async {
+    final lessons = LessonRepository(appDatabase.db);
+    final reviews = ReviewRepository(appDatabase.db);
+
+    final lessonId =
+        (await lessons.create('بایگانی‌شده', null, null)).lessonId!;
+    await reviews.create(
+      lessonId,
+      DateTime(2026, 8, 20, 9),
+      DateTime(2026, 8, 20, 9, 30),
+      notes: 'حل تمرین',
+    );
+    await lessons.setArchived(lessonId, true);
+
+    // The export reads the archive on purpose: an active-only list left this
+    // session with a null `lessonSyncId`, and restoring that file counted it
+    // as a skipped row - the history archiving promised to keep.
+    final archived = await lessons.getAll(includeArchived: true);
+    expect(archived, hasLength(1));
+    expect(archived.single.isArchived, isTrue);
+
+    final bytes = BackupService.encodeBackupForTest(
+      lessons: archived,
+      sessions: await reviews.getAll(),
+      lessonSyncIdByLessonId: {
+        for (final lesson in archived)
+          if (lesson.lessonId != null && lesson.syncId != null)
+            lesson.lessonId!: lesson.syncId!,
+      },
+    );
+
+    final contents = await service.decodeBackupText(utf8.decode(bytes));
+    expect(contents.lessons.single['isArchived'], isTrue);
+    expect(contents.reviews.single['lessonSyncId'], archived.single.syncId);
+
+    // Nothing to add: every row is already here, and no session was skipped
+    // as an orphan - which is exactly what the active-only export produced.
+    final result = await service.applyBackup(appDatabase.db, contents);
+    expect(result.skipped, 0);
+    expect(result.isEmpty, isTrue);
   });
 }

@@ -122,7 +122,19 @@ class DataActionsController {
       onMessage('خواندن سابقه برای پشتیبان ناموفق بود: $e');
       return;
     }
-    final lessons = viewModel.lessons;
+    // Archiving hides a lesson from the active list but keeps its sessions in
+    // statistics, history and the exports. Backing up only [viewModel.lessons]
+    // wrote those sessions with a null `lessonSyncId`, and restoring that file
+    // dropped every one of them - the history archiving promised to keep.
+    late final List<Lesson> lessons;
+    try {
+      lessons = await viewModel.lessonRepository.getAll(includeArchived: true);
+    } catch (e) {
+      AppLogger.instance
+          .warning('Backup export failed reading lessons', error: e);
+      onMessage('خواندن درس‌ها برای پشتیبان ناموفق بود: $e');
+      return;
+    }
     if (lessons.isEmpty && sessions.isEmpty) {
       onMessage('هنوز داده‌ای برای پشتیبان‌گیری ثبت نشده است.');
       return;

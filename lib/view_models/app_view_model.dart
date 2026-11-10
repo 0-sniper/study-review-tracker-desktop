@@ -265,7 +265,10 @@ class AppViewModel extends ChangeNotifier {
       // session, not the full row.
       final results = await Future.wait([
         lessonRepository.getAll(),
-        reviewRepository.getPerLessonStats(),
+        // Archived lessons keep their history, so their sessions belong in
+        // the lifetime totals the page prints; only the active lists (sidebar,
+        // queue, plan) leave them out.
+        reviewRepository.getPerLessonStats(includeArchived: true),
         // 90 days, not 28: the statistics dashboard can be scoped to a
         // 3-month window and the month-to-date comparison needs a full
         // month behind it. One indexed query either way - the heatmap

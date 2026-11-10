@@ -76,13 +76,7 @@ class BackupService {
   }) async {
     final bytes = await compute(
       _encodeBackupBytes,
-      _BackupEncodeInput(
-        lessons: [for (final l in lessons) _lessonBackupMap(l)],
-        reviews: [
-          for (final s in sessions)
-            _reviewBackupMap(s, lessonSyncIdByLessonId[s.lessonId]),
-        ],
-      ),
+      _encodeInput(lessons, sessions, lessonSyncIdByLessonId),
     );
     final location = await getSaveLocation(
       suggestedName: 'study-review-tracker-backup.json',
@@ -140,7 +134,33 @@ class BackupService {
     String? lessonSyncId,
   ) =>
       _reviewBackupMap(session, lessonSyncId);
+
+  /// The exact JSON the save dialog would write, without the dialog. Lets a
+  /// test prove that an archived lesson and its sessions survive the round
+  /// trip, which is the case the export wiring used to get wrong.
+  @visibleForTesting
+  static Uint8List encodeBackupForTest({
+    required List<Lesson> lessons,
+    required List<ReviewSession> sessions,
+    required Map<int, String> lessonSyncIdByLessonId,
+  }) =>
+      _encodeBackupBytes(
+        _encodeInput(lessons, sessions, lessonSyncIdByLessonId),
+      );
 }
+
+_BackupEncodeInput _encodeInput(
+  List<Lesson> lessons,
+  List<ReviewSession> sessions,
+  Map<int, String> lessonSyncIdByLessonId,
+) =>
+    _BackupEncodeInput(
+      lessons: [for (final l in lessons) _lessonBackupMap(l)],
+      reviews: [
+        for (final s in sessions)
+          _reviewBackupMap(s, lessonSyncIdByLessonId[s.lessonId]),
+      ],
+    );
 
 Map<String, Object?> _lessonBackupMap(Lesson lesson) => {
       'syncId': lesson.syncId,

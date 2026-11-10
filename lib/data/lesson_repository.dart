@@ -98,10 +98,20 @@ class LessonRepository {
     return Lesson.fromMap(rows.first);
   }
 
-  Future<List<Lesson>> getAll({bool includeArchived = false}) async {
+  /// Lessons for a listing. Archived rows are hidden from the active lists
+  /// but keep their history, so the JSON backup asks for them with
+  /// [includeArchived]; tombstones stay out unless [includeDeleted] is set.
+  Future<List<Lesson>> getAll({
+    bool includeArchived = false,
+    bool includeDeleted = false,
+  }) async {
+    final filters = <String>[
+      if (!includeArchived) 'is_archived = 0',
+      if (!includeDeleted) 'deleted_at IS NULL',
+    ];
     final rows = await db.query(
       'lessons',
-      where: includeArchived ? null : 'is_archived = 0 AND deleted_at IS NULL',
+      where: filters.isEmpty ? null : filters.join(' AND '),
       orderBy: 'name COLLATE NOCASE ASC',
     );
     return rows.map(Lesson.fromMap).toList();

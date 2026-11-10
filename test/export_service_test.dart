@@ -115,4 +115,23 @@ void main() {
 
     expect(lines, hasLength(1));
   });
+
+  test('CSV defuses a cell a spreadsheet would run as a formula', () async {
+    final bytes = await service.buildCsvBytesForTest([
+      session(
+        lessonName: '@SUM(1+1)',
+        notes: '=HYPERLINK("http://evil.example","x")',
+      ),
+    ]);
+    final text = utf8.decode(bytes.skip(3).toList());
+    final lines =
+        text.split(RegExp(r'\r?\n')).where((l) => l.isNotEmpty).toList();
+
+    // The lesson name opens the row; the apostrophe keeps it text in Excel.
+    expect(lines[1], startsWith("'@SUM(1+1),"));
+    expect(
+      text,
+      contains('\'=HYPERLINK(""http://evil.example"",""x"")'),
+    );
+  });
 }

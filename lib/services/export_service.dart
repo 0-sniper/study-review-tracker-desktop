@@ -166,11 +166,28 @@ Uint8List _buildCsvBytes(List<_ExportRow> rows) {
   return Uint8List.fromList([...bom, ...utf8.encode(buffer.toString())]);
 }
 
+/// Characters Excel and LibreOffice treat as the start of a formula.
+const String _formulaLeaders = '=+-@\t\r';
+
+/// Quotes a cell Excel could split, and defuses one it would execute.
+///
+/// Lesson names and notes are free text, but a cell that starts with `=`, `+`,
+/// `-`, `@`, a tab or a carriage return runs as a formula once the CSV is
+/// opened in a spreadsheet - the classic CSV-injection path to `HYPERLINK`
+/// and `WEBSERVICE`. The leading apostrophe keeps such a cell text, the prefix
+/// OWASP recommends, and leaves every column this file writes itself (Persian
+/// dates and digits, queue labels, ratings) untouched.
 String _csvEscape(String value) {
-  if (value.contains(',') || value.contains('"') || value.contains('\n')) {
-    return '"${value.replaceAll('"', '""')}"';
+  final escaped = value.isNotEmpty && _formulaLeaders.contains(value[0])
+      ? "'$value"
+      : value;
+  if (escaped.contains(',') ||
+      escaped.contains('"') ||
+      escaped.contains('\n') ||
+      escaped.contains('\r')) {
+    return '"${escaped.replaceAll('"', '""')}"';
   }
-  return value;
+  return escaped;
 }
 
 Uint8List _buildExcelBytes(List<_ExportRow> rows) {

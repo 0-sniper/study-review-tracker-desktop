@@ -144,4 +144,28 @@ void main() {
     expect(stats.averageSessionSeconds, 0);
     expect(stats.today.reviewCount, 0);
   });
+
+  test('an archived lesson stays in the lifetime totals and the count',
+      () async {
+    final physicsId = (await lessons.create('فیزیک', null, null)).lessonId!;
+    await addReview(DateTime(2026, 8, 26, 9), minutes: 30);
+    await reviews.create(
+      physicsId,
+      DateTime(2026, 8, 26, 14),
+      DateTime(2026, 8, 26, 14, 20),
+    );
+    await lessons.setArchived(physicsId, true);
+
+    final stats = await service.getOverallStats(
+      now: DateTime(2026, 8, 26, 20),
+    );
+
+    // Archiving promises "hidden from the active list, history kept", and the
+    // statistics page is history: the lesson and its sessions must still be
+    // here, and the count must match the rows it is summed from.
+    expect(stats.totalLessons, 2);
+    expect(stats.totalReviews, 2);
+    expect(stats.totalSeconds, (30 + 20) * 60);
+    expect(stats.perLesson, hasLength(2));
+  });
 }
