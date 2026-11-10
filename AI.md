@@ -45,10 +45,17 @@ one thing needed to do better: the recall grades the user recorded, with real
 timestamps.
 
 - **Fit:** bounded coordinate descent (coarse scan + golden-section) on the
-  log-loss of predicted recall against recorded recall, over at most 17 of the
-  19 FSRS-5 parameters: the 15 support-ordered shape/stability terms, plus
-  `w1`/`w15` only when the training history holds enough Hard grades.
-  `w17`/`w18` (same-day — carry no curve information) stay published.
+  log-loss of predicted recall against recorded recall, over at most 19 of the
+  21 FSRS-6 weights: the fifteen support-ordered shape/stability terms the
+  FSRS-5 fit already used, then `w20` (the trainable decay) and `w19` (the
+  same-day exponent), plus `w1`/`w15` only when the training history holds
+  enough Hard grades. `w17`/`w18` (same-day — carry no curve information) stay
+  published. The two new slots come last so a thin history fits exactly the
+  dimensions it fitted before the port.
+- **Bounds for the new slots:** `w20` is searched over the published 0.1-0.8
+  range and `w19` over 0.01-0.5. Both are absolute, not a multiple of the
+  default: `w20`'s default (0.1542) sits near the floor of its range, so a
+  multiplicative region could never reach the decays real learners show.
 - **Trust region:** every parameter is searched inside 0.1×–4× (initial
   stabilities) or 0.5×–2× (shape parameters) of its published value, with the
   S0 values kept monotone in grade.
@@ -106,16 +113,16 @@ timestamps.
 
 **Multi-signal ranking (composite score):**
 ```
-score = w1*retentionUrgency + w2*balanceNeglect + w3*dueSoon + w4*streakContinuity + w5*goalAlignment
+score = w1*retentionUrgency + w2*balanceNeglect + w3*dueSoon + w4*streakContinuity
 ```
 
 **Persona-based weights:**
 | Persona | Weights |
 |---------|---------|
-| `ConsistencySeeker` | streak=0.35, retention=0.20, due=0.15, balance=0.15, goal=0.15 |
-| `GoalOriented` | due=0.35, retention=0.25, balance=0.15, streak=0.10, goal=0.15 |
-| `CatchUp` | retention=0.40, balance=0.25, due=0.10, streak=0.10, goal=0.15 |
-| `Balanced` | equal weights (default) |
+| `ConsistencySeeker` | retention=0.30, due=0.35, streak=0.20, balance=0.15 |
+| `GoalOriented` | due=0.45, retention=0.30, balance=0.15, streak=0.10 |
+| `CatchUp` | retention=0.45, balance=0.25, due=0.20, streak=0.10 |
+| `Balanced` (default) | retention=0.35, due=0.30, balance=0.20, streak=0.15 |
 
 **Signals computed:**
 1. **Retention urgency** — from `AnalyticsService` forgetting risk
@@ -440,7 +447,7 @@ difference a win below the optimizer's own 2% bar.
 | Burnout Predictor | ✅ Done | `burnout_predictor.dart` | Pass (new logic tested via analytics) |
 | Smart Recommender | ✅ Done | `smart_recommender.dart` | Pass (new logic tested via analytics) |
 | Insight Generator | ✅ Done | `insight_generator.dart` | Pass (template-based) |
-| AnalyticsInsights extensions | ✅ Done | `analytics_service.dart`, `statistics.dart` | All 709 tests pass |
+| AnalyticsInsights extensions | ✅ Done | `analytics_service.dart`, `statistics.dart` | All 751 tests pass |
 | FSRS fallback in AdaptiveMemory | ✅ Done | `adaptive_memory_service.dart` | Pass |
 | Smart Recommender integration | ✅ Done | `analytics_service.dart`, `smart_recommender.dart` | Pass |
 | Daily plan in the review tab | ✅ Done | `daily_plan.dart`, `daily_plan_service.dart`, `daily_plan_sheet.dart`, `app_view_model.dart` | Pass (focused tests) |
@@ -473,7 +480,7 @@ difference a win below the optimizer's own 2% bar.
 | Burnout prediction AUC | > 0.75 | Framework ready, needs validation |
 | Recommender click-through | > 40% | Surface shipped in the review-tab daily plan; click-through is not instrumented |
 | Summary helpfulness (user survey) | > 4/5 | Template-based, ready for feedback |
-| All existing tests pass | 709/709 | ✅ Pass |
+| All existing tests pass | 751/751 | ✅ Pass |
 
 ---
 
@@ -562,4 +569,7 @@ per-embedding latency remain the real product questions.
 **Deferred to an approved CI probe (branch + `gh workflow run build-windows.yml` on a
 non-main ref — needs the user's go-ahead):** plugin link/runtime on our exact Flutter;
 the tokenizer round-trip test compiled and run; measured load/latency/installer size.
-- FSRS-5 paper: https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm
+- FSRS-6 algorithm (and the FSRS-5 section it builds on):
+  https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm
+- FSRS-6 published default weights (`fsrs-rs` / Anki):
+  https://github.com/open-spaced-repetition/ts-fsrs/blob/main/packages/fsrs/src/constant.ts
