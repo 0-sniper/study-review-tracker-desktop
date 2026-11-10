@@ -301,7 +301,8 @@ void main() {
       'review_sessions',
       where: 'sync_id = ?',
       whereArgs: ['review-1'],
-    )).single;
+    ))
+        .single;
     expect(row['queue_review_no'], 2);
   });
 
@@ -333,7 +334,8 @@ void main() {
       'review_sessions',
       where: 'sync_id = ?',
       whereArgs: ['review-1'],
-    )).single;
+    ))
+        .single;
     expect(row['queue_review_no'], 1);
   });
 

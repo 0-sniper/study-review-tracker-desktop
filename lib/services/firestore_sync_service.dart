@@ -821,9 +821,8 @@ class FirestoreSyncService {
     // badge number, and writing that absence through would strip the number -
     // and the history badge - from a row the queue already recorded.
     final remoteQueueReviewNo = (data['queueReviewNo'] as num?)?.toInt();
-    final localQueueReviewNo = existing.isEmpty
-        ? null
-        : (existing.first['queue_review_no'] as int?);
+    final localQueueReviewNo =
+        existing.isEmpty ? null : (existing.first['queue_review_no'] as int?);
     final rawDuration = data['durationSeconds'];
     final rawTitle = data['title'];
     final rawNotes = data['notes'];
