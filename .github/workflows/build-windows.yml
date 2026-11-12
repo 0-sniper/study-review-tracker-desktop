@@ -23,10 +23,15 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      # Flutter 3.50.0 crashes in ANGLE on the review overlay's first draw
+      # (StateManager11::applyTexturesForSRVs with a null program executable).
+      # 3.47.9 is the last release where the second-engine overlay renders
+      # cleanly; remove this pin once the upstream engine fix ships.
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.47.9'
 
       - name: Install dependencies
         run: flutter pub get
@@ -112,10 +117,13 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      # Keep the optional Android build on the same Flutter version as the
+      # Windows build; see the pin above.
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.47.9'
 
       - name: Install dependencies
         run: flutter pub get
