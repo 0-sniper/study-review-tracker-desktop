@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../utils/sync_utils.dart';
+import 'sync_field_merge.dart';
 
 /// The name applied to a received lesson whose title is missing.
 const String kUnnamedRemoteLesson = 'درس بدون نام';
@@ -189,6 +190,7 @@ class FirestoreSyncService {
     // otherwise be ignored forever - compare and upload both key on sync_id.
     // Minting ids here makes them first-class syncable rows.
     await _repairMissingSyncIds(now.toIso8601String());
+    await purgeDeletedSyncBases();
     final lessons = await database.query('lessons');
     final reviews = await database.query('review_sessions');
     final payload = await compute(_encodeBackupPayload, <String, Object?>{
@@ -221,12 +223,15 @@ class FirestoreSyncService {
       for (final doc in snapshots[1].docs) doc.id: doc.data(),
     };
 
+    final lessonBases = await loadSyncBases(SyncEntity.lesson);
+    final reviewBases = await loadSyncBases(SyncEntity.review);
     final changes = <SyncChange>[];
     _compareCollection(
       localRows: lessons,
       remoteRows: remoteLessons,
       entity: SyncEntity.lesson,
       changes: changes,
+      baseBySyncId: lessonBases,
     );
     _compareCollection(
       // Conflict detection compares the lesson link too (a moved review used
@@ -235,6 +240,7 @@ class FirestoreSyncService {
       remoteRows: remoteReviews,
       entity: SyncEntity.review,
       changes: changes,
+      baseBySyncId: reviewBases,
     );
     return SyncPreview(backupId: backupId, changes: changes, createdAt: now);
   }
@@ -295,6 +301,7 @@ class FirestoreSyncService {
     required List<Map<String, Object?>> localRows,
     required Map<String, Map<String, dynamic>> remoteRows,
     required SyncEntity entity,
+    Map<String, Map<String, Object?>> baseBySyncId = const {},
   }) {
     final changes = <SyncChange>[];
     _compareCollection(
@@ -302,6 +309,7 @@ class FirestoreSyncService {
       remoteRows: remoteRows,
       entity: entity,
       changes: changes,
+      baseBySyncId: baseBySyncId,
     );
     return changes;
   }
@@ -329,6 +337,7 @@ class FirestoreSyncService {
     required Map<String, Map<String, dynamic>> remoteRows,
     required SyncEntity entity,
     required List<SyncChange> changes,
+    Map<String, Map<String, Object?>> baseBySyncId = const {},
   }) {
     final localBySyncId = <String, Map<String, Object?>>{
       for (final row in localRows)
@@ -360,6 +369,71 @@ class FirestoreSyncService {
       // presented as a routine "newer version received" and auto-accepted.
       final remoteDeletes =
           entry.value['deletedAt'] != null && local['deleted_at'] == null;
+
+      // With the fields as they stood at the last successful sync, the two
+      // sides can be compared per field: edits to different fields both
+      // survive, and only a genuine same-field clash asks the person.
+      final base = baseBySyncId[entry.key];
+      if (base != null) {
+        final merge = mergeSyncFields(
+          base: base,
+          local: _localFieldsOf(entity, local),
+          remote: _remoteFieldsOf(entity, entry.value),
+        );
+        if (merge.outcome == SyncMergeOutcome.merged && !remoteDeletes) {
+          changes.add(
+            _remoteChange(
+              entry.key,
+              entity,
+              {
+                ...entry.value,
+                ...merge.fields,
+                // The merged row carries news for both devices, so it has to
+                // be newer than either side or the next sync would undo it.
+                'updatedAt': DateTime.now().toUtc().toIso8601String(),
+              },
+              'تغییرهای هر دو دستگاه با هم ترکیب می‌شود',
+            ),
+          );
+          continue;
+        }
+        if (merge.outcome == SyncMergeOutcome.merged) {
+          // Merging is for edits, not for disappearances: the other device's
+          // unrelated edits are carried along, but the deletion still waits
+          // for the person to approve it.
+          changes.add(
+            _remoteChange(
+              entry.key,
+              entity,
+              {
+                ...entry.value,
+                ...merge.fields,
+                'updatedAt': DateTime.now().toUtc().toIso8601String(),
+              },
+              'این مورد در دستگاه دیگری حذف شده است؛ '
+              'حذف محلی فقط با تأیید شما انجام می‌شود',
+              requiresExplicitApproval: true,
+            ),
+          );
+          continue;
+        }
+        if (merge.outcome == SyncMergeOutcome.conflict) {
+          changes.add(
+            _remoteChange(
+              entry.key,
+              entity,
+              entry.value,
+              'تعارض هم‌زمان در ${_fieldLabels(entity, merge.conflictingFields)}؛ '
+              'جایگزینی فقط با تأیید شما انجام می‌شود',
+              requiresExplicitApproval: true,
+            ),
+          );
+          continue;
+        }
+        // Unchanged against the baseline: the timestamps moved but the fields
+        // did not, so there is nothing to transfer.
+        if (merge.outcome == SyncMergeOutcome.unchanged) continue;
+      }
 
       if (localTime == null || remoteTime == null) {
         // An unknown timestamp on either side is not evidence that the other
@@ -474,6 +548,160 @@ class FirestoreSyncService {
         local['deleted_at'] != remote['deletedAt'];
   }
 
+  static const String _syncBasePrefix = 'sync_base:';
+
+  /// Remembers a record's fields as both devices now agree on them, so the
+  /// next sync can tell which side moved which field.
+  Future<void> saveSyncBase(
+    SyncEntity entity,
+    String syncId,
+    Map<String, Object?> fields,
+  ) async {
+    await database.insert(
+      'sync_meta',
+      {
+        'key': '$_syncBasePrefix${entity.name}:$syncId',
+        'value': jsonEncode(fields),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// The merge baselines for one collection, keyed by sync id.
+  Future<Map<String, Map<String, Object?>>> loadSyncBases(
+    SyncEntity entity,
+  ) async {
+    final prefix = '$_syncBasePrefix${entity.name}:';
+    final rows = await database.query(
+      'sync_meta',
+      where: 'key LIKE ?',
+      whereArgs: ['$prefix%'],
+    );
+    final bases = <String, Map<String, Object?>>{};
+    for (final row in rows) {
+      final key = row['key'] as String?;
+      final raw = row['value'] as String?;
+      if (key == null || raw == null) continue;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          bases[key.substring(prefix.length)] = decoded.cast<String, Object?>();
+        }
+      } catch (_) {
+        // A corrupt baseline is no worse than none: the next sync replaces it.
+      }
+    }
+    return bases;
+  }
+
+  /// Drops the merge baseline of every record that is deleted locally.
+  ///
+  /// A tombstone has no fields worth merging, and a baseline left behind would
+  /// make a later re-created record look like an edit to the live one.
+  Future<void> purgeDeletedSyncBases() async {
+    const targets = [
+      (entity: SyncEntity.lesson, table: 'lessons'),
+      (entity: SyncEntity.review, table: 'review_sessions'),
+    ];
+    for (final target in targets) {
+      final rows = await database.query(
+        target.table,
+        columns: ['sync_id'],
+        where: 'deleted_at IS NOT NULL AND sync_id IS NOT NULL',
+      );
+      for (final row in rows) {
+        final syncId = row['sync_id'] as String?;
+        if (syncId == null) continue;
+        await database.delete(
+          'sync_meta',
+          where: 'key = ?',
+          whereArgs: ['$_syncBasePrefix${target.entity.name}:$syncId'],
+        );
+      }
+    }
+  }
+
+  /// The fields a merge compares, under the names the cloud payload uses so a
+  /// merged value can be written straight back into that payload.
+  Map<String, Object?> _localFieldsOf(
+    SyncEntity entity,
+    Map<String, Object?> row, {
+    String? lessonSyncId,
+  }) =>
+      entity == SyncEntity.lesson
+          ? {
+              'name': row['name'],
+              'category': row['category'],
+              'description': row['description'],
+              'isArchived': (row['is_archived'] as int? ?? 0) != 0,
+              'deletedAt': row['deleted_at'],
+            }
+          : {
+              'lessonSyncId': lessonSyncId ?? row['lessonSyncId'],
+              'startTime': row['start_time'],
+              'endTime': row['end_time'],
+              'durationSeconds': (row['duration_seconds'] as num?)?.toInt(),
+              'countsAsReview': (row['counts_as_review'] as int? ?? 0) != 0,
+              'quality': (row['quality'] as num?)?.toInt(),
+              'reviewRound': (row['review_round'] as num?)?.toInt(),
+              'queueReviewNo': (row['queue_review_no'] as num?)?.toInt(),
+              'title': row['notes'],
+              'deletedAt': row['deleted_at'],
+            };
+
+  Map<String, Object?> _remoteFieldsOf(
+    SyncEntity entity,
+    Map<String, dynamic> data,
+  ) =>
+      entity == SyncEntity.lesson
+          ? {
+              'name': data['name'],
+              'category': data['category'],
+              'description': data['description'],
+              'isArchived': data['isArchived'] == true,
+              'deletedAt': data['deletedAt'],
+            }
+          : {
+              'lessonSyncId': data['lessonSyncId'],
+              'startTime': data['startTime'],
+              'endTime': data['endTime'],
+              'durationSeconds': (data['durationSeconds'] as num?)?.toInt(),
+              'countsAsReview': data['countsAsReview'] == true,
+              'quality': (data['quality'] as num?)?.toInt(),
+              'reviewRound': (data['reviewRound'] as num?)?.toInt(),
+              'queueReviewNo': (data['queueReviewNo'] as num?)?.toInt(),
+              'title': data['title'],
+              'deletedAt': data['deletedAt'],
+            };
+
+  /// Persian names for the fields a conflict can name, so the summary says
+  /// what was edited twice instead of "a record".
+  String _fieldLabels(SyncEntity entity, List<String> fields) => fields
+      .map((field) => _fieldLabelsByEntity[entity]?[field] ?? field)
+      .join('، ');
+
+  static const Map<SyncEntity, Map<String, String>> _fieldLabelsByEntity = {
+    SyncEntity.lesson: {
+      'name': 'نام',
+      'category': 'دسته‌بندی',
+      'description': 'توضیح',
+      'isArchived': 'بایگانی',
+      'deletedAt': 'حذف',
+    },
+    SyncEntity.review: {
+      'lessonSyncId': 'درس',
+      'startTime': 'زمان شروع',
+      'endTime': 'زمان پایان',
+      'durationSeconds': 'مدت',
+      'countsAsReview': 'مرور بودن',
+      'quality': 'کیفیت',
+      'reviewRound': 'دور مرور',
+      'queueReviewNo': 'شمارهٔ صف',
+      'title': 'عنوان',
+      'deletedAt': 'حذف',
+    },
+  };
+
   SyncChange _localChange(
     String id,
     SyncEntity entity,
@@ -501,6 +729,8 @@ class FirestoreSyncService {
 
     var received = 0;
     var skipped = 0;
+    final appliedBases =
+        <({SyncEntity entity, String id, Map<String, dynamic> data})>[];
     // One transaction for all local writes: a failure part-way through used to
     // leave the database half-updated with no rollback and no way back.
     await database.transaction((txn) async {
@@ -515,11 +745,29 @@ class FirestoreSyncService {
             : await _applyRemoteReview(txn, change.remoteData!);
         if (applied) {
           received++;
+          final appliedBase = (
+            entity: change.entity,
+            id: change.id,
+            data: change.remoteData!,
+          );
+          appliedBases.add(appliedBase);
         } else {
           skipped++;
         }
       }
     });
+
+    // Both devices now hold these values, so they are the baseline the next
+    // sync attributes field edits against.
+    for (final applied in appliedBases) {
+      await saveSyncBase(
+        applied.entity,
+        applied.id,
+        _remoteFieldsOf(applied.entity, applied.data),
+      );
+    }
+    // An approved deletion leaves nothing to merge against.
+    await purgeDeletedSyncBases();
 
     final root =
         FirebaseFirestore.instance.collection('users').doc(signedInUser.uid);
@@ -556,6 +804,11 @@ class FirestoreSyncService {
           root.collection('lessons').doc(syncId),
           _lessonPayload(row, deviceId),
         );
+        await saveSyncBase(
+          SyncEntity.lesson,
+          syncId,
+          _localFieldsOf(SyncEntity.lesson, row),
+        );
         writesInBatch++;
         uploaded++;
         await commitIfNeeded();
@@ -575,6 +828,15 @@ class FirestoreSyncService {
         batch.set(
           root.collection('reviews').doc(syncId),
           _reviewPayload(row, lessonSyncId, deviceId),
+        );
+        await saveSyncBase(
+          SyncEntity.review,
+          syncId,
+          _localFieldsOf(
+            SyncEntity.review,
+            row,
+            lessonSyncId: lessonSyncId,
+          ),
         );
         writesInBatch++;
         uploaded++;
