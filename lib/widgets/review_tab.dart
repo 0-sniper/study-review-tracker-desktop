@@ -50,6 +50,7 @@ class ReviewTab extends StatefulWidget {
     required this.onDailyGoalChanged,
     required this.overallStats,
     this.dailyPlan,
+    this.now,
     required this.onStopped,
     required this.onReviewDeleted,
     required this.onManualEntry,
@@ -75,6 +76,11 @@ class ReviewTab extends StatefulWidget {
   final Future<String?> Function(int minutes) onDailyGoalChanged;
   final OverallStats? overallStats;
   final DailyPlan? dailyPlan;
+
+  /// The clock the queue is bucketed and aged against. Left null the widget
+  /// reads the wall clock; a golden test pins it so «N روز تأخیر» and the
+  /// today/next buckets do not rot with the calendar.
+  final DateTime? now;
   final Future<void> Function() onStopped;
   final Future<String?> Function(int sessionId) onReviewDeleted;
   final VoidCallback onManualEntry;
@@ -307,6 +313,7 @@ class _ReviewTabState extends State<ReviewTab> {
       scheduledReviews: widget.scheduledReviews,
       dailyPlan: widget.dailyPlan,
       overallStats: widget.overallStats,
+      now: widget.now,
       reviewIntervalsDays: widget.reviewIntervalsDays,
       onReviewSelected: widget.onDueReviewSelected,
       onReviewStarted: widget.onDueReviewStarted,
@@ -400,30 +407,33 @@ class _ReviewTabState extends State<ReviewTab> {
         ),
       ),
       const SizedBox(height: 12),
-      Center(
-        // Same wording as manual_review_dialog.dart and history_tab.dart: this
-        // flag only controls the review queue, not any statistic. Every stat,
-        // the heatmap, and the trend chart already count every active session
-        // regardless of it.
-        child: FilterChip(
-          label: const Text('این جلسه در صف مرور محاسبه شود'),
-          selected: _countsAsReview,
-          onSelected: (value) => setState(() => _countsAsReview = value),
-          // An explicit on/off icon: without it the unselected chip is a grey
-          // pill that reads as a button, not a toggle.
-          showCheckmark: false,
-          avatar: Icon(
-            _countsAsReview
-                ? Icons.check_circle_rounded
-                : Icons.radio_button_unchecked_rounded,
-            size: 18,
-            color: _countsAsReview ? accent : colors.onSurfaceVariant,
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        // Flexible, not Center: at 200% the label is wider than the page and
+        // a centred chip would hang off both edges instead of wrapping.
+        children: [
+          Flexible(
+            child: FilterChip(
+              label: const Text('این جلسه در صف مرور محاسبه شود'),
+              selected: _countsAsReview,
+              onSelected: (value) => setState(() => _countsAsReview = value),
+              // An explicit on/off icon: without it the unselected chip is a grey
+              // pill that reads as a button, not a toggle.
+              showCheckmark: false,
+              avatar: Icon(
+                _countsAsReview
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 18,
+                color: _countsAsReview ? accent : colors.onSurfaceVariant,
+              ),
+              selectedColor: accent.withValues(alpha: 0.16),
+              side: BorderSide(
+                color: _countsAsReview ? accent : colors.outlineVariant,
+              ),
+            ),
           ),
-          selectedColor: accent.withValues(alpha: 0.16),
-          side: BorderSide(
-            color: _countsAsReview ? accent : colors.outlineVariant,
-          ),
-        ),
+        ],
       ),
       const SizedBox(height: 16),
       FilledButton.icon(
@@ -654,14 +664,26 @@ class _TimerDisplay extends StatelessWidget {
       ),
       child: ValueListenableBuilder<Duration>(
         valueListenable: elapsed,
-        builder: (context, value, _) => Text(
-          faStopwatch(value),
-          textDirection: TextDirection.ltr,
-          style: theme.textTheme.displaySmall?.copyWith(
-            color: running ? live : colors.onSurfaceVariant,
-            fontWeight: FontWeight.w800,
-            // Stops the readout jittering as digit widths change.
-            fontFeatures: const [FontFeature.tabularFigures()],
+        builder: (context, value, _) => Padding(
+          padding: const EdgeInsets.all(12),
+          // One readout, never two lines: past 150% it would break the circle,
+          // so the scale stops there and the box shrinks whatever is left.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              faStopwatch(value),
+              maxLines: 1,
+              textDirection: TextDirection.ltr,
+              textScaler: MediaQuery.textScalerOf(context).clamp(
+                maxScaleFactor: 1.5,
+              ),
+              style: theme.textTheme.displaySmall?.copyWith(
+                color: running ? live : colors.onSurfaceVariant,
+                fontWeight: FontWeight.w800,
+                // Stops the readout jittering as digit widths change.
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
         ),
       ),
@@ -838,6 +860,7 @@ class _ReviewPlanPanel extends StatefulWidget {
     required this.targetRetention,
     required this.onTargetRetentionChanged,
     required this.onReviewDeleted,
+    this.now,
   });
 
   final int? selectedLessonId;
@@ -859,6 +882,9 @@ class _ReviewPlanPanel extends StatefulWidget {
   final double targetRetention;
   final Future<String?> Function(double) onTargetRetentionChanged;
   final Future<String?> Function(int sessionId) onReviewDeleted;
+
+  /// See `ReviewTab.now`.
+  final DateTime? now;
 
   @override
   State<_ReviewPlanPanel> createState() => _ReviewPlanPanelState();
@@ -911,7 +937,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   }
 
   void _rebucket() {
-    final startOfToday = localMidnight(DateTime.now());
+    final startOfToday = localMidnight(widget.now ?? DateTime.now());
     final startOfTomorrow = addLocalDays(startOfToday, 1);
     final overdue = <DueReview>[];
     final dueToday = <DueReview>[];
@@ -939,7 +965,9 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   /// Keeps the buckets correct across a midnight rollover while the app stays
   /// open, without recomputing them on every rebuild.
   void _rebucketIfDayChanged() {
-    if (_bucketedForDay != localMidnight(DateTime.now())) _rebucket();
+    if (_bucketedForDay != localMidnight(widget.now ?? DateTime.now())) {
+      _rebucket();
+    }
   }
 
   List<DueReview> _reviewsOf(_QueueBucket bucket) => switch (bucket) {
@@ -1166,21 +1194,37 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              // spaceBetween, not a Spacer: a Spacer takes a flex share and
+              // squeezed the label to «صف ...» at 200%.
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'صف مرور',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
+                // The label and the count travel together: at 200% on a phone
+                // the row used to overflow by 66px.
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'صف مرور',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${faNum(total)} کارت',
+                        maxLines: 1,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  '${faNum(total)} کارت',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                const Spacer(),
                 IconButton(
                   tooltip: _settingsExpanded
                       ? 'بستن تنظیمات مرور'
@@ -1195,7 +1239,6 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                         : Icons.tune_rounded,
                     color: colors.onSurfaceVariant,
                   ),
-                  visualDensity: VisualDensity.compact,
                 ),
               ],
             ),
@@ -1217,7 +1260,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                   schedule: widget.scheduledReviews,
                   currentRetention: widget.targetRetention,
                   candidateRetention: _displayTargetRetention,
-                  now: DateTime.now(),
+                  now: widget.now ?? DateTime.now(),
                   averageSessionMinutes: _averageSessionMinutes,
                 ),
                 onTargetRetentionPreview: _previewTargetRetention,
@@ -1277,6 +1320,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                           review: visible[i],
                           bucket: active,
                           accent: widget.accent,
+                          now: widget.now,
                           onPressed: () => widget
                               .onReviewSelected(visible[i].lesson.lessonId!),
                           onStart: () => widget.onReviewStarted(visible[i]),
@@ -1459,6 +1503,7 @@ class _QueueRow extends StatefulWidget {
     required this.onCompleted,
     required this.onCompletionUndone,
     required this.onDelete,
+    this.now,
   });
 
   final DueReview review;
@@ -1473,6 +1518,9 @@ class _QueueRow extends StatefulWidget {
     required int? sourceSessionId,
   }) onCompletionUndone;
   final Future<String?> Function()? onDelete;
+
+  /// See `ReviewTab.now`.
+  final DateTime? now;
 
   @override
   State<_QueueRow> createState() => _QueueRowState();
@@ -1633,8 +1681,9 @@ class _QueueRowState extends State<_QueueRow> {
                     if (widget.bucket == _QueueBucket.overdue)
                       Builder(
                         builder: (context) {
-                          final overdueDays =
-                              DateTime.now().difference(review.dueAt).inDays;
+                          final overdueDays = (widget.now ?? DateTime.now())
+                              .difference(review.dueAt)
+                              .inDays;
                           if (overdueDays < 1) return const SizedBox.shrink();
                           return Padding(
                             padding: const EdgeInsets.only(top: 2),
@@ -1731,6 +1780,11 @@ class _ReviewIntervalSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    // The field has to hold two digits at whatever the system scale is: it
+    // grew with the text, and 200% used to clip 14 and 45 down to 1 and 4.
+    final fieldWidth = MediaQuery.textScalerOf(
+      context,
+    ).scale(94).clamp(94.0, 150.0);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1846,7 +1900,7 @@ class _ReviewIntervalSettings extends StatelessWidget {
             children: [
               for (var index = 0; index < controllers.length; index++)
                 SizedBox(
-                  width: 94,
+                  width: fieldWidth,
                   child: Directionality(
                     textDirection: TextDirection.rtl,
                     child: TextField(
@@ -1901,14 +1955,12 @@ class _ReviewIntervalSettings extends StatelessWidget {
                 tooltip: 'افزودن مرحله',
                 onPressed: canAddStep ? onAddStep : null,
                 icon: const Icon(Icons.add_rounded, size: 19),
-                visualDensity: VisualDensity.compact,
               ),
               const SizedBox(width: 6),
               IconButton.outlined(
                 tooltip: 'حذف آخرین مرحله',
                 onPressed: canRemoveStep ? onRemoveStep : null,
                 icon: const Icon(Icons.remove_rounded, size: 19),
-                visualDensity: VisualDensity.compact,
               ),
             ],
           ),

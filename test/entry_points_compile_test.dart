@@ -5,6 +5,7 @@ import 'package:study_review_tracker/controllers/review_overlay_controller.dart'
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/core/formatting/jalali.dart';
 import 'package:study_review_tracker/core/logging/app_logger.dart';
+import 'package:study_review_tracker/core/platform/window_close_guard.dart';
 import 'package:study_review_tracker/core/platform/window_service.dart';
 import 'package:study_review_tracker/core/text/fa_search.dart';
 import 'package:study_review_tracker/main.dart';
@@ -54,6 +55,7 @@ void main() {
     expect(ReviewOverlayApp, isNotNull);
     expect(SyncCenterDialog, isNotNull);
     expect(ExportService, isNotNull);
+    expect(confirmCloseDuringActiveReview, isNotNull);
   });
 
   test('rebuild-era files resolve and compile', () {

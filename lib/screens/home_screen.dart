@@ -8,6 +8,8 @@ import '../controllers/review_overlay_controller.dart';
 import '../core/formatting/fa_format.dart';
 import '../core/formatting/jalali.dart';
 import '../core/logging/app_logger.dart';
+import '../core/platform/window_close_guard.dart';
+import '../core/platform/window_service.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
 import '../models/due_review.dart';
@@ -84,12 +86,17 @@ class HomeScreen extends StatefulWidget {
     required this.reviewRepository,
     required this.themeMode,
     required this.onCycleThemeMode,
+    this.now,
   });
 
   final LessonRepository lessonRepository;
   final ReviewRepository reviewRepository;
   final ThemeMode themeMode;
   final VoidCallback onCycleThemeMode;
+
+  /// Left null the header reads the wall clock for its Jalali dateline; a
+  /// golden test pins it so the masthead does not rot with the calendar.
+  final DateTime? now;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -116,6 +123,9 @@ class _HomeScreenState extends State<HomeScreen>
       reviewRepository: widget.reviewRepository,
     );
     _tabController = TabController(length: 3, vsync: this);
+    // The shell owns the session, so it answers the window's close request:
+    // a review in progress gets one sentence before it ends.
+    WindowService.instance.confirmClose = _closeGuard;
     _dataActions = DataActionsController(
       viewModel: _appViewModel,
       reviewRepository: widget.reviewRepository,
@@ -137,11 +147,34 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    // Only take back the guard this shell installed, so a later shell's guard
+    // is never cleared out from under it.
+    if (WindowService.instance.confirmClose == _closeGuard) {
+      WindowService.instance.confirmClose = null;
+    }
     unawaited(_overlayController.detach());
     _appViewModel.dispose();
     _activeReviewViewModel.dispose();
     _tabController.dispose();
     super.dispose();
+  }
+
+  /// Stored rather than re-created on every read so [dispose] can compare it
+  /// with what the window service holds.
+  late final Future<bool> Function() _closeGuard = _confirmCloseDuringReview;
+
+  Future<bool> _confirmCloseDuringReview() async {
+    final review = _activeReviewViewModel;
+    if (!review.isRunning) return true;
+    // The autosave runs about every 30s; flush here so the promise in the copy
+    // holds for the seconds between the last tick and this click.
+    await review.saveDraftNow();
+    if (!mounted) return false;
+    return confirmCloseDuringActiveReview(
+      context,
+      lessonName: review.lesson?.name ?? 'این جلسه',
+      elapsed: review.elapsed,
+    );
   }
 
   // --- Keyboard ---------------------------------------------------------
@@ -745,6 +778,7 @@ class _HomeScreenState extends State<HomeScreen>
           selectedLesson: _appViewModel.selectedLesson,
           scheduledReviews: _appViewModel.scheduledReviews,
           dailyPlan: _appViewModel.dailyPlan,
+          now: widget.now,
           onDueReviewSelected: _appViewModel.selectLesson,
           onDueReviewStarted: _startQueuedReview,
           onReviewCompleted: _appViewModel.completeQueuedReview,
@@ -792,7 +826,7 @@ class _HomeScreenState extends State<HomeScreen>
     final subtleButtonStyle = IconButton.styleFrom(
       foregroundColor: colors.onSurfaceVariant,
       backgroundColor: Colors.transparent,
-      fixedSize: const Size(40, 40),
+      fixedSize: const Size(44, 44),
       padding: EdgeInsets.zero,
       side: BorderSide(color: colors.outlineVariant),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -814,7 +848,7 @@ class _HomeScreenState extends State<HomeScreen>
         tooltip: 'اطلاعات برنامه',
         style: IconButton.styleFrom(
           backgroundColor: Colors.transparent,
-          fixedSize: const Size(40, 40),
+          fixedSize: const Size(44, 44),
           padding: const EdgeInsets.all(4),
           side: BorderSide(color: colors.outlineVariant),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -881,7 +915,7 @@ class _HomeScreenState extends State<HomeScreen>
     // The masthead's dateline: the edition date of the sheet, in the Jalali
     // calendar the whole app reads. Hidden on compact widths, where the
     // wordmark alone keeps the header honest.
-    final today = Jalali.fromDateTime(DateTime.now());
+    final today = Jalali.fromDateTime(widget.now ?? DateTime.now());
     final dateline = toPersianDigits(
       '${Jalali.weekDayNames[today.weekDay - 1]} '
       '${today.day} ${today.monthName} ${today.year}',

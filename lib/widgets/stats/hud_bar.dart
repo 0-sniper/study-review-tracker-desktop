@@ -20,6 +20,11 @@ import 'stats_type.dart';
 /// today's facts keep exactly one home while the first viewport gains its
 /// focal point.
 ///
+/// Past 1.4x text scale that row cannot hold its facts without cutting them,
+/// so the bar stacks instead (see [stacksFacts]): the sentence takes its own
+/// line on a narrow surface and the facts flow onto as many lines as they
+/// need. Every fact keeps its whole wording; none is dropped.
+///
 /// The peak hour and the risk count used to appear here *and* as tiles in the
 /// numbers band - the tiles are gone, so each fact has exactly one home.
 class HudBar extends StatelessWidget {
@@ -69,6 +74,14 @@ class HudBar extends StatelessWidget {
   /// The lede numeral's size - today's minutes as the band opens with them.
   static const double _numeralSize = 38;
 
+  /// The goal ring's diameter at 1.0 text; it grows with the scale so the
+  /// percentage inside stays whole, and stops at 1.6 so it never dwarfs the
+  /// lede numeral.
+  static const double _ringSize = 34;
+
+  static double _ringDiameter(BuildContext context) =>
+      _ringSize * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+
   /// The band's height at 1.0 text - the floor.
   ///
   /// The row's tallest child at 1.0 is the lede numeral (38px line) over the
@@ -91,8 +104,22 @@ class HudBar extends StatelessWidget {
       scaler,
     );
     final label = _lineHeight(theme.textTheme.labelSmall, 'م', scaler);
+    // Only the single row is stated: the stacked bar is as tall as its own
+    // facts wrap to, and that count is a question about the width, which this
+    // function cannot see.
     return math.max(height, math.max(numeral + 16, value + label + 16));
   }
+
+  /// Above this text scale the single row cannot carry its facts any more -
+  /// the window caption and the sentence were already being cut at 1.5x - so
+  /// the bar stacks them instead of dropping or truncating them. It is a
+  /// scale rule rather than a width measurement because the page decides
+  /// between a pinned header (one stated height, no width yet) and a plain
+  /// sliver (intrinsic height) before the bar is laid out.
+  static const _stackScale = 1.4;
+
+  static bool stacksFacts(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(1) > _stackScale;
 
   static TextStyle _numeralStyle(ThemeData theme) =>
       (theme.textTheme.headlineSmall ?? const TextStyle()).copyWith(
@@ -137,19 +164,132 @@ class HudBar extends StatelessWidget {
           // calm reading keeps the old behaviour and steps aside with the rest.
           final compactStatus =
               !showFacts && (status?.warning ?? false) ? status : null;
+          final stacked = stacksFacts(context);
+
+          // The lede: today's studied minutes at masthead size. It is the same
+          // figure the sentence below carries - one fact, one home, set at the
+          // size the sheet opens with.
+          final lede = Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(faNum(studied ~/ 60), style: _numeralStyle(theme)),
+              const SizedBox(width: 8),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'دقیقهٔ امروز',
+                    style: StatsType.micro(context, muted: true),
+                  ),
+                  Text(
+                    'از هدف ${faNum(goalMinutes)}',
+                    style: StatsType.micro(context, muted: true),
+                  ),
+                ],
+              ),
+            ],
+          );
+
+          // The hairline that separates the lede from the readings.
+          final rule = Container(
+            width: 1,
+            height: 30,
+            color: colors.outlineVariant,
+          );
+
+          // The pills live in the window-total card now, so the band keeps the
+          // active window as text: the reader can always see which scope they
+          // are looking at.
+          Text captionText({bool wrap = false}) => Text(
+                'بازه: ${range.label}',
+                maxLines: wrap ? null : 1,
+                overflow: wrap ? null : TextOverflow.ellipsis,
+                style: StatsType.micro(context, muted: true),
+              );
+
+          // One sentence with the facts in it, not two facts joined by a dot:
+          // «۲ مرور، ۶۲ از ۲۵۰ دقیقهٔ امروز».
+          Text sentenceText({bool wrap = false}) => Text(
+                complete
+                    ? 'هدف امروز کامل شد'
+                    : '${faNum(today.reviewCount)} مرور، '
+                        '${faNum(studied ~/ 60)} از '
+                        '${faNum(goalMinutes)} دقیقهٔ امروز',
+                maxLines: wrap ? null : 1,
+                overflow: wrap ? null : TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              );
+
+          // The ring sits against its sentence, not at the far end of the bar:
+          // a progress ring 750px from the words it measures reads as a
+          // second, unrelated fact.
+          final ring = _GoalRing(
+            size: _ringDiameter(context),
+            progress: progress,
+            percentage: (progress * 100).round(),
+            complete: complete,
+          );
+
+          // A clause with its own unit, not two fragments joined by a dot:
+          // «اکنون ۱۲ روز». Zero is not a streak to announce, so it falls
+          // back to the bare noun the value explains.
+          _Fact streakFact({bool wrap = false}) => _Fact(
+                icon: Icons.local_fire_department_outlined,
+                accent: ChartColors.interactive,
+                value: '${faNum(longestStreak)} روز',
+                label: currentStreak <= 0
+                    ? 'رکورد'
+                    : currentStreak < longestStreak
+                        ? 'اکنون ${faNum(currentStreak)} روز'
+                        : 'بهترین رکورد',
+                wrap: wrap,
+              );
+          _Fact? statusFact({bool wrap = false}) => status == null
+              ? null
+              : _Fact(
+                  icon: status.icon,
+                  accent: status.accent,
+                  value: status.value,
+                  label: 'وضعیت مطالعه',
+                  tooltip: status.tooltip,
+                  wrap: wrap,
+                );
+
+          // The single row abbreviates under width pressure; the stacked bar
+          // keeps every fact's whole wording and lets it flow.
+          final streakSingle = streakFact();
+          final streakFull = streakFact(wrap: true);
+          final statusSingle = statusFact();
+          final statusFull = statusFact(wrap: true);
+          final warning = compactStatus == null
+              ? null
+              : _Fact(
+                  icon: compactStatus.icon,
+                  accent: compactStatus.accent,
+                  value: compactStatus.value,
+                  tooltip: compactStatus.tooltip,
+                );
+
+          // Below this width the facts each need their own line, and the
+          // sentence cannot share the lede's.
+          final narrow =
+              constraints.maxWidth - 2 * _horizontalPadding < _factsFitWidth;
+
           return Container(
             // Opaque: a sticky strip that the content shows through is worse than
             // one that is simply there. The colour lives inside the decoration -
             // Container takes one or the other, not both.
             //
-            // The height is stated, not inferred: the delegate gives this sliver
-            // exactly [heightFor], and a pinned header whose child comes out
-            // shorter leaves unpainted space the sliver asserts on.
-            //
             // The bottom edge is the page's section rule - the same ink rule
             // every plate below carries across its top - so the control bar
             // reads as the sheet's masthead line.
-            height: heightFor(context),
+            height: stacked ? null : heightFor(context),
+            constraints:
+                stacked ? const BoxConstraints(minHeight: height) : null,
             padding: const EdgeInsets.fromLTRB(
               _horizontalPadding,
               7,
@@ -162,132 +302,88 @@ class HudBar extends StatelessWidget {
                 bottom: BorderSide(color: colors.onSurface, width: 2),
               ),
             ),
-            child: Row(
-              children: [
-                // The lede: today's studied minutes at masthead size. It is
-                // the same figure the sentence below carries - one fact, one
-                // home, set at the size the sheet opens with.
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Text(
-                      faNum(studied ~/ 60),
-                      style: _numeralStyle(theme),
-                    ),
-                    const SizedBox(width: 8),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'دقیقهٔ امروز',
-                          style: StatsType.micro(context, muted: true),
+            child: stacked
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (narrow)
+                        Row(
+                          children: [
+                            lede,
+                            const Spacer(),
+                            ring,
+                          ],
+                        )
+                      else
+                        Row(
+                          children: [
+                            lede,
+                            const SizedBox(width: 14),
+                            rule,
+                            const SizedBox(width: 14),
+                            Flexible(child: sentenceText(wrap: true)),
+                            const SizedBox(width: 10),
+                            ring,
+                          ],
                         ),
-                        Text(
-                          'از هدف ${faNum(goalMinutes)}',
-                          style: StatsType.micro(context, muted: true),
-                        ),
+                      if (narrow) ...[
+                        const SizedBox(height: 6),
+                        sentenceText(wrap: true),
                       ],
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 14),
-                // The hairline that separates the lede from the readings.
-                Container(
-                  width: 1,
-                  height: 30,
-                  color: colors.outlineVariant,
-                ),
-                const SizedBox(width: 14),
-                // The pills live in the window-total card now, so the band
-                // keeps the active window as text: the reader can always see
-                // which scope they are looking at, and the control itself sits
-                // with the number it re-scopes. Under width pressure the
-                // flexibles yield in reading importance - the warning first,
-                // then the sentence, then this caption - so at the widths
-                // where everything fits (every wide desktop) nothing is cut.
-                Flexible(
-                  fit: FlexFit.loose,
-                  child: Text(
-                    'بازه: ${range.label}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: StatsType.micro(context, muted: true),
+                      const SizedBox(height: 6),
+                      // A Wrap, not columns: on a phone at 200% a line holds
+                      // one fact, and each keeps its whole wording instead of
+                      // being cut to fit a share of one row.
+                      Wrap(
+                        spacing: 14,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          captionText(wrap: true),
+                          streakFull,
+                          if (statusFull != null) statusFull,
+                        ],
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      lede,
+                      const SizedBox(width: 14),
+                      rule,
+                      const SizedBox(width: 14),
+                      // The caption and the sentence yield in reading
+                      // importance under width pressure, so at the widths where
+                      // everything fits (every wide desktop) nothing is cut.
+                      Flexible(fit: FlexFit.loose, child: captionText()),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        fit: FlexFit.loose,
+                        flex: 2,
+                        child: sentenceText(),
+                      ),
+                      const SizedBox(width: 10),
+                      ring,
+                      if (showFacts) ...[
+                        // The facts sit at the far end only when they fit; a
+                        // compact warning takes the room itself instead, so the
+                        // sentence yields to it rather than the warning being
+                        // cut short.
+                        const Spacer(),
+                        const SizedBox(width: 8),
+                        streakSingle,
+                        if (statusSingle != null) statusSingle,
+                      ] else if (warning != null) ...[
+                        const SizedBox(width: 8),
+                        // The widest share: a burnout warning that only exists
+                        // on a wide window is not a warning, so on the narrow
+                        // bar it outbids the sentence and the caption for the
+                        // room there is.
+                        Flexible(flex: 6, child: warning),
+                      ],
+                    ],
                   ),
-                ),
-                const SizedBox(width: 12),
-                Flexible(
-                  fit: FlexFit.loose,
-                  flex: 2,
-                  child: Text(
-                    // One sentence with the facts in it, not two facts joined
-                    // by a dot: «۲ مرور، ۶۲ از ۲۵۰ دقیقهٔ امروز».
-                    complete
-                        ? 'هدف امروز کامل شد'
-                        : '${faNum(today.reviewCount)} مرور، '
-                            '${faNum(studied ~/ 60)} از '
-                            '${faNum(goalMinutes)} دقیقهٔ امروز',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                // The ring sits against its sentence, not at the far end of
-                // the bar: a progress ring 750px from the words it measures
-                // reads as a second, unrelated fact.
-                const SizedBox(width: 10),
-                _GoalRing(
-                  progress: progress,
-                  percentage: (progress * 100).round(),
-                  complete: complete,
-                ),
-                if (showFacts) ...[
-                  // The facts sit at the far end only when they fit; a compact
-                  // warning takes the room itself instead, so the sentence
-                  // yields to it rather than the warning being cut short.
-                  const Spacer(),
-                  const SizedBox(width: 8),
-                  _Fact(
-                    icon: Icons.local_fire_department_outlined,
-                    accent: ChartColors.interactive,
-                    value: '${faNum(longestStreak)} روز',
-                    // A clause with its own unit, not two fragments joined by
-                    // a dot: «اکنون ۱۲ روز». Zero is not a streak to announce,
-                    // so it falls back to the bare noun the value explains.
-                    label: currentStreak <= 0
-                        ? 'رکورد'
-                        : currentStreak < longestStreak
-                            ? 'اکنون ${faNum(currentStreak)} روز'
-                            : 'بهترین رکورد',
-                  ),
-                  if (status != null)
-                    _Fact(
-                      icon: status.icon,
-                      accent: status.accent,
-                      value: status.value,
-                      label: 'وضعیت مطالعه',
-                      tooltip: status.tooltip,
-                    ),
-                ] else if (compactStatus != null) ...[
-                  const SizedBox(width: 8),
-                  // The widest share: a burnout warning that only exists on a
-                  // wide window is not a warning, so on the narrow bar it
-                  // outbids the sentence and the caption for the room there is.
-                  Flexible(
-                    flex: 6,
-                    child: _Fact(
-                      icon: compactStatus.icon,
-                      accent: compactStatus.accent,
-                      value: compactStatus.value,
-                      tooltip: compactStatus.tooltip,
-                    ),
-                  ),
-                ],
-              ],
-            ),
           );
         },
       ),
@@ -367,6 +463,7 @@ class _Fact extends StatelessWidget {
     required this.value,
     this.label,
     this.tooltip,
+    this.wrap = false,
   });
 
   final IconData icon;
@@ -380,6 +477,11 @@ class _Fact extends StatelessWidget {
   /// The full sentence behind a fact, when the bar itself only has room for
   /// its headline - the burnout action, for instance. Null adds no tooltip.
   final String? tooltip;
+
+  /// True in the stacked bar: the reading wraps instead of ending in an
+  /// ellipsis, because there is a line to spare and a shortened fact is not a
+  /// fact.
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) {
@@ -416,8 +518,8 @@ class _Fact extends StatelessWidget {
                   style: theme.textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: wrap ? null : 1,
+                  overflow: wrap ? null : TextOverflow.ellipsis,
                 ),
                 if (label != null)
                   Text(
@@ -425,8 +527,8 @@ class _Fact extends StatelessWidget {
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: wrap ? null : 1,
+                    overflow: wrap ? null : TextOverflow.ellipsis,
                   ),
               ],
             ),
@@ -442,11 +544,13 @@ class _Fact extends StatelessWidget {
 
 class _GoalRing extends StatelessWidget {
   const _GoalRing({
+    required this.size,
     required this.progress,
     required this.percentage,
     required this.complete,
   });
 
+  final double size;
   final double progress;
   final int percentage;
   final bool complete;
@@ -457,14 +561,14 @@ class _GoalRing extends StatelessWidget {
     return Tooltip(
       message: 'پیشرفت هدف امروز',
       child: SizedBox(
-        width: 34,
-        height: 34,
+        width: size,
+        height: size,
         child: Stack(
           alignment: Alignment.center,
           children: [
             RepaintBoundary(
               child: CustomPaint(
-                size: const Size(34, 34),
+                size: Size(size, size),
                 painter: _HudRingPainter(progress: progress),
               ),
             ),
@@ -472,6 +576,12 @@ class _GoalRing extends StatelessWidget {
             // count of something.
             Text(
               complete ? '✓' : '${faNum(percentage)}٪',
+              maxLines: 1,
+              // The circle is a fixed 34px shape, so the percentage stops
+              // growing before it wraps inside it.
+              textScaler: MediaQuery.textScalerOf(context).clamp(
+                maxScaleFactor: 1.3,
+              ),
               style: theme.textTheme.labelSmall?.copyWith(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w800,
@@ -493,7 +603,7 @@ class _HudRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    const radius = 14.0;
+    final radius = size.shortestSide / 2 - 3;
     final rect = Rect.fromCircle(center: center, radius: radius);
     canvas.drawCircle(
       center,

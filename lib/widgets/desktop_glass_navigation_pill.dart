@@ -99,7 +99,7 @@ class _DesktopNavTabState extends State<_DesktopNavTab> {
                 duration: const Duration(milliseconds: 120),
                 curve: Curves.easeOutCubic,
                 width: 104,
-                height: 42,
+                height: 44,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(AppRadius.sm),

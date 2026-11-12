@@ -31,6 +31,37 @@ class WindowService with WindowListener {
   static bool get isSupported =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
+  /// Answers "may the window close right now?". The shell assigns this while
+  /// it is mounted; null means nothing wants a say and the close goes through.
+  Future<bool> Function()? confirmClose;
+
+  /// The single place the close policy is decided, so the native close event
+  /// and any future caller cannot disagree about it.
+  Future<bool> handleCloseRequest() async {
+    final guard = confirmClose;
+    if (guard == null) return true;
+    try {
+      return await guard();
+    } catch (e) {
+      // A broken guard must never trap the user in an unclosable window.
+      AppLogger.instance.warning('Close guard failed, allowing close: $e');
+      return true;
+    }
+  }
+
+  @override
+  Future<void> onWindowClose() async {
+    if (!await handleCloseRequest()) return;
+    try {
+      // `setPreventClose(true)` is what holds the X button; it has to be
+      // released before the close we just approved can go through.
+      await windowManager.setPreventClose(false);
+      await windowManager.close();
+    } catch (e) {
+      AppLogger.instance.warning('Window close failed: $e');
+    }
+  }
+
   Future<void> initialize() async {
     if (!isSupported) return;
     try {
@@ -50,6 +81,9 @@ class WindowService with WindowListener {
         await windowManager.focus();
       });
       windowManager.addListener(this);
+      // The OS close button is intercepted from here on: `onWindowClose`
+      // decides whether the session in progress gets a word first.
+      await windowManager.setPreventClose(true);
     } catch (e, stackTrace) {
       AppLogger.instance.warning('Window setup failed: $e');
       AppLogger.instance.debug(stackTrace.toString());

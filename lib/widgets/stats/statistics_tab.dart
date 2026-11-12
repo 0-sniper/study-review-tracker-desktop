@@ -273,6 +273,17 @@ class _StatisticsTabState extends State<StatisticsTab>
       (sum, lesson) => sum + lesson.totalSeconds,
     );
 
+    final hud = HudBar(
+      today: stats.today,
+      goalMinutes: widget.dailyGoalMinutes,
+      range: _range,
+      onRangeChanged: _setRange,
+      longestStreak: insights?.longestStreakDays ?? 0,
+      currentStreak: insights?.studyStreakDays ?? 0,
+      riskCount: insights?.forgettingRiskLessons ?? 0,
+      burnout: insights?.burnoutRisk,
+    );
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scrollbar(
@@ -285,22 +296,21 @@ class _StatisticsTabState extends State<StatisticsTab>
             // One pinned row instead of three stacked strips. It is a pinned
             // sliver rather than plain chrome so the control that re-scopes
             // the whole page never scrolls out of reach.
-            SliverPersistentHeader(
-              pinned: true,
-              delegate: _HudDelegate(
-                height: HudBar.heightFor(context),
-                child: HudBar(
-                  today: stats.today,
-                  goalMinutes: widget.dailyGoalMinutes,
-                  range: _range,
-                  onRangeChanged: _setRange,
-                  longestStreak: insights?.longestStreakDays ?? 0,
-                  currentStreak: insights?.studyStreakDays ?? 0,
-                  riskCount: insights?.forgettingRiskLessons ?? 0,
-                  burnout: insights?.burnoutRisk,
+            //
+            // Stacked (a large text scale) it is a plain sliver instead: a
+            // pinned header needs one stated height before any width is known,
+            // and the stacked bar's height is exactly how many lines its facts
+            // wrap to.
+            if (HudBar.stacksFacts(context))
+              SliverToBoxAdapter(child: hud)
+            else
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _HudDelegate(
+                  height: HudBar.heightFor(context),
+                  child: hud,
                 ),
               ),
-            ),
 
             // --- Movement 1: the instrument, then its console --------------
             // V10: the forecast still opens the sheet - the page's

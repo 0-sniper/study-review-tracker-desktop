@@ -313,6 +313,7 @@ class _FanPainter extends CustomPainter {
     required this.historyColor,
     required this.dayDates,
     required this.horizonDays,
+    this.fontFamily,
   });
 
   final FanChartData data;
@@ -335,6 +336,7 @@ class _FanPainter extends CustomPainter {
   /// One date per history day, for the weekday letters on the x axis.
   final List<DateTime> dayDates;
   final int horizonDays;
+  final String? fontFamily;
 
   void _text(
     Canvas canvas,
@@ -352,6 +354,9 @@ class _FanPainter extends CustomPainter {
           color: color ?? labelColor,
           fontSize: size,
           fontWeight: weight,
+          // TextPainter does not inherit the theme's font, so without this
+          // the axis labels fell back to the platform face beside Vazirmatn.
+          fontFamily: fontFamily,
         ),
       ),
       textDirection: TextDirection.rtl,
@@ -993,6 +998,8 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                                         for (final day in widget.days) day.date,
                                       ],
                                       horizonDays: widget.horizonDays,
+                                      fontFamily:
+                                          theme.textTheme.bodySmall?.fontFamily,
                                     ),
                                   ),
                                 ),

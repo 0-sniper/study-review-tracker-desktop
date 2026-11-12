@@ -7,6 +7,10 @@ Future<bool> showConfirmationDialog(
   required String message,
   required String confirmLabel,
   bool isDestructive = false,
+
+  /// The declining action. Stays «انصراف» unless the alternative is worth
+  /// naming - a close that would end a running review says what it keeps.
+  String cancelLabel = 'انصراف',
 }) async {
   final theme = Theme.of(context);
   final result = await showDialog<bool>(
@@ -24,7 +28,7 @@ Future<bool> showConfirmationDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('انصراف'),
+          child: Text(cancelLabel),
         ),
         FilledButton(
           style: isDestructive

@@ -182,6 +182,7 @@ class _RadarPainter extends CustomPainter {
     required this.gridColor,
     required this.labelColor,
     required this.surfaceColor,
+    this.fontFamily,
   });
 
   /// Time share per spoke (0..1 of the top lesson).
@@ -194,6 +195,10 @@ class _RadarPainter extends CustomPainter {
   final Color gridColor;
   final Color labelColor;
   final Color surfaceColor;
+
+  /// TextPainter does not inherit the theme's font: without this the spoke
+  /// names fell back to the platform face beside Vazirmatn.
+  final String? fontFamily;
 
   static const _fill = ChartColors.teal;
   static const _rings = 4;
@@ -230,6 +235,7 @@ class _RadarPainter extends CustomPainter {
           color: color ?? labelColor,
           fontSize: size,
           fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+          fontFamily: fontFamily,
         ),
       ),
       textDirection: TextDirection.rtl,
@@ -594,6 +600,8 @@ class _LessonRadarChartState extends State<LessonRadarChart>
                                       progress: progress,
                                       gridColor: colors.outlineVariant,
                                       labelColor: colors.onSurfaceVariant,
+                                      fontFamily:
+                                          theme.textTheme.bodySmall?.fontFamily,
                                       surfaceColor: colors.surface,
                                     ),
                                   ),

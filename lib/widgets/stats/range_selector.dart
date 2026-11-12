@@ -63,13 +63,20 @@ class _RangeOption extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.xs),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: selected ? Colors.white : colors.onSurfaceVariant,
+          // A 32px capsule is below the touch floor; the padding keeps the
+          // drawn chip the same while the hit area grows to 44.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Center(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: selected ? Colors.white : colors.onSurfaceVariant,
+                  ),
+                ),
               ),
             ),
           ),

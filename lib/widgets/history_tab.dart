@@ -690,7 +690,8 @@ class HistoryTabState extends State<HistoryTab> {
               ),
               subtitle: Text(
                 faDotJoin([
-                  session.lessonName ?? '',
+                  // The title already names the lesson when there is no note.
+                  if (hasTitle) session.lessonName ?? '',
                   faDate(start),
                   faTimeRange(start, end),
                   faDuration(session.durationSeconds),

@@ -319,7 +319,12 @@ class ActiveReviewViewModel extends ChangeNotifier {
     _autosaveTimer = null;
   }
 
-  void _writeDraft() {
+  void _writeDraft() => unawaited(saveDraftNow());
+
+  /// Writes the draft immediately instead of waiting for the next autosave.
+  /// The window-close guard calls it so a close between ticks cannot drop the
+  /// seconds studied since the last write.
+  Future<void> saveDraftNow() async {
     final lessonId = _lesson?.lessonId;
     final startedAt = _sessionStartedAt;
     if (_disposed || lessonId == null || startedAt == null) return;
@@ -334,7 +339,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
       activeSegmentStartedAt: _activeSegmentStartedAt,
       draftSavedAt: _now(),
     );
-    unawaited(_drafts.save(draft));
+    await _drafts.save(draft);
   }
 
   /// Leaves the session on screen in a paused state so the user can retry the
