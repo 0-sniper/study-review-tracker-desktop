@@ -57,8 +57,7 @@ void main() {
         ),
       ),
     );
-    // Let the entrance animation finish (finite controller; the pulse ring
-    // repeats, so pumpAndSettle would never settle).
+    // Let the entrance animation finish; nothing is left ticking after it.
     await tester.pump(const Duration(milliseconds: 1500));
     await tester.pump(const Duration(milliseconds: 500));
   }
@@ -97,21 +96,13 @@ void main() {
       painterColor(tester, '_FanPainter', (p) => p.historyColor as Color),
       ChartColors.monthBlue,
     );
-    // The pulse ring wraps the today dot at the head of the blue columns;
-    // teal there would clash with the data it marks.
-    expect(
-      painterColor(tester, '_NowPulsePainter', (p) => p.color as Color),
-      ChartColors.monthBlue,
-    );
+    // The today dot is painted by the same painter, so it carries the same
+    // blue as the columns it heads - teal there would clash with the data.
 
     // At night both swap to the sky blue so they stay legible on dark.
     await pumpChart(tester, null, Brightness.dark);
     expect(
       painterColor(tester, '_FanPainter', (p) => p.historyColor as Color),
-      ChartColors.monthBlueDark,
-    );
-    expect(
-      painterColor(tester, '_NowPulsePainter', (p) => p.color as Color),
       ChartColors.monthBlueDark,
     );
   });
@@ -476,6 +467,15 @@ void main() {
     );
 
     semantics.dispose();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the chart stops moving once the reveal lands', (tester) async {
+    await pumpChart(tester);
+    // A ring that repeats forever asks for a frame on every tick for as long
+    // as the tab lives, so the chart never sleeps and pumpAndSettle cannot
+    // settle. Read data should hold still once it has arrived.
+    expect(tester.binding.hasScheduledFrame, isFalse);
     expect(tester.takeException(), isNull);
   });
 }

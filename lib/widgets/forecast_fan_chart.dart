@@ -654,11 +654,19 @@ class _FanPainter extends CustomPainter {
     canvas.restore();
 
     // The "now" anchor, joining the newest column to the fan's start. It
-    // lands as the history arrives. (The slow pulse ring lives in
-    // [_NowPulsePainter] on its own layer, so this painter sleeps once the
-    // entrance lands instead of repainting at 60fps forever.)
+    // lands as the history arrives, then holds still: a slow ring over the
+    // data the learner is reading would repaint at 60fps for as long as the
+    // tab lives.
     final dotScale = historyProgress.clamp(0.0, 1.0);
     if (dotScale > 0) {
+      canvas.drawCircle(
+        Offset(geo.nowX, geo.nowY),
+        9.2 * dotScale,
+        Paint()
+          ..color = historyColor.withValues(alpha: 0.28)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
       canvas.drawCircle(
         Offset(geo.nowX, geo.nowY),
         4.2 * dotScale,
@@ -688,43 +696,9 @@ class _FanPainter extends CustomPainter {
       oldDelegate.horizonDays != horizonDays;
 }
 
-/// The live tail of the "now" dot: a slow ring leaving every few seconds.
-/// Split from [_FanPainter] so the main chart paints once and sleeps while
-/// only this tiny layer repaints.
-class _NowPulsePainter extends CustomPainter {
-  _NowPulsePainter({
-    required this.center,
-    required this.color,
-    required this.phase,
-  });
-
-  final Offset center;
-  final Color color;
-  final double phase;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawCircle(
-      center,
-      4.2 + phase * 10,
-      Paint()
-        ..color = color.withValues(alpha: (1 - phase) * 0.45)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _NowPulsePainter oldDelegate) =>
-      oldDelegate.phase != phase ||
-      oldDelegate.center != center ||
-      oldDelegate.color != color;
-}
-
 class _ForecastFanChartState extends State<ForecastFanChart>
     with TickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   late final AnimationController _entrance;
-  late final AnimationController _pulse;
   late final Animation<double> _historyProgress;
   late final Animation<double> _fanProgress;
   int? _hotIndex;
@@ -739,10 +713,6 @@ class _ForecastFanChartState extends State<ForecastFanChart>
     _entrance = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
-    );
-    _pulse = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
     );
     // Hoisted: building a CurvedAnimation per frame inside the builder
     // allocates on every tick for no reason.
@@ -766,14 +736,12 @@ class _ForecastFanChartState extends State<ForecastFanChart>
       if (!_entrance.isCompleted && _entrance.value == 0) {
         _entrance.forward();
       }
-      if (!_pulse.isAnimating) _pulse.repeat();
     }
   }
 
   @override
   void dispose() {
     _entrance.dispose();
-    _pulse.dispose();
     super.dispose();
   }
 
@@ -1007,36 +975,6 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                             },
                           ),
                         ),
-                        // The pulse ring on its own layer: it repaints alone
-                        // while the chart above sleeps after the entrance.
-                        // It joins once the now dot has landed. IgnorePointer:
-                        // a full-size CustomPaint hit-tests itself and would
-                        // otherwise swallow every hover aimed at the chart.
-                        if (!reduce)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: AnimatedBuilder(
-                                animation: Listenable.merge([
-                                  _entrance,
-                                  _pulse,
-                                ]),
-                                builder: (context, _) {
-                                  if (_historyProgress.value < 1) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return CustomPaint(
-                                    painter: _NowPulsePainter(
-                                      center: Offset(geo.nowX, geo.nowY),
-                                      color: ChartColors.monthBlueFor(
-                                        colors.brightness,
-                                      ),
-                                      phase: _pulse.value,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
                         if (_scrubIndex != null) _scrubTip(data, geo),
                         if (_hotIndex != null && _scrubIndex == null)
                           _hotTip(data, geo, data.scenarios[_hotIndex!]),
