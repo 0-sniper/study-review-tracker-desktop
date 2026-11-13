@@ -401,7 +401,7 @@ class _LessonRadarChartState extends State<LessonRadarChart>
     super.initState();
     _entrance = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: const Duration(milliseconds: 300),
     );
   }
 

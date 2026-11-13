@@ -14,7 +14,10 @@ LessonStats _lesson(int id, String name, int minutes) => LessonStats(
 
 /// One radar for all lessons: spokes are lessons, radius is time spent.
 void main() {
-  Future<void> pumpRadar(WidgetTester tester, List<LessonStats> lessons) async {
+  Future<void> mountRadar(
+    WidgetTester tester,
+    List<LessonStats> lessons,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Directionality(
@@ -28,8 +31,26 @@ void main() {
         ),
       ),
     );
+  }
+
+  Future<void> pumpRadar(WidgetTester tester, List<LessonStats> lessons) async {
+    await mountRadar(tester, lessons);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('the reveal lands inside 400ms and then holds still', (
+    tester,
+  ) async {
+    await mountRadar(tester, [
+      _lesson(1, 'ریاضی', 120),
+      _lesson(2, 'فیزیک', 60),
+      _lesson(3, 'شیمی', 30),
+    ]);
+    // Standard motion for a chart opened now and then: the shape is where it
+    // belongs inside the budget, and nothing keeps ticking afterwards.
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
 
   testWidgets('renders spokes with lesson chips', (tester) async {
     await pumpRadar(tester, [

@@ -712,7 +712,7 @@ class _ForecastFanChartState extends State<ForecastFanChart>
     super.initState();
     _entrance = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(milliseconds: 300),
     );
     // Hoisted: building a CurvedAnimation per frame inside the builder
     // allocates on every tick for no reason.

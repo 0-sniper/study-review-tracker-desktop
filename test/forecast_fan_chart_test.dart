@@ -38,7 +38,7 @@ void main() {
         size: size,
       );
 
-  Future<void> pumpChart(
+  Future<void> mountChart(
     WidgetTester tester, [
     List<DailyActivity>? days,
     Brightness brightness = Brightness.light,
@@ -57,8 +57,16 @@ void main() {
         ),
       ),
     );
-    // Let the entrance animation finish; nothing is left ticking after it.
-    await tester.pump(const Duration(milliseconds: 1500));
+  }
+
+  Future<void> pumpChart(
+    WidgetTester tester, [
+    List<DailyActivity>? days,
+    Brightness brightness = Brightness.light,
+  ]) async {
+    await mountChart(tester, days, brightness);
+    // The reveal is short; a chart that keeps ticking would keep
+    // scheduling frames here and never settle.
     await tester.pump(const Duration(milliseconds: 500));
   }
 
@@ -470,11 +478,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the chart stops moving once the reveal lands', (tester) async {
-    await pumpChart(tester);
-    // A ring that repeats forever asks for a frame on every tick for as long
-    // as the tab lives, so the chart never sleeps and pumpAndSettle cannot
-    // settle. Read data should hold still once it has arrived.
+  testWidgets('the reveal lands inside 400ms and then holds still', (
+    tester,
+  ) async {
+    await mountChart(tester);
+    // Frequency gate: this chart is opened now and then, so its reveal is
+    // standard motion. Past the budget it must be done - a ring that repeats
+    // forever asks for a frame on every tick for as long as the tab lives.
+    await tester.pump(const Duration(milliseconds: 400));
     expect(tester.binding.hasScheduledFrame, isFalse);
     expect(tester.takeException(), isNull);
   });
