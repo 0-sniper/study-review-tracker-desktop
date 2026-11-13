@@ -10,9 +10,10 @@ import 'package:study_review_tracker/view_models/app_view_model.dart';
 import 'package:study_review_tracker/widgets/history_tab.dart';
 
 /// The "مرور" badge marks rows **born as queue completions** and carries the
-/// number of that review in the lesson's queue history. A reading the recorder
-/// saved - even one ticked "count it in the queue" - is not a queue review and
-/// must never wear it.
+/// number of that review in its own session chain. Two sessions of one lesson
+/// each start at 1; only repeats of the same chain advance. A reading the
+/// recorder saved - even one ticked "count it in the queue" - is not a queue
+/// review and must never wear it.
 ///
 /// NOTE: all database work lives in setUp/tearDown, never in the test
 /// body. sqflite FFI completions never arrive inside a testWidgets
@@ -78,6 +79,18 @@ void main() {
       nextRound: 3,
       sourceSessionId: first.sessionId!,
     );
+    // A second session of the same lesson starts its own count at 1. The old
+    // lesson-wide counter badged it as the first chain's next review.
+    final spectrum = await study(
+      daysAgo: 2,
+      flagged: true,
+      title: 'طیف نشری خطی',
+    );
+    await complete(
+      daysAgo: 1,
+      nextRound: 2,
+      sourceSessionId: spectrum.sessionId!,
+    );
 
     viewModel = AppViewModel(
       lessonRepository: lessons,
@@ -102,14 +115,19 @@ void main() {
     await tester.pump();
   }
 
-  void expectTwoBadges() {
-    // Four rows exist; only the two queue completions are badged.
-    expect(find.text('مرور'), findsNWidgets(2));
-    expect(find.text(faNum(1)), findsOneWidget);
+  void expectThreeBadges() {
+    // Five rows exist; only the three queue completions are badged. Both
+    // chains start at 1; only the first chain has reached 2.
+    expect(find.text('مرور'), findsNWidgets(3));
+    expect(find.text(faNum(1)), findsNWidgets(2));
     expect(find.text(faNum(2)), findsOneWidget);
     expect(
       find.byTooltip('این جلسه از طریق صف مرور ثبت شده است (بار ${faNum(2)})'),
       findsOneWidget,
+    );
+    expect(
+      find.byTooltip('این جلسه از طریق صف مرور ثبت شده است (بار ${faNum(1)})'),
+      findsNWidgets(2),
     );
   }
 
@@ -124,7 +142,7 @@ void main() {
     });
     await pumpHistory(tester);
 
-    expectTwoBadges();
+    expectThreeBadges();
     expect(tester.takeException(), isNull);
   });
 
@@ -133,7 +151,7 @@ void main() {
   ) async {
     await pumpHistory(tester);
 
-    expectTwoBadges();
+    expectThreeBadges();
     expect(tester.takeException(), isNull);
   });
 
@@ -153,7 +171,7 @@ void main() {
         });
         await pumpHistory(tester);
 
-        expect(find.text('مرور'), findsNWidgets(2));
+        expect(find.text('مرور'), findsNWidgets(3));
         expect(tester.takeException(), isNull);
       },
     );

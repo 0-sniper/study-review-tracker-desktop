@@ -6,6 +6,7 @@ import 'package:study_review_tracker/data/exceptions.dart';
 import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/data/review_repository.dart';
 import 'package:study_review_tracker/models/lesson.dart';
+import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/view_models/active_review_view_model.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
 
@@ -24,6 +25,7 @@ class _FailingReviewRepository extends ReviewRepository {
     Duration? activeDuration,
     bool countsAsReview = true,
     bool fromQueue = false,
+    int? sourceSessionId,
     int? quality,
     int? reviewRound,
     String? notes,
@@ -97,6 +99,84 @@ void main() {
     final saved = (await reviews.getAll())
         .firstWhere((row) => row.sessionId != source.sessionId);
     expect(saved.queueReviewNo, 1);
+  });
+
+  test('a timer continues the queue count of the item it was started from',
+      () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final clock = fakeClock();
+    final viewModel = ActiveReviewViewModel(
+      reviewRepository: reviews,
+      clock: clock.call,
+    );
+    addTearDown(viewModel.dispose);
+    final base = clock.now.subtract(const Duration(days: 2));
+    final lessonId = lesson.lessonId!;
+
+    Future<ReviewSession> complete({
+      required DateTime start,
+      required int round,
+      required int sourceId,
+    }) =>
+        reviews.recordCompletion(
+          lessonId: lessonId,
+          startTime: start,
+          endTime: start.add(const Duration(minutes: 10)),
+          durationSeconds: 600,
+          nextRound: round,
+          sourceSessionId: sourceId,
+        );
+
+    // Chain A has already reached tag 3, so the lesson-wide max is 3.
+    final anchorA = await reviews.create(
+      lessonId,
+      base,
+      base.add(const Duration(minutes: 10)),
+      countsAsReview: true,
+      notes: 'مدل اتمی بور',
+    );
+    final a1 = await complete(
+      start: base.add(const Duration(hours: 1)),
+      round: 2,
+      sourceId: anchorA.sessionId!,
+    );
+    final a2 = await complete(
+      start: base.add(const Duration(hours: 2)),
+      round: 3,
+      sourceId: a1.sessionId!,
+    );
+    final a3 = await complete(
+      start: base.add(const Duration(hours: 3)),
+      round: 4,
+      sourceId: a2.sessionId!,
+    );
+    expect(a3.queueReviewNo, 3);
+
+    // A different session of the same lesson is still on its own tag 1.
+    final anchorB = await reviews.create(
+      lessonId,
+      base.add(const Duration(minutes: 20)),
+      base.add(const Duration(minutes: 30)),
+      countsAsReview: true,
+      notes: 'طیف نشری خطی',
+    );
+    final b1 = await complete(
+      start: base.add(const Duration(hours: 4)),
+      round: 5,
+      sourceId: anchorB.sessionId!,
+    );
+    expect(b1.queueReviewNo, 1);
+
+    viewModel.setLesson(lesson);
+    viewModel.start(countsAsReview: true, sourceSessionId: b1.sessionId);
+    clock.advance(const Duration(minutes: 8));
+    expect(await viewModel.stop(), isNull);
+
+    final (savedId, _) = viewModel.takeLastSavedSession();
+    final saved =
+        (await reviews.getAll()).firstWhere((row) => row.sessionId == savedId);
+    // The timer continues chain B (1 -> 2), not the lesson's max (3 -> 4).
+    expect(saved.queueReviewNo, 2);
   });
 
   test('a flagged recorder session never becomes a queue review', () async {

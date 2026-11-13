@@ -1030,47 +1030,68 @@ void main() {
       expect(row.queueReviewNo, isNull);
     });
 
-    test('every queue completion gets the next count for its lesson', () async {
+    test('each queue chain counts only its own reviews', () async {
       final lessonId = await createLesson();
       final otherId = await createLesson('شیمی');
-      final base = DateTime.now().toUtc().subtract(const Duration(hours: 4));
+      final base = DateTime.now().toUtc().subtract(const Duration(hours: 6));
 
-      final anchor = await reviews.create(
+      final bohr = await reviews.create(
         lessonId,
         base,
         base.add(const Duration(minutes: 10)),
         countsAsReview: true,
+        notes: 'مدل اتمی بور',
       );
-      final first = await reviews.recordCompletion(
+      final spectrum = await reviews.create(
+        lessonId,
+        base.add(const Duration(minutes: 20)),
+        base.add(const Duration(minutes: 30)),
+        countsAsReview: true,
+        notes: 'طیف نشری خطی',
+      );
+
+      final bohrFirst = await reviews.recordCompletion(
         lessonId: lessonId,
         startTime: base.add(const Duration(hours: 1)),
         endTime: base.add(const Duration(hours: 1, minutes: 10)),
         durationSeconds: 600,
         nextRound: 2,
-        sourceSessionId: anchor.sessionId!,
+        sourceSessionId: bohr.sessionId!,
       );
-      expect(first.queueReviewNo, 1);
-
-      final second = await reviews.recordCompletion(
+      final spectrumFirst = await reviews.recordCompletion(
         lessonId: lessonId,
         startTime: base.add(const Duration(hours: 2)),
         endTime: base.add(const Duration(hours: 2, minutes: 10)),
         durationSeconds: 600,
-        nextRound: 3,
-        sourceSessionId: first.sessionId!,
+        nextRound: 2,
+        sourceSessionId: spectrum.sessionId!,
       );
-      expect(second.queueReviewNo, 2);
 
-      // A timer launched from the queue records through create(), not
-      // recordCompletion, and is still a queue review.
-      final timed = await reviews.create(
-        lessonId,
-        base.add(const Duration(hours: 3)),
-        base.add(const Duration(hours: 3, minutes: 8)),
-        countsAsReview: true,
-        fromQueue: true,
+      // Two sessions of the same lesson each start at 1. A lesson-wide
+      // counter used to hand the second session the first one's next number.
+      expect(bohrFirst.queueReviewNo, 1);
+      expect(spectrumFirst.queueReviewNo, 1);
+
+      final bohrSecond = await reviews.recordCompletion(
+        lessonId: lessonId,
+        startTime: base.add(const Duration(hours: 3)),
+        endTime: base.add(const Duration(hours: 3, minutes: 10)),
+        durationSeconds: 600,
+        nextRound: 3,
+        sourceSessionId: bohrFirst.sessionId!,
       );
-      expect(timed.queueReviewNo, 3);
+      final spectrumSecond = await reviews.recordCompletion(
+        lessonId: lessonId,
+        startTime: base.add(const Duration(hours: 4)),
+        endTime: base.add(const Duration(hours: 4, minutes: 10)),
+        durationSeconds: 600,
+        nextRound: 3,
+        sourceSessionId: spectrumFirst.sessionId!,
+      );
+
+      // Each chain advances only itself: 1 -> 2, not 1 -> 3.
+      expect(bohrSecond.queueReviewNo, 2);
+      expect(spectrumSecond.queueReviewNo, 2);
 
       // A second lesson keeps its own count.
       final otherAnchor = await reviews.create(

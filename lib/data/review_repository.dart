@@ -34,6 +34,10 @@ class ReviewRepository {
     WHERE r.deleted_at IS NULL AND l.deleted_at IS NULL
   ''';
 
+  /// Inserts a recorded session. [fromQueue] marks a row born from the review
+  /// queue and [sourceSessionId] names the exact item it settles; together
+  /// they continue that item's own badge chain. A timer started from the
+  /// queue passes both; the recorder passes neither.
   Future<ReviewSession> create(
     int lessonId,
     DateTime startTime,
@@ -41,6 +45,7 @@ class ReviewRepository {
     Duration? activeDuration,
     bool countsAsReview = false,
     bool fromQueue = false,
+    int? sourceSessionId,
     int? quality,
     int? reviewRound,
     String? notes,
@@ -74,9 +79,12 @@ class ReviewRepository {
               ? await _maxReviewRoundInTxn(txn, lessonId) + 1
               : null);
       // Only the queue writes this: a recorder session stays unbadged even
-      // when the user ticked it into the queue.
-      final queueReviewNo =
-          fromQueue ? await _maxQueueReviewNoInTxn(txn, lessonId) + 1 : null;
+      // when the user ticked it into the queue. A queue review continues the
+      // exact source item's own chain, so two sessions of one lesson keep
+      // independent counts.
+      final queueReviewNo = fromQueue
+          ? await _nextQueueReviewNoInTxn(txn, sourceSessionId)
+          : null;
       try {
         final id = await txn.insert('review_sessions', {
           'sync_id': syncId,
@@ -253,17 +261,26 @@ class ReviewRepository {
     return (rows.first['max_round'] as int?) ?? 0;
   }
 
-  /// The next queue-review number for [lessonId], counted per lesson so each
-  /// chain has its own "بار چندم" and a second lesson starts at 1.
-  Future<int> _maxQueueReviewNoInTxn(Transaction txn, int lessonId) async {
-    final rows = await txn.rawQuery(
-      '''
-      SELECT COALESCE(MAX(queue_review_no), 0) AS max_no FROM review_sessions
-       WHERE lesson_id = ? AND deleted_at IS NULL
-      ''',
-      [lessonId],
+  /// The tag of a review that continues [sourceSessionId]'s own chain: one
+  /// more than the source item's tag. A source that never came from the queue
+  /// (null tag) starts its chain at 1, so two sessions of one lesson can each
+  /// begin at 1 instead of sharing the lesson's counter. A missing source
+  /// falls back to 1; the completion's unflag check rolls the insert back when
+  /// the source is stale.
+  Future<int> _nextQueueReviewNoInTxn(
+    Transaction txn,
+    int? sourceSessionId,
+  ) async {
+    if (sourceSessionId == null) return 1;
+    final rows = await txn.query(
+      'review_sessions',
+      columns: ['queue_review_no'],
+      where: 'session_id = ?',
+      whereArgs: [sourceSessionId],
+      limit: 1,
     );
-    return (rows.first['max_no'] as int?) ?? 0;
+    final current = rows.isEmpty ? null : rows.first['queue_review_no'] as int?;
+    return (current ?? 0) + 1;
   }
 
   /// Flags or unflags many sessions at once.
@@ -361,10 +378,10 @@ class ReviewRepository {
   }
 
   /// Records a queue completion as ONE atomic step: the new flagged session
-  /// at [nextRound] plus unflagging the settled [sourceSessionId]. Split
-  /// across two calls these could interleave into duplicates (both flagged)
-  /// or a lost item; inside one transaction the queue moves exactly one
-  /// chain link per tap.
+  /// at [nextRound], its queue badge one past the settled item's own badge,
+  /// and unflagging the settled [sourceSessionId]. Split across two calls
+  /// these could interleave into duplicates (both flagged) or a lost item;
+  /// inside one transaction the queue moves exactly one chain link per tap.
   Future<ReviewSession> recordCompletion({
     required int lessonId,
     required DateTime startTime,
@@ -383,7 +400,7 @@ class ReviewRepository {
     final now = DateTime.now().toUtc().toIso8601String();
     final syncId = newSyncId();
     return db.transaction((txn) async {
-      final queueReviewNo = await _maxQueueReviewNoInTxn(txn, lessonId) + 1;
+      final queueReviewNo = await _nextQueueReviewNoInTxn(txn, sourceSessionId);
       final id = await txn.insert('review_sessions', {
         'sync_id': syncId,
         'lesson_id': lessonId,

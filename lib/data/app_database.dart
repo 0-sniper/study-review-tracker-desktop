@@ -267,9 +267,11 @@ class AppDatabase {
     if (oldVersion < 10) {
       // v10 answers "was this row a queue review?" separately from
       // review_round, which the recorder also assigns to a flagged session.
-      // queue_review_no is the 1-based count of the lesson's queue reviews and
-      // only the queue writes it, so history can badge a real review and stay
-      // silent on a reading merely ticked into the queue.
+      // queue_review_no is the 1-based count of a session's own queue chain:
+      // each completion continues its source's number. Only the queue writes
+      // it, so history can badge a real review and stay silent on a reading
+      // merely ticked into the queue. Pre-v10 rows have no proof and stay
+      // null.
       //
       // No backfill on purpose: a pre-v10 row carries no proof of where it was
       // recorded, and guessing is the bug this column exists to fix.

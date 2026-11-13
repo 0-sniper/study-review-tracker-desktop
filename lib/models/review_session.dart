@@ -22,12 +22,14 @@ class ReviewSession {
   /// flagged rows on upgrade).
   final int? reviewRound;
 
-  /// 1-based number of this session's own review within its lesson's queue
-  /// history; null for rows that were merely *recorded* (recorder, manual
-  /// entry, import, an older client), even when they are flagged for the
-  /// queue. This is the only proof of "born as a queue review":
-  /// [reviewRound] cannot serve, because the recorder also assigns a round to
-  /// a flagged session. History shows its badge from this field alone.
+  /// 1-based number of this session's own review within its queue chain; null
+  /// for rows that were merely *recorded* (recorder, manual entry, import, an
+  /// older client), even when they are flagged for the queue. Each queue
+  /// completion continues the badge of the exact item it settled, so two
+  /// sessions of one lesson can both start at 1. This is the only proof of
+  /// "born as a queue review": [reviewRound] cannot serve, because the
+  /// recorder also assigns a round to a flagged session. History shows its
+  /// badge from this field alone.
   final int? queueReviewNo;
   final String? notes;
   final String createdAt;

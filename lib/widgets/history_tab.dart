@@ -452,7 +452,7 @@ class HistoryTabState extends State<HistoryTab> {
   }
 
   /// Compact "مرور ۲" badge for rows born as queue completions
-  /// (`queueReviewNo != null`); the number is that lesson's queue-review
+  /// (`queueReviewNo != null`); the number is that session chain's own review
   /// count. A reading the recorder merely ticked into the queue wears no
   /// badge, because only the queue writes that number.
   ///
