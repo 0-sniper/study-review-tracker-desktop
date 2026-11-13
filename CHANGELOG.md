@@ -300,6 +300,11 @@ A week with zero flagged study time renders nothing instead of framing emptiness
   exactly the old one; 150% and 200% are pinned by the `Windows text
   scaling` group in `test/stats_dashboard_test.dart`.
 
+- **The concept heatmap no longer adds 365 tab stops** - every day cell had
+  `tabindex="0"`, so the all-time grid put a whole year between the user and
+  the next control. Cells are now `tabindex="-1"` and keep their spoken
+  labels; the disclosure table below remains the complete keyboard path.
+
 ## [1.5.31+51] - statistics dashboard rebuild
 
 ### Fixed

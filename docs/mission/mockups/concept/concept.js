@@ -206,9 +206,9 @@
   function index(W) {
     const lessons = [...D.LESSONS].sort((a, b) => b.seconds - a.seconds);
     return `
-      <aside class="index" aria-label="فهرست درس‌ها">
+      <aside class="index" aria-label="فهرست درس‌ها و آمار کل دوره">
         <div class="index-head">
-          <div class="index-title">فهرست درس‌ها · همهٔ دوره</div>
+          <div class="index-title">فهرست درس‌ها · کل دوره</div>
         </div>
         <ul class="index-list">
           ${lessons
@@ -334,31 +334,43 @@
   // (rightmost in RTL); week rows carry their own start date.
   function heatmap(W) {
     const weeks = W.weeks;
+    const weekdayLabels = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+    const activeDays = W.days.filter((day) => day.minutes > 0).length;
+    const busiest = W.days.reduce(
+      (best, day) => (day.minutes > best.minutes ? day : best),
+      { minutes: 0, weekdayName: '', iso: '' },
+    );
     return `
       <div class="axis-block">
-        <div class="heatweeks" role="img" aria-label="تقویم فعالیت ${rangeLabel(state.rangeDays)}؛ ستون‌ها شنبه تا جمعه، ارتفاع رنگ‌ها بر پایهٔ سهم از پرکارترین روز همین پنجره">
+        <div class="heatweeks" role="group" aria-label="تقویم فعالیت ${rangeLabel(state.rangeDays)}؛ ستون‌ها شنبه تا جمعه، ارتفاع رنگ‌ها بر پایهٔ سهم از پرکارترین روز همین پنجره">
+          <div class="heat-row heat-head" aria-hidden="true">
+            <div class="heat-date"></div>
+            <div class="heat-cells">${weekdayLabels.map((label) => `<span class="heat-wd">${label}</span>`).join('')}</div>
+          </div>
           ${weeks
-            .map((week, i) => {
+            .map((week) => {
               const first = week.find((cell) => cell);
               return `
               <div class="heat-row">
                 <div class="heat-date num">${first ? `${fa(first.day)} ${MONTH_NAMES[first.month - 1]}` : ''}</div>
                 <div class="heat-cells">
                   ${week
-                    .map(
-                      (cell) =>
-                        cell === null
-                          ? '<span class="heat-cell blank" aria-hidden="true"></span>'
-                          : `<span class="heat-cell level-${cell.level}${cell.isToday ? ' is-today' : ''}${cell.minutes === 0 ? ' is-empty' : ''}" title="${cell.weekdayName} ${cell.iso} · ${cell.minutes === 0 ? 'بدون مطالعه' : faMinutes(cell.minutes)}"></span>`,
-                    )
+                    // The grid can hold 365 days, so every cell stays out of
+                    // the tab order; the disclosure table below is the
+                    // complete keyboard path.
+                    .map((cell) => {
+                      if (!cell) return '<span class="heat-cell blank" aria-hidden="true"></span>';
+                      const label = `${cell.weekdayName} ${cell.iso} · ${cell.minutes === 0 ? 'بدون مطالعه' : faMinutes(cell.minutes)}`;
+                      return `<span class="heat-cell level-${cell.level}${cell.isToday ? ' is-today' : ''}${cell.minutes === 0 ? ' is-empty' : ''}" tabindex="-1" role="img" aria-label="${label}" title="${label}"></span>`;
+                    })
                     .join('')}
                 </div>
               </div>`;
             })
             .join('')}
         </div>
+        <p class="micro heat-summary">${fa(activeDays)} روز فعال از ${fa(W.days.length)} · پرکارترین روز: ${busiest.minutes > 0 ? `${busiest.weekdayName} ${busiest.iso} با ${faMinutes(busiest.minutes)}` : 'ثبت نشده'}</p>
         <div class="ruler-legend">
-          <span class="micro">ستون‌ها: شنبه تا جمعه (راست به چپ)</span>
           <span class="micro"><i class="swatch today" aria-hidden="true"></i> امروز</span>
           <span class="micro">شدت رنگ = سهم از پرکارترین روز همین بازه</span>
         </div>
@@ -423,6 +435,8 @@
     const prevWeekReviews = 0; // the seed pins one week of session rows only
     const weekLine = comparisonLine(D.WEEK_MINUTES, D.PREV_WEEK_MINUTES, true, weekReviews, prevWeekReviews);
     const monthLine = comparisonLine(D.MONTH_BARS.currentMinutes, D.MONTH_BARS.previousMinutes, true, 0, 0);
+    // 31 columns in ~500px cannot carry 31 labels; the disclosure table keeps every day.
+    const monthLabelStep = D.MONTH_BARS.current.length > 14 ? 5 : 1;
 
     // Forecast fan: three paces from the trailing seven days (best, average,
     // slowest — including zero days, like the app's dailySeries), horizon 3.
@@ -455,7 +469,7 @@
         </div>
         <div>
           <div class="label" style="margin-bottom:6px">این ماه (${fa(D.MONTH_BARS.elapsedDays)} روز طی‌شده) · دقیقه</div>
-          ${stems(D.MONTH_BARS.current.map((day) => day.minutes), D.MONTH_BARS.current.map((day) => fa(day.day)), D.MONTH_BARS.current.length - 1, true, 'month')}
+          ${stems(D.MONTH_BARS.current.map((day) => day.minutes), D.MONTH_BARS.current.map((day) => fa(day.day)), D.MONTH_BARS.current.length - 1, true, 'month', monthLabelStep)}
           <p class="micro">${monthLine}</p>
           ${dataDisclosure(
             'دادهٔ ماه تا امروز',
@@ -486,29 +500,31 @@
       </div>`;
   }
 
-  function stems(values, labels, todayIndex, compact = false, tone = '') {
+  function stems(values, labels, todayIndex, compact = false, tone = '', labelStep = 1) {
     const max = Math.max(...values, 1);
+    const showLabel = (i) => i === todayIndex || i === values.length - 1 || i % labelStep === 0;
     return `
       <div class="axis-block">
-        <div class="stems${compact ? ' compact' : ''}${tone ? ` ${tone}` : ''}" role="img" aria-label="دقیقهٔ مطالعه به تفکیک روز؛ بیشترین ${faMinutes(max)}">
+        <div class="stems${compact ? ' compact' : ''}${tone ? ` ${tone}` : ''}" role="img" aria-label="دقیقهٔ مطالعه به تفکیک روز؛ بیشترین ${faMinutes(max)}${labelStep > 1 ? `؛ برچسب‌ها هر ${fa(labelStep)} روز و امروز` : ''}">
           ${values
             .map(
               (value, i) => `
             <div class="stem-col${i === todayIndex ? ' is-today' : ''}">
-              <div class="stem-val num">${fa(value)}</div>
+              <div class="stem-val num">${showLabel(i) ? fa(value) : ''}</div>
               <div class="stem-bar" style="height:${Math.max(2, Math.round((value / max) * 108))}px"></div>
             </div>`,
             )
             .join('')}
         </div>
-        <div class="stem-labels" aria-hidden="true">${labels.map((label) => `<span>${label}</span>`).join('')}</div>
+        <div class="stem-labels" aria-hidden="true">${labels.map((label, i) => `<span>${showLabel(i) ? label : ''}</span>`).join('')}</div>
       </div>`;
   }
 
   // Q5: the lesson radar. Axes = lessons, value = share of the window's
   // study time — the same perimeter contract LessonRadarChart prints.
   function radar(W) {
-    const top = W.lessons.slice(0, 6);
+    const top = [...W.lessons].sort((a, b) => b.minutes - a.minutes).slice(0, 6);
+    const hidden = W.lessons.length - top.length;
     if (top.length < 3) {
       return '<p class="micro">برای رادار دست‌کم سه درس با زمان مثبت لازم است.</p>';
     }
@@ -541,9 +557,14 @@
       })
       .join('');
     return `
-      <svg class="radar" viewBox="0 0 ${size} 320" role="img" aria-label="رادار سهم درس‌ها از زمان ${rangeLabel(state.rangeDays)}: ${top.map((lesson) => `${lesson.name} ${fa(lesson.share)} درصد`).join('، ')}">
+      <svg class="radar" viewBox="0 0 ${size} 320" role="img" aria-label="رادار سهم درس‌ها از زمان ${rangeLabel(state.rangeDays)}${hidden > 0 ? '؛ شش درس نخست بر اساس زمان' : ''}: ${top.map((lesson) => `${lesson.name} ${fa(lesson.share)} درصد`).join('، ')}">
         ${gridRings}${spokes}${polygon}${labels}
-      </svg>`;
+      </svg>
+      ${
+        hidden > 0
+          ? `<p class="micro radar-note">رادار شش درس نخست بر اساس زمان را نشان می‌دهد؛ ${fa(hidden)} درس دیگر فقط در جدول درس‌ها آمده‌اند. سهم‌ها از کل زمان بازه است.</p>`
+          : ''
+      }`;
   }
 
   function lessonTable(W) {
@@ -684,7 +705,7 @@
             <div class="band-head">
               <span class="band-ord num">۰۱</span>
               <h2 id="b1" class="band-title">جمع‌بندی</h2>
-              <span class="band-note">همهٔ اعداد این صفحه به بازهٔ بالا تعلق دارند</span>
+              <span class="band-note">اعداد این گزارش مربوط به بازهٔ انتخابی هستند</span>
             </div>
             ${ledger(W)}
           </section>
