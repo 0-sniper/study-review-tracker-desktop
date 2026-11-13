@@ -1,5 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Firebase cloud sync (Firestore reads/writes) needs network access in
          every build variant. This was previously declared only in the debug
          and profile manifests, so a release APK could never reach Firebase -
@@ -7,15 +6,6 @@
          ships. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-    <!-- Auto-sync reads Study OS CSV backups from a Syncthing-managed
-         Downloads subfolder outside the app's own sandbox. This was requested
-         at runtime (see DataActionsController.enableAutoSync) but never
-         declared here, so Android could never grant it - the "Enable
-         auto-sync" menu item opened the system settings screen and the
-         permission was never actually available to accept. -->
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
-        tools:ignore="ScopedStorage" />
 
     <application
         android:label="Study Review Tracker"

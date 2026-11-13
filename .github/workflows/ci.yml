@@ -46,11 +46,10 @@ jobs:
           retention-days: 14
 
   # Guards against the exact regression this rebuild fixed: a release
-  # manifest with no INTERNET/MANAGE_EXTERNAL_STORAGE permission. Runs only on
-  # main so a permission removed mid-PR is caught before merge is required,
-  # but a fork PR without secrets access can still merge; add this to the PR
-  # trigger above once the workflow is trusted enough to run on untrusted
-  # forks.
+  # manifest with no INTERNET permission. Runs only on main so a permission
+  # removed mid-PR is caught before merge is required, but a fork PR without
+  # secrets access can still merge; add this to the PR trigger above once the
+  # workflow is trusted enough to run on untrusted forks.
   assert-android-release-permissions:
     runs-on: ubuntu-latest
     needs: analyze-and-test
@@ -63,12 +62,9 @@ jobs:
         shell: bash
         run: |
           manifest="android/app/src/main/AndroidManifest.xml"
-          for permission in \
-            "android.permission.INTERNET" \
-            "android.permission.MANAGE_EXTERNAL_STORAGE"; do
-            if ! grep -q "$permission" "$manifest"; then
-              echo "::error file=$manifest::Missing required permission: $permission (cloud sync and auto-import depend on it)"
-              exit 1
-            fi
-          done
-          echo "Both required permissions are present in $manifest"
+          permission="android.permission.INTERNET"
+          if ! grep -q "$permission" "$manifest"; then
+            echo "::error file=$manifest::Missing required permission: $permission (cloud sync depends on it)"
+            exit 1
+          fi
+          echo "The required permission is present in $manifest"

@@ -142,6 +142,10 @@ A week with zero flagged study time renders nothing instead of framing emptiness
   `test/stats_dashboard_test.dart`; AGENTS.md's test/build/commit facts and
   its UI-issue list were refreshed in the same pass.
 
+### Removed
+
+- **Android auto-import leftovers** - after the auto-import path was removed, the app no longer requested `MANAGE_EXTERNAL_STORAGE` or depended on `permission_handler`; the CI guard now asserts only the `INTERNET` permission that cloud sync actually uses.
+
 ### Fixed
 
 - **Marginal calibrations are no longer announced as wins** - a fit can

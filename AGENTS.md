@@ -249,8 +249,10 @@ and point to the source. SQLite data stays intact through such a crash.
 - **`windows/`, `linux/`, `macos/`, `android/`** — they are excluded from the analyzer and no
   native toolchain exists on this machine, so their compile errors do not leak until CI. Touch
   them with caution.
-- **The `ci.yml` workflow**: do not remove or neutralize the assertion about `INTERNET` and
-  `MANAGE_EXTERNAL_STORAGE`; cloud sync and auto-import depend on them.
+- **The `ci.yml` workflow**: do not remove or neutralize the assertion about
+  `INTERNET`; cloud sync depends on it. `MANAGE_EXTERNAL_STORAGE` was retired
+  with the auto-import path and must not be reintroduced for a feature that
+  does not read outside the app sandbox.
 - **Line endings** — because they are mixed, a global conversion (e.g., normalizing everything
   to LF or CRLF) is forbidden.
 - **High-risk performance refactors** until a "same output as before" test is written: full
