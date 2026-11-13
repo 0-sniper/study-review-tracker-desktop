@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/services/fsrs.dart';
 import 'package:study_review_tracker/services/review_schedule_service.dart';
 
 void main() {
@@ -320,5 +321,49 @@ void main() {
     final second = plan.firstWhere((item) => item.sessionId == 2);
     expect(second.intervalDays, greaterThan(14));
     expect(second.intervalSource, AdaptiveIntervalSource.rated);
+  });
+
+  test('rated rows carry the raw projection and the base it was clamped to',
+      () {
+    final now = DateTime.utc(2026, 8, 28, 12);
+    final topic = lesson(
+      id: 1,
+      name: 'Biology',
+      createdAt: now.subtract(const Duration(days: 100)),
+    );
+    final sessions = [
+      session(
+        id: 1,
+        lessonId: 1,
+        completedAt: now.subtract(const Duration(days: 20)),
+        quality: 2,
+        reviewRound: 1,
+      ),
+      session(
+        id: 2,
+        lessonId: 1,
+        completedAt: now.subtract(const Duration(days: 13)),
+        quality: 2,
+        reviewRound: 2,
+      ),
+    ];
+    const fsrsSchedule = ReviewScheduleService(
+      adaptiveMemoryService: AdaptiveMemoryService(fsrs: FSRS()),
+    );
+
+    final plan = fsrsSchedule.buildSchedule(
+      lessons: [topic],
+      sessions: sessions,
+      intervalsDays: [7, 14, 45],
+    );
+
+    final second = plan.firstWhere((item) => item.sessionId == 2);
+    expect(second.intervalSource, AdaptiveIntervalSource.rated);
+    // Round 2 clamps against seed 14; the raw projection must survive the
+    // handoff, or the workload preview falls back to scaling a clamped value.
+    expect(second.baseIntervalDays, 14);
+    expect(second.unclampedIntervalDays, isNotNull);
+    final hi = (14 * AdaptiveMemoryService.maxIntervalScale).round();
+    expect(second.intervalDays, lessThanOrEqualTo(hi));
   });
 }

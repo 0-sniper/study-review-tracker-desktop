@@ -7,6 +7,7 @@ import 'package:study_review_tracker/data/review_repository.dart';
 import 'package:study_review_tracker/models/daily_plan.dart';
 import 'package:study_review_tracker/models/due_review.dart';
 import 'package:study_review_tracker/models/lesson.dart';
+import 'package:study_review_tracker/services/adaptive_memory_service.dart';
 import 'package:study_review_tracker/services/review_schedule_service.dart';
 import 'package:study_review_tracker/view_models/active_review_view_model.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
@@ -231,6 +232,60 @@ void main() {
     // the target label and the saved preference both carry the exact value.
     expect(selectedRetentionLabel(tester), isNull);
     expect(find.text('هدف نگهداشت با موفقیت ذخیره شد.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the workload readout shows the delta and the fixed load',
+      (tester) async {
+    final now = DateTime.now();
+    final rated = DueReview(
+      lesson: lesson,
+      dueAt: now.add(const Duration(days: 10)),
+      lastReviewed: now,
+      reviewCount: 1,
+      intervalDays: 10,
+      unclampedIntervalDays: 10,
+      baseIntervalDays: 7,
+      intervalSource: AdaptiveIntervalSource.rated,
+    );
+    final fixed = DueReview(
+      lesson: lesson,
+      dueAt: now.add(const Duration(days: 3)),
+      lastReviewed: now,
+      reviewCount: 1,
+      intervalDays: 3,
+      intervalSource: AdaptiveIntervalSource.baseInterval,
+    );
+
+    await pumpQueue(
+      tester,
+      onCompleted: (_) {},
+      scheduledReviews: [rated, fixed],
+    );
+    await tester.ensureVisible(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.tap(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.pumpAndSettle();
+
+    // At rest the readout already says which part of the load cannot move.
+    expect(find.text('۱ مرور با فاصلهٔ پایه ثابت می‌ماند'), findsOneWidget);
+    expect(find.textContaining('از هدف فعلی'), findsNothing);
+
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(0.95);
+    await tester.pump();
+
+    // The rated 10-day item moves to ~5 days; the fixed 3-day item stays.
+    expect(find.text('۱ مرور بیشتر از هدف فعلی'), findsOneWidget);
+    expect(find.text('۱ مرور با فاصلهٔ پایه ثابت می‌ماند'), findsOneWidget);
+
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(0.80);
+    await tester.pump();
+
+    // A moved target that cannot change the count says so instead of
+    // leaving the user to wonder whether the preview is broken.
+    expect(
+      find.text('تغییر هدف شمار مرور این بازه را عوض نمی‌کند.'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

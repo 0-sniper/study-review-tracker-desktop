@@ -148,6 +148,17 @@ A week with zero flagged study time renders nothing instead of framing emptiness
 
 ### Fixed
 
+- **The retention preview now matches the schedule it previews** - the
+  workload readout scaled `DueReview.intervalDays`, but the scheduler had
+  already clamped that value to `[0.25x, 4x]` of the base seed, so the
+  preview could promise 67 days where the plan holds 28 and flip a review
+  out of the horizon. `AdaptiveInterval`/`DueReview` now carry the raw FSRS
+  projection and the base it was clamped against; the preview scales the raw
+  projection and clamps it with the scheduler's own bounds. The readout also
+  says what moved (`X مرور بیشتر/کمتر از هدف فعلی`), reports the legacy items
+  whose base interval cannot follow the target, and says so when a moved
+  target leaves the count unchanged.
+
 - **Marginal calibrations are no longer announced as wins** - a fit can
   clear the optimizer's acceptance floor yet sit within noise on the
   held-out window (measured on the user's real database: ~0.2% log-loss,

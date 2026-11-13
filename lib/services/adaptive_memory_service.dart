@@ -14,9 +14,20 @@ class AdaptiveInterval {
     required this.intervalDays,
     required this.easeFactor,
     required this.source,
+    this.unclampedIntervalDays,
+    this.baseIntervalDays,
   });
 
   final int intervalDays;
+
+  /// The model's projection before the [minIntervalScale]/[maxIntervalScale]
+  /// clamp, when this interval came from the FSRS curve. Null for the legacy
+  /// ease and first-review paths, which have no retention projection.
+  final int? unclampedIntervalDays;
+
+  /// The seed interval the clamp was applied against. Null outside the FSRS
+  /// path; [unclampedIntervalDays] and this travel together.
+  final int? baseIntervalDays;
 
   /// The model's current stability multiplier for this lesson (1.0 = neutral,
   /// >1 = retention is strong, <1 = retention is shaky). A ranking signal,
@@ -252,6 +263,8 @@ class AdaptiveMemoryService {
         intervalDays: interval,
         easeFactor: ease,
         source: AdaptiveIntervalSource.rated,
+        unclampedIntervalDays: projected,
+        baseIntervalDays: safeSeed,
       );
     }
 

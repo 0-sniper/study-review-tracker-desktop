@@ -1256,6 +1256,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                 isSaving: _isSaving,
                 validationMessage: _validationMessage,
                 targetRetention: _displayTargetRetention,
+                savedTargetRetention: widget.targetRetention,
                 workload: const RetentionWorkloadService().estimate(
                   schedule: widget.scheduledReviews,
                   currentRetention: widget.targetRetention,
@@ -1753,6 +1754,7 @@ class _ReviewIntervalSettings extends StatelessWidget {
     required this.isSaving,
     required this.validationMessage,
     required this.targetRetention,
+    required this.savedTargetRetention,
     required this.workload,
     required this.onTargetRetentionPreview,
     required this.onTargetRetentionChanged,
@@ -1767,6 +1769,7 @@ class _ReviewIntervalSettings extends StatelessWidget {
   final bool isSaving;
   final String? validationMessage;
   final double targetRetention;
+  final double savedTargetRetention;
   final RetentionWorkload workload;
   final ValueChanged<double> onTargetRetentionPreview;
   final ValueChanged<double> onTargetRetentionChanged;
@@ -1775,6 +1778,13 @@ class _ReviewIntervalSettings extends StatelessWidget {
   final VoidCallback onRemoveStep;
   final bool canAddStep;
   final bool canRemoveStep;
+
+  String _deltaLine(RetentionWorkload workload) {
+    final delta = workload.reviewDelta;
+    if (delta > 0) return '${faNum(delta)} مرور بیشتر از هدف فعلی';
+    if (delta < 0) return '${faNum(-delta)} مرور کمتر از هدف فعلی';
+    return 'تغییر هدف شمار مرور این بازه را عوض نمی‌کند.';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1785,6 +1795,7 @@ class _ReviewIntervalSettings extends StatelessWidget {
     final fieldWidth = MediaQuery.textScalerOf(
       context,
     ).scale(94).clamp(94.0, 150.0);
+    final targetMoved = (targetRetention - savedTargetRetention).abs() > 1e-9;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1885,6 +1896,26 @@ class _ReviewIntervalSettings extends StatelessWidget {
               ),
             ],
           ),
+          if (targetMoved) ...[
+            const SizedBox(height: 4),
+            Text(
+              _deltaLine(workload),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          if (workload.fixedReviews > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              '${faNum(workload.fixedReviews)} مرور با فاصلهٔ پایه ثابت '
+              'می‌ماند',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           Text(
             'فاصلهٔ هر مرحله را برحسب روز تعیین کنید. این‌ها فاصله‌های '

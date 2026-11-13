@@ -90,6 +90,8 @@ class ReviewScheduleService {
             lastReviewed: completedAt,
             reviewCount: rounds[index],
             intervalDays: interval.intervalDays,
+            unclampedIntervalDays: interval.unclampedIntervalDays,
+            baseIntervalDays: interval.baseIntervalDays,
             intervalSource: interval.source,
           ),
         );

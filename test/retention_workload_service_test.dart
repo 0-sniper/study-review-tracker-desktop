@@ -15,6 +15,8 @@ void main() {
 
   DueReview item({
     required int intervalDays,
+    int? unclampedIntervalDays,
+    int? baseIntervalDays = 7,
     AdaptiveIntervalSource source = AdaptiveIntervalSource.rated,
   }) {
     return DueReview(
@@ -23,6 +25,8 @@ void main() {
       lastReviewed: now,
       reviewCount: 1,
       intervalDays: intervalDays,
+      unclampedIntervalDays: unclampedIntervalDays ?? intervalDays,
+      baseIntervalDays: baseIntervalDays,
       intervalSource: source,
     );
   }
@@ -66,9 +70,97 @@ void main() {
     expect(atEighty.minutesPerDay, 0);
   });
 
+  test('a candidate projection is clamped with the scheduler bounds', () {
+    // The scheduler built 28 days from a 7-day seed because the raw FSRS
+    // projection was 67 days: 4x7 is the ceiling that actually holds. Lowering
+    // the target stretches the raw 67 to ~160, which the scheduler clamps back
+    // to 28. Scaling the already-clamped 28 would claim 67 days and hide a
+    // review that the scheduler will produce inside a 30-day horizon.
+    final capped = DueReview(
+      lesson: lesson,
+      dueAt: now.add(const Duration(days: 28)),
+      lastReviewed: now,
+      reviewCount: 1,
+      intervalDays: 28,
+      unclampedIntervalDays: 67,
+      baseIntervalDays: 7,
+      intervalSource: AdaptiveIntervalSource.rated,
+    );
+
+    final workload = service.estimate(
+      schedule: [capped],
+      currentRetention: 0.90,
+      candidateRetention: 0.80,
+      now: now,
+      averageSessionMinutes: 10,
+      horizonDays: 30,
+    );
+
+    expect(workload.reviews, 1);
+  });
+
+  test('a candidate projection below the lower bound stays at the bound', () {
+    // 7-day seed -> the 0.25x floor rounds to 2 days, and the raw projection
+    // was 1. At 80% the raw 1 stretches to ~2.4 and still clamps to 2, so the
+    // review is due exactly at the horizon; scaling the clamped 2 would give
+    // 5 and push it out.
+    final floored = DueReview(
+      lesson: lesson,
+      dueAt: now.add(const Duration(days: 2)),
+      lastReviewed: now,
+      reviewCount: 1,
+      intervalDays: 2,
+      unclampedIntervalDays: 1,
+      baseIntervalDays: 7,
+      intervalSource: AdaptiveIntervalSource.rated,
+    );
+
+    final workload = service.estimate(
+      schedule: [floored],
+      currentRetention: 0.90,
+      candidateRetention: 0.80,
+      now: now,
+      averageSessionMinutes: 10,
+      horizonDays: 2,
+    );
+
+    expect(workload.reviews, 1);
+  });
+
+  test('the readout separates the current plan from the candidate', () {
+    final schedule = [
+      item(intervalDays: 10),
+      item(
+        intervalDays: 3,
+        baseIntervalDays: null,
+        source: AdaptiveIntervalSource.baseInterval,
+      ),
+    ];
+
+    final workload = service.estimate(
+      schedule: schedule,
+      currentRetention: 0.90,
+      candidateRetention: 0.95,
+      now: now,
+      averageSessionMinutes: 12,
+    );
+
+    // Only the fixed 3-day item is due at the current target; the 95% target
+    // also pulls the rated 10-day item in (10 -> 5 days). The fixed item is
+    // not a change the slider can make, so the delta counts one review.
+    expect(workload.baselineReviews, 1);
+    expect(workload.reviews, 2);
+    expect(workload.reviewDelta, 1);
+    expect(workload.fixedReviews, 1);
+  });
+
   test('legacy items keep their interval when the target moves', () {
     final schedule = [
-      item(intervalDays: 10, source: AdaptiveIntervalSource.baseInterval),
+      item(
+        intervalDays: 10,
+        baseIntervalDays: null,
+        source: AdaptiveIntervalSource.baseInterval,
+      ),
     ];
 
     final atNinetyFive = service.estimate(
