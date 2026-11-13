@@ -261,7 +261,7 @@ and point to the source. SQLite data stays intact through such a crash.
 - **The three-dot menu** must not be removed and **relative dates** («۳ روز پیش») must not be
   added — both are explicit user decisions.
 - **The month/forecast blue** — `ChartColors.monthBlue`/`monthBlueDark` on the month bars and
-  on the forecast chart's history (columns, marks, now anchor, pulse ring) is an explicit user
+  on the forecast chart's history (columns, marks, now anchor, the ring around it) is an explicit user
   decision: they were shown a teal unification and chose the blue instead. Do not "unify" it
   to teal or any other hue; `ChartColors.monthBlueFor(brightness)` is the one owner of the
   light/dark choice.
@@ -293,7 +293,8 @@ measurement probes, and all were fixed later (fixes are committed: #1 in `c4aaa2
    batch was compared against the blue and rejected ("the blue was better"), so `_MonthRow`
    draws `ChartColors.monthBlue` (royal blue on light, `monthBlueDark` on dark, chosen once via
    `ChartColors.monthBlueFor`), and the forecast chart's history — columns, the «امروز» mark,
-   the scrub dot, the now anchor and its pulse ring — draws the same blue; today stays `amber`.
+   the scrub dot, the now anchor and the ring drawn once around it — draws the same blue; today stays
+   `amber`.
    Pinned by `test/period_charts_test.dart` and `test/forecast_fan_chart_test.dart`; see "what
    must not be touched".
 5. **Duration display rounding** — fixed in this batch: `faDurationTotal`/`faDurationTotalPlain`

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
 import 'package:study_review_tracker/services/completion_predictor.dart';
 import 'package:study_review_tracker/widgets/common/stat_sparkline.dart';
@@ -15,7 +16,7 @@ void main() {
     lastReviewed: null,
   );
 
-  Future<void> pumpSheet(
+  Future<void> mountSheet(
     WidgetTester tester, {
     int? currentRound,
     RoundTimeline? roundTimeline,
@@ -45,9 +46,68 @@ void main() {
         ),
       ),
     );
+  }
+
+  Future<void> pumpSheet(
+    WidgetTester tester, {
+    int? currentRound,
+    RoundTimeline? roundTimeline,
+    Map<int, RoundTimeline> roundTimelines = const {},
+    int targetRounds = 0,
+    DateTime? now,
+  }) async {
+    await mountSheet(
+      tester,
+      currentRound: currentRound,
+      roundTimeline: roundTimeline,
+      roundTimelines: roundTimelines,
+      targetRounds: targetRounds,
+      now: now,
+    );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
   }
+
+  /// Every string the sheet currently paints, in tree order.
+  List<String> shownTexts(WidgetTester tester) => tester
+      .widgetList<Text>(find.byType(Text))
+      .map((text) => text.data)
+      .whereType<String>()
+      .toList();
+
+  testWidgets('a number arrives whole inside 300ms', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: CountUpText(value: 4200, style: TextStyle()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    // The dashboard's numbers share the app's 300ms vocabulary: past the
+    // budget the tile shows the final value, not a number still climbing
+    // under the reader.
+    expect(find.text(faNum(4200)), findsOneWidget);
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('the sheet route lands inside 300ms and its facts hold still', (
+    tester,
+  ) async {
+    await mountSheet(tester);
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final route =
+        ModalRoute.of(tester.element(find.byType(LessonDetailSheet)))!;
+    expect(route.animation!.isCompleted, isTrue);
+    final atBudget = shownTexts(tester);
+    await tester.pumpAndSettle();
+    expect(shownTexts(tester), atBudget);
+    expect(tester.takeException(), isNull);
+  });
 
   group('StatSparkline', () {
     test('one outlier does not flatten the rest', () {

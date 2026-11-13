@@ -19,7 +19,7 @@ class CountUpText extends StatefulWidget {
     required this.value,
     required this.style,
     this.format = faNum,
-    this.duration = const Duration(milliseconds: 700),
+    this.duration = const Duration(milliseconds: 260),
   });
 
   /// The final number, unrounded - the formatter decides how to show it.
