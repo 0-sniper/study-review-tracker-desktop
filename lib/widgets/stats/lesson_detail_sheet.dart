@@ -152,8 +152,18 @@ class LessonDetailSheet extends StatelessWidget {
     int targetRounds = 0,
     DateTime? now,
   }) {
+    // The app's own 300ms vocabulary, stated here instead of inherited: the
+    // route keeps the framework's slide, it just stops before the budget.
+    final controller = BottomSheet.createAnimationController(
+      Navigator.of(context),
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 240),
+        reverseDuration: Duration(milliseconds: 200),
+      ),
+    );
     return showModalBottomSheet<void>(
       context: context,
+      transitionAnimationController: controller,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (context) => LessonDetailSheet(
@@ -166,7 +176,7 @@ class LessonDetailSheet extends StatelessWidget {
         targetRounds: targetRounds,
         now: now,
       ),
-    );
+    ).whenComplete(controller.dispose);
   }
 
   @override

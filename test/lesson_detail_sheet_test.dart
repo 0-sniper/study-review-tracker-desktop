@@ -109,6 +109,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  /// The sheet's own budget: how long it keeps asking for frames after the
+  /// tap, measured without a button ripple muddying the count.
+  testWidgets('the sheet settles inside 300ms with its real content', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => LessonDetailSheet.show(
+                  context,
+                  lesson: lesson,
+                  dailyMinutes: const [0, 30, 60, 0, 90, 45, 0],
+                  peakHour: 9,
+                ),
+              );
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    var settleMs = -1;
+    for (var t = 16; t <= 1000; t += 16) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (!tester.binding.hasScheduledFrame &&
+          tester.binding.transientCallbackCount == 0) {
+        settleMs = t;
+        break;
+      }
+    }
+    expect(settleMs, lessThanOrEqualTo(300));
+    final route =
+        ModalRoute.of(tester.element(find.byType(LessonDetailSheet)))!;
+    expect(route.animation!.isCompleted, isTrue);
+    expect(route.transitionDuration, const Duration(milliseconds: 240));
+    final atBudget = shownTexts(tester);
+    // Nothing in the reveal keeps moving: the facts stay exactly as they
+    // landed, one frame later.
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 0);
+    expect(shownTexts(tester), atBudget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('StatSparkline', () {
     test('one outlier does not flatten the rest', () {
       // 74 ordinary days plus one monster day: the scale sits at the 95th
