@@ -393,6 +393,37 @@ wired through `AppViewModel.targetRetention` and `HomeScreen`.
   the committed value; `entry_points_compile_test.dart` imports the new
   service.
 
+### 4.10 One difficulty reading, one clamp, one sentence ✅ (2026-11-14)
+**Files:** `lib/core/formatting/fa_format.dart`,
+`lib/widgets/stats/lesson_detail_sheet.dart`,
+`test/difficulty_display_test.dart`.
+
+- 4.7/4.8 gave the card and the sheet one sentence, but the sentence printed
+  the value it was handed: nothing clamped it to the 1-10 scale and nothing
+  guarded a non-finite value. Measured before: `faDifficultyNote(0.4)` printed
+  «۰٫۴ از ۱۰», `12.7` printed «۱۲٫۷ از ۱۰», and `double.nan` printed
+  «NaN از ۱۰» - a Latin-bearing, invented measurement on both surfaces.
+- `clampDifficulty` is now the single owner of the range: finite values clamp
+  to 1..10, a non-finite value is not a reading at all (null).
+  `faDifficultyNote` formats from the clamped value, and the no-reading
+  sentence moved to `faNoDifficultyNote` in the same file; the sheet's
+  `noMemoryText` aliases it, so the string is unchanged but no longer a second
+  copy of the wording.
+- After: 0.4 → «۱٫۰ از ۱۰», 12.7 → «۱۰٫۰ از ۱۰», 9.66666 → «۹٫۷ از ۱۰»,
+  NaN/Infinity → the unchanged no-history sentence. Card, sheet and any direct
+  caller go through the same function, so a lesson cannot read one number in
+  the sheet and another on the card.
+- No weight, threshold, ranking, queue order or `AnalyticsService` formula
+  changed: the stored `difficulty` stays raw, only the reading is clamped.
+- Tests: `difficulty_display_test.dart` (new, 10 tests) pins clipped/whole
+  values with independent worked examples, out-of-range and multi-decimal
+  inputs, NaN/Infinity, card↔record↔formatter agreement, the sheet at 1.0/1.5/
+  2.0 text scaling on 320dp, a corrupted stored reading, the no-memory state,
+  and that no Latin digit or «NaN» reaches any of them.
+- **Not seen visually:** widget tests only; no real window at 150%/200% text
+  scaling, so how the clamped sentence sits in the card and sheet on the
+  actual desktop is still unverified.
+
 ### 4.9 No number is cut in a narrow, scaled window ✅ (2026-11-14)
 **Files:** `lib/widgets/stats/lesson_detail_sheet.dart`,
 `test/lesson_detail_sheet_test.dart`.
@@ -513,6 +544,7 @@ difference a win below the optimizer's own 2% bar.
 | Feature | Status | Files | Tests |
 |---------|--------|-------|-------|
 | FSRS-6 engine | ✅ Done | `fsrs.dart`, `fsrs_optimizer.dart`, `tool/fsrs_version_backtest.dart` | Pass (`fsrs_test.dart`, optimizer/gate tests) |
+| One clamped difficulty reading | ✅ Done | `fa_format.dart`, `lesson_detail_sheet.dart` | Pass (`difficulty_display_test.dart`) |
 | Sheet metrics in narrow + scaled text | ✅ Done | `lesson_detail_sheet.dart` | Pass (`lesson_detail_sheet_test.dart`) |
 | Lesson difficulty in the detail sheet | ✅ Done | `analytics_service.dart`, `lesson_detail_sheet.dart`, `statistics_tab.dart`, `fa_format.dart` | Pass (`struggling_lessons_test.dart`, `lesson_detail_sheet_test.dart`) |
 | Struggling lessons (lapses) | ✅ Done | `analytics_service.dart`, `ai_pattern_panels.dart` | Pass (`struggling_lessons_test.dart`) |

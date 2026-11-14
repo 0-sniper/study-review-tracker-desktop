@@ -100,8 +100,7 @@ class _CountUpTextState extends State<CountUpText>
 /// What the sheet says when the FSRS replay never reached this lesson: no
 /// graded review yet, so there is no difficulty to print - and a 0.0 or a
 /// blank would both read as a measurement.
-const String noMemoryText =
-    'برای سختی این درس هنوز مرورِ ارزیابی‌شده‌ای ثبت نشده.';
+const String noMemoryText = faNoDifficultyNote;
 
 class LessonDetailSheet extends StatelessWidget {
   const LessonDetailSheet({
