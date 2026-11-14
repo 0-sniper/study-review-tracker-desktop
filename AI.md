@@ -393,6 +393,46 @@ wired through `AppViewModel.targetRetention` and `HomeScreen`.
   the committed value; `entry_points_compile_test.dart` imports the new
   service.
 
+### 4.11 find-skills pass: the note through the real entry point ✅ (2026-11-14)
+**Files:** `test/difficulty_display_test.dart` (no production file changed).
+
+- Skills considered (searched with `npx skills find`):
+  `flutter/agent-plugins@flutter-accessibility-audit` (1.5K installs) - the
+  best conceptual fit for this repo, where the accessibility tree is the only
+  automated visual surface, but the skill is listed by the index and **absent
+  from flutter/agent-plugins itself** (`No matching skills found for:
+  flutter-accessibility-audit`, 25 skills in the repo), so it cannot be
+  installed. `iml1s/flutter-claude-skills@flutter-windows-ui-testing` (9
+  installs, unknown author) is the only Windows-UI skill and is rejected on
+  trust. `flutter/agent-plugins@flutter-add-integration-test` would fit the
+  desktop gap but its tests cannot run here: this machine has no Visual Studio
+  C++ toolchain, so no red-to-green proof is possible. Chosen:
+  `flutter/agent-plugins@flutter-add-widget-test` (official Flutter source),
+  installed to `.agents/skills/` and followed as-is (pumpWidget → settle →
+  assert → re-run until green).
+- What it found: the previous tests pumped `LessonDetailSheet` directly, never
+  `LessonDetailSheet.show()` - the entry point the app actually uses - and
+  never asked the accessibility tree for the sentence. Probes before writing
+  the tests (sheet alone, card alone, and the heavy sheet with a round
+  timeline, at 240/320dp × 1.5/2.0/3.0) were all clean, so this pass found no
+  product defect to fix; the tests are the improvement.
+- Red actually observed, quoted:
+  `A SemanticsHandle was active at the end of the test. All SemanticsHandle
+  instances must be disposed by calling dispose() on the SemanticsHandle.` -
+  three of the four new tests failed on it because `ensureSemantics()` was
+  released in a tear-down, which Flutter checks after the test body. Fixed by
+  disposing inline; the suite went from `+9 -3` to `+14`.
+- Tests now pin: the sheet opened through `show()` at 1.0/1.5/2.0 text scaling
+  on 320dp shows the note once with no exception; the same sentence is one
+  semantics node whose label equals it; and with the struggling card behind
+  the modal, the page and the sheet print the same string twice.
+- Test count: 820 → 824. No row, field, ordering, weight, threshold, formula
+  or `AnalyticsService` code changed in this pass.
+- **Not seen visually:** still widget-test only. Nothing here proves how the
+  modal, the card and the note look on the real Windows build at 150%/200%
+  system text scaling; that needs the CI build or `cua-driver` on the
+  installed app.
+
 ### 4.10 One difficulty reading, one clamp, one sentence ✅ (2026-11-14)
 **Files:** `lib/core/formatting/fa_format.dart`,
 `lib/widgets/stats/lesson_detail_sheet.dart`,
@@ -544,6 +584,7 @@ difference a win below the optimizer's own 2% bar.
 | Feature | Status | Files | Tests |
 |---------|--------|-------|-------|
 | FSRS-6 engine | ✅ Done | `fsrs.dart`, `fsrs_optimizer.dart`, `tool/fsrs_version_backtest.dart` | Pass (`fsrs_test.dart`, optimizer/gate tests) |
+| Difficulty note through `show()` at scaled text | ✅ Done | `difficulty_display_test.dart` | Pass (`through the real entry point`) |
 | One clamped difficulty reading | ✅ Done | `fa_format.dart`, `lesson_detail_sheet.dart` | Pass (`difficulty_display_test.dart`) |
 | Sheet metrics in narrow + scaled text | ✅ Done | `lesson_detail_sheet.dart` | Pass (`lesson_detail_sheet_test.dart`) |
 | Lesson difficulty in the detail sheet | ✅ Done | `analytics_service.dart`, `lesson_detail_sheet.dart`, `statistics_tab.dart`, `fa_format.dart` | Pass (`struggling_lessons_test.dart`, `lesson_detail_sheet_test.dart`) |

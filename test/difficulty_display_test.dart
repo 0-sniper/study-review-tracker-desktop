@@ -141,6 +141,117 @@ void main() {
     expect(texts.where((text) => text.contains('سختی مدل')), isEmpty);
   });
 
+  // The tests above pump the sheet directly. These go through the entry point
+  // the app actually calls - LessonDetailSheet.show() - because that is where
+  // the modal route, the drag handle and the page behind it all meet.
+  group('through the real entry point', () {
+    Future<void> openSheet(
+      WidgetTester tester, {
+      required double scale,
+      LessonMemory? memory = const LessonMemory(lapses: 3, difficulty: 9.6),
+    }) async {
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => LessonDetailSheet.show(
+                  context,
+                  lesson: const LessonRangeStats(
+                    lessonId: 3,
+                    name: 'زیست‌شناسی',
+                    totalSeconds: 7200,
+                    reviewCount: 6,
+                    lastReviewed: null,
+                  ),
+                  dailyMinutes: const [10.0, 0.0],
+                  peakHour: 9,
+                  memory: memory,
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    for (final scale in [1.0, 1.5, 2.0]) {
+      testWidgets('the opened sheet shows the note at ${scale}x text', (
+        tester,
+      ) async {
+        await openSheet(tester, scale: scale);
+
+        expect(tester.takeException(), isNull);
+        expect(find.text(memory.difficultyNote), findsOneWidget);
+        // The accessibility tree is this project's automated visual surface:
+        // the sentence has to be one readable node, not a split row.
+        final handle = tester.ensureSemantics();
+        final node = tester.getSemantics(find.text(memory.difficultyNote));
+        expect(node.label, memory.difficultyNote);
+        // Disposed inline: the framework checks handles before tear-downs.
+        handle.dispose();
+      });
+    }
+
+    testWidgets('the card behind the sheet and the sheet print one sentence', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => SingleChildScrollView(
+                child: Column(
+                  children: [
+                    ElevatedButton(
+                      onPressed: () => LessonDetailSheet.show(
+                        context,
+                        lesson: const LessonRangeStats(
+                          lessonId: 3,
+                          name: 'زیست‌شناسی',
+                          totalSeconds: 7200,
+                          reviewCount: 6,
+                          lastReviewed: null,
+                        ),
+                        dailyMinutes: const [10.0, 0.0],
+                        peakHour: 9,
+                        memory: memory,
+                      ),
+                      child: const Text('open'),
+                    ),
+                    StrugglingLessonsPanel(
+                      lessons: [strugglingWith(9.6)],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      // Two surfaces, one string: the page's card and the modal sheet.
+      expect(find.text(memory.difficultyNote), findsNWidgets(2));
+    });
+  });
+
   testWidgets('the card prints the same clamped sentence as the formatter', (
     tester,
   ) async {
