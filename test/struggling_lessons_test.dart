@@ -3,10 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
+import 'package:study_review_tracker/models/range_stats.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
 import 'package:study_review_tracker/widgets/stats/ai_pattern_panels.dart';
+import 'package:study_review_tracker/widgets/stats/lesson_detail_sheet.dart';
 
 /// `FSRSState.lapses` was counted on every replay and read by nothing. These
 /// tests pin the one surface that reads it: which lesson it names, the bar it
@@ -106,6 +108,31 @@ void main() {
     expect(entry.suggestion, contains('کوتاه'));
   });
 
+  test('the card and the sheet read one memory, not two', () {
+    final insights = insightsFor(history(qualities: const [0, 1, 0]));
+
+    final card = insights.strugglingLessons.single;
+    final memory = insights.lessonMemory[card.lessonId];
+    expect(memory, isNotNull);
+    // Same replay, so the two surfaces cannot describe different states.
+    expect(memory!.lapses, card.lapses);
+    expect(memory.difficulty, card.difficulty);
+    expect(memory.difficultyNote, card.difficultyNote);
+  });
+
+  test('a lesson with history but no lapses still has a difficulty', () {
+    final insights = insightsFor(history(qualities: const [3, 3, 3]));
+
+    expect(insights.strugglingLessons, isEmpty);
+    expect(insights.lessonMemory[1]?.difficulty, greaterThan(1.0));
+  });
+
+  test('a lesson the replay never reached has no memory at all', () {
+    final insights = insightsFor(history(qualities: const [3]));
+
+    expect(insights.lessonMemory[1], isNull);
+  });
+
   test("a named lesson also carries the model's own difficulty", () {
     final insights = insightsFor(history(qualities: const [0, 1, 0]));
 
@@ -137,6 +164,55 @@ void main() {
       insights.strugglingLessons.where((entry) => entry.lessonId == 1),
       isEmpty,
     );
+  });
+
+  testWidgets('the card and the sheet print one number for one lesson', (
+    tester,
+  ) async {
+    final insights = insightsFor(history(qualities: const [0, 1, 0]));
+    final struggling = insights.strugglingLessons.single;
+    final memory = insights.lessonMemory[struggling.lessonId]!;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Column(
+                children: [
+                  StrugglingLessonsPanel(
+                    lessons: insights.strugglingLessons,
+                  ),
+                  LessonDetailSheet(
+                    lesson: LessonRangeStats(
+                      lessonId: struggling.lessonId,
+                      name: struggling.lessonName,
+                      totalSeconds: 3600,
+                      reviewCount: 2,
+                      lastReviewed: null,
+                    ),
+                    dailyMinutes: const [10.0, 0.0],
+                    peakHour: null,
+                    memory: memory,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // One sentence, printed twice: the card filters the map, the sheet looks its
+    // own lesson up in it, so neither can invent a second difficulty.
+    final printed = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((text) => text.data)
+        .where((text) => text == memory.difficultyNote)
+        .length;
+    expect(printed, 2);
   });
 
   testWidgets(

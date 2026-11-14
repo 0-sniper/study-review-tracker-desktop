@@ -126,6 +126,25 @@ class LessonRecommendation {
   final RecommendationReason reason;
 }
 
+/// One lesson's memory as the FSRS replay sees it: the forget count and the
+/// model's own 1-10 difficulty, produced together.
+///
+/// The statistics page reads this map twice - the struggling card filters
+/// it, the lesson sheet looks one lesson up - so both surfaces answer from one replay
+/// and cannot describe two different states of the same memory.
+class LessonMemory {
+  const LessonMemory({required this.lapses, required this.difficulty});
+
+  /// Forgotten graded reviews, the number the card names.
+  final int lapses;
+
+  /// FSRS difficulty, 1 (easy) to 10 (hard).
+  final double difficulty;
+
+  /// The line both surfaces print, Persian digits only.
+  String get difficultyNote => faDifficultyNote(difficulty);
+}
+
 /// A lesson the memory model keeps losing: at least two forgotten reviews in
 /// its replay, and a retrievability today below the moderate-risk line.
 ///
@@ -169,8 +188,7 @@ class StrugglingLesson {
   final String suggestion;
 
   /// The difficulty as a line the card can print, Persian digits only.
-  String get difficultyNote =>
-      'سختی مدل برای این درس: ${faNum(difficulty, fractionDigits: 1)} از ۱۰';
+  String get difficultyNote => faDifficultyNote(difficulty);
 }
 
 /// Comprehensive learning analytics derived from study data.
@@ -192,6 +210,7 @@ class AnalyticsInsights {
     this.studyAnomalies = const [],
     this.studyArchetype,
     this.strugglingLessons = const [],
+    this.lessonMemory = const <int, LessonMemory>{},
   });
 
   final double learningVelocity;
@@ -251,6 +270,12 @@ class AnalyticsInsights {
   /// worst first. Empty when no lesson clears the bar - the panel hides
   /// rather than showing an empty frame.
   final List<StrugglingLesson> strugglingLessons;
+
+  /// Every lesson the FSRS replay reached, by id - the same replay that
+  /// produced [strugglingLessons], so the card and the lesson sheet read one
+  /// number. A lesson absent here has no FSRS-bearing history at all, and
+  /// the sheet says so instead of printing a default.
+  final Map<int, LessonMemory> lessonMemory;
 }
 
 /// Per-lesson study summary the recommendation engine needs: how many times
@@ -348,15 +373,18 @@ class AnalyticsService {
 
     // AI: the lessons the memory model keeps losing. Every FSRS replay
     // already counts `lapses`; this is the pass that finally reads it.
+    // One replay feeds two surfaces: the struggling card filters this map,
+    // the lesson sheet looks its own lesson up in it.
+    final lessonMemory = _memoryByLesson(
+      ratedByLesson: ratedByLesson,
+      fsrs: fsrs,
+      fsrsByLesson: fsrsByLesson,
+    );
     final strugglingLessons = _buildStrugglingLessons(
       lessonNameById: lessonNameById,
       summaryByLesson: summaryByLesson,
       retentionByLesson: retentionByLesson,
-      memoryByLesson: _memoryByLesson(
-        ratedByLesson: ratedByLesson,
-        fsrs: fsrs,
-        fsrsByLesson: fsrsByLesson,
-      ),
+      memoryByLesson: lessonMemory,
       referenceTime: referenceTime,
     );
 
@@ -480,6 +508,7 @@ class AnalyticsService {
       studyAnomalies: studyAnomalies,
       studyArchetype: studyArchetype,
       strugglingLessons: strugglingLessons,
+      lessonMemory: lessonMemory,
     );
   }
 
@@ -696,12 +725,12 @@ class AnalyticsService {
   /// replay the retention estimates run. Only lessons with enough graded
   /// history to reach FSRS have either at all - the heuristic fallback
   /// keeps no memory state.
-  Map<int, ({int lapses, double difficulty})> _memoryByLesson({
+  Map<int, LessonMemory> _memoryByLesson({
     required Map<int, List<ReviewSession>> ratedByLesson,
     FSRS? fsrs,
     Map<int, FSRS>? fsrsByLesson,
   }) {
-    final result = <int, ({int lapses, double difficulty})>{};
+    final result = <int, LessonMemory>{};
     for (final entry in ratedByLesson.entries) {
       if (entry.value.length < _AnalyticsConstants.minRatedSessionsForFsrs) {
         continue;
@@ -709,8 +738,8 @@ class AnalyticsService {
       final model = fsrsByLesson?[entry.key] ?? fsrs;
       if (model == null) continue;
       final state = _replayFsrs(model, entry.value)?.state;
-      if (state == null || state.lapses <= 0) continue;
-      result[entry.key] = (
+      if (state == null) continue;
+      result[entry.key] = LessonMemory(
         lapses: state.lapses,
         difficulty: state.difficulty,
       );
@@ -726,7 +755,7 @@ class AnalyticsService {
     required Map<int, String> lessonNameById,
     required Map<int, _LessonReviewSummary> summaryByLesson,
     required Map<int, double> retentionByLesson,
-    required Map<int, ({int lapses, double difficulty})> memoryByLesson,
+    required Map<int, LessonMemory> memoryByLesson,
     required DateTime referenceTime,
   }) {
     final found = <StrugglingLesson>[];

@@ -71,6 +71,12 @@ String faNum(num value, {int fractionDigits = 0}) {
   return toPersianDigits('${negative ? '-' : ''}$buffer');
 }
 
+/// `سختی مدل برای این درس: ۹٫۶ از ۱۰` - the model's own 1-10 judgement, in
+/// the one place its wording lives so the card and the lesson sheet cannot
+/// drift apart.
+String faDifficultyNote(double difficulty) =>
+    'سختی مدل برای این درس: ${faNum(difficulty, fractionDigits: 1)} از ۱۰';
+
 /// `۴۸۰٪`. The percent sign is the Arabic one so it sits correctly in RTL.
 String faPercent(num value) => '${faNum(value)}٪';
 

@@ -393,6 +393,39 @@ wired through `AppViewModel.targetRetention` and `HomeScreen`.
   the committed value; `entry_points_compile_test.dart` imports the new
   service.
 
+### 4.8 The same difficulty in the lesson sheet ✅ (2026-11-14)
+**Files:** `lib/services/analytics_service.dart`,
+`lib/core/formatting/fa_format.dart`, `lib/widgets/stats/lesson_detail_sheet.dart`,
+`lib/widgets/stats/statistics_tab.dart`.
+
+- 4.7 put the model's difficulty on screen only behind the struggling bar: a
+  lesson had to collect two lapses *and* drop under the moderate-retention
+  line before its number was printed. The lesson sheet - the one place a
+  learner opens a specific lesson - said nothing about it.
+- One replay, two consumers. `_memoryByLesson` now returns `LessonMemory`
+  per lesson and the map is published as `AnalyticsInsights.lessonMemory`;
+  `_buildStrugglingLessons` filters that same map and
+  `StatisticsTab._openDetail` looks the opened lesson up in it. No second
+  replay, so the card and the sheet cannot describe different memory states.
+- The map no longer drops lessons whose lapse count is zero (the card's own
+  `lapses >= 2` filter does that), which is what lets a well-studied lesson
+  get a difficulty in the sheet instead of a false "no data".
+- No-history state: a lesson the replay never reached (fewer graded reviews
+  than FSRS needs) gets `noMemoryText` - «برای سختی این درس هنوز مرورِ
+  ارزیابی‌شده‌ای ثبت نشده.» - never 0.0 or a silent blank.
+- The sentence has one owner, `faDifficultyNote` in
+  `core/formatting/fa_format.dart`; both the card and the sheet print it, so
+  the Persian digits, the ۱–۱۰ range and the «٫» separator cannot drift.
+- No weight, threshold, ranking or queue order changes: difficulty is read
+  from the state the existing replay already produced.
+- Tests: `struggling_lessons_test.dart` pins the map↔card agreement, the
+  zero-lapse case, the absent case, and prints both surfaces for one lesson
+  to prove they show one string; `lesson_detail_sheet_test.dart` pins the
+  printed line, the no-history copy, and no Latin digit in either.
+- **Not seen visually:** the sheet was exercised in widget tests only; no
+  run against the real window, so the new `_Fact` row's spacing beside the
+  existing facts at 150%/200% text scaling is unverified.
+
 ### 4.7 The model's difficulty, not only its lapse count ✅ (2026-11-14)
 **Files:** `lib/services/analytics_service.dart`,
 `lib/widgets/stats/ai_pattern_panels.dart`.
@@ -455,6 +488,7 @@ difference a win below the optimizer's own 2% bar.
 | Feature | Status | Files | Tests |
 |---------|--------|-------|-------|
 | FSRS-6 engine | ✅ Done | `fsrs.dart`, `fsrs_optimizer.dart`, `tool/fsrs_version_backtest.dart` | Pass (`fsrs_test.dart`, optimizer/gate tests) |
+| Lesson difficulty in the detail sheet | ✅ Done | `analytics_service.dart`, `lesson_detail_sheet.dart`, `statistics_tab.dart`, `fa_format.dart` | Pass (`struggling_lessons_test.dart`, `lesson_detail_sheet_test.dart`) |
 | Struggling lessons (lapses) | ✅ Done | `analytics_service.dart`, `ai_pattern_panels.dart` | Pass (`struggling_lessons_test.dart`) |
 | Per-user FSRS calibration | ✅ Done | `fsrs_optimizer.dart`, `app_view_model.dart` | Pass (`fsrs_optimizer_test.dart`, `fsrs_calibration_wiring_test.dart`) |
 | Burnout Predictor | ✅ Done | `burnout_predictor.dart` | Pass (new logic tested via analytics) |

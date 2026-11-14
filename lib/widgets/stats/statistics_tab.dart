@@ -148,6 +148,9 @@ class _StatisticsTabState extends State<StatisticsTab>
       lesson: lesson,
       dailyMinutes: stats.dailyMinutesFor(lesson.lessonId),
       peakHour: stats.lessonPeakHour[lesson.lessonId],
+      // Same replay as the struggling card: the page's own insights, not a
+      // second pass that could disagree with it.
+      memory: widget.insights?.lessonMemory[lesson.lessonId],
       currentRound: _currentRoundOf(lesson.lessonId),
       roundTimeline: _timelineFor(lesson.lessonId),
       roundTimelines: _timelinesOf(),

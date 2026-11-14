@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../models/range_stats.dart';
+import '../../services/analytics_service.dart';
 import '../../services/completion_predictor.dart';
 import '../../theme/app_theme.dart';
 import '../common/stat_sparkline.dart';
@@ -96,12 +97,19 @@ class _CountUpTextState extends State<CountUpText>
 /// Reached from the radar, the table, or the busiest-lesson tile, so the
 /// question "why is this lesson 40% of my time" has an answer one tap away
 /// instead of a guess.
+/// What the sheet says when the FSRS replay never reached this lesson: no
+/// graded review yet, so there is no difficulty to print - and a 0.0 or a
+/// blank would both read as a measurement.
+const String noMemoryText =
+    'برای سختی این درس هنوز مرورِ ارزیابی‌شده‌ای ثبت نشده.';
+
 class LessonDetailSheet extends StatelessWidget {
   const LessonDetailSheet({
     super.key,
     required this.lesson,
     required this.dailyMinutes,
     required this.peakHour,
+    this.memory,
     this.currentRound,
     this.roundTimeline,
     this.roundTimelines = const <int, RoundTimeline>{},
@@ -141,11 +149,17 @@ class LessonDetailSheet extends StatelessWidget {
   /// Wall-clock reference, injectable so tests can freeze "today".
   final DateTime? now;
 
+  /// The FSRS replay's view of this lesson, from the same pass that builds
+  /// [AnalyticsInsights.lessonMemory]; null means the replay never reached it
+  /// (fewer graded reviews than the model needs), and the sheet says so.
+  final LessonMemory? memory;
+
   static Future<void> show(
     BuildContext context, {
     required LessonRangeStats lesson,
     required List<double> dailyMinutes,
     required int? peakHour,
+    LessonMemory? memory,
     int? currentRound,
     RoundTimeline? roundTimeline,
     Map<int, RoundTimeline> roundTimelines = const <int, RoundTimeline>{},
@@ -170,6 +184,7 @@ class LessonDetailSheet extends StatelessWidget {
         lesson: lesson,
         dailyMinutes: dailyMinutes,
         peakHour: peakHour,
+        memory: memory,
         currentRound: currentRound,
         roundTimeline: roundTimeline,
         roundTimelines: roundTimelines,
@@ -306,6 +321,10 @@ class LessonDetailSheet extends StatelessWidget {
                   icon: Icons.timelapse_outlined,
                   text: 'مجموع ${faNum(totalMinutes.round())} دقیقه در '
                       '${faNum(dailyMinutes.length)} روز',
+                ),
+                _Fact(
+                  icon: Icons.psychology_outlined,
+                  text: memory?.difficultyNote ?? noMemoryText,
                 ),
                 if (currentRound != null) ...[
                   _Fact(

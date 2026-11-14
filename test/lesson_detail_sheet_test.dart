@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
+import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/services/completion_predictor.dart';
 import 'package:study_review_tracker/widgets/common/stat_sparkline.dart';
 import 'package:study_review_tracker/widgets/stats/lesson_detail_sheet.dart';
@@ -23,6 +24,7 @@ void main() {
     Map<int, RoundTimeline> roundTimelines = const {},
     int targetRounds = 0,
     DateTime? now,
+    LessonMemory? memory,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -39,6 +41,7 @@ void main() {
                 roundTimelines: roundTimelines,
                 targetRounds: targetRounds,
                 now: now,
+                memory: memory,
               ),
               child: const Text('open'),
             ),
@@ -55,6 +58,7 @@ void main() {
     Map<int, RoundTimeline> roundTimelines = const {},
     int targetRounds = 0,
     DateTime? now,
+    LessonMemory? memory,
   }) async {
     await mountSheet(
       tester,
@@ -63,6 +67,7 @@ void main() {
       roundTimelines: roundTimelines,
       targetRounds: targetRounds,
       now: now,
+      memory: memory,
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
@@ -74,6 +79,34 @@ void main() {
       .map((text) => text.data)
       .whereType<String>()
       .toList();
+
+  testWidgets('the sheet prints the difficulty the model produced', (
+    tester,
+  ) async {
+    await pumpSheet(
+      tester,
+      memory: const LessonMemory(lapses: 3, difficulty: 9.6),
+    );
+
+    final texts = shownTexts(tester);
+    // The same sentence the struggling card prints, from the one owner.
+    expect(texts, contains(faDifficultyNote(9.6)));
+    expect(
+      texts.where((text) => text.contains('سختی مدل')).length,
+      1,
+    );
+    expect(RegExp('[0-9]').hasMatch(texts.join(' ')), isFalse);
+  });
+
+  testWidgets('a lesson the replay never reached is told so, not zeroed', (
+    tester,
+  ) async {
+    await pumpSheet(tester);
+
+    final texts = shownTexts(tester);
+    expect(texts, contains(noMemoryText));
+    expect(texts.where((text) => text.contains('سختی مدل')), isEmpty);
+  });
 
   testWidgets('a number arrives whole inside 300ms', (tester) async {
     await tester.pumpWidget(
