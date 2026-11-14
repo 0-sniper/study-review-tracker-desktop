@@ -393,6 +393,31 @@ wired through `AppViewModel.targetRetention` and `HomeScreen`.
   the committed value; `entry_points_compile_test.dart` imports the new
   service.
 
+### 4.9 No number is cut in a narrow, scaled window ✅ (2026-11-14)
+**Files:** `lib/widgets/stats/lesson_detail_sheet.dart`,
+`test/lesson_detail_sheet_test.dart`.
+
+- 4.8 added the memory row and left one open question: what happens at
+  Windows text scaling on a narrow window. The answer was not the new row -
+  `_Fact` already wraps inside an `Expanded` - but the three metrics above it:
+  their values were `maxLines: 1` with an ellipsis, and the bidi marks that
+  `faDuration` emits make the paragraph wider than its third of a 320dp sheet.
+  Measured before the fix: «۹د ۲۳ث» was cut even at 100% text scaling, and
+  «۱۰۰س» at 150% and 200%.
+- Fix is presentation only: the value `Text` no longer caps its lines, so a
+  number that does not fit wraps instead of showing an ellipsis. No row was
+  removed, no number rounded or shortened, no field or ordering changed, and
+  `AnalyticsService` is untouched.
+- Tests: a 320dp × text scaling 1.0 / 1.5 / 2.0 matrix renders the sheet with
+  a long-named, long-running lesson and a real `LessonMemory`; it asserts no
+  `RenderFlex` overflow, that the three metric values are whole
+  (`RenderParagraph.didExceedMaxLines == false`), that the difficulty line is
+  present, and that it keeps its ۴.۷/۴.۸ rules at every scale (Persian digits,
+  «٫», ۱–۱۰ wording, no Latin digit).
+- **Not seen visually:** still widget-test only. No run of the real window at
+  150%/200% Windows text scaling, so how the wrapped metric row sits beside
+  the header and the memory row on the actual desktop is unverified.
+
 ### 4.8 The same difficulty in the lesson sheet ✅ (2026-11-14)
 **Files:** `lib/services/analytics_service.dart`,
 `lib/core/formatting/fa_format.dart`, `lib/widgets/stats/lesson_detail_sheet.dart`,
@@ -488,6 +513,7 @@ difference a win below the optimizer's own 2% bar.
 | Feature | Status | Files | Tests |
 |---------|--------|-------|-------|
 | FSRS-6 engine | ✅ Done | `fsrs.dart`, `fsrs_optimizer.dart`, `tool/fsrs_version_backtest.dart` | Pass (`fsrs_test.dart`, optimizer/gate tests) |
+| Sheet metrics in narrow + scaled text | ✅ Done | `lesson_detail_sheet.dart` | Pass (`lesson_detail_sheet_test.dart`) |
 | Lesson difficulty in the detail sheet | ✅ Done | `analytics_service.dart`, `lesson_detail_sheet.dart`, `statistics_tab.dart`, `fa_format.dart` | Pass (`struggling_lessons_test.dart`, `lesson_detail_sheet_test.dart`) |
 | Struggling lessons (lapses) | ✅ Done | `analytics_service.dart`, `ai_pattern_panels.dart` | Pass (`struggling_lessons_test.dart`) |
 | Per-user FSRS calibration | ✅ Done | `fsrs_optimizer.dart`, `app_view_model.dart` | Pass (`fsrs_optimizer_test.dart`, `fsrs_calibration_wiring_test.dart`) |

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
@@ -14,6 +15,16 @@ void main() {
     name: 'زیست‌شناسی',
     totalSeconds: 7200,
     reviewCount: 6,
+    lastReviewed: null,
+  );
+
+  // A long-running lesson with a long name: the values are the ones that
+  // have to survive a narrow window and doubled type without being cut.
+  const heavyLesson = LessonRangeStats(
+    lessonId: 7,
+    name: 'زیست‌شناسی سلولی و مولکولی پیشرفته',
+    totalSeconds: 360000,
+    reviewCount: 640,
     lastReviewed: null,
   );
 
@@ -79,6 +90,64 @@ void main() {
       .map((text) => text.data)
       .whereType<String>()
       .toList();
+
+  for (final scenario in [
+    (scale: 1.0, width: 320.0),
+    (scale: 1.5, width: 320.0),
+    (scale: 2.0, width: 320.0),
+  ]) {
+    testWidgets(
+      'the difficulty row holds at ${(scenario.scale * 100).round()}% text '
+      'scaling on ${scenario.width.round()}dp',
+      (tester) async {
+        tester.view.physicalSize = Size(scenario.width, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = scenario.scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: LessonDetailSheet(
+                lesson: heavyLesson,
+                dailyMinutes: [0, 30, 60, 0, 90, 45, 0],
+                peakHour: 9,
+                memory: LessonMemory(lapses: 3, difficulty: 9.6),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(tester.takeException(), isNull);
+
+        // Every number the row prints has to be the whole number: an
+        // ellipsis here hides a measurement, not decoration.
+        for (final value in [
+          faDuration(heavyLesson.totalSeconds),
+          faNum(heavyLesson.reviewCount),
+          faDuration(heavyLesson.averageSeconds),
+        ]) {
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.text(value).first,
+          );
+          expect(
+            paragraph.didExceedMaxLines,
+            isFalse,
+            reason: '«$value» was cut off',
+          );
+        }
+
+        final note = find.text(faDifficultyNote(9.6));
+        expect(note, findsOneWidget);
+        final printed = tester.widget<Text>(note).data!;
+        // The 4.7/4.8 rules survive the scaler too.
+        expect(printed, contains('٫'));
+        expect(RegExp('[0-9]').hasMatch(printed), isFalse);
+      },
+    );
+  }
 
   testWidgets('the sheet prints the difficulty the model produced', (
     tester,

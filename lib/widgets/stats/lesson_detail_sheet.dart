@@ -402,11 +402,12 @@ class _Metric extends StatelessWidget {
         children: [
           Text(label, style: StatsType.micro(context)),
           const SizedBox(height: 3),
+          // No maxLines here: a value that does not fit wraps to a second
+          // line. An ellipsis would hide the measurement itself, and at
+          // 320dp even «۹د ۲۳ث» is wider than its third of the row.
           Text(
             value,
             style: StatsType.tileNumber(context, accent),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
