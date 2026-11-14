@@ -122,30 +122,31 @@ android/app/google-services.json`, and if it shows up, rotate the key's
 restrictions in the Google Cloud Console and confirm `firestore.rules` above
 is actually deployed - the rules, not the key, are what protects the data.
 
-## Known limitation: window-close warning
+## Window-close guard
 
-The original spec's "warn before closing during an active review" was
-implemented in the Python/WPF-style version via a window close-event
-handler. Flutter's `PopScope` widget, which is the obvious-looking tool for
-this, only intercepts *navigation* pops (the Android back button, in-app
-back gestures) - it does **not** intercept the OS window's X button on
-desktop. Doing this properly needs the `window_manager` package to
-intercept the native close event.
+Closing the main window during a running review asks first (commit
+`0ea7fe2`). Flutter's `PopScope` only intercepts *navigation* pops, not the
+OS window's X button, so the guard sits on the native close event:
+`WindowService` calls `setPreventClose(true)` and `onWindowClose` asks
+`confirmClose` - the shell's `_confirmCloseDuringReview` - which flushes the
+session draft (`saveDraftNow()`) and, only while
+`ActiveReviewViewModel.isRunning`, shows
+`lib/core/platform/window_close_guard.dart` with the lesson name and the
+time already recorded. Cancelling keeps the window open; confirming
+releases prevent-close and closes once. A guard that throws, or no guard at
+all, closes the window rather than trapping the user, and a close that
+fails puts the guard back so the next X still asks.
 
-`window_manager` is now a dependency in active use -
-`lib/core/platform/window_service.dart` uses it for the main window's
-minimum size and remembered geometry, not just the review overlay - so the
-remaining work is wiring `setPreventClose(true)` plus an `onWindowClose`
-listener that checks `ActiveReviewViewModel.isRunning` before allowing the
-close to proceed. Not implemented in this pass; still listed below.
+Pinned by `test/main_window_close_test.dart` (guard answers and the close
+path's window calls) and `test/close_during_review_test.dart` (the dialog's
+copy, its cancel/confirm answers, and its layout at 760x520). What is
+**not** verified: the native round trip itself needs a Windows build, which
+this machine cannot produce - see the front matter.
 
 ## Future enhancements
 
 - **Reminders** - local notifications via `flutter_local_notifications` for
-  daily review reminders.
-- **Window-close confirmation** - now that `window_manager` drives the main
-  window (see above), add `setPreventClose(true)` and an `onWindowClose`
-  handler that warns when a review is in progress.
+  daily review reminders; the package is not a dependency yet.
 - **System tray and menu bar** - no tray icon or native menu bar exists yet;
   `window_manager`'s tray APIs would cover the former, `PlatformMenuBar`
   the latter.
@@ -155,5 +156,12 @@ close to proceed. Not implemented in this pass; still listed below.
 - **Incremental sync** - `prepare()` reads both remote collections in full on
   every preview, so cost grows with history. A `where('updatedAt', '>', last)`
   cursor would bound it.
-- **Field-level merge** - conflicts are resolved by replacing the whole record.
-  Merging per field would avoid discarding an unrelated concurrent edit.
+
+### Recently completed (kept so the list above stays honest)
+
+- **Field-level merge** - done in `173ab09`: `sync_field_merge.dart`
+  attributes each changed field to the side that made it against the last
+  successful sync, so unrelated concurrent edits both survive; a same-field
+  clash still asks, and a remote deletion never merges silently.
+- **Window-close guard** - done in `0ea7fe2` and hardened in this branch;
+  see the section above.

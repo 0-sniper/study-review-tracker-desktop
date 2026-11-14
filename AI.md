@@ -393,6 +393,41 @@ wired through `AppViewModel.targetRetention` and `HomeScreen`.
   the committed value; `entry_points_compile_test.dart` imports the new
   service.
 
+### 4.13 Docs truth, and the close guard's one open hole ✅ (2026-11-14)
+**Files:** `README.md`, `AI.md`, `lib/core/platform/window_service.dart`,
+`test/main_window_close_test.dart`.
+
+- Three documentation claims were false, and one of them was a whole section:
+  README's «Known limitation: window-close warning» said the guard was not
+  implemented, while `WindowService` has called `setPreventClose(true)`,
+  registered `onWindowClose` and asked the shell's guard since `0ea7fe2`;
+  «Field-level merge» sat under Future enhancements although `173ab09`
+  shipped `sync_field_merge.dart`; and AI.md's architecture principle 3 read
+  «weights, thresholds, opt-in/out in settings (planned) ✅», which is a
+  contradiction - thresholds and retention targets are user-controlled, FSRS
+  weights are not. All three are corrected in place, each with its commit, and
+  the two finished items moved to a «Recently completed» block so the future
+  list only names work that is actually missing (reminders, tray/menu bar,
+  feature-first move, incremental sync cursor - each checked against the code).
+- One real gap was hiding behind the stale section: when an approved close
+  failed, `onWindowClose` had already released prevent-close and only logged
+  the error, so the *next* X closed the window without asking. Measured before
+  the fix, with the window calls faked:
+  `Expected: ['prevent:false', 'prevent:true']` /
+  `Actual: ['prevent:false']`. The catch now restores the guard (best effort)
+  and logs if even that fails.
+- Test seams only: `closeWindow` and `setPreventClose` are nullable
+  `@visibleForTesting` hooks defaulting to `windowManager`, so the native path
+  stays three lines and the contract is provable without a desktop build.
+- Tests: three new in `main_window_close_test.dart` - a declined close touches
+  the window zero times, an approved close releases the guard and closes once,
+  and a failed close restores it. The first two describe behaviour that already
+  held (they are guards, not fixes); the third was the red one. Test count
+  827 → 830.
+- **Not seen visually:** the native round trip (real X button -> window_manager
+  event -> dialog -> close) is still unverified, because this machine has no
+  Windows toolchain. Everything here is widget/unit level.
+
 ### 4.12 The reading says whose model produced it ✅ (2026-11-14)
 **Files:** `lib/core/formatting/fa_format.dart`,
 `lib/services/analytics_service.dart`, `test/difficulty_display_test.dart`,
@@ -603,7 +638,10 @@ difference a win below the optimizer's own 2% bar.
 
 1. **Pure Dart first** — no Python, no external services for core features ✅
 2. **Explainable** — every AI output has a `reason` field shown in UI ✅
-3. **User-controlled** — weights, thresholds, opt-in/out in settings (planned) ✅
+3. **User-controlled** — shipped for thresholds and retention targets (the
+   risk line and the retention slider/presets); **FSRS weights are still
+   not user-editable** - the fix is stored per user but never written by
+   the user.
 4. **Offline-first** — all core AI runs locally; cloud optional ✅
 5. **Incremental** — each phase ships independently ✅
 
@@ -614,6 +652,8 @@ difference a win below the optimizer's own 2% bar.
 | Feature | Status | Files | Tests |
 |---------|--------|-------|-------|
 | FSRS-6 engine | ✅ Done | `fsrs.dart`, `fsrs_optimizer.dart`, `tool/fsrs_version_backtest.dart` | Pass (`fsrs_test.dart`, optimizer/gate tests) |
+| Close guard: failed close restores prevent-close | ✅ Done | `window_service.dart` | Pass (`main_window_close_test.dart`) |
+| Docs match the code (window guard, field merge, weights) | ✅ Done | `README.md`, `AI.md` | - |
 | Difficulty provenance (personal vs aggregate) | ✅ Done | `fa_format.dart`, `analytics_service.dart` | Pass (`difficulty_display_test.dart`, `struggling_lessons_test.dart`) |
 | Difficulty note through `show()` at scaled text | ✅ Done | `difficulty_display_test.dart` | Pass (`through the real entry point`) |
 | One clamped difficulty reading | ✅ Done | `fa_format.dart`, `lesson_detail_sheet.dart` | Pass (`difficulty_display_test.dart`) |

@@ -31,6 +31,19 @@ class WindowService with WindowListener {
   static bool get isSupported =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
+  /// The two window_manager calls the close path makes, replaceable so the
+  /// contract in [onWindowClose] is provable without a desktop build.
+  @visibleForTesting
+  Future<void> Function()? closeWindow;
+
+  @visibleForTesting
+  Future<void> Function(bool value)? setPreventClose;
+
+  Future<void> _setPreventClose(bool value) =>
+      (setPreventClose ?? windowManager.setPreventClose)(value);
+
+  Future<void> _closeWindow() => (closeWindow ?? windowManager.close)();
+
   /// Answers "may the window close right now?". The shell assigns this while
   /// it is mounted; null means nothing wants a say and the close goes through.
   Future<bool> Function()? confirmClose;
@@ -55,10 +68,19 @@ class WindowService with WindowListener {
     try {
       // `setPreventClose(true)` is what holds the X button; it has to be
       // released before the close we just approved can go through.
-      await windowManager.setPreventClose(false);
-      await windowManager.close();
+      await _setPreventClose(false);
+      await _closeWindow();
     } catch (e) {
       AppLogger.instance.warning('Window close failed: $e');
+      // The window is still here, so the guard has to be too: releasing it
+      // above is one-way, and a failed close would otherwise leave the next
+      // X unguarded for the rest of the session.
+      try {
+        await _setPreventClose(true);
+      } catch (restoreError) {
+        AppLogger.instance
+            .warning('Could not restore close guard: $restoreError');
+      }
     }
   }
 
