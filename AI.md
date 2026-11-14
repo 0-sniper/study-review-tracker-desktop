@@ -393,6 +393,19 @@ wired through `AppViewModel.targetRetention` and `HomeScreen`.
   the committed value; `entry_points_compile_test.dart` imports the new
   service.
 
+### 4.7 The model's difficulty, not only its lapse count ✅ (2026-11-14)
+**Files:** `lib/services/analytics_service.dart`,
+`lib/widgets/stats/ai_pattern_panels.dart`.
+
+- `FSRSState.difficulty` is recomputed by every replay and was read by
+  nothing. `StrugglingLesson` now carries it and prints it as one Persian
+  line inside the same card («سختی مدل برای این درس: ۹٫۶ از ۱۰»).
+- The value comes from the same `_memoryByLesson` replay that counts
+  lapses, so the card can never describe two different memory states;
+  no weight, threshold, ranking or queue order changes.
+- Tests: `struggling_lessons_test.dart` pins the range, the Persian
+  decimal separator, and that no Latin digit reaches the card.
+
 ### 4.6 Struggling lessons from `lapses` ✅ (2026-11-10)
 **Files:** `lib/services/analytics_service.dart`,
 `lib/widgets/stats/ai_pattern_panels.dart`.

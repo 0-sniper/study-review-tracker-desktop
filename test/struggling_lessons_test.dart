@@ -106,6 +106,18 @@ void main() {
     expect(entry.suggestion, contains('کوتاه'));
   });
 
+  test("a named lesson also carries the model's own difficulty", () {
+    final insights = insightsFor(history(qualities: const [0, 1, 0]));
+
+    final entry = insights.strugglingLessons.single;
+    // The same replay that counts lapses already carries difficulty; until
+    // now only the lapse count reached the screen.
+    expect(entry.difficulty, greaterThan(1.0));
+    expect(entry.difficulty, lessThanOrEqualTo(10.0));
+    expect(entry.difficultyNote, contains('از ۱۰'));
+    expect(RegExp('[0-9]').hasMatch(entry.difficultyNote), isFalse);
+  });
+
   test('one forgotten review is not a pattern', () {
     final insights = insightsFor(
       history(qualities: const [1, 1, 0, 1, 1]),
@@ -148,6 +160,10 @@ void main() {
     await tester.pump();
 
     expect(find.text('درس‌های سخت'), findsOneWidget);
+    expect(
+      find.textContaining(insights.strugglingLessons.single.difficultyNote),
+      findsOneWidget,
+    );
     expect(
       find.textContaining(insights.strugglingLessons.single.message),
       findsOneWidget,

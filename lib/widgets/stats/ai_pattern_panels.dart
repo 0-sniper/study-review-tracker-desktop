@@ -321,6 +321,11 @@ class StrugglingLessonsPanel extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
+                  lesson.difficultyNote,
+                  style: StatsType.micro(context, muted: true),
+                ),
+                const SizedBox(height: 2),
+                Text(
                   lesson.suggestion,
                   style: StatsType.micro(context, muted: true),
                 ),

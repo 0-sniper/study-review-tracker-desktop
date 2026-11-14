@@ -139,6 +139,7 @@ class StrugglingLesson {
     required this.lapses,
     required this.daysSinceLastReview,
     required this.retentionEstimate,
+    required this.difficulty,
     required this.message,
     required this.suggestion,
   });
@@ -156,11 +157,20 @@ class StrugglingLesson {
   final int daysSinceLastReview;
   final double retentionEstimate;
 
+  /// The model's own 1-10 difficulty for the lesson, from the same replay
+  /// that counts its lapses. `lapses` says what happened; this says how
+  /// hard the memory state already is, before anything is forgotten again.
+  final double difficulty;
+
   /// Ready-to-show Persian reason, numbers already formatted.
   final String message;
 
   /// The next step that follows from the reason.
   final String suggestion;
+
+  /// The difficulty as a line the card can print, Persian digits only.
+  String get difficultyNote =>
+      'سختی مدل برای این درس: ${faNum(difficulty, fractionDigits: 1)} از ۱۰';
 }
 
 /// Comprehensive learning analytics derived from study data.
@@ -342,7 +352,7 @@ class AnalyticsService {
       lessonNameById: lessonNameById,
       summaryByLesson: summaryByLesson,
       retentionByLesson: retentionByLesson,
-      lapsesByLesson: _lapsesByLesson(
+      memoryByLesson: _memoryByLesson(
         ratedByLesson: ratedByLesson,
         fsrs: fsrs,
         fsrsByLesson: fsrsByLesson,
@@ -682,23 +692,28 @@ class AnalyticsService {
     return (state: state, lastEnd: last);
   }
 
-  /// Forgotten reviews per lesson, from the same replay the retention
-  /// estimates run. Only lessons with enough graded history to reach FSRS
-  /// have lapses at all - the heuristic fallback keeps no memory state.
-  Map<int, int> _lapsesByLesson({
+  /// Forgotten reviews and the model's difficulty per lesson, from the same
+  /// replay the retention estimates run. Only lessons with enough graded
+  /// history to reach FSRS have either at all - the heuristic fallback
+  /// keeps no memory state.
+  Map<int, ({int lapses, double difficulty})> _memoryByLesson({
     required Map<int, List<ReviewSession>> ratedByLesson,
     FSRS? fsrs,
     Map<int, FSRS>? fsrsByLesson,
   }) {
-    final result = <int, int>{};
+    final result = <int, ({int lapses, double difficulty})>{};
     for (final entry in ratedByLesson.entries) {
       if (entry.value.length < _AnalyticsConstants.minRatedSessionsForFsrs) {
         continue;
       }
       final model = fsrsByLesson?[entry.key] ?? fsrs;
       if (model == null) continue;
-      final lapses = _replayFsrs(model, entry.value)?.state.lapses ?? 0;
-      if (lapses > 0) result[entry.key] = lapses;
+      final state = _replayFsrs(model, entry.value)?.state;
+      if (state == null || state.lapses <= 0) continue;
+      result[entry.key] = (
+        lapses: state.lapses,
+        difficulty: state.difficulty,
+      );
     }
     return result;
   }
@@ -711,16 +726,17 @@ class AnalyticsService {
     required Map<int, String> lessonNameById,
     required Map<int, _LessonReviewSummary> summaryByLesson,
     required Map<int, double> retentionByLesson,
-    required Map<int, int> lapsesByLesson,
+    required Map<int, ({int lapses, double difficulty})> memoryByLesson,
     required DateTime referenceTime,
   }) {
     final found = <StrugglingLesson>[];
-    for (final entry in lapsesByLesson.entries) {
+    for (final entry in memoryByLesson.entries) {
+      final memory = entry.value;
       final name = lessonNameById[entry.key];
       final summary = summaryByLesson[entry.key];
       final retention = retentionByLesson[entry.key];
       if (name == null || summary == null || retention == null) continue;
-      if (entry.value < StrugglingLesson.minLapses) continue;
+      if (memory.lapses < StrugglingLesson.minLapses) continue;
       if (retention >= _AnalyticsConstants.moderateRetentionThreshold) {
         continue;
       }
@@ -730,10 +746,11 @@ class AnalyticsService {
         StrugglingLesson(
           lessonId: entry.key,
           lessonName: name,
-          lapses: entry.value,
+          lapses: memory.lapses,
           daysSinceLastReview: safeDays,
           retentionEstimate: retention,
-          message: '«$name» ${faNum(entry.value)} بار فراموش شده و آخرین '
+          difficulty: memory.difficulty,
+          message: '«$name» ${faNum(memory.lapses)} بار فراموش شده و آخرین '
               'مرور ${safeDays <= 0 ? 'امروز' : '${faNum(safeDays)} روز پیش'} '
               'بوده - هنوز جا نیفتاده.',
           suggestion: 'بازهٔ مرورش را کوتاه‌تر کن یا یادداشتش را به چند نکتهٔ '
