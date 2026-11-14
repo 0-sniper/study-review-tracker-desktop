@@ -88,6 +88,50 @@ void main() {
       .whereType<String>()
       .toList();
 
+  testWidgets('all three tabs can stay alive together', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await pumpHomeShell(
+      tester,
+      appShell(
+        Scaffold(
+          body: HomeScreen(
+            lessonRepository: lessons,
+            reviewRepository: reviews,
+            themeMode: ThemeMode.light,
+            onCycleThemeMode: () {},
+          ),
+        ),
+      ),
+    );
+
+    // Each tab keeps itself alive, so after this loop all three are mounted
+    // at once. Nothing here should be able to claim the shell's shared
+    // PrimaryScrollController twice.
+    for (final digit in [
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit1,
+    ]) {
+      await pressTab(tester, digit);
+      await lastScheduledFrame(tester);
+    }
+
+    // A live scrollbar is the thing that reads the shared controller: scroll
+    // the visible tab while the other two stay mounted behind it.
+    await tester.drag(
+      find.byType(Scrollable).last,
+      const Offset(0, -240),
+      warnIfMissed: false,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a tab switch settles at the framework floor and never past it', (
     tester,
   ) async {
