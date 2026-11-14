@@ -393,6 +393,36 @@ wired through `AppViewModel.targetRetention` and `HomeScreen`.
   the committed value; `entry_points_compile_test.dart` imports the new
   service.
 
+### 4.12 The reading says whose model produced it ✅ (2026-11-14)
+**Files:** `lib/core/formatting/fa_format.dart`,
+`lib/services/analytics_service.dart`, `test/difficulty_display_test.dart`,
+`test/struggling_lessons_test.dart`.
+
+- Per-lesson calibration has been running since 1.0: when a lesson's own graded
+  history clears the optimizer's bar, `fsrsByLesson` gives that lesson its own
+  curve and the difficulty comes from it instead of the aggregate fit. Neither
+  the card nor the sheet said so - the same sentence printed an aggregate
+  reading and a personal one, so a learner could not tell whether the number
+  was tuned to them.
+- `LessonMemory` and `StrugglingLesson` now carry `personalized`, set once in
+  `_memoryByLesson` from `fsrsByLesson.containsKey(id)`; the card copies it
+  from the same record. `faDifficultyNote(value, {personalized})` appends
+  « · مدل شخصی» only when it is true, so the phrasing and the range still have
+  one owner.
+- Before: every reading ended at «از ۱۰». After: a lesson with its own curve
+  reads «سختی مدل برای این درس: ۹٫۶ از ۱۰ · مدل شخصی»; an aggregate reading is
+  byte-for-byte what it was, and the no-history sentence is untouched.
+- No ordering, weight, threshold or `AnalyticsService` formula changed - this
+  only labels where the existing number came from.
+- Tests: three new, all red first (`No named parameter with the name
+  'personalized'`): the formatter and both models agree on the labelled
+  sentence; the service marks a lesson that has its own curve and leaves the
+  aggregate one unlabelled; the card and the memory record still print the same
+  string. Test count 824 → 827.
+- **Not seen visually:** the new suffix is only pinned in widget tests. How
+  « · مدل شخصی» wraps in the card and the sheet at 150%/200% Windows text
+  scaling on the real desktop is unverified.
+
 ### 4.11 find-skills pass: the note through the real entry point ✅ (2026-11-14)
 **Files:** `test/difficulty_display_test.dart` (no production file changed).
 
@@ -584,6 +614,7 @@ difference a win below the optimizer's own 2% bar.
 | Feature | Status | Files | Tests |
 |---------|--------|-------|-------|
 | FSRS-6 engine | ✅ Done | `fsrs.dart`, `fsrs_optimizer.dart`, `tool/fsrs_version_backtest.dart` | Pass (`fsrs_test.dart`, optimizer/gate tests) |
+| Difficulty provenance (personal vs aggregate) | ✅ Done | `fa_format.dart`, `analytics_service.dart` | Pass (`difficulty_display_test.dart`, `struggling_lessons_test.dart`) |
 | Difficulty note through `show()` at scaled text | ✅ Done | `difficulty_display_test.dart` | Pass (`through the real entry point`) |
 | One clamped difficulty reading | ✅ Done | `fa_format.dart`, `lesson_detail_sheet.dart` | Pass (`difficulty_display_test.dart`) |
 | Sheet metrics in narrow + scaled text | ✅ Done | `lesson_detail_sheet.dart` | Pass (`lesson_detail_sheet_test.dart`) |

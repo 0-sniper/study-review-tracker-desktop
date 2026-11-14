@@ -85,10 +85,16 @@ double? clampDifficulty(double value) =>
 /// `سختی مدل برای این درس: ۹٫۶ از ۱۰` - the model's own judgement, in the one
 /// place its range and wording live so the card and the lesson sheet cannot
 /// drift apart.
-String faDifficultyNote(double difficulty) {
+///
+/// [personalized] marks a reading that came from the lesson's own verified
+/// curve instead of the aggregate fit: the number is only trustworthy if the
+/// reader knows which model produced it.
+String faDifficultyNote(double difficulty, {bool personalized = false}) {
   final reading = clampDifficulty(difficulty);
   if (reading == null) return faNoDifficultyNote;
-  return 'سختی مدل برای این درس: ${faNum(reading, fractionDigits: 1)} از ۱۰';
+  final note =
+      'سختی مدل برای این درس: ${faNum(reading, fractionDigits: 1)} از ۱۰';
+  return personalized ? '$note · مدل شخصی' : note;
 }
 
 /// `۴۸۰٪`. The percent sign is the Arabic one so it sits correctly in RTL.

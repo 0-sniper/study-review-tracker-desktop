@@ -81,8 +81,9 @@ void main() {
   }
 
   AnalyticsInsights insightsFor(
-    ({List<SessionDigest> digests, List<ReviewSession> rated}) data,
-  ) =>
+    ({List<SessionDigest> digests, List<ReviewSession> rated}) data, {
+    Map<int, FSRS>? fsrsByLesson,
+  }) =>
       service.calculateInsights(
         sessions: data.digests,
         dailyActivity: const [],
@@ -90,6 +91,7 @@ void main() {
         lessons: [lesson(1, 'شیمی'), lesson(2, 'ریاضی')],
         now: now,
         fsrs: fsrs,
+        fsrsByLesson: fsrsByLesson,
         ratedSessions: data.rated,
       );
 
@@ -106,6 +108,32 @@ void main() {
     expect(entry.message, contains('شیمی'));
     expect(entry.message, contains('بار فراموش'));
     expect(entry.suggestion, contains('کوتاه'));
+  });
+
+  test('a lesson with its own curve carries its provenance', () {
+    final insights = insightsFor(
+      history(qualities: const [0, 1, 0]),
+      fsrsByLesson: {1: const FSRS()},
+    );
+
+    final memory = insights.lessonMemory[1]!;
+    expect(memory.personalized, isTrue);
+    expect(memory.difficultyNote, contains('مدل شخصی'));
+    // The card reads the same record, so it says the same thing.
+    expect(
+      insights.strugglingLessons.single.difficultyNote,
+      memory.difficultyNote,
+    );
+  });
+
+  test('an aggregate fit is not labelled personal', () {
+    final insights = insightsFor(history(qualities: const [0, 1, 0]));
+
+    expect(insights.lessonMemory[1]!.personalized, isFalse);
+    expect(
+      insights.lessonMemory[1]!.difficultyNote,
+      isNot(contains('مدل شخصی')),
+    );
   });
 
   test('the card and the sheet read one memory, not two', () {

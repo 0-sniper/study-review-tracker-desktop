@@ -133,7 +133,11 @@ class LessonRecommendation {
 /// it, the lesson sheet looks one lesson up - so both surfaces answer from one replay
 /// and cannot describe two different states of the same memory.
 class LessonMemory {
-  const LessonMemory({required this.lapses, required this.difficulty});
+  const LessonMemory({
+    required this.lapses,
+    required this.difficulty,
+    this.personalized = false,
+  });
 
   /// Forgotten graded reviews, the number the card names.
   final int lapses;
@@ -141,8 +145,13 @@ class LessonMemory {
   /// FSRS difficulty, 1 (easy) to 10 (hard).
   final double difficulty;
 
+  /// True when this reading came from the lesson's own verified curve rather
+  /// than the aggregate fit, so the sentence can say whose model it is.
+  final bool personalized;
+
   /// The line both surfaces print, Persian digits only.
-  String get difficultyNote => faDifficultyNote(difficulty);
+  String get difficultyNote =>
+      faDifficultyNote(difficulty, personalized: personalized);
 }
 
 /// A lesson the memory model keeps losing: at least two forgotten reviews in
@@ -159,6 +168,7 @@ class StrugglingLesson {
     required this.daysSinceLastReview,
     required this.retentionEstimate,
     required this.difficulty,
+    this.personalized = false,
     required this.message,
     required this.suggestion,
   });
@@ -187,8 +197,12 @@ class StrugglingLesson {
   /// The next step that follows from the reason.
   final String suggestion;
 
+  /// Whether the reading came from this lesson's own curve.
+  final bool personalized;
+
   /// The difficulty as a line the card can print, Persian digits only.
-  String get difficultyNote => faDifficultyNote(difficulty);
+  String get difficultyNote =>
+      faDifficultyNote(difficulty, personalized: personalized);
 }
 
 /// Comprehensive learning analytics derived from study data.
@@ -742,6 +756,7 @@ class AnalyticsService {
       result[entry.key] = LessonMemory(
         lapses: state.lapses,
         difficulty: state.difficulty,
+        personalized: fsrsByLesson?.containsKey(entry.key) ?? false,
       );
     }
     return result;
@@ -779,6 +794,7 @@ class AnalyticsService {
           daysSinceLastReview: safeDays,
           retentionEstimate: retention,
           difficulty: memory.difficulty,
+          personalized: memory.personalized,
           message: '«$name» ${faNum(memory.lapses)} بار فراموش شده و آخرین '
               'مرور ${safeDays <= 0 ? 'امروز' : '${faNum(safeDays)} روز پیش'} '
               'بوده - هنوز جا نیفتاده.',

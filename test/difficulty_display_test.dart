@@ -13,7 +13,11 @@ import 'package:study_review_tracker/widgets/stats/lesson_detail_sheet.dart';
 void main() {
   const memory = LessonMemory(lapses: 3, difficulty: 9.6);
 
-  StrugglingLesson strugglingWith(double difficulty, {int lapses = 3}) =>
+  StrugglingLesson strugglingWith(
+    double difficulty, {
+    int lapses = 3,
+    bool personalized = false,
+  }) =>
       StrugglingLesson(
         lessonId: 3,
         lessonName: 'زیست‌شناسی',
@@ -21,6 +25,7 @@ void main() {
         daysSinceLastReview: 20,
         retentionEstimate: 0.42,
         difficulty: difficulty,
+        personalized: personalized,
         message: '«زیست‌شناسی» ۳ بار فراموش شده',
         suggestion: 'بازه را کوتاه کن',
       );
@@ -89,10 +94,30 @@ void main() {
     expect(hasLatinDigit(faNoDifficultyNote), isFalse);
   });
 
+  test('a reading from the lesson curve says so', () {
+    const personal = LessonMemory(
+      lapses: 3,
+      difficulty: 9.6,
+      personalized: true,
+    );
+    expect(personal.difficultyNote, contains('مدل شخصی'));
+    expect(personal.difficultyNote, contains('۹٫۶'));
+    // The shared sentence is still the shared sentence.
+    expect(
+      faDifficultyNote(9.6, personalized: true),
+      personal.difficultyNote,
+    );
+    expect(memory.difficultyNote, isNot(contains('مدل شخصی')));
+  });
+
   test('the card and the memory record print one sentence', () {
     expect(
       strugglingWith(9.6).difficultyNote,
       memory.difficultyNote,
+    );
+    expect(
+      strugglingWith(9.6, personalized: true).difficultyNote,
+      faDifficultyNote(9.6, personalized: true),
     );
     for (final value in [0.4, 12.7, 9.66666]) {
       expect(
