@@ -39,14 +39,14 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
   int? _hot;
 
   /// The value label's single-line height at the current text scale. The
-  /// label over each bar is labelSmall at 11px/w700, so that is what is
+  /// label over each bar is labelSmall at 12px/w700, so that is what is
   /// measured - the slot's tallest allowed line, not a guess at one.
   static double _valueLineHeight(ThemeData theme, BuildContext context) {
     final painter = TextPainter(
       text: TextSpan(
         text: '۹',
         style: theme.textTheme.labelSmall?.copyWith(
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -83,9 +83,7 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
             Text('نمای روزانهٔ هفته', style: StatsType.chartTitle(context)),
             const SizedBox(height: 2),
             Text(
-              // One separator definition for the whole page ($kMiddleDot) -
-              // this line used to carry the only raw '·' literal.
-              'هر میله یک روز $kMiddleDot شنبه تا جمعه',
+              'هر میله یک روز، شنبه تا جمعه',
               style: StatsType.micro(context),
             ),
             if (delta != null) ...[
@@ -139,7 +137,7 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
                         child: Text(
                           Jalali.weekDayNames[i][0],
                           style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight:
                                 i == values.length - 1 ? FontWeight.w800 : null,
                             color: i == values.length - 1
@@ -224,7 +222,7 @@ class _WeekSlot extends StatelessWidget {
           );
 
     return Tooltip(
-      message: faDotJoin([
+      message: faInlineJoin([
         weekday,
         faMinutes((minutes * 60).round()),
       ]),
@@ -250,7 +248,7 @@ class _WeekSlot extends StatelessWidget {
                   faNum(minutes.round()),
                   maxLines: 1,
                   style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color:
                         isToday ? ChartColors.amber : colors.onSurfaceVariant,

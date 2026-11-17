@@ -111,14 +111,14 @@ void main() {
     () {
       expect(
         faStudySummary(totalSeconds: 786, reviewCount: 2),
-        rtl('${faDurationPlain(786)} $kMiddleDot ${faNum(2)} مرور'),
+        rtl('${faDurationPlain(786)}$kInlineSeparator ${faNum(2)} مرور'),
       );
     },
   );
 
-  group('kMiddleDot and faMinutes', () {
-    test('the shared separator is a middle dot', () {
-      expect(kMiddleDot, '·');
+  group('kInlineSeparator and faMinutes', () {
+    test('the shared separator is a comma, never a decorative dot', () {
+      expect(kInlineSeparator, '،');
     });
 
     test('faMinutes renders whole minutes, never seconds', () {
@@ -195,15 +195,15 @@ void main() {
     });
   });
 
-  group('faDotJoin', () {
+  group('faInlineJoin', () {
     test('joins fragments with the shared dot under one RTL run', () {
-      expect(faDotJoin(['الف', 'ب']), rtl('الف $kMiddleDot ب'));
+      expect(faInlineJoin(['الف', 'ب']), rtl('الف$kInlineSeparator ب'));
     });
 
     test('history subtitle keeps name, date, range, and duration in order', () {
       final start = DateTime(2026, 9, 7, 8, 48);
       final end = DateTime(2026, 9, 7, 9, 39);
-      final subtitle = faDotJoin([
+      final subtitle = faInlineJoin([
         'فیزیک',
         faDate(start),
         faTimeRange(start, end),
@@ -220,7 +220,7 @@ void main() {
     });
 
     test('hud sentence keeps review count before the goal minutes', () {
-      final sentence = faDotJoin([
+      final sentence = faInlineJoin([
         '${faNum(3)} مرور',
         '${faNum(20)} از ${faNum(60)} دقیقه',
       ]);

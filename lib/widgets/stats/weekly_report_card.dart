@@ -39,8 +39,10 @@ class _WeeklyReportCardState extends State<WeeklyReportCard> {
         Semantics(
           label: _expanded ? 'جمع کردن گزارش هفته' : 'باز کردن گزارش هفته',
           button: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _expanded = !_expanded),
+          // InkWell, not GestureDetector: the header is a button, so it must
+          // take keyboard focus and paint the theme's focus indicator.
+          child: InkWell(
             onTap: () => setState(() => _expanded = !_expanded),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),

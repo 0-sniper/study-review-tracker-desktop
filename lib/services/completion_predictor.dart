@@ -36,10 +36,10 @@ class RoundTimeline {
   /// First gap time where the survival probability dropped to 0.5 or below.
   final double? medianDays;
 
-  /// First gap time where S(t) at-or-below 0.5 + z·σ, the interval's low.
+  /// First gap time where S(t) at-or-below 0.5 + z * σ, the interval's low.
   final double? lowDays;
 
-  /// First gap time where S(t) at-or-below 0.5 − z·σ, the interval's high.
+  /// First gap time where S(t) at-or-below 0.5 − z * σ, the interval's high.
   final double? highDays;
 
   @override
@@ -63,7 +63,7 @@ class RoundTimeline {
 /// with fewer than [minStepDeaths] observed completions is not published at
 /// all - a median from one or two samples is not a prediction, it is a
 /// coincidence. The interval uses the plain pointwise Greenwood read-off (S
-/// moved by z·σ); no log transform, deliberately, so the numbers stay
+/// moved by z * σ); no log transform, deliberately, so the numbers stay
 /// explainable - and σ is dropped from a step that lost its whole risk set at
 /// once, where the curve itself ends.
 ///

@@ -67,7 +67,7 @@ class DailyPlanLine extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  rtl('برنامهٔ امروز · ${plan.headline}'),
+                  rtl('برنامهٔ امروز، ${plan.headline}'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelLarge?.copyWith(
@@ -306,7 +306,7 @@ class _PlanItemRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     rtl(
-                      '${item.reason} · ${faNum(item.estimatedMinutes)} دقیقه',
+                      '${item.reason}، ${faNum(item.estimatedMinutes)} دقیقه',
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

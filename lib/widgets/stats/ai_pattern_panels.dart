@@ -140,7 +140,7 @@ class _ArchetypePanel extends StatelessWidget {
                 ),
               ),
               Text(
-                '${archetype.title} · ${faPercent(archetype.confidence * 100)}',
+                '${archetype.title}، ${faPercent(archetype.confidence * 100)}',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -155,7 +155,7 @@ class _ArchetypePanel extends StatelessWidget {
               // the active days inside it. Without this the vote share sits
               // beside a member count that looks like the whole history.
               Text(
-                faDotJoin([
+                faInlineJoin([
                   '${faNum(archetype.windowDays)} روز اخیر',
                   '${faNum(archetype.activeDays)} روز فعال',
                 ]),

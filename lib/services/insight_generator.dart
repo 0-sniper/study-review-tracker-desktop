@@ -163,7 +163,7 @@ class InsightGenerator {
     // comparison it did not measure.
     final delta = weekComparison?.deltaSummary(against: 'هفتهٔ قبل');
     if (delta != null) parts.add(delta);
-    return faDotJoin(parts);
+    return faInlineJoin(parts);
   }
 
   /// The enemy-of-the-week and the action line, chosen by one priority
@@ -267,7 +267,7 @@ class InsightGenerator {
       BurnoutRiskLevel.medium => 'متوسط',
       BurnoutRiskLevel.low => 'کم',
     };
-    return faDotJoin([
+    return faInlineJoin([
       'ریسک فرسودگی $level',
       faPercent(burnout.score * 100),
     ]);

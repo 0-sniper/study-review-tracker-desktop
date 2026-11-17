@@ -484,7 +484,7 @@ class HistoryTabState extends State<HistoryTab> {
                   'مرور',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: colors.primary,
-                    fontSize: 10,
+                    fontSize: 12,
                     height: 1.4,
                     fontWeight: FontWeight.w700,
                   ),
@@ -494,7 +494,7 @@ class HistoryTabState extends State<HistoryTab> {
                   faNum(number),
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: colors.primary.withValues(alpha: 0.75),
-                    fontSize: 9,
+                    fontSize: 12,
                     height: 1.4,
                     fontWeight: FontWeight.w800,
                   ),
@@ -689,7 +689,7 @@ class HistoryTabState extends State<HistoryTab> {
                 ],
               ),
               subtitle: Text(
-                faDotJoin([
+                faInlineJoin([
                   // The title already names the lesson when there is no note.
                   if (hasTitle) session.lessonName ?? '',
                   faDate(start),
@@ -1064,7 +1064,7 @@ class JalaliDateTimeTile extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon),
       title: Text(label),
-      subtitle: Text(faDotJoin([faDate(value), faTime(value)])),
+      subtitle: Text(faInlineJoin([faDate(value), faTime(value)])),
       trailing: const Icon(Icons.edit_calendar_outlined),
       onTap: () => _pick(context),
     );

@@ -978,7 +978,7 @@ class _HomeScreenState extends State<HomeScreen>
                         dateline,
                         style: textTheme.labelSmall?.copyWith(
                           color: colors.onSurfaceVariant,
-                          fontSize: 10.5,
+                          fontSize: 12,
                           height: 1.4,
                         ),
                       ),

@@ -15,11 +15,11 @@ import 'jalali.dart';
 const String _western = '0123456789';
 const String _eastern = '۰۱۲۳۴۵۶۷۸۹';
 
-/// Shared middle-dot separator for inline summaries (`۱۸س ۲۶د · ۹۴ مرور`).
+/// Inline separator for compact Persian summaries (`۱۸س ۲۶د، ۹۴ مرور`).
 ///
-/// One constant instead of a literal `·` in every widget, so the separator
-/// cannot drift into `-`, `|`, or a differently-spaced dot in one place.
-const String kMiddleDot = '·';
+/// A real comma, not a decorative middle dot: the accessibility rules for
+/// this UI forbid dot and bar glyphs that only divide two fragments.
+const String kInlineSeparator = '،';
 
 /// Unicode bidi controls. Mixed Persian/numeric strings inside an RTL
 /// paragraph reorder unpredictably - a clock range rendered as `09:39–08:48`
@@ -94,7 +94,8 @@ String faDifficultyNote(double difficulty, {bool personalized = false}) {
   if (reading == null) return faNoDifficultyNote;
   final note =
       'سختی مدل برای این درس: ${faNum(reading, fractionDigits: 1)} از ۱۰';
-  return personalized ? '$note · مدل شخصی' : note;
+  // Parentheses, not a dot: the provenance is an aside about the number.
+  return personalized ? '$note (مدل شخصی)' : note;
 }
 
 /// `۴۸۰٪`. The percent sign is the Arabic one so it sits correctly in RTL.
@@ -105,7 +106,7 @@ String faPercent(num value) => '${faNum(value)}٪';
 ///
 /// A bare «-۱۰٪» inside an RTL sentence reorders unpredictably and the
 /// hyphen reads as a range dash, so the direction is spelled out instead:
-/// the same sentence can then be joined with `faDotJoin` beside the baseline
+/// the same sentence can then be joined with `faInlineJoin` beside the baseline
 /// it was measured against.
 String faChangePercent(int percent) {
   if (percent == 0) return 'بی‌تغییر';
@@ -261,20 +262,21 @@ String faDurationTotalPlain(Iterable<num> parts) {
       '${seconds > 0 ? ' ${faNum(seconds)}ث' : ''}';
 }
 
-/// `۱۸س ۲۶د · ۹۴ مرور`.
+/// `۱۸س ۲۶د، ۹۴ مرور`.
 String faStudySummary({required num totalSeconds, required int reviewCount}) {
   return rtl(
-    '${faDurationPlain(totalSeconds)} $kMiddleDot ${faNum(reviewCount)} مرور',
+    '${faDurationPlain(totalSeconds)}$kInlineSeparator ${faNum(reviewCount)} مرور',
   );
 }
 
-/// Joins pre-formatted Persian fragments with the shared middle dot and pins
-/// the whole run RTL, so a lesson name beside dates/times cannot reorder.
+/// Joins pre-formatted Persian fragments with the inline comma and pins the
+/// whole run RTL, so a lesson name beside dates/times cannot reorder.
 ///
 /// Each fragment may already carry its own embedding ([faDate], [faTimeRange],
-/// [faDuration] do) - nesting an outer [rtl] run is safe and keeps the dot
+/// [faDuration] do) - nesting an outer [rtl] run is safe and keeps the
 /// separators inside the Persian run instead of leaking into the LTR clock.
-String faDotJoin(List<String> parts) => rtl(parts.join(' $kMiddleDot '));
+String faInlineJoin(List<String> parts) =>
+    rtl(parts.join('$kInlineSeparator '));
 
 /// `۰ دقیقه`, `۶۲ دقیقه`, `۱٬۴۳۳ دقیقه` - whole minutes, never seconds.
 ///

@@ -582,7 +582,7 @@ class _StatisticsTabState extends State<StatisticsTab>
   }) {
     final sections = <Widget>[];
 
-    // --- ۰۵ · the pattern -------------------------------------------------
+    // --- 05 - the pattern -------------------------------------------------
     // The archetype the chosen history falls into, and the days that
     // genuinely broke the reader's own baseline. A missing half hides rather
     // than showing an empty frame.
@@ -606,7 +606,7 @@ class _StatisticsTabState extends State<StatisticsTab>
       );
     }
 
-    // --- ۰۶ · the model's trust --------------------------------------------
+    // --- 06 - the model's trust --------------------------------------------
     // The calibration's own held-out evidence. Null hides it; a rejected fit
     // shows the card's not-enough-data state instead of nothing.
     if (widget.calibration != null) {
@@ -813,7 +813,7 @@ class _Advice extends StatelessWidget {
             Text(
               _zoneNo(2),
               style: const TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1,
                 color: ChartColors.amber,
@@ -1111,7 +1111,7 @@ class _PlateHead extends StatelessWidget {
           Text(
             number,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
               letterSpacing: 1,
               color: ChartColors.amber,

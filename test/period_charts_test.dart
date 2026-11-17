@@ -21,10 +21,10 @@ Widget _card(Widget child, {Brightness brightness = Brightness.light}) =>
 List<Color> _barFill(WidgetTester tester, int day) {
   final row = find.byWidgetPredicate(
     // The message is bidi-wrapped, so match the day clause inside it; the
-    // trailing separator rules out «روز ۱» matching «روز ۱۰».
+    // trailing comma rules out «روز ۱» matching «روز ۱۰».
     (widget) =>
         widget is Tooltip &&
-        (widget.message ?? '').contains('روز ${faNum(day)} ·'),
+        (widget.message ?? '').contains('روز ${faNum(day)}،'),
   );
   expect(row, findsOneWidget, reason: 'day $day row');
   final fill = find.descendant(

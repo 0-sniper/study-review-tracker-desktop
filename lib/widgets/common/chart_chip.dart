@@ -77,8 +77,10 @@ class ChartChip extends StatelessWidget {
                 ],
                 Text(
                   label,
+                  // Weight, not only colour: the selected chip has to read
+                  // as selected on a monochrome printout too.
                   style: theme.textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
                     color: selected ? active : colors.onSurface,
                   ),
                 ),

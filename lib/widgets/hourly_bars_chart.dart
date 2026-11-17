@@ -185,7 +185,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
             Text('ساعات مطالعه در روز', style: StatsType.chartTitle(context)),
             const SizedBox(height: 2),
             Text(
-              'هر میله یک ساعت از شبانه‌روز $kMiddleDot خط چین، میانگین',
+              'هر میله یک ساعت از شبانه‌روز، خط چین، میانگین',
               style: StatsType.micro(context),
             ),
             const SizedBox(height: 12),
@@ -302,7 +302,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                           faNum((gridTop * step).round()),
                                           style: theme.textTheme.labelSmall
                                               ?.copyWith(
-                                            fontSize: 11,
+                                            fontSize: 12,
                                             color: colors.onSurfaceVariant,
                                           ),
                                         ),
@@ -378,7 +378,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                                 style: theme
                                                     .textTheme.labelSmall
                                                     ?.copyWith(
-                                                  fontSize: 11,
+                                                  fontSize: 12,
                                                   fontWeight: FontWeight.w700,
                                                   color: ChartColors.tealBright,
                                                 ),
@@ -553,7 +553,7 @@ class _HourBar extends StatelessWidget {
         return Tooltip(
           message:
               'ساعت ${faNum(_hourOf(context))} تا ${faNum((_hourOf(context) + 1) % 24)}'
-              ' $kMiddleDot ${faNum(value.round())} دقیقه',
+              '، ${faNum(value.round())} دقیقه',
           waitDuration: const Duration(milliseconds: 250),
           child: MouseRegion(
             onEnter: (_) => onEnter(),

@@ -55,11 +55,11 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
     }
     final total = values.fold<double>(0, (sum, value) => sum + value);
     final subtitle = maxValue <= 0
-        ? faDotJoin([
+        ? faInlineJoin([
             '${faNum(values.length)} روز',
             'بدون جلسه',
           ])
-        : faDotJoin([
+        : faInlineJoin([
             '${faNum(values.length)} روز',
             'سقف روز ${faMinutes((maxValue * 60).round())}',
           ]);
@@ -104,7 +104,7 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                 child: Text(
                                   faNum(i + 1),
                                   style: theme.textTheme.labelSmall?.copyWith(
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: i == values.length - 1
                                         ? FontWeight.w800
                                         : null,
@@ -145,7 +145,7 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                       faNum(values[i].round()),
                                       style:
                                           theme.textTheme.labelSmall?.copyWith(
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         fontWeight: FontWeight.w700,
                                         color: i == values.length - 1
                                             ? ChartColors.amber
@@ -162,7 +162,7 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                       isToday: i == values.length - 1,
                                       blue: blue,
                                       dimmed: _hot != null && _hot != i,
-                                      tooltip: faDotJoin([
+                                      tooltip: faInlineJoin([
                                         'روز ${faNum(i + 1)}',
                                         faMinutes(
                                           (values[i] * 60).round(),

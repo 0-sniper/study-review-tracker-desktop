@@ -394,7 +394,7 @@ class _FanPainter extends CustomPainter {
         faNum(rounded),
         at: Offset(FanChartGeometry.padLeft - 7, lineY),
         align: TextAlign.right,
-        size: 11,
+        size: 12,
       );
     }
 
@@ -411,11 +411,11 @@ class _FanPainter extends CustomPainter {
         // the dot and the column visibly agree, so a second «امروز» label
         // half a slot beside it would only ask which one is today.
         isLast
-            ? '${fanDayLabel(dayDates[i])} · امروز'
+            ? '${fanDayLabel(dayDates[i])}، امروز'
             : fanDayLabel(dayDates[i]),
         at: Offset(geo.historyX(i), geo.baseY + 12),
         align: TextAlign.center,
-        size: 11,
+        size: 12,
         weight: isLast ? FontWeight.w800 : FontWeight.w500,
         color: isLast ? historyColor : null,
       );
@@ -435,7 +435,7 @@ class _FanPainter extends CustomPainter {
       '${faNum(horizonDays)} روز بعد',
       at: Offset(geo.endX, geo.baseY + 12),
       align: TextAlign.center,
-      size: 11,
+      size: 12,
     );
 
     // The user's own daily goal, on the same per-day scale as the columns -
@@ -462,7 +462,7 @@ class _FanPainter extends CustomPainter {
         'هدف روزی ${faNum(data.goalPerDay.round())}',
         at: Offset(geo.endX, goalY - 9),
         align: TextAlign.right,
-        size: 11,
+        size: 12,
         color: const Color(0xFFDE8A2E),
         weight: FontWeight.w800,
       );
@@ -646,7 +646,7 @@ class _FanPainter extends CustomPainter {
         faNum(scenario.level.round()),
         at: end + const Offset(9, 0),
         align: TextAlign.left,
-        size: 11,
+        size: 12,
         color: scenario.color.withValues(alpha: dim ? 0.45 : 1),
         weight: FontWeight.w700,
       );
@@ -848,7 +848,7 @@ class _ForecastFanChartState extends State<ForecastFanChart>
             ),
             const SizedBox(height: 2),
             Text(
-              'هر ستون دقیقهٔ همان روز $kMiddleDot خط‌چین‌ها ریتم '
+              'هر ستون دقیقهٔ همان روز، خط‌چین‌ها ریتم '
               '${faNum(widget.horizonDays)} روز آینده',
               style: StatsType.micro(context),
             ),

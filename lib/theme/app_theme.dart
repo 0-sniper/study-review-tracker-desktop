@@ -357,8 +357,9 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
     ),
     dividerTheme: DividerThemeData(color: colorScheme.outlineVariant, space: 1),
     // Keyboard focus must always be visible: the default Material focus ring
-    // is too faint on the flat desktop surfaces used across the app.
-    focusColor: colorScheme.primary.withValues(alpha: 0.14),
+    // is too faint on the flat desktop surfaces used across the app, and the
+    // 0.14 overlay it replaced disappeared over the tinted stat cards.
+    focusColor: colorScheme.primary.withValues(alpha: 0.22),
     hoverColor: colorScheme.primary.withValues(alpha: 0.06),
     splashFactory: InkSparkle.splashFactory,
     // The app's own Jalali picker is a raw Dialog, but Material pickers can
@@ -513,5 +514,16 @@ TextTheme _buildTextTheme(ColorScheme colorScheme) {
     titleLarge: base.titleLarge?.copyWith(fontWeight: FontWeight.w800),
     titleMedium: base.titleMedium?.copyWith(fontWeight: FontWeight.w700),
     titleSmall: base.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+    // The accessibility floors, stated once instead of trusted to the
+    // platform: Material's labelSmall is 11sp and this Flutter version leaves
+    // several roles without an explicit size at all, so the body and label
+    // families are pinned here. Every chip, caption and axis tick inherits
+    // these values instead of each site re-declaring its own.
+    bodyLarge: base.bodyLarge?.copyWith(fontSize: 16),
+    bodyMedium: base.bodyMedium?.copyWith(fontSize: 14),
+    bodySmall: base.bodySmall?.copyWith(fontSize: 12),
+    labelLarge: base.labelLarge?.copyWith(fontSize: 14),
+    labelMedium: base.labelMedium?.copyWith(fontSize: 12),
+    labelSmall: base.labelSmall?.copyWith(fontSize: 12),
   );
 }

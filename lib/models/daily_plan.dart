@@ -79,10 +79,10 @@ class DailyPlan {
 
   String get headline {
     if (items.isNotEmpty) {
-      return '${faNum(items.length)} مرور · ${faNum(totalMinutes)} دقیقه';
+      return '${faNum(items.length)} مرور، ${faNum(totalMinutes)} دقیقه';
     }
     if (fallbackLessonId != null) {
-      return 'یک مرور پیشنهادی · ${faNum(totalMinutes)} دقیقه';
+      return 'یک مرور پیشنهادی، ${faNum(totalMinutes)} دقیقه';
     }
     return 'برنامه‌ای برای امروز نیست';
   }

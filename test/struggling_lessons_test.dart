@@ -107,6 +107,9 @@ void main() {
     expect(entry.retentionEstimate, lessThan(0.6));
     expect(entry.message, contains('شیمی'));
     expect(entry.message, contains('بار فراموش'));
+    // The recency clause prints the Jalali date beside the elapsed days, so
+    // «۳ روز پیش» alone can no longer be the only calendar context.
+    expect(entry.message, contains(RegExp(r'[۰-۹]{4}/[۰-۹]{2}/[۰-۹]{2}')));
     expect(entry.suggestion, contains('کوتاه'));
   });
 

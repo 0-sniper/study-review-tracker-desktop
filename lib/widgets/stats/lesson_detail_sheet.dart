@@ -290,7 +290,7 @@ class LessonDetailSheet extends StatelessWidget {
                 Text('روند زمان', style: StatsType.chartTitle(context)),
                 const SizedBox(height: 2),
                 Text(
-                  faDotJoin([
+                  faInlineJoin([
                     '${faNum(activeDays)} روز فعال',
                     'بهترین روز ${faNum(best.round())} دقیقه',
                   ]),

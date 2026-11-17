@@ -471,10 +471,10 @@ class _BackupPickerDialog extends StatelessWidget {
                         color: theme.colorScheme.primary,
                       ),
                       title: Text(
-                        '${faDate(backup.createdAt)} $kMiddleDot ${faTime(backup.createdAt)}',
+                        '${faDate(backup.createdAt)}، ${faTime(backup.createdAt)}',
                       ),
                       subtitle: Text(
-                        '${faNum(backup.lessonCount)} درس $kMiddleDot '
+                        '${faNum(backup.lessonCount)} درس، '
                         '${faNum(backup.reviewCount)} مرور',
                       ),
                       onTap: () => Navigator.of(context).pop(backup),

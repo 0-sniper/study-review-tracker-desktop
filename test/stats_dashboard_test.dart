@@ -1729,9 +1729,9 @@ void main() {
       await pumpTab(tester, insightData: insightsWith(archetype: archetype));
 
       expect(find.textContaining('الگوی مطالعه'), findsOneWidget);
-      // The whole row reads «عادتی · ۹۰٪» - matching bare 'عادتی' would
+      // The whole row reads «عادتی، ۹۰٪» - matching bare 'عادتی' would
       // also hit the description's «الگوی عادتی: …».
-      expect(find.textContaining('عادتی · ۹۰٪'), findsOneWidget);
+      expect(find.textContaining('عادتی، ۹۰٪'), findsOneWidget);
       expect(find.textContaining('مطالعهٔ تقریباً روزانه'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

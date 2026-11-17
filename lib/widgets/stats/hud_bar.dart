@@ -583,7 +583,7 @@ class _GoalRing extends StatelessWidget {
                 maxScaleFactor: 1.3,
               ),
               style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w800,
                 color: theme.colorScheme.onSurface,
               ),

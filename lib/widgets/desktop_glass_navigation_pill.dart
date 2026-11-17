@@ -120,7 +120,7 @@ class _DesktopNavTabState extends State<_DesktopNavTab> {
                       child: Text(
                         indexLabel,
                         style: theme.textTheme.labelSmall?.copyWith(
-                          fontSize: 10.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: foreground.withValues(alpha: 0.65),
                         ),

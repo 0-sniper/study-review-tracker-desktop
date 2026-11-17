@@ -657,7 +657,7 @@ class _LessonRadarChartState extends State<LessonRadarChart>
       child: ChartTipCard(
         title: spoke.name,
         lines: [
-          '${faDurationPlain(spoke.seconds)} · ${faNum(share, fractionDigits: 1)}٪',
+          '${faDurationPlain(spoke.seconds)}، ${faNum(share, fractionDigits: 1)}٪',
         ],
       ),
     );

@@ -795,8 +795,11 @@ class AnalyticsService {
           retentionEstimate: retention,
           difficulty: memory.difficulty,
           personalized: memory.personalized,
+          // The calendar date rides beside the elapsed days: the sentence is
+          // about when the last review happened, so a reader must be able to
+          // point at a date, not only at a count of days.
           message: '«$name» ${faNum(memory.lapses)} بار فراموش شده و آخرین '
-              'مرور ${safeDays <= 0 ? 'امروز' : '${faNum(safeDays)} روز پیش'} '
+              'مرور ${_lastReviewPhrase(safeDays, summary.lastReviewedAt)} '
               'بوده - هنوز جا نیفتاده.',
           suggestion: 'بازهٔ مرورش را کوتاه‌تر کن یا یادداشتش را به چند نکتهٔ '
               'کوتاه بشکن تا هر مرور کم‌هزینه‌تر شود.',
@@ -886,6 +889,7 @@ class AnalyticsService {
           message: _recommendationMessage(
             lessonName: lessonName,
             daysSince: safeDays,
+            lastReviewedAt: entry.value.lastReviewedAt,
             reviewCount: entry.value.count,
             urgency: urgency,
           ),
@@ -930,6 +934,7 @@ class AnalyticsService {
   String _recommendationMessage({
     required String lessonName,
     required int daysSince,
+    required DateTime lastReviewedAt,
     required int reviewCount,
     required RetentionUrgency urgency,
   }) {
@@ -938,7 +943,7 @@ class AnalyticsService {
     // moderateRetentionThreshold, so _buildRecommendations already filtered
     // it out. The branch stays as a harmless fallback rather than an
     // assumption baked silently into the string below.
-    final dayPhrase = daysSince <= 0 ? 'امروز' : '${faNum(daysSince)} روز پیش';
+    final dayPhrase = _lastReviewPhrase(daysSince, lastReviewedAt);
     if (urgency == RetentionUrgency.critical) {
       return reviewCount <= 2
           ? '«$lessonName» فقط ${faNum(reviewCount)} بار مرور شده و آخرین بار '
@@ -948,6 +953,16 @@ class AnalyticsService {
     }
     return '«$lessonName» مدتیه مرور نشده (آخرین بار $dayPhrase). یه مرور '
         'کوتاه الان کمک می‌کنه پابرجا بمونه.';
+  }
+
+  /// «امروز (۱۴۰۵/۰۸/۲۶)» or «۳ روز پیش (۱۴۰۵/۰۸/۲۳)».
+  ///
+  /// The elapsed days stay because the retention maths is about them, but the
+  /// Jalali date must sit beside the count: a sentence that only says «۳ روز
+  /// پیش» cannot be checked against the calendar or the history page.
+  String _lastReviewPhrase(int days, DateTime lastReviewedAt) {
+    final date = faDatePlain(lastReviewedAt);
+    return days <= 0 ? 'امروز ($date)' : '${faNum(days)} روز پیش ($date)';
   }
 
   /// Finds the most-neglected lesson in the trailing [balanceWindowDays], if

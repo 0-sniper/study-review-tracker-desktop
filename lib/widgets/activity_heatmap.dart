@@ -325,7 +325,7 @@ class _DayCell extends StatelessWidget {
     final details = empty
         ? 'روز بدون داده'
         : '${faDatePlain(day!.date)}\n${faNum(day!.reviewCount)} مرور '
-            '$kMiddleDot ${faDurationPlain(day!.totalSeconds)}';
+            '، ${faDurationPlain(day!.totalSeconds)}';
 
     // Minutes inside the cell, so a light day is still legible as a number
     // rather than only as a tint.
@@ -374,7 +374,7 @@ class _DayCell extends StatelessWidget {
                     child: Text(
                       faNum((day!.totalSeconds / 60).round()),
                       style: theme.textTheme.labelSmall?.copyWith(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: colors.onPrimary,
                       ),
@@ -387,14 +387,13 @@ class _DayCell extends StatelessWidget {
             // The month pill straddles the row boundary: 6px over the gap,
             // 6px over the cell, on a solid surface so it reads over either.
             // It takes no layout space of its own, which is what keeps every
-            // row gap uniform. Deliberate exception to the 11px axis floor:
-            // at 11px the pill would need 16px of height and eat into both
-            // rows; a 9px tag inside a 12px pill is the smallest honest mark.
+            // row gap uniform. The pill grew to hold the tag at the 12sp text
+            // floor rather than the tag shrinking below it.
             Positioned(
-              top: -6,
+              top: -8,
               right: 2,
               child: Container(
-                height: 12,
+                height: 16,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
                   color: colors.surface,
@@ -405,7 +404,7 @@ class _DayCell extends StatelessWidget {
                   child: Text(
                     monthTag!,
                     style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 9,
+                      fontSize: 12,
                       fontWeight: FontWeight.w800,
                       color: colors.onSurfaceVariant,
                     ),

@@ -110,7 +110,7 @@ class PeriodComparison {
     final time = timeDeltaPercent;
     final reviews = reviewDeltaPercent;
     if (time == null && reviews == null) return null;
-    return faDotJoin([
+    return faInlineJoin([
       'نسبت به $against',
       if (time != null) 'زمان ${faChangePercent(time)}',
       if (reviews != null) 'مرور ${faChangePercent(reviews)}',
