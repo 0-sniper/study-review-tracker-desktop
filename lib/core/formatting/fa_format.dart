@@ -189,7 +189,10 @@ String faTime(DateTime dateTime) {
   return ltr(toPersianDigits('$hour:$minute'));
 }
 
-/// `۰۸:۴۸ – ۰۹:۳۹` as one LTR run, so the start always appears first.
+/// `۰۸:۴۸ تا ۰۹:۳۹` as one LTR run, so the start always appears first.
+///
+/// A word rather than a dash: the range is read aloud correctly and the
+/// string no longer needs a punctuation glyph to act as a joiner.
 String faTimeRange(DateTime start, DateTime end) {
   String local(DateTime value) {
     final v = value.toLocal();
@@ -198,7 +201,7 @@ String faTimeRange(DateTime start, DateTime end) {
     );
   }
 
-  return ltr('${local(start)} – ${local(end)}');
+  return ltr('${local(start)} تا ${local(end)}');
 }
 
 /// `۰۱:۲۳:۴۵` for the live timer, LTR-pinned with Latin digits so the

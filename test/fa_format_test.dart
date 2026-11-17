@@ -180,7 +180,7 @@ void main() {
         'faTimeRange keeps the start time first regardless of ambient '
         'text direction - this is the fix for the history table showing '
         'a range as "09:39-08:48" instead of "08:48-09:39"', () {
-      expect(faTimeRange(start, end), ltr('۰۸:۴۸ – ۰۹:۳۹'));
+      expect(faTimeRange(start, end), ltr('۰۸:۴۸ تا ۰۹:۳۹'));
     });
   });
 

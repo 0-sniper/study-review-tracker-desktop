@@ -70,7 +70,7 @@ class AppLogger {
     final buffer = StringBuffer(
       '$timestamp [${level.name.toUpperCase()}] $message',
     );
-    if (error != null) buffer.write(' | $error');
+    if (error != null) buffer.write(': $error');
     if (stackTrace != null) buffer.write('\n$stackTrace');
     buffer.writeln();
     final line = buffer.toString();

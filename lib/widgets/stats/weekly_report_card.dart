@@ -124,7 +124,7 @@ class _WeeklyReportCardState extends State<WeeklyReportCard> {
     );
     return rtl(
       'هفتهٔ ${Jalali.weekDayNames.first} ${faNum(start.day)} '
-      '${start.monthName} – ${Jalali.weekDayNames.last} '
+      '${start.monthName} تا ${Jalali.weekDayNames.last} '
       '${faNum(end.day)} ${end.monthName}',
     );
   }
@@ -168,7 +168,7 @@ class _ReportRow extends StatelessWidget {
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
-                const TextSpan(text: ' — '),
+                const TextSpan(text: '، '),
                 TextSpan(
                   text: line.text,
                   style: theme.textTheme.bodySmall?.copyWith(

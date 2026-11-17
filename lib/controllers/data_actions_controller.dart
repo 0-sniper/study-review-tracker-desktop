@@ -254,7 +254,7 @@ class DataActionsController {
     if (result.skipped > 0) {
       parts.add('${faNum(result.skipped)} ردیف نادیده گرفته $verb');
     }
-    return parts.join(' \u00b7 ');
+    return faInlineJoin(parts);
   }
 
   Future<void> _export({
@@ -303,6 +303,6 @@ class DataActionsController {
         '${faNum(result.rowsSkippedInvalid)} ردیف نامعتبر نادیده گرفته شد',
       );
     }
-    return parts.join(' \u00b7 ');
+    return faInlineJoin(parts);
   }
 }

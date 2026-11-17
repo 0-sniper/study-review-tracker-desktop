@@ -163,7 +163,7 @@ class BurnoutPredictor {
       action = 'پیشنهاد: ${_mediumRiskAction(factors)}';
     } else {
       level = BurnoutRiskLevel.low;
-      action = 'پیشنهاد: همه چیز در مسیر است — ادامهٔ همین حالت';
+      action = 'پیشنهاد: همه چیز در مسیر است؛ ادامهٔ همین حالت';
     }
 
     return BurnoutRisk(

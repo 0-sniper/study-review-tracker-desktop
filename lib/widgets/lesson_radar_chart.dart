@@ -225,7 +225,7 @@ class _RadarPainter extends CustomPainter {
     Offset at,
     double maxWidth, {
     bool bold = false,
-    double size = 11,
+    double size = 12,
     Color? color,
   }) {
     final painter = TextPainter(

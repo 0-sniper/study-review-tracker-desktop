@@ -858,7 +858,7 @@ class _HomeScreenState extends State<HomeScreen>
       IconButton(
         onPressed: widget.onCycleThemeMode,
         icon: Icon(_themeModeIcon(), size: 20),
-        tooltip: 'پوستهٔ ${_themeModeLabel()} — برای تغییر کلیک کنید',
+        tooltip: 'پوستهٔ ${_themeModeLabel()}؛ برای تغییر کلیک کنید',
         style: subtleButtonStyle,
       ),
       const SizedBox(width: 6),
@@ -902,6 +902,43 @@ class _HomeScreenState extends State<HomeScreen>
     ];
   }
 
+  /// The masthead's height at the current text scale.
+  ///
+  /// It used to be a fixed 64. At 200% the wordmark and its dateline need 68
+  /// between them, so the fixed box clipped the second line - the golden run
+  /// caught it as a 4px RenderFlex overflow. Measured, not guessed, like
+  /// every other box on this screen that has to hold scaled text.
+  double _headerHeight({
+    required bool compact,
+    required TextTheme textTheme,
+  }) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double lineHeight(TextStyle? style, String sample) {
+      final painter = TextPainter(
+        text: TextSpan(text: sample, style: style),
+        textDirection: TextDirection.rtl,
+        textScaler: scaler,
+      )..layout();
+      return painter.height;
+    }
+
+    final title = lineHeight(
+      textTheme.titleSmall?.copyWith(height: 1.2, fontWeight: FontWeight.w800),
+      'ردیاب مرور مطالعه',
+    );
+    final dateline = compact
+        ? 0.0
+        : lineHeight(
+            textTheme.labelSmall?.copyWith(height: 1.4, fontSize: 12),
+            'سه‌شنبه ۲۶ آبان ۱۴۰۵',
+          );
+    final measured = title + dateline + _headerBreathingRoom;
+    return measured < _headerMinHeight ? _headerMinHeight : measured;
+  }
+
+  static const double _headerMinHeight = 64;
+  static const double _headerBreathingRoom = 8;
+
   Widget _buildDesktopHeader({
     required bool hasSelection,
     required bool compact,
@@ -921,7 +958,7 @@ class _HomeScreenState extends State<HomeScreen>
       '${today.day} ${today.monthName} ${today.year}',
     );
     return SizedBox(
-      height: 64,
+      height: _headerHeight(compact: compact, textTheme: textTheme),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.surface,

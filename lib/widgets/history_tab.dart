@@ -380,7 +380,7 @@ class HistoryTabState extends State<HistoryTab> {
                   Expanded(
                     flex: _columnFlex[2],
                     child: Text(
-                      'شروع – پایان',
+                      'شروع تا پایان',
                       style: theme.textTheme.labelLarge,
                     ),
                   ),
@@ -935,7 +935,7 @@ class _SessionEditDialogState extends State<_SessionEditDialog> {
                 maxLength: 80,
                 decoration: const InputDecoration(
                   labelText: 'عنوان مرور',
-                  hintText: 'مثلاً مشتق — جلسهٔ ۲',
+                  hintText: 'مثلاً مشتق، جلسهٔ ۲',
                   prefixIcon: Icon(Icons.drive_file_rename_outline_rounded),
                   counterText: '',
                 ),

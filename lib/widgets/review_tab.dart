@@ -397,7 +397,7 @@ class _ReviewTabState extends State<ReviewTab> {
         maxLength: 80,
         decoration: InputDecoration(
           labelText: 'عنوان این مرور (اختیاری)',
-          hintText: 'مثلاً مشتق — جلسهٔ ۲',
+          hintText: 'مثلاً مشتق، جلسهٔ ۲',
           prefixIcon: const Icon(Icons.drive_file_rename_outline_rounded),
           counterText: '',
           // An explicit outline so it reads as an input, not a disabled button.

@@ -56,7 +56,7 @@ class _QualityRatingDialog extends StatelessWidget {
           _QualityOption(
             icon: Icons.sentiment_dissatisfied_rounded,
             label: 'سخت بود',
-            description: 'یادم ماند، اما با زحمت — مرور بعدی کمی زودتر',
+            description: 'یادم ماند، اما با زحمت؛ مرور بعدی کمی زودتر',
             color: ChartColors.amber,
             onTap: () =>
                 Navigator.of(context).pop(AdaptiveMemoryService.qualityHard),

@@ -40,11 +40,7 @@ void main() {
           }
         }
       }
-      expect(
-        violations,
-        isEmpty,
-        reason: 'text below the 12sp floor:\n${violations.join('\n')}',
-      );
+      expect(violations, isEmpty, reason: violations.join('\n'));
     });
 
     test('the forecast painter draws its labels at the 12sp floor', () {
@@ -96,6 +92,24 @@ void main() {
           reason: '$brightness labelSmall - Material defaults this to 11',
         );
       }
+    });
+
+    test('no painter helper defaults its text below 12sp', () {
+      // The radar's `_label` defaulted to 11, which no `fontSize:` grep can
+      // see: the size lived in the parameter list.
+      final pattern = RegExp(r'double\s+size\s*=\s*([0-9]+(?:\.[0-9]+)?)');
+      final violations = <String>[];
+      for (final file in _libSources()) {
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final match = pattern.firstMatch(lines[i]);
+          if (match == null) continue;
+          if (double.parse(match.group(1)!) < 12) {
+            violations.add('${file.path}:${i + 1}: ${lines[i].trim()}');
+          }
+        }
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
     });
 
     test('the statistics page scale keeps a 12sp micro floor', () {
@@ -151,9 +165,77 @@ void main() {
       expect(plan.headline, contains('مرور'));
       expect(plan.headline, contains('۴۵ دقیقه'));
     });
+
+    test('no visible string joins text with a bar, dash or dot', () {
+      // The old audit looked only for `·` and `•`. A joiner is any of them,
+      // spaced on both sides or handed to join(): this reads every
+      // non-comment line of lib and reports the quoted fragments.
+      const banned = ['·', '•', '|', '—', '–', '­', '¦'];
+      final offenders = <String>[];
+      for (final file in _libSources()) {
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final line = lines[i];
+          if (line.trimLeft().startsWith('//')) continue;
+          final hit = banned.any(
+            (glyph) =>
+                line.contains(' $glyph ') ||
+                line.contains("join('$glyph") ||
+                line.contains("join(' $glyph") ||
+                ((glyph == '·' || glyph == '•') && line.contains(glyph)),
+          );
+          if (hit ||
+              line.contains('·') ||
+              line.contains('•') ||
+              line.contains('­') ||
+              line.contains('¦')) {
+            offenders.add('${file.path}:${i + 1}: ${line.trim()}');
+          }
+        }
+      }
+      expect(offenders, isEmpty, reason: offenders.join('\n'));
+    });
+
+    test('a time range reads as a word, not a dash join', () {
+      final start = DateTime(2026, 9, 7, 8, 48);
+      final end = DateTime(2026, 9, 7, 9, 39);
+      expect(faTimeRange(start, end), contains('تا'));
+      expect(faTimeRange(start, end), isNot(contains('–')));
+    });
+
+    test('every chart exposes a numeric semantics summary', () {
+      const charts = {
+        'lib/widgets/lesson_radar_chart.dart': 'label: summary',
+        'lib/widgets/stats/weekly_bars_chart.dart': 'label: summary',
+        'lib/widgets/stats/monthly_bars_chart.dart': 'label: summary',
+        'lib/widgets/hourly_bars_chart.dart': 'label: summary',
+        'lib/widgets/forecast_fan_chart.dart': 'label: summary',
+        'lib/widgets/activity_heatmap.dart': "label: 'فعالیت",
+      };
+      for (final entry in charts.entries) {
+        final source = File(entry.key).readAsStringSync();
+        expect(source, contains('Semantics('), reason: entry.key);
+        expect(source, contains(entry.value), reason: entry.key);
+        expect(RegExp(r'faNum\(').hasMatch(source), isTrue, reason: entry.key);
+      }
+    });
   });
 
   group('focus', () {
+    test('no control is a bare GestureDetector', () {
+      for (final file in _libSources()) {
+        final code = file
+            .readAsLinesSync()
+            .where((line) => !line.trimLeft().startsWith('//'))
+            .join('\n');
+        expect(
+          code,
+          isNot(contains('GestureDetector(')),
+          reason: '${file.path} uses a pointer-only control',
+        );
+      }
+    });
+
     test('the theme focus colour is a visible overlay on both themes', () {
       for (final brightness in Brightness.values) {
         final theme = buildAppTheme(brightness: brightness);

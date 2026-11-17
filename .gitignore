@@ -56,3 +56,5 @@ app.*.map.json
 firebase_options.dart
 *.env
 .env
+# Generated golden-mismatch dumps; never source.
+test/failures/
