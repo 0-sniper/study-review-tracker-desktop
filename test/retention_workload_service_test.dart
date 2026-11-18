@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/due_review.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/services/fsrs.dart';
 import 'package:study_review_tracker/services/retention_workload_service.dart';
 
 void main() {
@@ -100,10 +101,9 @@ void main() {
   });
 
   test('a candidate projection below the lower bound stays at the bound', () {
-    // 7-day seed -> the 0.25x floor rounds to 2 days, and the raw projection
-    // was 1. At 80% the raw 1 stretches to ~2.4 and still clamps to 2, so the
-    // review is due exactly at the horizon; scaling the clamped 2 would give
-    // 5 and push it out.
+    // 7-day seed -> the 0.25x floor rounds to 2 days. A raw 1-day projection
+    // at a higher target shrinks to well under a day; the scheduler floors it
+    // at 2, so the review is due exactly at the horizon rather than never.
     final floored = DueReview(
       lesson: lesson,
       dueAt: now.add(const Duration(days: 2)),
@@ -118,12 +118,88 @@ void main() {
     final workload = service.estimate(
       schedule: [floored],
       currentRetention: 0.90,
-      candidateRetention: 0.80,
+      candidateRetention: 0.97,
       now: now,
       averageSessionMinutes: 10,
       horizonDays: 2,
     );
 
+    expect(workload.reviews, 1);
+  });
+
+  test('the projection follows the model\'s own decay, not a constant', () {
+    // The bug this pins: the preview used to hard-code FSRS-5's fixed 0.5
+    // decay, so a 90% -> 80% move stretched a 3-day raw projection by 2.40x
+    // (7 days) no matter which curve the queue actually ran. FSRS-6's default
+    // decay of 0.1542 makes the same move a 3.32x stretch (10 days), which
+    // falls outside a 9-day horizon. Same item, same targets, two answers -
+    // and the queue's answer is the second one.
+    final item = DueReview(
+      lesson: lesson,
+      dueAt: now.add(const Duration(days: 3)),
+      lastReviewed: now,
+      reviewCount: 1,
+      intervalDays: 3,
+      unclampedIntervalDays: 3,
+      baseIntervalDays: 7,
+      intervalSource: AdaptiveIntervalSource.rated,
+    );
+
+    final fsrs5 = service.estimate(
+      schedule: [item],
+      currentRetention: 0.90,
+      candidateRetention: 0.80,
+      now: now,
+      averageSessionMinutes: 10,
+      horizonDays: 9,
+      fsrs: FSRS(FSRSParameters.legacyFsrs5()),
+    );
+    final fsrs6 = service.estimate(
+      schedule: [item],
+      currentRetention: 0.90,
+      candidateRetention: 0.80,
+      now: now,
+      averageSessionMinutes: 10,
+      horizonDays: 9,
+      fsrs: const FSRS(),
+    );
+
+    expect(fsrs5.reviews, 1);
+    expect(fsrs6.reviews, 0);
+  });
+
+  test('a lesson that owns a curve projects with that curve', () {
+    // The students in this test share one schedule, but only the lesson with
+    // its own verified FSRS-5 fit should be projected on the 0.5 decay.
+    final other = Lesson(
+      lessonId: 2,
+      name: 'شیمی',
+      createdAt: now.toIso8601String(),
+    );
+    DueReview forLesson(Lesson lesson) => DueReview(
+          lesson: lesson,
+          dueAt: now.add(const Duration(days: 3)),
+          lastReviewed: now,
+          reviewCount: 1,
+          intervalDays: 3,
+          unclampedIntervalDays: 3,
+          baseIntervalDays: 7,
+          intervalSource: AdaptiveIntervalSource.rated,
+        );
+
+    final workload = service.estimate(
+      schedule: [forLesson(lesson), forLesson(other)],
+      currentRetention: 0.90,
+      candidateRetention: 0.80,
+      now: now,
+      averageSessionMinutes: 10,
+      horizonDays: 9,
+      fsrs: const FSRS(),
+      fsrsByLesson: {1: FSRS(FSRSParameters.legacyFsrs5())},
+    );
+
+    // Lesson 1 runs its own 0.5-decay curve (7-day stretch, inside the
+    // horizon); lesson 2 runs the aggregate FSRS-6 default (10 days, outside).
     expect(workload.reviews, 1);
   });
 

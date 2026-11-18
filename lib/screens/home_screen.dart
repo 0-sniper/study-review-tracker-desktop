@@ -779,6 +779,10 @@ class _HomeScreenState extends State<HomeScreen>
           scheduledReviews: _appViewModel.scheduledReviews,
           dailyPlan: _appViewModel.dailyPlan,
           now: widget.now,
+          // The same models the queue schedules with, so the retention
+          // preview projects on this learner's own forgetting curve.
+          fsrs: _appViewModel.fsrs,
+          fsrsByLesson: _appViewModel.fsrsByLesson,
           onDueReviewSelected: _appViewModel.selectLesson,
           onDueReviewStarted: _startQueuedReview,
           onReviewCompleted: _appViewModel.completeQueuedReview,

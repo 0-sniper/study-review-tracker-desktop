@@ -128,6 +128,14 @@ class AdaptiveMemoryService {
   /// How many past gaps the implied fallback considers. One gap is noise.
   static const int _recentGapsWindow = 4;
 
+  /// The model one lesson runs: its own verified curve when the calibration
+  /// owns one for it, [fsrs] otherwise, and null when neither exists (the
+  /// legacy ease path). One owner for that choice - [nextInterval] and the
+  /// workload preview both ask this, so a lesson can never be projected with
+  /// a model it does not schedule with.
+  FSRS? modelFor(int? lessonId) =>
+      (lessonId == null ? null : fsrsByLesson?[lessonId]) ?? fsrs;
+
   /// The next interval for one lesson, given its flagged sessions.
   ///
   /// [flaggedSessions] must be only this lesson's non-deleted flagged
@@ -165,7 +173,7 @@ class AdaptiveMemoryService {
 
     // Use FSRS if available - this lesson's own fitted model when the
     // calibration owns one for it, the global model otherwise.
-    final model = (lessonId == null ? null : fsrsByLesson?[lessonId]) ?? fsrs;
+    final model = modelFor(lessonId);
     if (model != null) {
       return _nextIntervalFSRS(
         flaggedSessions,

@@ -378,10 +378,28 @@ wired through `AppViewModel.targetRetention` and `HomeScreen`.
   the exact value. 90% stays the default.
 - `RetentionWorkloadService` previews the next seven days from the current
   schedule. FSRS-rated items scale by the retention curve
-  `I(r) = S/factor * (r^-2 - 1)`; legacy items keep their interval because
-  they have no retention curve. The readout shows the review count,
+  `I(r) = S/factor * (r^(-1/decay) - 1)`; legacy items keep their interval
+  because they have no retention curve. The readout shows the review count,
   reviews/day, and minutes/day using the average session length (10-minute
   fallback when there is no history).
+- **Corrected (2026-11-18): the curve's decay is the model's, not a constant.**
+  4.5 hard-coded FSRS-5's fixed 0.5 decay (`r^-2 - 1`) while the queue already
+  projected with FSRS-6, whose decay is the trainable `w20` (published default
+  0.1542). Stability and the curve's factor cancel between two targets, so the
+  only input the preview was missing is the decay - and it was taking the wrong
+  one. A 90% -> 80% move on a raw 3-day projection stretched by 2.40x (7 days)
+  under the old formula and by 3.32x (10 days) under FSRS-6's default, i.e. the
+  preview could promise a review inside the horizon that the queue would place
+  outside it. `estimate` now takes the same `fsrs` / `fsrsByLesson` pair the
+  scheduler reads (resolved through `AdaptiveMemoryService.modelFor`, one owner
+  for "which model does this lesson run"), so a lesson with its own verified
+  curve is projected on its own decay. Pinned by two new tests: the same item
+  answering 1 vs 0 reviews under FSRS-5 vs FSRS-6 parameters, and two lessons
+  with different models in one schedule. `review_tab.dart` passes the models
+  down from `HomeScreen` (`AppViewModel.fsrs` / `fsrsByLesson`).
+  Still open, deliberately: counting the *next* review of the same chain inside
+  the horizon needs an assumed grade, so the preview still reports one step per
+  item rather than inventing a second.
 - The preview is explicitly a preview: it never re-ranks the queue and never
   claims a reschedule that has not happened. The queue is rebuilt through the
   existing `AppViewModel.setTargetRetention` path only when the slider is

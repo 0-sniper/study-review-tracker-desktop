@@ -13,6 +13,7 @@ import '../models/lesson.dart';
 import '../models/statistics.dart';
 import '../services/review_schedule_preferences_service.dart';
 import '../services/adaptive_memory_service.dart';
+import '../services/fsrs.dart';
 import '../services/retention_workload_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
@@ -51,6 +52,8 @@ class ReviewTab extends StatefulWidget {
     required this.overallStats,
     this.dailyPlan,
     this.now,
+    this.fsrs,
+    this.fsrsByLesson,
     required this.onStopped,
     required this.onReviewDeleted,
     required this.onManualEntry,
@@ -81,6 +84,12 @@ class ReviewTab extends StatefulWidget {
   /// reads the wall clock; a golden test pins it so «N روز تأخیر» and the
   /// today/next buckets do not rot with the calendar.
   final DateTime? now;
+
+  /// The memory model the queue schedules with, handed to the workload
+  /// preview so a retention change is projected on the same decay the
+  /// scheduler will actually use. Null keeps the published defaults.
+  final FSRS? fsrs;
+  final Map<int, FSRS>? fsrsByLesson;
   final Future<void> Function() onStopped;
   final Future<String?> Function(int sessionId) onReviewDeleted;
   final VoidCallback onManualEntry;
@@ -314,6 +323,8 @@ class _ReviewTabState extends State<ReviewTab> {
       dailyPlan: widget.dailyPlan,
       overallStats: widget.overallStats,
       now: widget.now,
+      fsrs: widget.fsrs,
+      fsrsByLesson: widget.fsrsByLesson,
       reviewIntervalsDays: widget.reviewIntervalsDays,
       onReviewSelected: widget.onDueReviewSelected,
       onReviewStarted: widget.onDueReviewStarted,
@@ -861,6 +872,8 @@ class _ReviewPlanPanel extends StatefulWidget {
     required this.onTargetRetentionChanged,
     required this.onReviewDeleted,
     this.now,
+    this.fsrs,
+    this.fsrsByLesson,
   });
 
   final int? selectedLessonId;
@@ -869,6 +882,10 @@ class _ReviewPlanPanel extends StatefulWidget {
   final DailyPlan? dailyPlan;
   final OverallStats? overallStats;
   final List<int> reviewIntervalsDays;
+
+  /// The memory model the queue schedules with - see [ReviewTab.fsrs].
+  final FSRS? fsrs;
+  final Map<int, FSRS>? fsrsByLesson;
   final ValueChanged<int> onReviewSelected;
   final ValueChanged<DueReview> onReviewStarted;
   final Future<({String? error, int? completedSessionId})> Function(
@@ -1263,6 +1280,8 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                   candidateRetention: _displayTargetRetention,
                   now: widget.now ?? DateTime.now(),
                   averageSessionMinutes: _averageSessionMinutes,
+                  fsrs: widget.fsrs,
+                  fsrsByLesson: widget.fsrsByLesson,
                 ),
                 onTargetRetentionPreview: _previewTargetRetention,
                 onTargetRetentionChanged: _saveTargetRetention,
