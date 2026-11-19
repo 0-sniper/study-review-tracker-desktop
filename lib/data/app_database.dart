@@ -11,6 +11,7 @@ import '../utils/sync_utils.dart';
 import 'app_directory.dart';
 import 'database_factory.dart';
 import 'exceptions.dart';
+import 'pre_migration_backup.dart';
 
 class AppDatabase {
   AppDatabase._(this.db);
@@ -23,7 +24,25 @@ class AppDatabase {
   static Future<AppDatabase> open() async {
     final factory = getDatabaseFactory();
     final dbPath = await getAppDatabasePath(AppConfig.dbFileName);
-    return openWith(factory: factory, path: dbPath);
+    return openAt(factory: factory, path: dbPath);
+  }
+
+  /// The production open, in the order that protects the user: if the file on
+  /// disk is older than [AppConfig.dbVersion], copy it aside first, then run the
+  /// upgrade. Visible so a test can drive that whole sequence against a temp
+  /// file - `open()` resolves the real application-support path, which a test
+  /// must never touch.
+  @visibleForTesting
+  static Future<AppDatabase> openAt({
+    required DatabaseFactory factory,
+    required String path,
+  }) async {
+    await PreMigrationBackup.copyIfUpgradePending(
+      factory: factory,
+      path: path,
+      targetVersion: AppConfig.dbVersion,
+    );
+    return openWith(factory: factory, path: path);
   }
 
   /// Opens a database at an explicit path with an explicit factory. Lets tests

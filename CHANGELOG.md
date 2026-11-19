@@ -31,6 +31,18 @@ shipped in a release build.
 
 ### Added
 
+- **The database is copied aside before a schema upgrade rewrites it** - every
+  other backup in the app lives inside the database it protects, so a migration
+  that drops a column would take its own rescue copy with it. The production
+  open now probes the file's recorded version and, when it is older than
+  `AppConfig.dbVersion`, copies it to `study_tracker.db.pre-v<old>.bak` (after a
+  normal open/close checkpoints any leftover WAL, so the snapshot is one
+  consistent file) before `onUpgrade` runs. One copy per source version,
+  overwritten if a failed upgrade is retried, so a permanently failing
+  migration cannot fill the disk. Pinned by `test/pre_migration_backup_test.dart`
+  (old version, current version, missing file, retry, and the full
+  copy-then-upgrade sequence).
+
 - **Queue order by forgetting risk** - a calibrated memory model now orders the review queue inside each due class by how close each lesson is to being forgotten (`queue_risk_order.dart`, fed by the ranking's own `forgettingRiskByLesson`). The overdue class still comes first - that policy is unchanged - and within one lesson the older debt still wins. The reorder speaks only when the calibration is this user's own and at least five items are due; otherwise the plan's `dueAt` order is served untouched. No FSRS formula, parameter, or recommendation weight changed.
 
 - **Predicted completion date per lesson** - the lesson detail sheet now answers "when does this lesson's review plan finish": the Kaplan-Meier medians of the steps up to the configured round count are summed as calendar days and shown as «تاریخ تقریبی اتمام» beside the existing round timing. A step the pool cannot answer silences the whole date instead of summing the parts it happens to have, and a lesson already at its configured round shows nothing.

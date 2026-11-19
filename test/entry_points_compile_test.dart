@@ -6,6 +6,7 @@ import 'package:study_review_tracker/core/formatting/jalali.dart';
 import 'package:study_review_tracker/core/logging/app_logger.dart';
 import 'package:study_review_tracker/core/platform/window_service.dart';
 import 'package:study_review_tracker/core/text/fa_search.dart';
+import 'package:study_review_tracker/data/pre_migration_backup.dart';
 import 'package:study_review_tracker/main.dart';
 import 'package:study_review_tracker/screens/home_screen.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
@@ -124,5 +125,8 @@ void main() {
     // force the file to resolve the way the class checks above do.
     expect(riskOrderSchedule, isNotNull);
     expect(defaultMinimumDue, 5);
+    // The pre-upgrade snapshot under every schema change - same
+    // resolve-everything reasoning, and it sits on the startup path.
+    expect(PreMigrationBackup, isNotNull);
   });
 }
