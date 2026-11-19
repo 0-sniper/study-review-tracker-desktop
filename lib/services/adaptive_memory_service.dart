@@ -207,6 +207,121 @@ class AdaptiveMemoryService {
     );
   }
 
+  /// The interval a replayed state already owns, clamped to the user's seed.
+  ///
+  /// `repeat(state, good)` is deliberately not used to project it: the replay
+  /// leaves `elapsedDays` at 0, so the same-day branch would stretch every
+  /// interval, and it would price a grade the user has not given yet.
+  AdaptiveInterval _intervalFromState({
+    required FSRS model,
+    required FSRSState state,
+    required int seed,
+  }) {
+    final safeSeed = math.max(1, seed);
+    // Product paths sanitize the preset before it gets here, but this is a
+    // pure public service: a direct caller can pass NaN/Infinity, which
+    // `double.clamp` would pass through and `.round()` would throw on.
+    final retention = targetRetention.isFinite
+        ? targetRetention.clamp(0.01, 0.99)
+        : defaultTargetRetention;
+    final projected = model.getInterval(state, targetRetention: retention);
+    final lo = (safeSeed * minIntervalScale).round();
+    final hi = (safeSeed * maxIntervalScale).round();
+    final interval = math.max(1, math.min(hi, math.max(lo, projected)));
+    final ease =
+        (state.stability / safeSeed).clamp(minEase, maxEase).toDouble();
+    return AdaptiveInterval(
+      intervalDays: interval,
+      easeFactor: ease,
+      source: AdaptiveIntervalSource.rated,
+      unclampedIntervalDays: projected,
+      baseIntervalDays: safeSeed,
+    );
+  }
+
+  /// Every interval for one lesson's ordered history, in one pass.
+  ///
+  /// [ReviewScheduleService.buildSchedule] used to call [nextInterval] once per
+  /// session with a fresh sublist of the prefix; each call replayed the lesson's
+  /// whole rated history, so a lesson with 140 reviews replayed roughly ten
+  /// thousand of them (measured: 516 ms for 1,667 flagged sessions). This walks
+  /// the history once and emits the same values, index by index - pinned against
+  /// the per-prefix call in `test/adaptive_memory_batch_test.dart`.
+  ///
+  /// The legacy (no-FSRS) mode and the first-rated-sessions fallback still go
+  /// through [nextInterval], because their ease reads the last few ratings and
+  /// gaps positionally; a second implementation of those rules is exactly the
+  /// kind of drift this file's doc comments warn about.
+  List<AdaptiveInterval> intervalsForHistory({
+    required List<ReviewSession> flaggedSessions,
+    required List<int> baseIntervalsDays,
+    required List<int> rounds,
+    int? lessonId,
+  }) {
+    if (flaggedSessions.isEmpty) return const [];
+    final seeds =
+        baseIntervalsDays.isEmpty ? const <int>[1] : baseIntervalsDays;
+    final model = (lessonId == null ? null : fsrsByLesson?[lessonId]) ?? fsrs;
+    final intervals = <AdaptiveInterval>[];
+
+    if (model == null) {
+      for (var index = 0; index < flaggedSessions.length; index++) {
+        intervals.add(
+          nextInterval(
+            flaggedSessions: flaggedSessions.sublist(0, index + 1),
+            baseIntervalsDays: seeds,
+            nextIndex: rounds[index] - 1,
+            assignedRounds: rounds.sublist(0, index + 1),
+            lessonId: lessonId,
+          ),
+        );
+      }
+      return intervals;
+    }
+
+    var state = model.initState();
+    DateTime? previousEnd;
+    var ratedCount = 0;
+    for (var index = 0; index < flaggedSessions.length; index++) {
+      final session = flaggedSessions[index];
+      final end = DateTime.tryParse(session.endTime);
+      final quality = session.quality;
+
+      // The per-prefix call quotes index i from the prefix that already
+      // contains session i, so the replay is advanced before the interval is
+      // read. Only rated sessions enter the replay, and only they move the gap
+      // axis - exactly like [_nextIntervalFSRS].
+      if (quality != null && quality >= 0 && quality <= 3) {
+        if (previousEnd != null && end != null) {
+          state = state.copyWith(
+            elapsedDays: fsrsGapDays(previousEnd: previousEnd, nextEnd: end),
+          );
+        }
+        state = model.repeat(state, FSRSGrade.fromQuality(quality)!).state;
+        ratedCount++;
+        if (end != null) previousEnd = end;
+      }
+
+      final seed = seeds[(rounds[index] - 1).clamp(0, seeds.length - 1)];
+      if (ratedCount >= 2) {
+        intervals.add(
+          _intervalFromState(model: model, state: state, seed: seed),
+        );
+      } else {
+        intervals.add(
+          nextInterval(
+            flaggedSessions: flaggedSessions.sublist(0, index + 1),
+            baseIntervalsDays: seeds,
+            nextIndex: rounds[index] - 1,
+            assignedRounds: rounds.sublist(0, index + 1),
+            lessonId: lessonId,
+          ),
+        );
+      }
+    }
+    return intervals;
+  }
+
   AdaptiveInterval _nextIntervalFSRS(
     List<ReviewSession> flaggedSessions,
     List<int> baseIntervalsDays,
@@ -247,32 +362,10 @@ class AdaptiveMemoryService {
 
       // Quote the interval the replayed state already owns: the next review
       // is due when the current stability decays to the target retention.
-      // Projecting it with repeat(state, good) instead would be wrong twice
-      // over - the replay leaves elapsedDays at 0, so the same-day branch
-      // runs and stretches every interval by exp(w17*w18) (~1.41x), and it
-      // prices a grade the user has not given yet.
-      // Product paths sanitize the preset before it gets here, but this is a
-      // pure public service: a direct caller can pass NaN/Infinity, which
-      // `double.clamp` would pass through and `.round()` would throw on.
-      final retention = targetRetention.isFinite
-          ? targetRetention.clamp(0.01, 0.99)
-          : defaultTargetRetention;
-      final projected = model.getInterval(
-        state,
-        targetRetention: retention,
-      );
-      final lo = (safeSeed * minIntervalScale).round();
-      final hi = (safeSeed * maxIntervalScale).round();
-      final interval = math.max(1, math.min(hi, math.max(lo, projected)));
-      final ease =
-          (state.stability / safeSeed).clamp(minEase, maxEase).toDouble();
-
-      return AdaptiveInterval(
-        intervalDays: interval,
-        easeFactor: ease,
-        source: AdaptiveIntervalSource.rated,
-        unclampedIntervalDays: projected,
-        baseIntervalDays: safeSeed,
+      return _intervalFromState(
+        model: model,
+        state: state,
+        seed: safeSeed,
       );
     }
 

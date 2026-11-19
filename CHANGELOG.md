@@ -6,8 +6,82 @@ shipped in a release build.
 
 ## [Unreleased]
 
+### Changed
+
+- **The queue tabs and the daily goal joined the study screen's visual system**
+  - the tab counts were 22 px, larger than the panel's own title, and selection
+  was a 3 px rule under a label painted in the bucket colour, so an unselected
+  overdue tab looked like an error. Counts are 14 px tabular now, labels keep
+  ink when selected and recede otherwise, the indicator is 2 px, and each tab
+  has a hover tint at the design system's radius. The goal is a bordered card
+  (the rule above it was a second separator), its bar is 8 px, and it prints
+  floored minutes - «۴۵ از ۶۰ دقیقه» - instead of a raw duration, which made a
+  brand-new goal read «۰ث از ۳۰ دقیقه». The study ring's arc had only ever been
+  seen at zero: it now switches to a butt cap at 100 % so the two round ends
+  cannot pile up into a dark spot, and compact mode was tightened (156 px ring,
+  12 px gaps) so a 640 px-high window no longer clips the goal card. Renders
+  with a 75 % and a 100 % goal are in `previews/`.
+
+- **The study screen now reads as an instrument instead of a form** - the
+  lesson title was one more 20 px line above a hollow 208 px ring, so the screen
+  had no focal point and the queue panel floated beside a column that never said
+  what it was for. The header is a masthead now («درس جاری» overline, 24 px
+  lesson name, an accent-haloed initial); the ring carries the daily goal as a
+  warm track in the lesson's accent, with the clock on a paper disc inside and
+  the caption «زمان این جلسه», so the circle's empty space states progress
+  instead of framing a number; the start button grew to 54 px at the design
+  system's radius; and every queue row gained a 3 px state rail (overdue /
+  today / upcoming) and a hover tint. Scheduling, data and every existing string
+  are untouched; the before/after frames at 1366x720 and 1400x1600 are in
+  `previews/`.
+
+- **The review plan no longer replays each lesson once per review** - building
+  the schedule asked the adaptive model for an interval at every session with a
+  fresh prefix of the history, and every call replayed the lesson's entire rated
+  chain: 1,667 flagged sessions cost 516 ms on every refresh (and after every
+  interval change). One pass over the lesson now emits the same intervals, and
+  the equivalence is pinned index by index against the old per-prefix call for
+  the FSRS path, the legacy path and a per-lesson fitted model
+  (`test/adaptive_memory_batch_test.dart`). Measured: 516 ms -> 11 ms at 5,000
+  sessions; a full refresh 1,055 ms -> 570 ms with the same 1,667-item plan.
+  No formula, parameter, or ordering rule changed.
+
+### Fixed
+
+- **A corrupt database now says so, and names the file** - a truncated or
+  damaged file surfaced as «باز کردن پایگاه داده انجام نشد» followed by a raw
+  `database disk image is malformed` dump: no path, no next step, and no hint
+  that the data was still on disk. Opening now runs `PRAGMA quick_check`
+  (measured 1 ms on a 1.3 MB file with 5,000 sessions, inside an 8 ms open) and
+  classifies corruption out of the open error, so the startup screen states that
+  the file is damaged, names its path, and says to keep a copy and restore the
+  JSON backup instead of deleting anything. Pinned by
+  `test/app_database_test.dart` with a truncated file and a file whose middle
+  page was zeroed (that one opens, and only the health pass catches it).
+
+- **A study note can no longer become a spreadsheet formula** - the CSV export
+  wrote lesson names and notes verbatim, so a note beginning with `=`, `+`, `-`
+  or `@` was evaluated when the file was opened in Excel or LibreOffice
+  (`=HYPERLINK(...)` in a synced note is an outbound request). Cells with those
+  prefixes - and the tab/CR forms that smuggle one past a naive check - now
+  carry the standard leading quote, so the spreadsheet reads them as text. The
+  exporter's own figures are Persian digits or non-negative numbers and are
+  untouched, and the Excel path was already text-typed. Pinned by
+  `test/export_service_test.dart`.
+
 ### Added
 
+- **The database is copied aside before a schema upgrade rewrites it** - every
+  other backup in the app lives inside the database it protects, so a migration
+  that drops a column would take its own rescue copy with it. The production
+  open now probes the file's recorded version and, when it is older than
+  `AppConfig.dbVersion`, copies it to `study_tracker.db.pre-v<old>.bak` (after a
+  normal open/close checkpoints any leftover WAL, so the snapshot is one
+  consistent file) before `onUpgrade` runs. One copy per source version,
+  overwritten if a failed upgrade is retried, so a permanently failing
+  migration cannot fill the disk. Pinned by `test/pre_migration_backup_test.dart`
+  (old version, current version, missing file, retry, and the full
+  copy-then-upgrade sequence).
 - **Continuous retention with workload preview** - the four retention presets now sit beside a 70–97% slider; moving it previews the next seven days' review count and minutes/day from the current schedule, and the committed target still rebuilds the queue through the same FSRS path. The preview is estimated from the current plan (rated items scale with the retention curve; legacy items keep their interval), so it never claims a reschedule that has not happened.
 
 - **Daily plan in the review tab** - the review tab now answers what to do today instead of only listing due rows: `daily_plan_service.dart` budgets the queue against the daily goal, preserves the overdue-first / risk order, lightens the plan when burnout is high, adds a recovery tone after a recent sudden drop, and falls back to the top smart recommendation when nothing is due. A one-line plan under the queue title opens a sheet with the reasons and a single start action; the empty state offers the fallback lesson. No scheduling formula, weight, or stored data changed.

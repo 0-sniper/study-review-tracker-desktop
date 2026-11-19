@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/config/app_config.dart';
 import 'package:study_review_tracker/data/app_database.dart';
+import 'package:study_review_tracker/data/exceptions.dart';
 import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/data/review_repository.dart';
 
@@ -390,6 +391,92 @@ void main() {
         [1, 2, 5],
       );
     });
+  });
+
+  group('corruption is named, not guessed', () {
+    /// Half a file keeps the header readable and loses the pages the tables
+    /// point at: opening may still succeed, so only an integrity pass can
+    /// catch it before the repositories start failing one query at a time.
+    test('a truncated file fails with a Persian error naming the path',
+        () async {
+      final path = filePath('corrupt');
+      final healthy = await AppDatabase.openWith(
+        factory: databaseFactoryFfi,
+        path: path,
+      );
+      final lessons = LessonRepository(healthy.db);
+      final lesson = await lessons.create('زیست‌شناسی', null, null);
+      final batch = healthy.db.batch();
+      for (var i = 0; i < 400; i++) {
+        batch.insert('review_sessions', {
+          'lesson_id': lesson.lessonId,
+          'start_time': '2026-01-01T09:00:00.000Z',
+          'end_time': '2026-01-01T09:30:00.000Z',
+          'duration_seconds': 1800,
+          'created_at': '2026-01-01T09:30:00.000Z',
+        });
+      }
+      await batch.commit(noResult: true);
+      await healthy.close();
+
+      final file = File(path);
+      final half = (await file.length()) ~/ 2;
+      final handle = await file.open(mode: FileMode.append);
+      await handle.truncate(half);
+      await handle.close();
+
+      await expectLater(
+        AppDatabase.openWith(factory: databaseFactoryFfi, path: path),
+        throwsA(
+          isA<RepositoryException>().having(
+            (exception) => exception.message,
+            'message',
+            allOf(contains(path), contains('آسیب')),
+          ),
+        ),
+      );
+    });
+  });
+
+  test('a file with a damaged page opens but is refused by the health pass',
+      () async {
+    final path = filePath('damaged_page');
+    final healthy = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: path,
+    );
+    final lessons = LessonRepository(healthy.db);
+    final lesson = await lessons.create('شیمی', null, null);
+    final batch = healthy.db.batch();
+    for (var i = 0; i < 600; i++) {
+      batch.insert('review_sessions', {
+        'lesson_id': lesson.lessonId,
+        'start_time': '2026-02-01T09:00:00.000Z',
+        'end_time': '2026-02-01T09:30:00.000Z',
+        'duration_seconds': 1800,
+        'created_at': '2026-02-01T09:30:00.000Z',
+      });
+    }
+    await batch.commit(noResult: true);
+    await healthy.close();
+
+    // Zero one page in the middle: the header and the schema stay readable, so
+    // the open succeeds; only walking the pages catches it.
+    final handle = await File(path).open(mode: FileMode.append);
+    await handle.setPosition(4096 * 2);
+    await handle.writeFrom(List<int>.filled(4096, 0));
+    await handle.close();
+
+    await expectLater(
+      AppDatabase.openWith(factory: databaseFactoryFfi, path: path),
+      throwsA(
+        isA<RepositoryException>().having(
+          (exception) => exception.message,
+          'message',
+          allOf(contains(path), contains('آسیب')),
+        ),
+      ),
+    );
   });
 
   group('durability PRAGMAs', () {

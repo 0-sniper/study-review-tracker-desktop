@@ -7,10 +7,12 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
 
 import '../config/app_config.dart';
+import '../core/logging/app_logger.dart';
 import '../utils/sync_utils.dart';
 import 'app_directory.dart';
 import 'database_factory.dart';
 import 'exceptions.dart';
+import 'pre_migration_backup.dart';
 
 class AppDatabase {
   AppDatabase._(this.db);
@@ -23,7 +25,25 @@ class AppDatabase {
   static Future<AppDatabase> open() async {
     final factory = getDatabaseFactory();
     final dbPath = await getAppDatabasePath(AppConfig.dbFileName);
-    return openWith(factory: factory, path: dbPath);
+    return openAt(factory: factory, path: dbPath);
+  }
+
+  /// The production open, in the order that protects the user: if the file on
+  /// disk is older than [AppConfig.dbVersion], copy it aside first, then run the
+  /// upgrade. Visible so a test can drive that whole sequence against a temp
+  /// file - `open()` resolves the real application-support path, which a test
+  /// must never touch.
+  @visibleForTesting
+  static Future<AppDatabase> openAt({
+    required DatabaseFactory factory,
+    required String path,
+  }) async {
+    await PreMigrationBackup.copyIfUpgradePending(
+      factory: factory,
+      path: path,
+      targetVersion: AppConfig.dbVersion,
+    );
+    return openWith(factory: factory, path: path);
   }
 
   /// Opens a database at an explicit path with an explicit factory. Lets tests
@@ -35,8 +55,9 @@ class AppDatabase {
     required String path,
     int version = AppConfig.dbVersion,
   }) async {
+    Database? db;
     try {
-      final db = await factory.openDatabase(
+      db = await factory.openDatabase(
         path,
         options: OpenDatabaseOptions(
           version: version,
@@ -46,12 +67,76 @@ class AppDatabase {
           onDowngrade: _onDowngrade,
         ),
       );
+      await _assertHealthy(db, path);
       await _backfillSyncMetadata(db);
       return AppDatabase._(db);
+    } on RepositoryException {
+      await _closeAfterFailedOpen(db);
+      rethrow;
     } catch (e) {
-      throw RepositoryException('باز کردن پایگاه داده انجام نشد: $e');
+      await _closeAfterFailedOpen(db);
+      // A corrupt file used to reach the user as "باز کردن پایگاه داده انجام
+      // نشد" followed by a raw sqflite dump: no path, no next step, and no
+      // hint that the data is still on disk. Name the file and the recovery.
+      if (_looksLikeCorruption(e)) {
+        throw RepositoryException(_corruptDatabaseMessage(path));
+      }
+      throw RepositoryException('باز کردن پایگاه داده انجام نشد ($path): $e');
     }
   }
+
+  /// Releases the handle an abandoned open is still holding.
+  ///
+  /// The health gate and the backfill run *after* the file is open, so refusing
+  /// the open used to leave the database - and its `-wal`/`-shm` sidecars -
+  /// open for the rest of the process. On Windows that locks the file, which
+  /// defeats the recovery the error message itself recommends: the user is told
+  /// to move the damaged database aside, and the leaked handle is exactly what
+  /// makes that impossible.
+  static Future<void> _closeAfterFailedOpen(Database? db) async {
+    if (db == null) return;
+    try {
+      await db.close();
+    } catch (error) {
+      // A handle that will not close has nothing left to release; the startup
+      // failure the caller is about to see is the error worth reporting.
+      AppLogger.instance.warning(
+        'Closing a database after a failed open failed',
+        error: error,
+      );
+    }
+  }
+
+  /// `quick_check` walks every page but skips the much slower index/row
+  /// consistency pass, which is the right trade for a startup gate. Opening a
+  /// truncated file can succeed (the header is intact and sqflite reads lazily),
+  /// so without this the repositories would fail one query at a time with
+  /// opaque `database disk image is malformed` errors and a half-drawn screen.
+  static Future<void> _assertHealthy(Database db, String path) async {
+    final rows = await db.rawQuery('PRAGMA quick_check');
+    final verdict = rows.isEmpty ? 'unknown' : '${rows.first.values.first}';
+    if (verdict.toLowerCase() == 'ok') return;
+    throw RepositoryException(
+      '${_corruptDatabaseMessage(path)}\n\n'
+      'نتیجهٔ بررسی سلامت: $verdict',
+    );
+  }
+
+  /// SQLite's corruption codes, as they surface through sqflite's text.
+  static bool _looksLikeCorruption(Object error) {
+    final text = error.toString().toLowerCase();
+    return text.contains('malformed') ||
+        text.contains('not a database') ||
+        text.contains('corrupt') ||
+        text.contains('code 11');
+  }
+
+  static String _corruptDatabaseMessage(String path) =>
+      'فایل پایگاه دادهٔ برنامه آسیب دیده است.\n\n'
+      'مسیر: $path\n\n'
+      'داده‌ها را پاک نکنید: از همین فایل یک کپی نگه دارید و اگر پشتیبان '
+      '(JSON) دارید، فایل آسیب‌دیده را جابه‌جا کنید، برنامه را دوباره باز '
+      'کنید تا پایگاه دادهٔ تازه ساخته شود، سپس پشتیبان را بازیابی کنید.';
 
   Future<void> close() => db.close();
 

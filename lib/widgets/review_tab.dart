@@ -254,8 +254,8 @@ class _ReviewTabState extends State<ReviewTab> {
       lesson,
       accent,
       today,
-      timerSize: compact ? 168 : 208,
-      gap: compact ? 16 : 24,
+      timerSize: compact ? 156 : 216,
+      gap: compact ? 12 : 20,
       inlineControls: false,
     );
 
@@ -349,6 +349,10 @@ class _ReviewTabState extends State<ReviewTab> {
     required bool inlineControls,
   }) {
     final running = viewModel.isRunning;
+    final goalSeconds = widget.dailyGoalMinutes * 60;
+    final goalProgress = goalSeconds <= 0
+        ? 0.0
+        : ((today?.totalSeconds ?? 0) / goalSeconds).clamp(0.0, 1.0).toDouble();
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -375,6 +379,7 @@ class _ReviewTabState extends State<ReviewTab> {
             running: running,
             paused: viewModel.isPaused,
             size: timerSize,
+            progress: goalProgress,
           ),
         ),
         SizedBox(height: gap),
@@ -449,15 +454,18 @@ class _ReviewTabState extends State<ReviewTab> {
       const SizedBox(height: 16),
       FilledButton.icon(
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(52),
+          minimumSize: const Size.fromHeight(54),
           backgroundColor: accent,
           foregroundColor: onAccent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
           textStyle: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w800,
           ),
         ),
         onPressed: () => _startReview(viewModel),
-        icon: const Icon(Icons.play_arrow_rounded),
+        icon: const Icon(Icons.play_arrow_rounded, size: 22),
         label: const Text('شروع مرور'),
       ),
       const SizedBox(height: 4),
@@ -468,7 +476,9 @@ class _ReviewTabState extends State<ReviewTab> {
           label: const Text('ثبت مرور دستی'),
         ),
       ),
-      Divider(height: gap + 8, color: colors.outlineVariant),
+      // The goal is its own card now; a rule between them was a second
+      // separator doing the same job.
+      SizedBox(height: gap),
       _DailyGoal(
         today: today,
         goalMinutes: widget.dailyGoalMinutes,
@@ -581,15 +591,25 @@ class _LessonHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        CircleAvatar(
-          radius: 22,
-          backgroundColor: accent,
-          foregroundColor: onLessonColor(accent),
-          child: Text(
-            lessonInitial(lesson.name),
-            style: const TextStyle(fontWeight: FontWeight.w800),
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: accent.withValues(alpha: 0.28),
+              width: 2,
+            ),
+          ),
+          child: CircleAvatar(
+            radius: 22,
+            backgroundColor: accent,
+            foregroundColor: onLessonColor(accent),
+            child: Text(
+              lessonInitial(lesson.name),
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
         ),
         const SizedBox(width: 12),
@@ -599,15 +619,24 @@ class _LessonHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
+                'درس جاری',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.6,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
                 lesson.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
+                style: theme.textTheme.headlineSmall?.copyWith(
                   color: colors.onSurface,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -645,6 +674,7 @@ class _TimerDisplay extends StatelessWidget {
     required this.running,
     required this.paused,
     required this.size,
+    required this.progress,
   });
 
   /// The only thing that changes per tick. Subscribing here instead of letting
@@ -656,47 +686,84 @@ class _TimerDisplay extends StatelessWidget {
   final bool paused;
   final double size;
 
+  /// Share of the daily study goal already covered today. The ring around the
+  /// clock is that number, so the empty space inside it carries information
+  /// instead of being a frame around a timer.
+  final double progress;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final live = paused ? colors.tertiary : accent;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
+    final arc = progress.isFinite ? progress.clamp(0.0, 1.0) : 0.0;
+    return SizedBox(
       width: size,
       height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: running ? live : accent.withValues(alpha: 0.30),
-          width: running ? 4 : 2,
-        ),
-      ),
-      child: ValueListenableBuilder<Duration>(
-        valueListenable: elapsed,
-        builder: (context, value, _) => Padding(
-          padding: const EdgeInsets.all(12),
-          // One readout, never two lines: past 150% it would break the circle,
-          // so the scale stops there and the box shrinks whatever is left.
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              faStopwatch(value),
-              maxLines: 1,
-              textDirection: TextDirection.ltr,
-              textScaler: MediaQuery.textScalerOf(context).clamp(
-                maxScaleFactor: 1.5,
-              ),
-              style: theme.textTheme.displaySmall?.copyWith(
-                color: running ? live : colors.onSurfaceVariant,
-                fontWeight: FontWeight.w800,
-                // Stops the readout jittering as digit widths change.
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SizedBox.expand(
+            child: CircularProgressIndicator(
+              value: arc,
+              strokeWidth: running ? 5 : 4,
+              // A closed circle has no ends to round: at 100% the two caps
+              // would land on top of each other and darken one point of the
+              // ring.
+              strokeCap: arc >= 0.999 ? StrokeCap.butt : StrokeCap.round,
+              color: running ? live : accent.withValues(alpha: 0.55),
+              backgroundColor: accent.withValues(alpha: 0.16),
             ),
           ),
-        ),
+          // A paper disc keeps the numerals clear of the arc's anti-aliased
+          // edge and gives the clock a surface of its own.
+          Container(
+            width: size - 40,
+            height: size - 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colors.surfaceContainerLowest,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'زمان این جلسه',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                ValueListenableBuilder<Duration>(
+                  valueListenable: elapsed,
+                  builder: (context, value, _) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      faStopwatch(value),
+                      maxLines: 1,
+                      textDirection: TextDirection.ltr,
+                      // One readout, never two lines: past 150% it would
+                      // break the disc, so the scale stops there and the
+                      // box shrinks whatever is left.
+                      textScaler: MediaQuery.textScalerOf(context).clamp(
+                        maxScaleFactor: 1.5,
+                      ),
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        color: running ? live : colors.onSurface,
+                        fontWeight: FontWeight.w800,
+                        // Stops the readout jittering as digit widths change.
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -734,72 +801,83 @@ class _DailyGoal extends StatelessWidget {
       color: colors.onSurfaceVariant,
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            Icon(
-              isComplete
-                  ? Icons.emoji_events_outlined
-                  : Icons.track_changes_outlined,
-              size: 18,
-              color: accent,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                isComplete ? 'هدف امروز تکمیل شد' : 'هدف روزانهٔ مطالعه',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isComplete
+                    ? Icons.emoji_events_outlined
+                    : Icons.track_changes_outlined,
+                size: 18,
+                color: accent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isComplete ? 'هدف امروز تکمیل شد' : 'هدف روزانهٔ مطالعه',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
-            TextButton.icon(
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-              onPressed: () => _chooseGoal(context),
-              icon: const Icon(Icons.tune_rounded, size: 16),
-              label: const Text('تنظیم'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        LinearProgressIndicator(
-          value: progress,
-          minHeight: 6,
-          borderRadius: BorderRadius.circular(99),
-          color: accent,
-          backgroundColor: colors.outlineVariant.withValues(alpha: 0.6),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            // These are Persian sentences with numerals in them: never force
-            // LTR on the Text (that scrambled "۰ث از ۴۸۰ دقیقه" before). Pin
-            // the whole sentence RTL with rtl() from fa_format instead, and
-            // keep each sentence in its own Text so they can't reorder each
-            // other.
-            Expanded(
-              child: Text(
+              TextButton.icon(
+                style:
+                    TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                onPressed: () => _chooseGoal(context),
+                icon: const Icon(Icons.tune_rounded, size: 16),
+                label: const Text('تنظیم'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: progress,
+            minHeight: 8,
+            borderRadius: BorderRadius.circular(99),
+            color: accent,
+            backgroundColor: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              // These are Persian sentences with numerals in them: never force
+              // LTR on the Text (that scrambled "۰ث از ۴۸۰ دقیقه" before). Pin
+              // the whole sentence RTL with rtl() from fa_format instead, and
+              // keep each sentence in its own Text so they can't reorder each
+              // other.
+              Expanded(
+                child: Text(
+                  // Minutes, floored, exactly like the HUD's goal sentence: a
+                  // fresh goal used to read «۰ث از ۳۰ دقیقه».
+                  rtl(
+                    '${faNum(studiedSeconds ~/ 60)} از '
+                    '${faNum(goalMinutes)} دقیقه',
+                  ),
+                  style: quiet,
+                ),
+              ),
+              Text(
                 rtl(
-                  '${faDurationPlain(studiedSeconds)} از '
-                  '${faNum(goalMinutes)} دقیقه',
+                  isComplete
+                      ? '${faNum(reviewCount)} مرور'
+                      : '${faDurationPlain(remainingSeconds)} مانده',
                 ),
                 style: quiet,
               ),
-            ),
-            Text(
-              rtl(
-                isComplete
-                    ? '${faNum(reviewCount)} مرور'
-                    : '${faDurationPlain(remainingSeconds)} مانده',
-              ),
-              style: quiet,
-            ),
-          ],
-        ),
-      ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1470,13 +1548,17 @@ class _QueueTab extends StatelessWidget {
       selected: selected,
       child: InkWell(
         onTap: onTap,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sm),
+        ),
+        hoverColor: color.withValues(alpha: 0.06),
         child: Container(
-          padding: const EdgeInsets.only(top: 8, bottom: 7),
+          padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
                 color: selected ? color : Colors.transparent,
-                width: 3,
+                width: 2,
               ),
             ),
           ),
@@ -1486,20 +1568,25 @@ class _QueueTab extends StatelessWidget {
               Text(
                 count > 99 ? '۹۹+' : faNum(count),
                 textDirection: TextDirection.ltr,
-                style: theme.textTheme.titleLarge?.copyWith(
+                style: theme.textTheme.titleSmall?.copyWith(
                   // Zero recedes; a non-zero count keeps its colour even when
                   // its tab isn't selected, so overdue stays noticeable.
                   color: count == 0 ? colors.outline : color,
                   fontWeight: FontWeight.w800,
-                  height: 1.1,
+                  height: 1.2,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
+              // Ink, not the bucket's colour: the count and the underline
+              // already carry urgency, and a red label made an unselected tab
+              // look like an error state.
               Text(
                 label,
                 style: theme.textTheme.labelMedium?.copyWith(
-                  color: selected ? color : colors.onSurfaceVariant,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                  color: selected ? colors.onSurface : colors.onSurfaceVariant,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  letterSpacing: 0.4,
                 ),
               ),
             ],
@@ -1639,10 +1726,28 @@ class _QueueRowState extends State<_QueueRow> {
       label: '${review.lesson.name}، $semanticsDue',
       child: InkWell(
         onTap: widget.onPressed,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        hoverColor: widget.accent.withValues(alpha: 0.06),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
           child: Row(
             children: [
+              // The rail is the row's state at a glance: the queue panel is
+              // read top-down, so overdue has to be visible without reading
+              // the date line under the title.
+              Container(
+                width: 3,
+                height: 30,
+                margin: const EdgeInsets.only(left: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(99),
+                  color: switch (widget.bucket) {
+                    _QueueBucket.overdue => colors.error,
+                    _QueueBucket.today => widget.accent,
+                    _QueueBucket.upcoming => colors.outlineVariant,
+                  },
+                ),
+              ),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
