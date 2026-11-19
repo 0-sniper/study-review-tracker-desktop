@@ -6,6 +6,18 @@ shipped in a release build.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A study note can no longer become a spreadsheet formula** - the CSV export
+  wrote lesson names and notes verbatim, so a note beginning with `=`, `+`, `-`
+  or `@` was evaluated when the file was opened in Excel or LibreOffice
+  (`=HYPERLINK(...)` in a synced note is an outbound request). Cells with those
+  prefixes - and the tab/CR forms that smuggle one past a naive check - now
+  carry the standard leading quote, so the spreadsheet reads them as text. The
+  exporter's own figures are Persian digits or non-negative numbers and are
+  untouched, and the Excel path was already text-typed. Pinned by
+  `test/export_service_test.dart`.
+
 ### Added
 
 - **Queue order by forgetting risk** - a calibrated memory model now orders the review queue inside each due class by how close each lesson is to being forgotten (`queue_risk_order.dart`, fed by the ranking's own `forgettingRiskByLesson`). The overdue class still comes first - that policy is unchanged - and within one lesson the older debt still wins. The reorder speaks only when the calibration is this user's own and at least five items are due; otherwise the plan's `dueAt` order is served untouched. No FSRS formula, parameter, or recommendation weight changed.

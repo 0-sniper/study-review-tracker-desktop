@@ -166,11 +166,38 @@ Uint8List _buildCsvBytes(List<_ExportRow> rows) {
   return Uint8List.fromList([...bom, ...utf8.encode(buffer.toString())]);
 }
 
+/// Whether a spreadsheet would read this cell as a formula rather than text.
+///
+/// A lesson name or a note is whatever the user typed, and the CSV is then
+/// opened by hand in Excel or LibreOffice. A cell starting with `=` (and, in
+/// the formula dialects those programs accept, `+`, `-`, `@`) is evaluated on
+/// open, which turns a note like `=HYPERLINK(...)` into an outbound request.
+/// The exporter's own figures are Persian digits or non-negative numbers, so
+/// this rule never touches a value it wrote itself.
+bool _looksLikeFormula(String value) {
+  if (value.isEmpty) return false;
+  final first = value.codeUnitAt(0);
+  // = + - @ and the two whitespace prefixes that can smuggle one past a
+  // naive check (tab and carriage return).
+  return first == 0x3D ||
+      first == 0x2B ||
+      first == 0x2D ||
+      first == 0x40 ||
+      first == 0x09 ||
+      first == 0x0D;
+}
+
 String _csvEscape(String value) {
-  if (value.contains(',') || value.contains('"') || value.contains('\n')) {
-    return '"${value.replaceAll('"', '""')}"';
+  // RFC 4180 quoting plus the spreadsheet-injection guard: a leading quote is
+  // the standard way to keep a formula-shaped cell as literal text.
+  final neutral = _looksLikeFormula(value) ? "'$value" : value;
+  if (neutral.contains(',') ||
+      neutral.contains('"') ||
+      neutral.contains('\n') ||
+      neutral.contains('\r')) {
+    return '"${neutral.replaceAll('"', '""')}"';
   }
-  return value;
+  return neutral;
 }
 
 Uint8List _buildExcelBytes(List<_ExportRow> rows) {

@@ -60,6 +60,30 @@ void main() {
     expect(text, contains('"گفت ""مهم"""'));
   });
 
+  test('CSV neutralises cells a spreadsheet would run as a formula', () async {
+    final bytes = await service.buildCsvBytesForTest([
+      session(notes: '=1+1'),
+      session(lessonName: '+HYPERLINK("http://x")'),
+      session(notes: '@SUM(A1:A2)'),
+      session(notes: '-2+3'),
+      session(notes: '\t=cmd'),
+    ]);
+    final text = utf8.decode(bytes.skip(3).toList());
+    final lines =
+        text.split(RegExp(r'\r?\n')).where((l) => l.isNotEmpty).toList();
+
+    // A cell that starts with = + - @ (or a tab/CR) is a formula to Excel and
+    // LibreOffice; the quote is the standard way to keep it text.
+    expect(lines[1], contains("'=1+1"));
+    expect(lines[2], contains("'+HYPERLINK"));
+    expect(lines[3], contains("'@SUM(A1:A2)"));
+    expect(lines[4], contains("'-2+3"));
+    expect(lines[5], contains("'\t=cmd"));
+    // Ordinary numbers and Persian text are untouched.
+    expect(lines[1], contains('30.0'));
+    expect(lines[1], contains('زیست‌شناسی'));
+  });
+
   test(
     'a session with an unparseable timestamp is skipped, not fatal',
     () async {
