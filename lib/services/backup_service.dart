@@ -24,7 +24,18 @@ import '../models/review_session.dart';
 import '../utils/sync_utils.dart';
 
 const String backupFormatTag = 'study-review-tracker-backup';
-const int backupFormatVersion = 1;
+
+/// The backup format this build writes.
+///
+/// v2 adds the session's `source` (timed sitting vs queue check-off). A v1
+/// file still imports: the field decodes to null (unknown), which is exactly
+/// what a v1 row knew. The version gate below is a *range*, not an equality -
+/// it used to require the exact number, so every format bump silently made
+/// the user's own older backups unimportable.
+const int backupFormatVersion = 2;
+
+/// The oldest format this build can still read.
+const int backupFormatMinSupported = 1;
 
 /// Validated backup contents: camelCase maps in the same shape the sync
 /// payloads use, plus the lesson link sessions resolve through on import.
@@ -187,6 +198,7 @@ Map<String, Object?> _reviewBackupMap(
       'quality': session.quality,
       'reviewRound': session.reviewRound,
       'queueReviewNo': session.queueReviewNo,
+      'source': session.source?.dbValue,
       'title': session.notes,
       'createdAt': session.createdAt,
       'updatedAt': session.updatedAt ?? session.createdAt,
@@ -224,9 +236,16 @@ BackupContents _decodeBackup(String text) {
   if (decoded['format'] != backupFormatTag) {
     throw const ValidationException('این فایل، پشتیبان این نرم‌افزار نیست.');
   }
-  if (decoded['version'] != backupFormatVersion) {
+  final version = decoded['version'];
+  if (version is! int || version < backupFormatMinSupported) {
     throw const ValidationException(
       'نسخهٔ این پشتیبان پشتیبانی نمی‌شود.',
+    );
+  }
+  if (version > backupFormatVersion) {
+    throw const ValidationException(
+      'این پشتیبان با نسخهٔ جدیدتری از برنامه ساخته شده است. '
+      'برنامه را به‌روزرسانی کنید و دوباره تلاش کنید.',
     );
   }
   var skipped = 0;
@@ -428,6 +447,9 @@ Future<BackupApplyResult> _planBackup(
       'quality': (review['quality'] as num?)?.toInt(),
       'review_round': (review['reviewRound'] as num?)?.toInt(),
       'queue_review_no': (review['queueReviewNo'] as num?)?.toInt(),
+      // A v1 backup has no `source`; the session's provenance is then simply
+      // unknown, which `SessionSource.fromDb(null)` returns as null.
+      'source': SessionSource.fromDb(review['source'] as String?)?.dbValue,
       'notes': review['title'] is String ? review['title'] : null,
       'created_at': review['createdAt'] is String
           ? review['createdAt']

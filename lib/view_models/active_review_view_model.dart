@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../data/exceptions.dart';
 import '../data/review_repository.dart';
 import '../models/lesson.dart';
+import '../models/review_session.dart';
 import '../services/active_review_draft_service.dart';
 import '../utils/time_utils.dart';
 
@@ -265,6 +266,9 @@ class ActiveReviewViewModel extends ChangeNotifier {
         fromQueue: _timedSourceSessionId != null,
         sourceSessionId: _timedSourceSessionId,
         notes: sessionTitle.isEmpty ? null : sessionTitle,
+        // The timer is the only path that measures a sitting, so it is the
+        // only one that may claim [`SessionSource.timed`].
+        source: SessionSource.timed,
       );
       _lastSavedSessionId = saved.sessionId;
       _lastSavedCountsAsReview = countsAsReview;

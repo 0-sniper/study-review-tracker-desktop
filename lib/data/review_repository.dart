@@ -49,6 +49,7 @@ class ReviewRepository {
     int? quality,
     int? reviewRound,
     String? notes,
+    SessionSource? source,
   }) async {
     if (!endTime.isAfter(startTime)) {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
@@ -96,6 +97,7 @@ class ReviewRepository {
           'quality': quality,
           'review_round': round,
           'queue_review_no': queueReviewNo,
+          'source': source?.dbValue,
           'notes': notes,
           'created_at': now,
           'updated_at': now,
@@ -112,6 +114,7 @@ class ReviewRepository {
           reviewRound: round,
           queueReviewNo: queueReviewNo,
           notes: notes,
+          source: source,
           createdAt: now,
           updatedAt: now,
         );
@@ -390,6 +393,7 @@ class ReviewRepository {
     required int nextRound,
     required int sourceSessionId,
     String? notes,
+    SessionSource? source,
   }) async {
     if (!endTime.isAfter(startTime)) {
       throw const ValidationException('زمان پایان باید بعد از زمان شروع باشد.');
@@ -410,6 +414,7 @@ class ReviewRepository {
         'counts_as_review': 1,
         'review_round': nextRound,
         'queue_review_no': queueReviewNo,
+        'source': source?.dbValue,
         'notes': notes,
         'created_at': now,
         'updated_at': now,
@@ -438,6 +443,7 @@ class ReviewRepository {
         reviewRound: nextRound,
         queueReviewNo: queueReviewNo,
         notes: notes,
+        source: source,
         createdAt: now,
         updatedAt: now,
       );
@@ -610,17 +616,18 @@ class ReviewRepository {
     return rows.map(ReviewSession.fromMap).toList();
   }
 
-  /// Three columns per session for the analytics pass, instead of the full
-  /// row.
+  /// A small analytics projection instead of loading each full session row.
   Future<List<SessionDigest>> getSessionDigests() async {
     final rows = await db.rawQuery('''
       SELECT r.lesson_id AS lesson_id, r.start_time AS start_time,
-             r.duration_seconds AS duration_seconds
+             r.end_time AS end_time, r.duration_seconds AS duration_seconds,
+             r.counts_as_review AS counts_as_review, r.source AS source
       $_activeSessions
     ''');
     final digests = <SessionDigest>[];
     for (final row in rows) {
       final startedAt = DateTime.tryParse(row['start_time'] as String? ?? '');
+      final completedAt = DateTime.tryParse(row['end_time'] as String? ?? '');
       final lessonId = row['lesson_id'] as int?;
       if (startedAt == null || lessonId == null) continue;
       digests.add(
@@ -628,6 +635,9 @@ class ReviewRepository {
           lessonId: lessonId,
           startedAt: startedAt.toLocal(),
           durationSeconds: row['duration_seconds'] as int? ?? 0,
+          completedAt: completedAt?.toLocal(),
+          countsAsReview: (row['counts_as_review'] as int? ?? 0) != 0,
+          source: SessionSource.fromDb(row['source'] as String?),
         ),
       );
     }

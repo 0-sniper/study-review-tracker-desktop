@@ -165,7 +165,48 @@ void main() {
 
     expect(
       await tableNames(older.db),
-      containsAll(['lessons', 'review_sessions', 'sync_meta', 'sync_backups']),
+      containsAll([
+        'lessons',
+        'review_sessions',
+        'sync_meta',
+        'sync_backups',
+        'recommendation_events',
+      ]),
+    );
+  });
+
+  test('v11 adds the session source and the local event log', () async {
+    // v11 is additive: a v10 file keeps every row, gains a nullable `source`
+    // (unknown provenance, never a guess) and the recommendation log table.
+    final path = filePath('v11-upgrade');
+    final v10 = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: path,
+      version: 10,
+    );
+    await v10.close();
+
+    final upgraded = await AppDatabase.openWith(
+      factory: databaseFactoryFfi,
+      path: path,
+    );
+    addTearDown(upgraded.close);
+
+    final columns = await upgraded.db.rawQuery(
+      'PRAGMA table_info(review_sessions)',
+    );
+    expect(
+      columns.map((row) => row['name']),
+      contains('source'),
+    );
+    // No backfill: a pre-v11 row cannot prove how it was recorded.
+    final reviews = await upgraded.db.query('review_sessions');
+    expect(reviews.every((row) => row['source'] == null), isTrue);
+    expect(await tableNames(upgraded.db), contains('recommendation_events'));
+    // The log is local-only and must not become part of a sync payload.
+    expect(
+      await indexNames(upgraded.db),
+      contains('idx_recommendation_events_time'),
     );
   });
 

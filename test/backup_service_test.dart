@@ -299,4 +299,68 @@ void main() {
     expect(result.skipped, 0);
     expect(result.isEmpty, isTrue);
   });
+
+  test('the session source survives the backup and a v1 file still imports',
+      () async {
+    final lessonId = (await LessonRepository(
+      appDatabase.db,
+    ).create('شیمی', null, null))
+        .lessonId!;
+    final reviews = ReviewRepository(appDatabase.db);
+    final saved = await reviews.create(
+      lessonId,
+      DateTime(2026, 8, 20, 9),
+      DateTime(2026, 8, 20, 9, 30),
+      countsAsReview: true,
+      quality: 1,
+      source: SessionSource.timed,
+    );
+
+    final lessons = await LessonRepository(appDatabase.db).getAll();
+    final bytes = BackupService.encodeBackupForTest(
+      lessons: lessons,
+      sessions: await reviews.getAll(),
+      lessonSyncIdByLessonId: {lessonId: lessons.single.syncId!},
+    );
+    final text = utf8.decode(bytes);
+    // v2 writes the field.
+    expect(jsonDecode(text)['version'], backupFormatVersion);
+    expect(
+      (jsonDecode(text)['reviews'] as List).single['source'],
+      'timed',
+    );
+
+    // Importing it back keeps the provenance instead of dropping it.
+    final contents = await service.decodeBackupText(text);
+    await service.applyBackup(appDatabase.db, contents);
+    final restored = (await reviews.getAll()).singleWhere(
+      (s) => s.syncId == saved.syncId,
+    );
+    expect(restored.source, SessionSource.timed);
+
+    // A v1 file (no `source`) is still readable - the version gate is a range,
+    // not the equality it used to be, which made every bump orphan the user's
+    // older backups. An unknown source decodes to null, not to a guess.
+    final decoded = jsonDecode(text) as Map<String, Object?>;
+    decoded['version'] = 1;
+    for (final review in decoded['reviews'] as List) {
+      (review as Map<String, Object?>).remove('source');
+    }
+    final v1 = await service.decodeBackupText(jsonEncode(decoded));
+    expect(v1.reviews.single.containsKey('source'), isFalse);
+
+    // A file from a newer build is refused with its own message rather than
+    // being mistaken for a corrupt one.
+    decoded['version'] = backupFormatVersion + 1;
+    await expectLater(
+      service.decodeBackupText(jsonEncode(decoded)),
+      throwsA(
+        isA<ValidationException>().having(
+          (e) => e.message,
+          'message',
+          contains('جدیدتر'),
+        ),
+      ),
+    );
+  });
 }

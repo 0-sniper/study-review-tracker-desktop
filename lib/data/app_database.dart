@@ -83,6 +83,7 @@ class AppDatabase {
     int newVersion,
   ) async {
     await _createSyncTables(db);
+    await _createRecommendationEvents(db);
     await _createIndexes(db);
   }
 
@@ -112,6 +113,7 @@ class AppDatabase {
           quality           INTEGER,
           review_round      INTEGER,
           queue_review_no   INTEGER,
+          source            TEXT,
           notes             TEXT,
           created_at        TEXT NOT NULL,
           updated_at        TEXT,
@@ -119,6 +121,7 @@ class AppDatabase {
       )
     ''');
     await _createSyncTables(db);
+    await _createRecommendationEvents(db);
     await _createIndexes(db);
   }
 
@@ -282,6 +285,20 @@ class AppDatabase {
         'INTEGER',
       );
     }
+    if (oldVersion < 11) {
+      // v11 records two things the app could not answer before.
+      //
+      // `source` is provenance: a timed sitting versus a queue check-off
+      // settled with the synthetic quick-review credit. No backfill on
+      // purpose - a pre-v11 row cannot prove which it was, and guessing is
+      // the bug a provenance column exists to prevent. Every replay already
+      // ignores check-offs (they carry no grade), so this changes no model.
+      await _addColumnIfMissing(db, 'review_sessions', 'source', 'TEXT');
+      // The recommendation-event log. Local only: it never joins the sync
+      // payload and never leaves the device. Kept free of free text (no
+      // lesson name, no note) so a stored row cannot become a leak.
+      await _createRecommendationEvents(db);
+    }
     // Version 4 adds no columns, only the composite indexes below.
     await _createIndexes(db);
   }
@@ -299,6 +316,35 @@ class AppDatabase {
     final exists = columns.any((row) => row['name'] == column);
     if (exists) return;
     await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
+  }
+
+  /// The local recommendation log: which suggestion was shown, at which rank,
+  /// with which reason, and what the learner did with it (shown / started /
+  /// completed / dismissed).
+  ///
+  /// Deliberately narrow. It holds no lesson name, no note and no free text -
+  /// only ids, numbers and the algorithm's own reason code - so the table can
+  /// answer "did the suggestion work?" without ever storing what the learner
+  /// studied. `IF NOT EXISTS` keeps it safe from onCreate, onUpgrade and
+  /// onDowngrade alike.
+  static Future<void> _createRecommendationEvents(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS recommendation_events (
+          event_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+          occurred_at       TEXT NOT NULL,
+          kind              TEXT NOT NULL,
+          lesson_id         INTEGER,
+          rank              INTEGER,
+          reason            TEXT,
+          persona           TEXT,
+          algorithm_version TEXT,
+          created_at        TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_recommendation_events_time '
+      'ON recommendation_events(occurred_at)',
+    );
   }
 
   static Future<void> _createSyncTables(Database db) async {

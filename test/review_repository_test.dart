@@ -4,6 +4,7 @@ import 'package:study_review_tracker/data/app_database.dart';
 import 'package:study_review_tracker/data/exceptions.dart';
 import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/data/review_repository.dart';
+import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/utils/time_utils.dart';
 
 /// Covers the repository behaviour that the statistics and history screens
@@ -524,10 +525,14 @@ void main() {
         'analytics pass', () async {
       final lessonId = await createLesson();
       final start = DateTime.now().subtract(const Duration(hours: 2));
+      final end = start.add(const Duration(minutes: 45));
       await reviews.create(
         lessonId,
         start,
-        start.add(const Duration(minutes: 15)),
+        end,
+        activeDuration: const Duration(minutes: 15),
+        countsAsReview: true,
+        source: SessionSource.timed,
       );
 
       final digests = await reviews.getSessionDigests();
@@ -535,7 +540,34 @@ void main() {
       expect(digests, hasLength(1));
       expect(digests.single.lessonId, lessonId);
       expect(digests.single.durationSeconds, 15 * 60);
+      expect(digests.single.completedAt, end);
+      expect(digests.single.completionTime, end);
+      expect(digests.single.countsAsReview, isTrue);
+      expect(digests.single.source, SessionSource.timed);
       expect(digests.single.startedAt.isUtc, isFalse);
+    });
+
+    test('projects the review-queue flag for analytics callers', () async {
+      final lessonId = await createLesson();
+      final start = DateTime.now().subtract(const Duration(days: 2));
+      await reviews.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 10)),
+        countsAsReview: false,
+      );
+      await reviews.create(
+        lessonId,
+        start.add(const Duration(hours: 1)),
+        start.add(const Duration(hours: 1, minutes: 10)),
+        countsAsReview: true,
+      );
+
+      final flags = (await reviews.getSessionDigests())
+          .map((digest) => digest.countsAsReview)
+          .toSet();
+
+      expect(flags, {false, true});
     });
 
     test(

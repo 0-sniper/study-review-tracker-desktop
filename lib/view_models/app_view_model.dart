@@ -869,6 +869,9 @@ class AppViewModel extends ChangeNotifier {
         sourceSessionId: sourceId,
         notes:
             review.title?.trim().isEmpty ?? true ? null : review.title!.trim(),
+        // Fifteen credited minutes that nobody sat through: marked as such so
+        // the app never presents them as a measured session.
+        source: SessionSource.quick,
       );
       await refresh();
       return (error: null, completedSessionId: created.sessionId);
