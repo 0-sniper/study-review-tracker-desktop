@@ -37,10 +37,16 @@ void main() {
   }
 
   void expectSame(
-      AdaptiveInterval actual, AdaptiveInterval expected, int index) {
+    AdaptiveInterval actual,
+    AdaptiveInterval expected,
+    int index,
+  ) {
     expect(actual.intervalDays, expected.intervalDays, reason: 'index $index');
-    expect(actual.easeFactor, closeTo(expected.easeFactor, 1e-12),
-        reason: 'index $index');
+    expect(
+      actual.easeFactor,
+      closeTo(expected.easeFactor, 1e-12),
+      reason: 'index $index',
+    );
     expect(actual.source, expected.source, reason: 'index $index');
   }
 

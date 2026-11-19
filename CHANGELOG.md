@@ -8,6 +8,20 @@ shipped in a release build.
 
 ### Changed
 
+- **The queue tabs and the daily goal joined the study screen's visual system**
+  - the tab counts were 22 px, larger than the panel's own title, and selection
+  was a 3 px rule under a label painted in the bucket colour, so an unselected
+  overdue tab looked like an error. Counts are 14 px tabular now, labels keep
+  ink when selected and recede otherwise, the indicator is 2 px, and each tab
+  has a hover tint at the design system's radius. The goal is a bordered card
+  (the rule above it was a second separator), its bar is 8 px, and it prints
+  floored minutes - «۴۵ از ۶۰ دقیقه» - instead of a raw duration, which made a
+  brand-new goal read «۰ث از ۳۰ دقیقه». The study ring's arc had only ever been
+  seen at zero: it now switches to a butt cap at 100 % so the two round ends
+  cannot pile up into a dark spot, and compact mode was tightened (156 px ring,
+  12 px gaps) so a 640 px-high window no longer clips the goal card. Renders
+  with a 75 % and a 100 % goal are in `previews/`.
+
 - **The study screen now reads as an instrument instead of a form** - the
   lesson title was one more 20 px line above a hollow 208 px ring, so the screen
   had no focal point and the queue panel floated beside a column that never said

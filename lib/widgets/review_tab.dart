@@ -230,8 +230,8 @@ class _ReviewTabState extends State<ReviewTab> {
       lesson,
       accent,
       today,
-      timerSize: compact ? 168 : 216,
-      gap: compact ? 16 : 20,
+      timerSize: compact ? 156 : 216,
+      gap: compact ? 12 : 20,
       inlineControls: false,
     );
 
@@ -443,7 +443,9 @@ class _ReviewTabState extends State<ReviewTab> {
           label: const Text('ثبت مرور دستی'),
         ),
       ),
-      Divider(height: gap + 8, color: colors.outlineVariant),
+      // The goal is its own card now; a rule between them was a second
+      // separator doing the same job.
+      SizedBox(height: gap),
       _DailyGoal(
         today: today,
         goalMinutes: widget.dailyGoalMinutes,
@@ -672,7 +674,10 @@ class _TimerDisplay extends StatelessWidget {
             child: CircularProgressIndicator(
               value: arc,
               strokeWidth: running ? 5 : 4,
-              strokeCap: StrokeCap.round,
+              // A closed circle has no ends to round: at 100% the two caps
+              // would land on top of each other and darken one point of the
+              // ring.
+              strokeCap: arc >= 0.999 ? StrokeCap.butt : StrokeCap.round,
               color: running ? live : accent.withValues(alpha: 0.55),
               backgroundColor: accent.withValues(alpha: 0.16),
             ),
@@ -756,72 +761,83 @@ class _DailyGoal extends StatelessWidget {
       color: colors.onSurfaceVariant,
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            Icon(
-              isComplete
-                  ? Icons.emoji_events_outlined
-                  : Icons.track_changes_outlined,
-              size: 18,
-              color: accent,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                isComplete ? 'هدف امروز تکمیل شد' : 'هدف روزانهٔ مطالعه',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isComplete
+                    ? Icons.emoji_events_outlined
+                    : Icons.track_changes_outlined,
+                size: 18,
+                color: accent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isComplete ? 'هدف امروز تکمیل شد' : 'هدف روزانهٔ مطالعه',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
-            TextButton.icon(
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-              onPressed: () => _chooseGoal(context),
-              icon: const Icon(Icons.tune_rounded, size: 16),
-              label: const Text('تنظیم'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        LinearProgressIndicator(
-          value: progress,
-          minHeight: 6,
-          borderRadius: BorderRadius.circular(99),
-          color: accent,
-          backgroundColor: colors.outlineVariant.withValues(alpha: 0.6),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            // These are Persian sentences with numerals in them: never force
-            // LTR on the Text (that scrambled "۰ث از ۴۸۰ دقیقه" before). Pin
-            // the whole sentence RTL with rtl() from fa_format instead, and
-            // keep each sentence in its own Text so they can't reorder each
-            // other.
-            Expanded(
-              child: Text(
+              TextButton.icon(
+                style:
+                    TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                onPressed: () => _chooseGoal(context),
+                icon: const Icon(Icons.tune_rounded, size: 16),
+                label: const Text('تنظیم'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: progress,
+            minHeight: 8,
+            borderRadius: BorderRadius.circular(99),
+            color: accent,
+            backgroundColor: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              // These are Persian sentences with numerals in them: never force
+              // LTR on the Text (that scrambled "۰ث از ۴۸۰ دقیقه" before). Pin
+              // the whole sentence RTL with rtl() from fa_format instead, and
+              // keep each sentence in its own Text so they can't reorder each
+              // other.
+              Expanded(
+                child: Text(
+                  // Minutes, floored, exactly like the HUD's goal sentence: a
+                  // fresh goal used to read «۰ث از ۳۰ دقیقه».
+                  rtl(
+                    '${faNum(studiedSeconds ~/ 60)} از '
+                    '${faNum(goalMinutes)} دقیقه',
+                  ),
+                  style: quiet,
+                ),
+              ),
+              Text(
                 rtl(
-                  '${faDurationPlain(studiedSeconds)} از '
-                  '${faNum(goalMinutes)} دقیقه',
+                  isComplete
+                      ? '${faNum(reviewCount)} مرور'
+                      : '${faDurationPlain(remainingSeconds)} مانده',
                 ),
                 style: quiet,
               ),
-            ),
-            Text(
-              rtl(
-                isComplete
-                    ? '${faNum(reviewCount)} مرور'
-                    : '${faDurationPlain(remainingSeconds)} مانده',
-              ),
-              style: quiet,
-            ),
-          ],
-        ),
-      ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1359,13 +1375,17 @@ class _QueueTab extends StatelessWidget {
       selected: selected,
       child: InkWell(
         onTap: onTap,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sm),
+        ),
+        hoverColor: color.withValues(alpha: 0.06),
         child: Container(
-          padding: const EdgeInsets.only(top: 8, bottom: 7),
+          padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
                 color: selected ? color : Colors.transparent,
-                width: 3,
+                width: 2,
               ),
             ),
           ),
@@ -1375,20 +1395,25 @@ class _QueueTab extends StatelessWidget {
               Text(
                 count > 99 ? '۹۹+' : faNum(count),
                 textDirection: TextDirection.ltr,
-                style: theme.textTheme.titleLarge?.copyWith(
+                style: theme.textTheme.titleSmall?.copyWith(
                   // Zero recedes; a non-zero count keeps its colour even when
                   // its tab isn't selected, so overdue stays noticeable.
                   color: count == 0 ? colors.outline : color,
                   fontWeight: FontWeight.w800,
-                  height: 1.1,
+                  height: 1.2,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
+              // Ink, not the bucket's colour: the count and the underline
+              // already carry urgency, and a red label made an unselected tab
+              // look like an error state.
               Text(
                 label,
                 style: theme.textTheme.labelMedium?.copyWith(
-                  color: selected ? color : colors.onSurfaceVariant,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                  color: selected ? colors.onSurface : colors.onSurfaceVariant,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  letterSpacing: 0.4,
                 ),
               ),
             ],
