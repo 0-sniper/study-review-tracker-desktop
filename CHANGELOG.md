@@ -8,6 +8,17 @@ shipped in a release build.
 
 ### Fixed
 
+- **A corrupt database now says so, and names the file** - a truncated or
+  damaged file surfaced as «باز کردن پایگاه داده انجام نشد» followed by a raw
+  `database disk image is malformed` dump: no path, no next step, and no hint
+  that the data was still on disk. Opening now runs `PRAGMA quick_check`
+  (measured 1 ms on a 1.3 MB file with 5,000 sessions, inside an 8 ms open) and
+  classifies corruption out of the open error, so the startup screen states that
+  the file is damaged, names its path, and says to keep a copy and restore the
+  JSON backup instead of deleting anything. Pinned by
+  `test/app_database_test.dart` with a truncated file and a file whose middle
+  page was zeroed (that one opens, and only the health pass catches it).
+
 - **A study note can no longer become a spreadsheet formula** - the CSV export
   wrote lesson names and notes verbatim, so a note beginning with `=`, `+`, `-`
   or `@` was evaluated when the file was opened in Excel or LibreOffice

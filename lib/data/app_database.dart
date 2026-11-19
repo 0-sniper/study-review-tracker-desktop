@@ -46,12 +46,52 @@ class AppDatabase {
           onDowngrade: _onDowngrade,
         ),
       );
+      await _assertHealthy(db, path);
       await _backfillSyncMetadata(db);
       return AppDatabase._(db);
+    } on RepositoryException {
+      rethrow;
     } catch (e) {
-      throw RepositoryException('باز کردن پایگاه داده انجام نشد: $e');
+      // A corrupt file used to reach the user as "باز کردن پایگاه داده انجام
+      // نشد" followed by a raw sqflite dump: no path, no next step, and no
+      // hint that the data is still on disk. Name the file and the recovery.
+      if (_looksLikeCorruption(e)) {
+        throw RepositoryException(_corruptDatabaseMessage(path));
+      }
+      throw RepositoryException('باز کردن پایگاه داده انجام نشد ($path): $e');
     }
   }
+
+  /// `quick_check` walks every page but skips the much slower index/row
+  /// consistency pass, which is the right trade for a startup gate. Opening a
+  /// truncated file can succeed (the header is intact and sqflite reads lazily),
+  /// so without this the repositories would fail one query at a time with
+  /// opaque `database disk image is malformed` errors and a half-drawn screen.
+  static Future<void> _assertHealthy(Database db, String path) async {
+    final rows = await db.rawQuery('PRAGMA quick_check');
+    final verdict = rows.isEmpty ? 'unknown' : '${rows.first.values.first}';
+    if (verdict.toLowerCase() == 'ok') return;
+    throw RepositoryException(
+      '${_corruptDatabaseMessage(path)}\n\n'
+      'نتیجهٔ بررسی سلامت: $verdict',
+    );
+  }
+
+  /// SQLite's corruption codes, as they surface through sqflite's text.
+  static bool _looksLikeCorruption(Object error) {
+    final text = error.toString().toLowerCase();
+    return text.contains('malformed') ||
+        text.contains('not a database') ||
+        text.contains('corrupt') ||
+        text.contains('code 11');
+  }
+
+  static String _corruptDatabaseMessage(String path) =>
+      'فایل پایگاه دادهٔ برنامه آسیب دیده است.\n\n'
+      'مسیر: $path\n\n'
+      'داده‌ها را پاک نکنید: از همین فایل یک کپی نگه دارید و اگر پشتیبان '
+      '(JSON) دارید، فایل آسیب‌دیده را جابه‌جا کنید، برنامه را دوباره باز '
+      'کنید تا پایگاه دادهٔ تازه ساخته شود، سپس پشتیبان را بازیابی کنید.';
 
   Future<void> close() => db.close();
 
