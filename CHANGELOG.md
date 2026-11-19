@@ -6,6 +6,19 @@ shipped in a release build.
 
 ## [Unreleased]
 
+### Changed
+
+- **The review plan no longer replays each lesson once per review** - building
+  the schedule asked the adaptive model for an interval at every session with a
+  fresh prefix of the history, and every call replayed the lesson's entire rated
+  chain: 1,667 flagged sessions cost 516 ms on every refresh (and after every
+  interval change). One pass over the lesson now emits the same intervals, and
+  the equivalence is pinned index by index against the old per-prefix call for
+  the FSRS path, the legacy path and a per-lesson fitted model
+  (`test/adaptive_memory_batch_test.dart`). Measured: 516 ms -> 11 ms at 5,000
+  sessions; a full refresh 1,055 ms -> 570 ms with the same 1,667-item plan.
+  No formula, parameter, or ordering rule changed.
+
 ### Fixed
 
 - **A corrupt database now says so, and names the file** - a truncated or

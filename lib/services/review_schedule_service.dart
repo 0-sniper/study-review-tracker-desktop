@@ -67,20 +67,25 @@ class ReviewScheduleService {
       // link - deriving it per prefix inverted old round-less debts.
       final rounds = assignChainRounds(ordered);
 
+      // One pass over the lesson, not one replay per session: the adaptive
+      // service used to be asked per prefix, so the lesson's whole rated
+      // history was replayed once for every review in it. The batch call is
+      // pinned to the per-prefix result index by index.
+      final intervals = adaptiveMemoryService.intervalsForHistory(
+        flaggedSessions: ordered,
+        baseIntervalsDays: safeIntervals,
+        rounds: rounds,
+        // The calibration's per-lesson model (when this lesson owns one)
+        // is resolved inside the adaptive service; unlisted lessons run
+        // the aggregate fit exactly as they always have.
+        lessonId: entry.key,
+      );
+
       for (var index = 0; index < ordered.length; index++) {
         final session = ordered[index];
         final completedAt = DateTime.tryParse(session.endTime);
         if (completedAt == null) continue;
-        final interval = adaptiveMemoryService.nextInterval(
-          flaggedSessions: ordered.sublist(0, index + 1),
-          baseIntervalsDays: safeIntervals,
-          nextIndex: rounds[index] - 1,
-          assignedRounds: rounds.sublist(0, index + 1),
-          // The calibration's per-lesson model (when this lesson owns one)
-          // is resolved inside the adaptive service; unlisted lessons run
-          // the aggregate fit exactly as they always have.
-          lessonId: entry.key,
-        );
+        final interval = intervals[index];
         plan.add(
           DueReview(
             lesson: lesson,
