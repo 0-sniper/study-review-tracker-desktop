@@ -8,6 +8,19 @@ shipped in a release build.
 
 ### Changed
 
+- **The study screen now reads as an instrument instead of a form** - the
+  lesson title was one more 20 px line above a hollow 208 px ring, so the screen
+  had no focal point and the queue panel floated beside a column that never said
+  what it was for. The header is a masthead now («درس جاری» overline, 24 px
+  lesson name, an accent-haloed initial); the ring carries the daily goal as a
+  warm track in the lesson's accent, with the clock on a paper disc inside and
+  the caption «زمان این جلسه», so the circle's empty space states progress
+  instead of framing a number; the start button grew to 54 px at the design
+  system's radius; and every queue row gained a 3 px state rail (overdue /
+  today / upcoming) and a hover tint. Scheduling, data and every existing string
+  are untouched; the before/after frames at 1366x720 and 1400x1600 are in
+  `previews/`.
+
 - **The review plan no longer replays each lesson once per review** - building
   the schedule asked the adaptive model for an interval at every session with a
   fresh prefix of the history, and every call replayed the lesson's entire rated

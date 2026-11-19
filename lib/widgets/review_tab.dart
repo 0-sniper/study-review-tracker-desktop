@@ -230,8 +230,8 @@ class _ReviewTabState extends State<ReviewTab> {
       lesson,
       accent,
       today,
-      timerSize: compact ? 168 : 208,
-      gap: compact ? 16 : 24,
+      timerSize: compact ? 168 : 216,
+      gap: compact ? 16 : 20,
       inlineControls: false,
     );
 
@@ -318,6 +318,10 @@ class _ReviewTabState extends State<ReviewTab> {
     required bool inlineControls,
   }) {
     final running = viewModel.isRunning;
+    final goalSeconds = widget.dailyGoalMinutes * 60;
+    final goalProgress = goalSeconds <= 0
+        ? 0.0
+        : ((today?.totalSeconds ?? 0) / goalSeconds).clamp(0.0, 1.0).toDouble();
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -344,6 +348,7 @@ class _ReviewTabState extends State<ReviewTab> {
             running: running,
             paused: viewModel.isPaused,
             size: timerSize,
+            progress: goalProgress,
           ),
         ),
         SizedBox(height: gap),
@@ -387,7 +392,8 @@ class _ReviewTabState extends State<ReviewTab> {
         ),
       ),
       const SizedBox(height: 12),
-      Center(
+      Align(
+        alignment: AlignmentDirectional.centerStart,
         // Same wording as manual_review_dialog.dart and history_tab.dart: this
         // flag only controls the review queue, not any statistic. Every stat,
         // the heatmap, and the trend chart already count every active session
@@ -415,15 +421,18 @@ class _ReviewTabState extends State<ReviewTab> {
       const SizedBox(height: 16),
       FilledButton.icon(
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(52),
+          minimumSize: const Size.fromHeight(54),
           backgroundColor: accent,
           foregroundColor: onAccent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
           textStyle: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w800,
           ),
         ),
         onPressed: () => _startReview(viewModel),
-        icon: const Icon(Icons.play_arrow_rounded),
+        icon: const Icon(Icons.play_arrow_rounded, size: 22),
         label: const Text('شروع مرور'),
       ),
       const SizedBox(height: 4),
@@ -547,15 +556,25 @@ class _LessonHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        CircleAvatar(
-          radius: 22,
-          backgroundColor: accent,
-          foregroundColor: onLessonColor(accent),
-          child: Text(
-            lessonInitial(lesson.name),
-            style: const TextStyle(fontWeight: FontWeight.w800),
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: accent.withValues(alpha: 0.28),
+              width: 2,
+            ),
+          ),
+          child: CircleAvatar(
+            radius: 22,
+            backgroundColor: accent,
+            foregroundColor: onLessonColor(accent),
+            child: Text(
+              lessonInitial(lesson.name),
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
         ),
         const SizedBox(width: 12),
@@ -565,15 +584,24 @@ class _LessonHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
+                'درس جاری',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.6,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
                 lesson.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
+                style: theme.textTheme.headlineSmall?.copyWith(
                   color: colors.onSurface,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -611,6 +639,7 @@ class _TimerDisplay extends StatelessWidget {
     required this.running,
     required this.paused,
     required this.size,
+    required this.progress,
   });
 
   /// The only thing that changes per tick. Subscribing here instead of letting
@@ -622,35 +651,74 @@ class _TimerDisplay extends StatelessWidget {
   final bool paused;
   final double size;
 
+  /// Share of the daily study goal already covered today. The ring around the
+  /// clock is that number, so the empty space inside it carries information
+  /// instead of being a frame around a timer.
+  final double progress;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final live = paused ? colors.tertiary : accent;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
+    final arc = progress.isFinite ? progress.clamp(0.0, 1.0) : 0.0;
+    return SizedBox(
       width: size,
       height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: running ? live : accent.withValues(alpha: 0.30),
-          width: running ? 4 : 2,
-        ),
-      ),
-      child: ValueListenableBuilder<Duration>(
-        valueListenable: elapsed,
-        builder: (context, value, _) => Text(
-          faStopwatch(value),
-          textDirection: TextDirection.ltr,
-          style: theme.textTheme.displaySmall?.copyWith(
-            color: running ? live : colors.onSurfaceVariant,
-            fontWeight: FontWeight.w800,
-            // Stops the readout jittering as digit widths change.
-            fontFeatures: const [FontFeature.tabularFigures()],
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SizedBox.expand(
+            child: CircularProgressIndicator(
+              value: arc,
+              strokeWidth: running ? 5 : 4,
+              strokeCap: StrokeCap.round,
+              color: running ? live : accent.withValues(alpha: 0.55),
+              backgroundColor: accent.withValues(alpha: 0.16),
+            ),
           ),
-        ),
+          // A paper disc keeps the numerals clear of the arc's anti-aliased
+          // edge and gives the clock a surface of its own.
+          Container(
+            width: size - 40,
+            height: size - 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colors.surfaceContainerLowest,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'زمان این جلسه',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                ValueListenableBuilder<Duration>(
+                  valueListenable: elapsed,
+                  builder: (context, value, _) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      faStopwatch(value),
+                      textDirection: TextDirection.ltr,
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        color: running ? live : colors.onSurface,
+                        fontWeight: FontWeight.w800,
+                        // Stops the readout jittering as digit widths change.
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1456,10 +1524,28 @@ class _QueueRowState extends State<_QueueRow> {
       label: '${review.lesson.name}، $semanticsDue',
       child: InkWell(
         onTap: widget.onPressed,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        hoverColor: widget.accent.withValues(alpha: 0.06),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
           child: Row(
             children: [
+              // The rail is the row's state at a glance: the queue panel is
+              // read top-down, so overdue has to be visible without reading
+              // the date line under the title.
+              Container(
+                width: 3,
+                height: 30,
+                margin: const EdgeInsets.only(left: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(99),
+                  color: switch (widget.bucket) {
+                    _QueueBucket.overdue => colors.error,
+                    _QueueBucket.today => widget.accent,
+                    _QueueBucket.upcoming => colors.outlineVariant,
+                  },
+                ),
+              ),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
