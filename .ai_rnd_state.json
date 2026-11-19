@@ -1,0 +1,105 @@
+{
+  "mission": "continuous-local-ai-rnd",
+  "iteration": 2,
+  "updatedAt": "2026-11-18",
+  "branch": "feat/ai-trust-consistency-retention",
+  "baselineCommit": "338b85e",
+  "objective": "Improve deterministic local AI signals while preserving data provenance, review semantics, and existing compatibility.",
+  "environment": {
+    "flutter": "3.47.9 stable",
+    "dart": "3.13.7",
+    "availableModels": "DeepAI model catalog available; app itself has no model/API integration",
+    "subagents": "App-owned delegation available; one independent read-only audit was used in iteration 1",
+    "backgroundContinuation": "No guarantee this foreground coding session persists after the turn; state is stored in this file",
+    "externalResearch": "Web search available",
+    "windowsBuild": "Unavailable locally because Visual Studio C++ workload is absent; CI is the supported build path"
+  },
+  "architecture": "Offline deterministic Dart analytics: FSRS-6 and held-out optimizer, weighted recommender, burnout heuristic, anomaly/archetype analytics, survival predictor, Persian normalization-only search. Firebase is optional sync, not AI inference.",
+  "completed": [
+    {
+      "change": "Legacy recommender replay uses persisted wall-clock completion when available; otherwise it falls back to start plus duration instead of start time alone.",
+      "files": [
+        "lib/models/session_digest.dart",
+        "lib/data/review_repository.dart",
+        "lib/services/smart_recommender.dart",
+        "test/review_repository_test.dart",
+        "test/smart_recommender_weights_test.dart"
+      ],
+      "evidence": "Midnight-crossing completion-time test and persisted paused-session projection test pass. Full iteration 1 suite passed with 853 tests and 22 skips."
+    },
+    {
+      "change": "Burnout session-duration evidence is deterministic and excludes known synthetic quick-review credits while retaining unknown historical provenance.",
+      "files": [
+        "lib/models/session_digest.dart",
+        "lib/data/review_repository.dart",
+        "lib/services/burnout_predictor.dart",
+        "test/review_repository_test.dart",
+        "test/burnout_hint_test.dart"
+      ],
+      "evidence": "Tests assert reversed row order yields the same factor, quick credits do not change the factor, varied timed sessions do, and repository maps provenance into digests. Full iteration 1 suite passed."
+    },
+    {
+      "change": "Kept legacy digest-only analytics retention fallback anchored to session start, preserving established fallback values; real repository digests use persisted end_time.",
+      "files": [
+        "lib/services/analytics_service.dart",
+        "test/analytics_service_test.dart"
+      ],
+      "evidence": "Regression tests pin legacy fallback numbers and completion-time behavior. Full iteration 1 suite passed."
+    },
+    {
+      "change": "Recommender due-history replay excludes sessions explicitly marked as not counting as review; unknown digests remain compatible and flagged quick queue events still count.",
+      "files": [
+        "lib/models/session_digest.dart",
+        "lib/data/review_repository.dart",
+        "lib/services/smart_recommender.dart",
+        "test/review_repository_test.dart",
+        "test/smart_recommender_boundaries_test.dart"
+      ],
+      "evidence": "Repository test verifies both true and false flags are projected. Recommender regression proves explicit false yields zero due signal while true yields a positive due signal. Full suite: 855 passed, 22 skipped."
+    },
+    {
+      "change": "Created and maintained architecture, project analysis, capability inventory, and prioritized improvement backlog.",
+      "files": [
+        "PROJECT_ANALYSIS.md",
+        "AI_ARCHITECTURE.md",
+        "CURRENT_CAPABILITIES.md",
+        "IMPROVEMENT_BACKLOG.md"
+      ]
+    }
+  ],
+  "baseline": {
+    "aiRegression": "Iteration 1 full suite: 853 passed, 22 skipped",
+    "fsrsSyntheticCalibration": {
+      "averageLearner": "defaults retained; holdout did not contain required lapse mix",
+      "fastForgetter": "136 informative events, 45-event holdout with 3 lapses; fitted parameters rejected for no measured held-out improvement; prospective log-loss and Brier unchanged",
+      "durableLearner": "defaults retained; holdout did not contain required lapse mix"
+    },
+    "realUserData": "Not read or evaluated; no history export supplied"
+  },
+  "validation": {
+    "focusedTests": "Repository, recommender boundary, AI service, and grade replay tests passed",
+    "format": "Touched Dart files formatted; dart format --output=none --set-exit-if-changed passed",
+    "analyzer": "flutter analyze --no-fatal-infos: no issues found",
+    "fullTestSuite": "flutter test: 855 passed, 22 skipped",
+    "diffCheck": "git diff --check passed; Git emitted expected mixed-line-ending working-copy warnings",
+    "accuracyClaims": "None. No labeled burnout outcomes or recommender acceptance data are available."
+  },
+  "failedApproaches": [
+    "First completion-time test used the same whole-day boundary and did not distinguish start/end; fixture was corrected to cross midnight.",
+    "A subsequent fixture passed the adaptive interval branch instead of the intended bare heuristic; test seam was narrowed to isolate the target branch.",
+    "Using a shared completionTime fallback for legacy AnalyticsService digest-only inputs changed pinned fallback values. Restored that compatibility behavior while using persisted end_time when present."
+  ],
+  "knownLimitations": [
+    "Burnout score thresholds/weights are hand-authored and not validated against outcomes.",
+    "Recommendation event schema in pre-existing uncommitted work has no writer/evaluation path yet.",
+    "FSRS calibration has not shown gains on the currently checked synthetic profiles; real export evidence remains unavailable.",
+    "No LLM, embedding inference, semantic search, or external AI API is in the application; true semantic search Path A is explicitly closed.",
+    "Local Windows build remains unavailable without the Visual Studio C++ workload; CI is the supported build path."
+  ],
+  "pendingImprovements": [
+    "Only after user-owned v11 migration work is settled: consider safe local recommendation-event lifecycle instrumentation and privacy/retention semantics.",
+    "Build temporal engagement-proxy evaluation only if a representative dataset is available; do not describe it as burnout ground truth.",
+    "Evaluate FSRS calibration on user-provided or otherwise appropriate real review histories without weakening the gate."
+  ],
+  "nextAction": "Preserve the accepted FSRS gate. Further model-quality claims require representative evaluation data; otherwise select only bounded correctness improvements with explicit provenance and deterministic regression tests. Do not claim the mission runs in the background."
+}
