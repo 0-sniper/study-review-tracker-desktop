@@ -48,6 +48,27 @@ shipped in a release build.
 
 ### Fixed
 
+- **A refused database open no longer keeps the file locked** - the health pass
+  runs after the file is open, so refusing a damaged database left the handle
+  alive for the rest of the process. On Windows that keeps the file locked,
+  which made the recovery the new message recommends impossible («فایل
+  آسیب‌دیده را جابه‌جا کنید») and failed the schema test's temp-dir cleanup with
+  `errno 32`, reddening the build. Every failure after the open now closes the
+  handle first, best effort, without masking the startup error.
+
+- **Session provenance survives a sync round-trip** - `source` was persisted,
+  backed up (format v2) and read by the analytics digest, but the sync payload,
+  the conflict comparison, the per-field merge, the conflict label and the
+  receive path all ignored it. A review pulled from another device therefore
+  arrived with no provenance, and the burnout duration signal scored a queue
+  check-off's synthetic fifteen minutes as a measured sitting again - the same
+  guessing the column exists to prevent, just on the other machine. It now
+  travels with the row under the chain badge number's additive contract: an
+  older client's silence never erases the local value. Pinned by
+  `test/firestore_sync_service_test.dart` (an upload on a differing value, an
+  approval conflict on equal timestamps, a received value applied, and absence
+  kept).
+
 - **A corrupt database now says so, and names the file** - a truncated or
   damaged file surfaced as «باز کردن پایگاه داده انجام نشد» followed by a raw
   `database disk image is malformed` dump: no path, no next step, and no hint

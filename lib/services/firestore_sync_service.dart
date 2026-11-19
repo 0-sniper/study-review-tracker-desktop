@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../models/review_session.dart';
 import '../utils/sync_utils.dart';
 import 'sync_field_merge.dart';
 
@@ -544,6 +545,12 @@ class FirestoreSyncService {
         (remote['queueReviewNo'] != null &&
             local['queue_review_no'] !=
                 ((remote['queueReviewNo'] as num?)?.toInt())) ||
+        // Provenance is additive on the same terms: an older client sends no
+        // `source`, and its absence must not read as a local edit. When it is
+        // present it has to be compared, or a review whose only change is how
+        // it was recorded is treated as identical and never uploaded - the
+        // other device then scores the synthetic queue credit as a sitting.
+        (remote['source'] != null && local['source'] != remote['source']) ||
         local['notes'] != remote['title'] ||
         local['deleted_at'] != remote['deletedAt'];
   }
@@ -645,6 +652,7 @@ class FirestoreSyncService {
               'quality': (row['quality'] as num?)?.toInt(),
               'reviewRound': (row['review_round'] as num?)?.toInt(),
               'queueReviewNo': (row['queue_review_no'] as num?)?.toInt(),
+              'source': row['source'],
               'title': row['notes'],
               'deletedAt': row['deleted_at'],
             };
@@ -670,6 +678,7 @@ class FirestoreSyncService {
               'quality': (data['quality'] as num?)?.toInt(),
               'reviewRound': (data['reviewRound'] as num?)?.toInt(),
               'queueReviewNo': (data['queueReviewNo'] as num?)?.toInt(),
+              'source': data['source'],
               'title': data['title'],
               'deletedAt': data['deletedAt'],
             };
@@ -697,6 +706,7 @@ class FirestoreSyncService {
       'quality': 'کیفیت',
       'reviewRound': 'دور مرور',
       'queueReviewNo': 'شمارهٔ صف',
+      'source': 'منبع ثبت',
       'title': 'عنوان',
       'deletedAt': 'حذف',
     },
@@ -1074,7 +1084,7 @@ class FirestoreSyncService {
     }
     final existing = await txn.query(
       'review_sessions',
-      columns: ['session_id', 'queue_review_no'],
+      columns: ['session_id', 'queue_review_no', 'source'],
       where: 'sync_id = ?',
       whereArgs: [syncId],
       limit: 1,
@@ -1085,6 +1095,13 @@ class FirestoreSyncService {
     final remoteQueueReviewNo = (data['queueReviewNo'] as num?)?.toInt();
     final localQueueReviewNo =
         existing.isEmpty ? null : (existing.first['queue_review_no'] as int?);
+    // Provenance follows the badge number's contract exactly: an older client
+    // has no `source`, and writing that absence through would relabel this
+    // device's measured sitting as unknown.
+    final remoteSource =
+        SessionSource.fromDb(data['source'] as String?)?.dbValue;
+    final localSource =
+        existing.isEmpty ? null : (existing.first['source'] as String?);
     final rawDuration = data['durationSeconds'];
     final rawTitle = data['title'];
     final rawNotes = data['notes'];
@@ -1112,6 +1129,7 @@ class FirestoreSyncService {
       // one from the backfill/assign rules on read.
       'review_round': (data['reviewRound'] as num?)?.toInt(),
       'queue_review_no': remoteQueueReviewNo ?? localQueueReviewNo,
+      'source': remoteSource ?? localSource,
       'notes': rawTitle is String
           ? rawTitle
           : (rawNotes is String ? rawNotes : null),
@@ -1167,6 +1185,7 @@ class FirestoreSyncService {
         'quality': row['quality'],
         'reviewRound': row['review_round'],
         'queueReviewNo': row['queue_review_no'],
+        'source': row['source'],
         'title': row['notes'],
         'createdAt': row['created_at'],
         'updatedAt': row['updated_at'],

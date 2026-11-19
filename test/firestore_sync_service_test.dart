@@ -68,6 +68,7 @@ void main() {
     int durationSeconds = 600,
     String? notes,
     String? deletedAt,
+    String? source,
   }) =>
       {
         'sync_id': syncId,
@@ -77,6 +78,7 @@ void main() {
         'duration_seconds': durationSeconds,
         'counts_as_review': 1,
         'notes': notes,
+        'source': source,
         'created_at': '2026-08-20T09:10:00.000Z',
         'updated_at': updatedAt,
         'deleted_at': deletedAt,
@@ -88,6 +90,7 @@ void main() {
     String? title,
     String? deletedAt,
     String lessonSyncId = 'lesson-1',
+    String? source,
   }) =>
       {
         'lessonSyncId': lessonSyncId,
@@ -96,6 +99,7 @@ void main() {
         'durationSeconds': durationSeconds,
         'countsAsReview': true,
         'title': title,
+        'source': source,
         'createdAt': '2026-08-20T09:10:00.000Z',
         'updatedAt': updatedAt,
         'deletedAt': deletedAt,
@@ -533,6 +537,113 @@ void main() {
       expect(rows.single['duration_seconds'], 0);
       expect(rows.single['counts_as_review'], 0);
       expect(rows.single['notes'], isNull);
+    });
+  });
+
+  // Provenance has to travel with the row, or the other device scores a
+  // synthetic queue credit as a measured sitting - the exact guessing the
+  // `source` column exists to prevent.
+  group('session provenance crosses devices', () {
+    Future<void> seedLessonAndReview({String? source}) async {
+      await appDatabase.db.insert('lessons', {
+        'sync_id': 'lesson-1',
+        'name': 'ریاضی',
+        'created_at': '2026-08-01T10:00:00.000Z',
+        'updated_at': '2026-08-01T10:00:00.000Z',
+      });
+      await appDatabase.db.insert('review_sessions', {
+        'sync_id': 'review-1',
+        'lesson_id': 1,
+        'start_time': '2026-08-20T09:00:00.000Z',
+        'end_time': '2026-08-20T09:10:00.000Z',
+        'duration_seconds': 900,
+        'counts_as_review': 1,
+        'source': source,
+        'created_at': '2026-08-20T09:10:00.000Z',
+        'updated_at': '2026-08-20T10:00:00.000Z',
+      });
+    }
+
+    Future<Map<String, Object?>> storedReview() async =>
+        (await appDatabase.db.query(
+          'review_sessions',
+          where: 'sync_id = ?',
+          whereArgs: ['review-1'],
+        ))
+            .single;
+
+    test('a differing provenance is a change, not an identical record', () {
+      // Same everything else, local newer: the provenance difference alone must
+      // produce the upload. Before the comparison learned about `source`,
+      // `differs` stayed false and the loop skipped the record outright, so the
+      // other device kept scoring a queue credit as a measured sitting.
+      final upload = service.compareForTest(
+        localRows: [localReview(source: 'quick')],
+        remoteRows: {
+          'review-1': remoteReview(
+            source: 'timed',
+            updatedAt: '2026-08-20T09:00:00.000Z',
+          ),
+        },
+        entity: SyncEntity.review,
+      );
+
+      expect(upload, hasLength(1));
+      expect(upload.single.direction, SyncDirection.upload);
+
+      // Equal timestamps are a concurrent edit, so a provenance clash goes to
+      // the person instead of being overwritten silently.
+      final clash = service.compareForTest(
+        localRows: [localReview(source: 'quick')],
+        remoteRows: {'review-1': remoteReview(source: 'timed')},
+        entity: SyncEntity.review,
+      );
+
+      expect(clash, hasLength(1));
+      expect(clash.single.direction, SyncDirection.receive);
+      expect(clash.single.requiresExplicitApproval, isTrue);
+    });
+
+    test('an absent provenance is no opinion, not a difference', () {
+      // The badge number's contract, for the same reason: an older client
+      // sends no `source`, and treating that silence as an edit would make
+      // every sync with such a device report a change forever.
+      final changes = service.compareForTest(
+        localRows: [localReview(source: 'quick')],
+        remoteRows: {'review-1': remoteReview(source: null)},
+        entity: SyncEntity.review,
+      );
+
+      expect(changes, isEmpty);
+    });
+
+    test('a remote row carries its provenance into the local row', () async {
+      await seedLessonAndReview();
+
+      final applied = await service.applyRemoteReviewForTest(
+        appDatabase.db,
+        {...remoteReview(source: 'quick'), 'syncId': 'review-1'},
+      );
+
+      expect(applied, isTrue);
+      expect((await storedReview())['source'], 'quick');
+    });
+
+    test('an older client without provenance cannot erase the local one',
+        () async {
+      await seedLessonAndReview(source: 'timed');
+
+      final applied = await service.applyRemoteReviewForTest(
+        appDatabase.db,
+        {...remoteReview(), 'syncId': 'review-1'},
+      );
+
+      expect(applied, isTrue);
+      expect(
+        (await storedReview())['source'],
+        'timed',
+        reason: 'absence is no opinion, exactly like the badge number',
+      );
     });
   });
 }
