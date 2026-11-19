@@ -591,12 +591,13 @@ class AnalyticsService {
       if (existing == null) {
         summaryByLesson[session.lessonId] = _LessonReviewSummary(
           count: 1,
-          lastReviewedAt: session.startedAt,
+          lastReviewedAt: session.completedAt ?? session.startedAt,
         );
       } else {
         existing.count += 1;
-        if (session.startedAt.isAfter(existing.lastReviewedAt)) {
-          existing.lastReviewedAt = session.startedAt;
+        final lastReviewedAt = session.completedAt ?? session.startedAt;
+        if (lastReviewedAt.isAfter(existing.lastReviewedAt)) {
+          existing.lastReviewedAt = lastReviewedAt;
         }
       }
     }

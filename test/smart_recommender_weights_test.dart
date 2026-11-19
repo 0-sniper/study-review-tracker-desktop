@@ -45,15 +45,20 @@ void main() {
   // Lesson 1: four reviews, all graded "normal". Four is deliberate - with
   // flagged.length = 4 the next interval seeds from baseIntervals[4] = 30,
   // and a uniform "normal" grade lifts the ease to exactly 1.0, so the
-  // interval is 30 days with nothing left to chance. The last review closes
-  // exactly 25 days before the reference, so elapsed = 25.
+  // interval is 30 days with nothing left to chance. Its last session starts
+  // 24 whole days before the reference, but completes only 23 whole days
+  // before it. The elapsed signal must use completion, not start.
   SessionDigest digestAt(DateTime startedAt) => SessionDigest(
         lessonId: 1,
         startedAt: startedAt,
         durationSeconds: 1800,
       );
 
-  final lastNormalEnd = at(1, 15);
+  // Crossing midnight creates the whole-day boundary that start-time based
+  // fallback arithmetic mishandles: the session starts at 23:45 on day 15,
+  // which is 24 whole days before the reference, but completes at 00:15 on
+  // day 16, only 23 whole days before it.
+  final lastNormalEnd = at(1, 15).add(const Duration(days: 1, minutes: 15));
   final lastNormalStart = lastNormalEnd.subtract(const Duration(minutes: 30));
 
   final flagDays = [0, 5, 10, 15];
@@ -120,9 +125,14 @@ void main() {
   List<SmartRecommendation> rank({
     StudyPersona persona = StudyPersona.balanced,
     List<LessonRecommendation>? recommendations,
+    bool useAdaptiveMemory = true,
+    List<int>? intervals,
   }) {
     final digests = [...chemistryDigests, todayDigest];
-    return SmartRecommender(persona: persona, adaptiveMemory: memory).recommend(
+    return SmartRecommender(
+      persona: persona,
+      adaptiveMemory: useAdaptiveMemory ? memory : null,
+    ).recommend(
       lessons: lessons,
       sessions: digests,
       dailyActivity: const [],
@@ -133,7 +143,7 @@ void main() {
         now: reference,
       ),
       insights: insights(recommendations),
-      baseIntervalsDays: baseIntervals,
+      baseIntervalsDays: intervals ?? baseIntervals,
       ratedSessions: gradedNormals,
       maxResults: 2,
       now: reference,
@@ -179,10 +189,13 @@ void main() {
   });
 
   group('the legacy due score is elapsed time over the interval', () {
-    test('waiting 25 of 30 days is nearly due, not invisible', () {
-      final out = rank();
+    test('elapsed time starts at session completion, not session start', () {
+      final out = rank(
+        useAdaptiveMemory: false,
+        intervals: const [30],
+      );
       final physics = out.firstWhere((r) => r.lesson.lessonId == 1);
-      expect(physics.signals['dueSoon'], closeTo(25 / 30, 1e-9));
+      expect(physics.signals['dueSoon'], closeTo(23 / 30, 1e-9));
     });
 
     test('a lesson reviewed today owes nothing to its own streak of time', () {

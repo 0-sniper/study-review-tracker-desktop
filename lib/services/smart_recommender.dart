@@ -471,9 +471,11 @@ class SmartRecommender {
     for (final lesson in lessons) {
       final lessonSessions = sessionsByLesson[lesson.lessonId!] ?? [];
       final flagged = lessonSessions
-          .where((s) => s.durationSeconds > 0)
+          .where(
+            (s) => s.durationSeconds > 0 && s.countsAsReview != false,
+          )
           .toList()
-        ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+        ..sort((a, b) => a.completionTime.compareTo(b.completionTime));
 
       double dueScore = 0.0;
 
@@ -495,9 +497,10 @@ class SmartRecommender {
                 for (final s in flagged)
                   (
                     start: s.startedAt,
-                    // The digest's own session length, so the wait can be
-                    // measured from this review's end like every other replay.
-                    end: s.startedAt.add(Duration(seconds: s.durationSeconds)),
+                    // Prefer the recorded wall-clock end (which includes
+                    // pauses), with a duration-derived fallback only for
+                    // callers that construct incomplete digests.
+                    end: s.completionTime,
                     grade: FSRSGrade.good,
                   ),
               ],
@@ -520,7 +523,7 @@ class SmartRecommender {
         }
         final interval = adaptiveMemory!.nextInterval(
           flaggedSessions: flagged.map((s) {
-            final end = s.startedAt.add(Duration(seconds: s.durationSeconds));
+            final end = s.completionTime;
             return ReviewSession(
               lessonId: lesson.lessonId!,
               startTime: s.startedAt.toIso8601String(),
@@ -542,8 +545,7 @@ class SmartRecommender {
         if (flagged.isEmpty) {
           dueScore = 0.0;
         } else {
-          final lastEnd = flagged.last.startedAt
-              .add(Duration(seconds: flagged.last.durationSeconds));
+          final lastEnd = flagged.last.completionTime;
           dueScore =
               (reference.difference(lastEnd).inDays / interval.intervalDays)
                   .clamp(0.0, 1.0)
@@ -553,7 +555,8 @@ class SmartRecommender {
         // Simple heuristic: days since last review vs base interval
         if (flagged.isNotEmpty) {
           final last = flagged.last;
-          final daysSince = reference.difference(last.startedAt).inDays;
+          final lastEnd = last.completionTime;
+          final daysSince = reference.difference(lastEnd).inDays;
           final target =
               baseIntervalsDays.isNotEmpty ? baseIntervalsDays[0] : 7;
           dueScore = (daysSince / target).clamp(0.0, 1.0);

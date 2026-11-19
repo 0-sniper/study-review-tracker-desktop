@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
@@ -6,6 +8,7 @@ import 'package:study_review_tracker/services/analytics_service.dart';
 
 void main() {
   final service = AnalyticsService();
+  final referenceNow = DateTime(2026, 10, 6, 12);
 
   // calculateInsights takes a SessionDigest - lessonId, local start time, and
   // duration - rather than a full ReviewSession, since that's all the
@@ -16,11 +19,13 @@ void main() {
     required int lessonId,
     required DateTime start,
     int duration = 0,
+    DateTime? completedAt,
   }) {
     return SessionDigest(
       lessonId: lessonId,
       startedAt: start,
       durationSeconds: duration,
+      completedAt: completedAt,
     );
   }
 
@@ -99,6 +104,33 @@ void main() {
     expect(recommendation.reviewCount, 1);
     expect(recommendation.message, contains('زیست‌شناسی'));
     expect(recommendation.retentionEstimate, lessThan(0.35));
+  });
+
+  test('fallback retention measures elapsed time from recorded completion', () {
+    final start = referenceNow.subtract(const Duration(days: 8));
+    final completedAt = referenceNow.subtract(const Duration(days: 7));
+    final insights = service.calculateInsights(
+      sessions: [
+        session(
+          lessonId: 1,
+          start: start,
+          duration: 1800,
+          completedAt: completedAt,
+        ),
+      ],
+      dailyActivity: const [],
+      overallStats: stats(reviews: 1, totalSeconds: 1800),
+      lessons: [lesson(1, 'ریاضی')],
+      now: referenceNow,
+    );
+
+    final recommendation = insights.recommendations.single;
+    final stabilityDays = 2.0 * (1 + math.sqrt(1));
+    expect(recommendation.daysSinceLastReview, 7);
+    expect(
+      recommendation.retentionEstimate,
+      closeTo(math.exp(-7 / stabilityDays), 1e-9),
+    );
   });
 
   test('buckets the peak study hour in local time, not UTC', () {

@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import '../core/formatting/fa_format.dart';
 import '../models/statistics.dart';
+import '../models/review_session.dart';
 import '../models/session_digest.dart';
 import '../services/analytics_service.dart';
 
@@ -124,7 +125,7 @@ class BurnoutPredictor {
     final zeroDayFactor = _zeroDayFactor(completedWindow);
     factors.add(zeroDayFactor);
 
-    // 5. Session duration variance (completed sessions in the last 30 days)
+    // 5. Session duration variance (the 30 most recent measurable sessions)
     final varianceFactor = _sessionVarianceFactor(sessions);
     factors.add(varianceFactor);
 
@@ -337,9 +338,23 @@ class BurnoutPredictor {
   }
 
   BurnoutFactor _sessionVarianceFactor(List<SessionDigest> sessions) {
-    final recent30 = sessions.length >= 30
-        ? sessions.sublist(sessions.length - 30)
-        : sessions;
+    // The repository query does not promise row order. Select a deterministic
+    // recent window explicitly, and do not treat the queue's synthetic
+    // duration credit as a measured sitting. Null provenance stays eligible:
+    // older rows cannot prove which path created them.
+    final measurable = sessions
+        .where((session) => session.source != SessionSource.quick)
+        .toList()
+      ..sort((a, b) {
+        final byStart = a.startedAt.compareTo(b.startedAt);
+        if (byStart != 0) return byStart;
+        final byLesson = a.lessonId.compareTo(b.lessonId);
+        if (byLesson != 0) return byLesson;
+        return a.durationSeconds.compareTo(b.durationSeconds);
+      });
+    final recent30 = measurable.length >= 30
+        ? measurable.sublist(measurable.length - 30)
+        : measurable;
     if (recent30.length < 5) {
       return const BurnoutFactor(
         name: 'sessionVariance',

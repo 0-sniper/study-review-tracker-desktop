@@ -34,11 +34,17 @@ void main() {
     Lesson(lessonId: 2, name: 'فیزیک', createdAt: '2026-01-01T00:00:00Z'),
   ];
 
-  SessionDigest digest(int lessonId, DateTime startedAt, {int length = 1800}) =>
+  SessionDigest digest(
+    int lessonId,
+    DateTime startedAt, {
+    int length = 1800,
+    bool? countsAsReview,
+  }) =>
       SessionDigest(
         lessonId: lessonId,
         startedAt: startedAt,
         durationSeconds: length,
+        countsAsReview: countsAsReview,
       );
 
   ReviewSession graded(int lessonId, DateTime startedAt, int quality) =>
@@ -95,6 +101,35 @@ void main() {
   }
 
   group('legacy due signal at its real boundaries', () {
+    test('explicitly unflagged study sessions do not create due history', () {
+      const warning = LessonRecommendation(
+        lessonId: 1,
+        lessonName: 'شیمی',
+        retentionEstimate: 0.3,
+        daysSinceLastReview: 20,
+        reviewCount: 1,
+        urgency: RetentionUrgency.moderate,
+        message: 'در معرض فراموشی',
+        reason: RecommendationReason.forgetting,
+      );
+      final startedAt = reference.subtract(const Duration(days: 10));
+      final studyOnly = runLegacyPass(
+        digests: [digest(1, startedAt, countsAsReview: false)],
+        rated: const [],
+        recommendations: [warning],
+      );
+      final recordedReview = runLegacyPass(
+        digests: [digest(1, startedAt, countsAsReview: true)],
+        rated: const [],
+        recommendations: [warning],
+      );
+
+      expect(studyOnly, hasLength(1));
+      expect(studyOnly.single.signals['dueSoon'], 0.0);
+      expect(recordedReview, hasLength(1));
+      expect(recordedReview.single.signals['dueSoon'], greaterThan(0.0));
+    });
+
     test('a board whose rows are all non-review lengths yields nothing', () {
       // Every digest carries duration 0: no lesson has flagged history, so
       // the flagged-empty branch must keep the pass afloat and empty.

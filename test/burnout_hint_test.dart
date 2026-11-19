@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
+import 'package:study_review_tracker/models/review_session.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
@@ -198,6 +199,96 @@ void main() {
 
       expect(low.recommendedAction, isNot(contains('مسیره')));
       expect(low.recommendedAction, contains('در مسیر'));
+    });
+  });
+
+  group('session duration evidence', () {
+    final now = DateTime(2026, 11, 18, 12);
+
+    BurnoutFactor varianceFor(List<SessionDigest> sessions) {
+      final risk = const BurnoutPredictor().analyze(
+        dailyActivity: const [],
+        sessions: sessions,
+        insights: insightsFor(observed: 0),
+        now: now,
+      );
+      return risk.factors
+          .singleWhere((factor) => factor.name == 'sessionVariance');
+    }
+
+    test('recent window is independent of repository row order', () {
+      final sessions = [
+        for (var i = 0; i < 35; i++)
+          SessionDigest(
+            lessonId: i % 3,
+            startedAt: now.subtract(Duration(days: 35 - i)),
+            // The oldest five deliberately have a different distribution, so
+            // taking the last 30 input rows would change the baseline when
+            // the repository returns the same rows in reverse order.
+            durationSeconds: i < 5 ? 100 : 3000,
+          ),
+      ];
+
+      final chronological = varianceFor(sessions);
+      final reversedRows = varianceFor(sessions.reversed.toList());
+
+      // The latest 30 sessions all have the same duration; the five older
+      // values must not leak into the selected evidence window.
+      expect(chronological.value, 0);
+      expect(reversedRows.value, chronological.value);
+      expect(reversedRows.severity, chronological.severity);
+      expect(reversedRows.description, chronological.description);
+    });
+
+    test('synthetic quick-review credits are not measured durations', () {
+      final measured = [
+        for (var i = 0; i < 5; i++)
+          SessionDigest(
+            lessonId: 1,
+            startedAt: now.subtract(Duration(days: i + 1)),
+            durationSeconds: 900,
+            source: SessionSource.timed,
+          ),
+      ];
+      final quickCredits = [
+        for (var i = 0; i < 5; i++)
+          SessionDigest(
+            lessonId: 1,
+            startedAt: now.add(Duration(days: i + 1)),
+            durationSeconds: 900 + i * 5000,
+            source: SessionSource.quick,
+          ),
+      ];
+
+      final baseline = varianceFor(measured);
+      final withQuickCredits = varianceFor([...measured, ...quickCredits]);
+
+      expect(baseline.value, 0);
+      expect(withQuickCredits.value, baseline.value);
+      expect(withQuickCredits.severity, baseline.severity);
+
+      final variedTimed = varianceFor([
+        ...measured,
+        for (var i = 0; i < 5; i++)
+          SessionDigest(
+            lessonId: 1,
+            startedAt: now.add(Duration(days: i + 1)),
+            durationSeconds: 900 + i * 5000,
+            source: SessionSource.timed,
+          ),
+      ]);
+      expect(variedTimed.value, greaterThan(baseline.value));
+
+      final unknownHistorical = varianceFor([
+        ...measured,
+        for (var i = 0; i < 5; i++)
+          SessionDigest(
+            lessonId: 1,
+            startedAt: now.add(Duration(days: i + 1)),
+            durationSeconds: 900 + i * 5000,
+          ),
+      ]);
+      expect(unknownHistorical.value, greaterThan(baseline.value));
     });
   });
 
