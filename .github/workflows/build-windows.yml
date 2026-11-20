@@ -11,6 +11,12 @@ on:
   push:
     tags:
       - 'v*'
+    # A release build per main commit: there is no Visual Studio C++ workload
+    # on the development machine, so this workflow is the only place the
+    # Windows runner is compiled and the only proof that the native host and
+    # its plugin registrant still build. Each run publishes its own release
+    # tagged v<version>-<short-sha>, so builds accumulate per commit.
+    branches: [main]
 
 permissions:
   contents: write

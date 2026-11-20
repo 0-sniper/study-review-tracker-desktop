@@ -59,7 +59,9 @@ produces `StudyReviewTracker-Windows-x64.zip`. Latest successful build: run `389
 - remote: `https://github.com/Alireza-Honarvar/study-review-tracker-desktop.git` (main branch `main`).
 - `ci.yml` runs on every push to `main` (format + analyze + test + coverage) and has a separate
   assertion for Android permissions.
-- `build-windows.yml` runs only on a version tag or a manual dispatch.
+- `build-windows.yml` runs on every push to `main`, on a version tag, or on a manual
+  dispatch; each run compiles the Windows runner and publishes its own release tagged
+  `v<version>-<short-sha>`.
 
 ### Current source location on this machine
 
