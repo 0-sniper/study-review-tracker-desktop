@@ -20,10 +20,13 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      # Pinned to the SDK the gates were proven on: nativeapi_flutter 0.6.1
+      # needs Flutter >= 3.50.0 and a floating `stable` can move the formatter
+      # or analyzer underneath a pull request.
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.0'
           cache: true
 
       # window_manager 0.7 builds nativeapi from source through a build hook.

@@ -29,10 +29,14 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      # Pinned instead of `channel: stable`: nativeapi_flutter 0.6.1 requires
+      # Flutter >= 3.50.0 and the whole tree is proven on exactly this SDK
+      # locally, so a release build should not silently ride a newer stable.
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
 
       - name: Install dependencies
         run: flutter pub get
@@ -82,14 +86,35 @@ jobs:
             exit 1
           }
 
+      # A green build must mean a runnable bundle, not just a finished CMake
+      # link step, so the exe and the files the engine loads at startup are
+      # asserted before the zip is created.
+      - name: Verify the release bundle
+        shell: pwsh
+        run: |
+          $root = 'build\windows\x64\runner\Release'
+          foreach ($required in 'StudyReviewTracker.exe', 'flutter_windows.dll', 'data\icudtl.dat', 'data\flutter_assets') {
+            $path = Join-Path $root $required
+            if (!(Test-Path $path)) {
+              Write-Error "Release bundle is missing $required"
+              exit 1
+            }
+          }
+          Get-Item (Join-Path $root 'StudyReviewTracker.exe') | Select-Object Name, Length
+          Get-FileHash -Algorithm SHA256 (Join-Path $root 'StudyReviewTracker.exe') |
+            Format-List
+
       - name: Package executable bundle
         shell: pwsh
         run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath StudyReviewTracker-Windows-x64.zip -Force
 
-      # Every manual build gets its own KEPT, published release:
+      # Every build gets its own KEPT, published release:
       # tag = pubspec version + short SHA, unique per commit, so builds
-      # accumulate instead of overwriting each other. Created via the API,
-      # which - unlike pushing a tag - does not re-trigger this workflow.
+      # accumulate instead of overwriting each other and a later push can never
+      # collide with an earlier tag. A re-run of the same commit resolves to the
+      # same tag, and action-gh-release updates that release instead of failing
+      # with "tag already exists". Created via the API, which - unlike pushing a
+      # tag - does not re-trigger this workflow.
       - name: Resolve build tag
         id: build_tag
         shell: pwsh
@@ -118,10 +143,14 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      # Pinned instead of `channel: stable`: nativeapi_flutter 0.6.1 requires
+      # Flutter >= 3.50.0 and the whole tree is proven on exactly this SDK
+      # locally, so a release build should not silently ride a newer stable.
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
 
       - name: Install dependencies
         run: flutter pub get
