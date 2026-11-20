@@ -100,13 +100,13 @@ timestamps.
 | `streakBreakCount` | `studyStreakDays` vs `longestStreakDays` | Frequent breaks = burnout risk |
 | `efficiencyTrend` | `AnalyticsInsights.efficiencyTrend` | Declining = loss of momentum |
 | `weekOverWeekChange` | `AnalyticsInsights.weekOverWeekReviewChangePercent` | Negative = disengagement |
-| `sessionDurationVariance` | `SessionDigest.durationSeconds` | High variance = inconsistent habit |
+| `sessionDurationVariance` | `SessionDigest.durationSeconds`, ordered deterministically and excluding rows explicitly marked as a synthetic queue check-off (`SessionSource.quick`) | High variance = inconsistent habit |
 | `zeroDayRatio` | `DailyActivity` gaps | Too many zero days = fading habit |
 | `goalAdherence` | Daily goal vs actual | Missed goals = demotivation risk |
 
 **Output:** `BurnoutRisk { level: Low/Medium/High, factors: [], score: 0-1, recommendedAction: String, details: {} }`
 
-**Integration:** Added to `AnalyticsInsights.burnoutRisk` field; ready for HUD integration
+**Integration:** Added to `AnalyticsInsights.burnoutRisk` and shown in the HUD as a likelihood (`احتمال فرسودگی`), not a verdict. The weights are hand-authored: no burnout-labelled outcome has been used to fit or validate them. See `AI_ARCHITECTURE.md` and `CURRENT_CAPABILITIES.md` for the current statement of what is and is not measured.
 
 ### 1.3 Smart "What to Study Next" Ranker ✅
 **File:** `lib/services/smart_recommender.dart` (new)
