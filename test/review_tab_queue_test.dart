@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
@@ -91,13 +91,14 @@ void main() {
               onCompleted(review);
               return (error: null, completedSessionId: 99);
             },
-            onReviewCompletionUndone: ({
-              required completedSessionId,
-              required sourceSessionId,
-            }) async {
-              onUndone?.call(completedSessionId, sourceSessionId);
-              return null;
-            },
+            onReviewCompletionUndone:
+                ({
+                  required completedSessionId,
+                  required sourceSessionId,
+                }) async {
+                  onUndone?.call(completedSessionId, sourceSessionId);
+                  return null;
+                },
             reviewIntervalsDays: const [7, 14, 45],
             onReviewIntervalsChanged: (_) async => null,
             dailyGoalMinutes: 30,
@@ -114,8 +115,9 @@ void main() {
     expect(completed, isNull);
   }
 
-  testWidgets('an overdue debt stays visible with its interval and age',
-      (tester) async {
+  testWidgets('an overdue debt stays visible with its interval and age', (
+    tester,
+  ) async {
     await pumpQueue(tester, onCompleted: (_) {});
 
     // The overdue bucket is active by default and names the old debt.
@@ -131,8 +133,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('checking off hands the exact row to the callback',
-      (tester) async {
+  testWidgets('checking off hands the exact row to the callback', (
+    tester,
+  ) async {
     DueReview? completed;
     int? undoneCompleted;
     int? undoneSource;

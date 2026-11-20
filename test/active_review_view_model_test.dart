@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
@@ -6,6 +6,7 @@ import 'package:study_review_tracker/data/exceptions.dart';
 import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/data/review_repository.dart';
 import 'package:study_review_tracker/models/lesson.dart';
+import 'package:study_review_tracker/services/active_review_draft_service.dart';
 import 'package:study_review_tracker/view_models/active_review_view_model.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
 
@@ -29,6 +30,30 @@ class _FailingReviewRepository extends ReviewRepository {
   }) async {
     createCalls++;
     throw const RepositoryException('دیسک پر است.');
+  }
+}
+
+/// A draft store whose clear takes long enough for a test to observe the
+/// window between `stop()` reporting success and the draft actually being
+/// gone. Real SharedPreferences writes can be delayed by a busy disk; this
+/// makes that window deterministic.
+class _SlowClearDraftService extends ActiveReviewDraftService {
+  ActiveReviewDraft? stored;
+  bool clearStarted = false;
+
+  @override
+  Future<void> save(ActiveReviewDraft draft) async {
+    stored = draft;
+  }
+
+  @override
+  Future<ActiveReviewDraft?> load() async => stored;
+
+  @override
+  Future<void> clear() async {
+    clearStarted = true;
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    stored = null;
   }
 }
 
@@ -98,6 +123,34 @@ void main() {
     expect(stored.single.durationSeconds, 10 * 60);
   });
 
+  test(
+    'stop removes the recovery draft before reporting the session saved',
+    () async {
+      final reviews = ReviewRepository(appDatabase.db);
+      final drafts = _SlowClearDraftService();
+      final clock = fakeClock();
+      final viewModel = ActiveReviewViewModel(
+        reviewRepository: reviews,
+        clock: clock.call,
+        draftService: drafts,
+      );
+      addTearDown(viewModel.dispose);
+
+      viewModel.setLesson(lesson);
+      viewModel.start();
+      clock.advance(const Duration(minutes: 10));
+
+      final error = await viewModel.stop();
+
+      expect(error, isNull);
+      expect(await reviews.getAll(), hasLength(1));
+      // A recovery prompt for this row on the next launch could duplicate an
+      // already-saved session. Stop must not complete while the draft survives.
+      expect(drafts.clearStarted, isTrue);
+      expect(drafts.stored, isNull);
+    },
+  );
+
   test('stop marks the saved row once for the quality prompt', () async {
     final reviews = ReviewRepository(appDatabase.db);
     final clock = fakeClock();
@@ -142,8 +195,7 @@ void main() {
     expect(viewModel.takeTimedSourceSessionId(), isNull);
   });
 
-  test('a failed save keeps the session recoverable instead of losing it',
-      () async {
+  test('a failed save keeps the session recoverable instead of losing it', () async {
     final failing = _FailingReviewRepository(appDatabase.db);
     final clock = fakeClock();
     final viewModel = ActiveReviewViewModel(
@@ -233,48 +285,48 @@ void main() {
     expect(await reviews.getAll(), hasLength(1));
   });
 
-  test('elapsedListenable mirrors the clock without notifying the whole model',
-      () async {
-    // The review tab subscribes the timer readout to this instead of the
-    // whole ActiveReviewViewModel. The fake clock makes the assertions exact:
-    // no waiting for the real 1-second ticker, one tick is enough to prove
-    // the notifier follows.
-    final reviews = ReviewRepository(appDatabase.db);
-    final clock = fakeClock();
-    final viewModel = ActiveReviewViewModel(
-      reviewRepository: reviews,
-      clock: clock.call,
-    );
-    addTearDown(viewModel.dispose);
+  test(
+    'elapsedListenable mirrors the clock without notifying the whole model',
+    () async {
+      // The review tab subscribes the timer readout to this instead of the
+      // whole ActiveReviewViewModel. The fake clock makes the assertions exact:
+      // no waiting for the real 1-second ticker, one tick is enough to prove
+      // the notifier follows.
+      final reviews = ReviewRepository(appDatabase.db);
+      final clock = fakeClock();
+      final viewModel = ActiveReviewViewModel(
+        reviewRepository: reviews,
+        clock: clock.call,
+      );
+      addTearDown(viewModel.dispose);
 
-    viewModel.setLesson(lesson);
-    viewModel.start();
-    expect(viewModel.elapsedListenable.value, Duration.zero);
+      viewModel.setLesson(lesson);
+      viewModel.start();
+      expect(viewModel.elapsedListenable.value, Duration.zero);
 
-    clock.advance(const Duration(minutes: 6));
-    // Let the real 1-second ticker fire once so the notifier picks up the
-    // faked time.
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
+      clock.advance(const Duration(minutes: 6));
+      // Let the real 1-second ticker fire once so the notifier picks up the
+      // faked time.
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
 
-    expect(
-      viewModel.elapsedListenable.value,
-      const Duration(minutes: 6),
-    );
+      expect(viewModel.elapsedListenable.value, const Duration(minutes: 6));
 
-    final error = await viewModel.stop();
-    expect(error, isNull);
-    expect(
-      viewModel.elapsedListenable.value,
-      Duration.zero,
-      reason: 'the reset after a successful stop zeroes the notifier '
-          'along with the accumulator',
-    );
-  });
+      final error = await viewModel.stop();
+      expect(error, isNull);
+      expect(
+        viewModel.elapsedListenable.value,
+        Duration.zero,
+        reason:
+            'the reset after a successful stop zeroes the notifier '
+            'along with the accumulator',
+      );
+    },
+  );
 
   test('lesson switching is blocked while a session exists', () async {
     final reviews = ReviewRepository(appDatabase.db);
-    final other =
-        await LessonRepository(appDatabase.db).create('شیمی', null, null);
+    final other = await LessonRepository(appDatabase.db)
+        .create('شیمی', null, null);
     final viewModel = ActiveReviewViewModel(reviewRepository: reviews);
     addTearDown(viewModel.dispose);
 
@@ -314,8 +366,7 @@ void main() {
                 onReviewCompletionUndone: ({
                   required completedSessionId,
                   required sourceSessionId,
-                }) async =>
-                    null,
+                }) async => null,
                 reviewIntervalsDays: const [1, 3, 7],
                 onReviewIntervalsChanged: (_) async => null,
                 dailyGoalMinutes: 30,
@@ -336,10 +387,7 @@ void main() {
     final titleTextField = tester.widget<TextField>(titleField);
     titleTextField.controller?.text = 'مرور فصل ۲';
     await tester.pump();
-    expect(
-      titleTextField.controller?.text ?? '',
-      'مرور فصل ۲',
-    );
+    expect(titleTextField.controller?.text ?? '', 'مرور فصل ۲');
 
     final startButton = find.text('شروع مرور');
     await tester.ensureVisible(startButton);

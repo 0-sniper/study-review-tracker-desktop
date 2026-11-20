@@ -6,15 +6,15 @@ import 'package:study_review_tracker/services/chain_rounds.dart';
 /// stand, round-less rows continue after the highest explicit round.
 void main() {
   ReviewSession session({int? reviewRound}) => ReviewSession(
-        sessionId: 1,
-        lessonId: 1,
-        startTime: '2026-08-01T10:00:00.000Z',
-        endTime: '2026-08-01T10:10:00.000Z',
-        durationSeconds: 600,
-        countsAsReview: true,
-        reviewRound: reviewRound,
-        createdAt: '2026-08-01T10:10:00.000Z',
-      );
+    sessionId: 1,
+    lessonId: 1,
+    startTime: '2026-08-01T10:00:00.000Z',
+    endTime: '2026-08-01T10:10:00.000Z',
+    durationSeconds: 600,
+    countsAsReview: true,
+    reviewRound: reviewRound,
+    createdAt: '2026-08-01T10:10:00.000Z',
+  );
 
   group('assignChainRounds', () {
     test('keeps explicit rounds untouched', () {

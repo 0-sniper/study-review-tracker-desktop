@@ -28,11 +28,11 @@ class AdaptiveInterval {
 
   /// A short Persian explanation of why this interval was chosen.
   String get explanation => switch (source) {
-        AdaptiveIntervalSource.firstReview => 'نوبت اول: فاصلهٔ پایهٔ شما',
-        AdaptiveIntervalSource.rated => 'بر اساس بازخورد مرورهای قبلی',
-        AdaptiveIntervalSource.implied => 'بر اساس فاصلهٔ واقعی مرورهای قبلی',
-        AdaptiveIntervalSource.baseInterval => 'فاصلهٔ پایهٔ شما',
-      };
+    AdaptiveIntervalSource.firstReview => 'نوبت اول: فاصلهٔ پایهٔ شما',
+    AdaptiveIntervalSource.rated => 'بر اساس بازخورد مرورهای قبلی',
+    AdaptiveIntervalSource.implied => 'بر اساس فاصلهٔ واقعی مرورهای قبلی',
+    AdaptiveIntervalSource.baseInterval => 'فاصلهٔ پایهٔ شما',
+  };
 }
 
 /// How the model arrived at the interval.
@@ -194,9 +194,7 @@ class AdaptiveMemoryService {
     // completion to completion, the axis the queue's due dates advance by.
     final safeSeed = math.max(1, seed);
     final ratedSessions = flaggedSessions
-        .where(
-          (s) => s.quality != null && s.quality! >= 0 && s.quality! <= 3,
-        )
+        .where((s) => s.quality != null && s.quality! >= 0 && s.quality! <= 3)
         .toList();
 
     if (ratedSessions.length >= 2) {
@@ -225,8 +223,9 @@ class AdaptiveMemoryService {
       final lo = (safeSeed * minIntervalScale).round();
       final hi = (safeSeed * maxIntervalScale).round();
       final interval = math.max(1, math.min(hi, math.max(lo, projected)));
-      final ease =
-          (state.stability / safeSeed).clamp(minEase, maxEase).toDouble();
+      final ease = (state.stability / safeSeed)
+          .clamp(minEase, maxEase)
+          .toDouble();
 
       return AdaptiveInterval(
         intervalDays: interval,
@@ -294,8 +293,9 @@ class AdaptiveMemoryService {
   /// fewer than two ratings the caller never reaches this method - a single
   /// rating is too noisy to move the interval on its own.
   double _easeFromRatings(List<ReviewSession> sessions) {
-    final rated =
-        sessions.where((s) => s.quality != null).toList(growable: false);
+    final rated = sessions
+        .where((s) => s.quality != null)
+        .toList(growable: false);
     final window = rated.length > _recentRatingsWindow
         ? rated.sublist(rated.length - _recentRatingsWindow)
         : rated;
@@ -358,8 +358,8 @@ class AdaptiveMemoryService {
     // than recomputing, so a mismatch falls back to the shared rule.
     final rounds =
         assignedRounds != null && assignedRounds.length == sessions.length
-            ? assignedRounds
-            : assignChainRounds(sessions);
+        ? assignedRounds
+        : assignChainRounds(sessions);
     final gaps = <_Gap>[];
     for (var i = 1; i < sessions.length; i++) {
       final previousEnd = DateTime.tryParse(sessions[i - 1].endTime);

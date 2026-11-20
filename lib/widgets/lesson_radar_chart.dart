@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/formatting/fa_format.dart';
 import '../core/painting/dashed_path.dart';
@@ -41,19 +41,14 @@ class LessonRadarChart extends StatefulWidget {
 
   /// The header total, summed from the lesson rows - one owner for both the
   /// text the card prints and the width the height below reserves for it.
-  static String _totalText(List<LessonStats> lessons) => faDurationTotalPlain([
-        for (final lesson in lessons) lesson.totalSeconds,
-      ]);
+  static String _totalText(List<LessonStats> lessons) =>
+      faDurationTotalPlain([for (final lesson in lessons) lesson.totalSeconds]);
 
   /// Sub-pixel measurement never lands exactly on the painted height; two
   /// pixels of slack is cheaper than a one-pixel overflow stripe.
   static const double _roundingSlack = 2;
 
-  static double _lineHeight(
-    TextStyle? style,
-    String text,
-    TextScaler scaler,
-  ) {
+  static double _lineHeight(TextStyle? style, String text, TextScaler scaler) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
       textDirection: TextDirection.rtl,
@@ -320,11 +315,7 @@ class _RadarPainter extends CustomPainter {
         radius * fractions[i].clamp(0.0, 1.0),
       );
       final dim = selectedIndex != null && selectedIndex != i;
-      canvas.drawCircle(
-        point,
-        4,
-        Paint()..color = surfaceColor,
-      );
+      canvas.drawCircle(point, 4, Paint()..color = surfaceColor);
       canvas.drawCircle(
         point,
         4,
@@ -488,10 +479,7 @@ class _LessonRadarChartState extends State<LessonRadarChart>
 
     final summary = spokes.isEmpty || total <= 0
         ? 'توزیع زمانی درس‌ها: هنوز زمانی ثبت نشده است'
-        : 'توزیع زمانی درس‌ها: ${[
-            for (final spoke in spokes)
-              '${spoke.name} ${faDurationPlain(spoke.seconds)}',
-          ].join('، ')}';
+        : 'توزیع زمانی درس‌ها: ${[for (final spoke in spokes) '${spoke.name} ${faDurationPlain(spoke.seconds)}'].join('، ')}';
 
     return Semantics(
       label: summary,
@@ -559,9 +547,9 @@ class _LessonRadarChartState extends State<LessonRadarChart>
                       );
                       final radius =
                           (math.min(size.width, size.height) / 2 - 30).clamp(
-                        0.0,
-                        double.infinity,
-                      );
+                            0.0,
+                            double.infinity,
+                          );
                       return AnimatedBuilder(
                         animation: _entrance,
                         builder: (context, _) {

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
 import 'package:study_review_tracker/services/fsrs_optimizer.dart';
@@ -74,10 +74,7 @@ void main() {
       );
 
       expect(find.text('ارزیابی مدل پیش‌بینی'), findsOneWidget);
-      expect(
-        find.text('هنوز دادهٔ کافی برای شخصی‌سازی نیست'),
-        findsOneWidget,
-      );
+      expect(find.text('هنوز دادهٔ کافی برای شخصی‌سازی نیست'), findsOneWidget);
       expect(find.text('شخصی‌سازی‌شده'), findsNothing);
       expect(leaksLatinDigits(visibleText(tester)), isFalse);
     });
@@ -96,8 +93,9 @@ void main() {
       expect(find.text('خطای مربعی: ۰٫۲۴'), findsOneWidget);
     });
 
-    testWidgets('a marginal accepted fit reads not measurable, not a win',
-        (tester) async {
+    testWidgets('a marginal accepted fit reads not measurable, not a win', (
+      tester,
+    ) async {
       // The numbers measured on the user's real database: the fit beat the
       // defaults by ~0.2% log-loss and ~0.7% Brier on the held-out window -
       // real but inside the significance threshold, so nothing may be
@@ -115,12 +113,7 @@ void main() {
 
       expect(find.text('تفاوت قابل اندازه‌گیری نیست'), findsOneWidget);
       // The card between the two extremes: neither message may fire.
-      expect(
-        find.textContaining(
-          'مدل شخصی‌سازی‌شده',
-        ),
-        findsNothing,
-      );
+      expect(find.textContaining('مدل شخصی‌سازی‌شده'), findsNothing);
       expect(
         find.text('پارامترهای پیش‌فرض روی مرورهای کنارگذاشته‌شده تأیید شدند'),
         findsNothing,
@@ -185,7 +178,9 @@ void main() {
       for (final size in [const Size(1366, 720), const Size(360, 640)]) {
         await tester.binding.setSurfaceSize(size);
         await tester.pumpWidget(
-          MaterialApp(home: Scaffold(body: BacktestCard(calibration: card))),
+          MaterialApp(
+            home: Scaffold(body: BacktestCard(calibration: card)),
+          ),
         );
         await tester.pump();
 

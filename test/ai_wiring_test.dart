@@ -43,20 +43,14 @@ void main() {
         baseIntervalsDays: const [7],
         nextIndex: 1,
       );
-      expect(
-        spaced.intervalDays,
-        isNot(equals(backToBack.intervalDays)),
-      );
+      expect(spaced.intervalDays, isNot(equals(backToBack.intervalDays)));
     });
 
     test('clamps the reported ease into the legacy range', () {
       const svc = AdaptiveMemoryService(fsrs: FSRS());
       final manyEasy = List.generate(
         8,
-        (i) => session(
-          '2026-10-0${i + 1}T09:00:00',
-          quality: 2,
-        ),
+        (i) => session('2026-10-0${i + 1}T09:00:00', quality: 2),
       );
       final result = svc.nextInterval(
         flaggedSessions: manyEasy,
@@ -210,11 +204,7 @@ void main() {
         perLesson: [],
         today: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
         thisWeek: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
-        thisMonth: PeriodSummary(
-          label: 'x',
-          reviewCount: 0,
-          totalSeconds: 0,
-        ),
+        thisMonth: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
       );
       final daily = List.generate(
         30,
@@ -311,10 +301,7 @@ void main() {
       );
       expect(insights.studyAnomalies.first.date, DateTime(2026, 9, 21));
       expect(insights.studyArchetype, isNotNull);
-      expect(
-        insights.studyArchetype!.kind,
-        ArchetypeKind.habitual,
-      );
+      expect(insights.studyArchetype!.kind, ArchetypeKind.habitual);
     });
 
     test('a calm history leaves the anomalies list empty', () {

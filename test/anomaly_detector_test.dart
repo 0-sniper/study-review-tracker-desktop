@@ -12,10 +12,10 @@ void main() {
   DateTime day(int i) => DateTime(base.year, base.month, base.day + i);
 
   DailyActivity activity(int i, int minutes) => DailyActivity(
-        date: day(i),
-        reviewCount: minutes == 0 ? 0 : 1,
-        totalSeconds: minutes * 60,
-      );
+    date: day(i),
+    reviewCount: minutes == 0 ? 0 : 1,
+    totalSeconds: minutes * 60,
+  );
 
   SessionDigest session(int i, int hour, int minutes, {int lessonId = 1}) =>
       SessionDigest(
@@ -25,15 +25,15 @@ void main() {
       );
 
   List<DailyActivity> series(List<int> minutes) => [
-        for (var i = 0; i < minutes.length; i++) activity(i, minutes[i]),
-      ];
+    for (var i = 0; i < minutes.length; i++) activity(i, minutes[i]),
+  ];
 
   /// One evening session per active day - the ordinary routine every fixture
   /// then breaks in exactly one way.
   List<SessionDigest> eveningSessions(List<int> minutes) => [
-        for (var i = 0; i < minutes.length; i++)
-          if (minutes[i] > 0) session(i, 21, minutes[i]),
-      ];
+    for (var i = 0; i < minutes.length; i++)
+      if (minutes[i] > 0) session(i, 21, minutes[i]),
+  ];
 
   test('an empty history yields no anomalies', () {
     final anomalies = const StudyAnomalyDetector().detect(
@@ -156,10 +156,7 @@ void main() {
     );
     expect(anomalies.length, lessThanOrEqualTo(5));
     for (var i = 1; i < anomalies.length; i++) {
-      expect(
-        anomalies[i - 1].score,
-        greaterThanOrEqualTo(anomalies[i].score),
-      );
+      expect(anomalies[i - 1].score, greaterThanOrEqualTo(anomalies[i].score));
     }
   });
 }

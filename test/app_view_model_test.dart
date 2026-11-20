@@ -71,42 +71,42 @@ void main() {
     });
   });
 
-  test('refresh leaves the fit unpersonalized on ungraded flagged sessions',
-      () async {
-    final lessonId = (await viewModel.lessonRepository.create(
-      'شیمی',
-      null,
-      null,
-    ))
-        .lessonId!;
-    final start = now.subtract(const Duration(hours: 2));
-    // counts_as_review rows without a grade carry the schedule but give the
-    // calibration nothing to fit on.
-    await viewModel.reviewRepository.create(
-      lessonId,
-      start,
-      start.add(const Duration(minutes: 30)),
-      countsAsReview: true,
-    );
+  test(
+    'refresh leaves the fit unpersonalized on ungraded flagged sessions',
+    () async {
+      final lessonId = (await viewModel.lessonRepository.create(
+        'شیمی',
+        null,
+        null,
+      )).lessonId!;
+      final start = now.subtract(const Duration(hours: 2));
+      // counts_as_review rows without a grade carry the schedule but give the
+      // calibration nothing to fit on.
+      await viewModel.reviewRepository.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 30)),
+        countsAsReview: true,
+      );
 
-    await viewModel.refresh();
+      await viewModel.refresh();
 
-    expect(viewModel.loadError, isNull);
-    final calibration = viewModel.memoryCalibration;
-    expect(calibration, isNotNull);
-    expect(calibration!.personalized, isFalse);
-    expect(calibration.holdoutEvents, 0);
+      expect(viewModel.loadError, isNull);
+      final calibration = viewModel.memoryCalibration;
+      expect(calibration, isNotNull);
+      expect(calibration!.personalized, isFalse);
+      expect(calibration.holdoutEvents, 0);
 
-    viewModel.dispose();
-  });
+      viewModel.dispose();
+    },
+  );
 
   test('refresh loads lessons, stats, history, and the schedule', () async {
     final lessonId = (await viewModel.lessonRepository.create(
       'ریاضی',
       null,
       null,
-    ))
-        .lessonId!;
+    )).lessonId!;
     final start = now.subtract(const Duration(hours: 2));
     await viewModel.reviewRepository.create(
       lessonId,
@@ -126,10 +126,7 @@ void main() {
     // 90 days of daily activity, oldest-first - the statistics dashboard
     // scopes this down to whatever window the reader picks.
     expect(viewModel.dailyActivity, hasLength(90));
-    expect(
-      viewModel.dailyActivity.last.date,
-      DateTime(2026, 8, 20),
-    );
+    expect(viewModel.dailyActivity.last.date, DateTime(2026, 8, 20));
     expect(viewModel.analyticsInsights, isNotNull);
     expect(viewModel.scheduledReviews, hasLength(1));
     // A lesson auto-selects so the review tab is immediately usable.
@@ -147,14 +144,12 @@ void main() {
       'کهن',
       null,
       null,
-    ))
-        .lessonId!;
+    )).lessonId!;
     final newer = (await viewModel.lessonRepository.create(
       'تازه',
       null,
       null,
-    ))
-        .lessonId!;
+    )).lessonId!;
     await viewModel.reviewRepository.create(
       older,
       now.subtract(const Duration(days: 10)),
@@ -172,58 +167,59 @@ void main() {
 
     expect(viewModel.loadError, isNull);
     expect(viewModel.memoryCalibration?.personalized, isFalse);
-    expect(
-      viewModel.scheduledReviews.map((review) => review.lesson.lessonId),
-      [older, newer],
-    );
-    expect(
-      viewModel.dueReviews.map((review) => review.lesson.lessonId),
-      [older, newer],
-    );
+    expect(viewModel.scheduledReviews.map((review) => review.lesson.lessonId), [
+      older,
+      newer,
+    ]);
+    expect(viewModel.dueReviews.map((review) => review.lesson.lessonId), [
+      older,
+      newer,
+    ]);
 
     viewModel.dispose();
   });
 
-  test('refresh records a rejected calibration on thin graded history',
-      () async {
-    final lessonId = (await viewModel.lessonRepository.create(
-      'ریاضی',
-      null,
-      null,
-    ))
-        .lessonId!;
-    // Inserted newest-first on purpose: the replay must be ordered by the
-    // repository's end_time clause, not by insertion order.
-    final laterStart = now.subtract(const Duration(hours: 2));
-    final earlierStart = now.subtract(const Duration(days: 3));
-    await viewModel.reviewRepository.create(
-      lessonId,
-      laterStart,
-      laterStart.add(const Duration(minutes: 30)),
-      countsAsReview: true,
-      quality: 1,
-    );
-    await viewModel.reviewRepository.create(
-      lessonId,
-      earlierStart,
-      earlierStart.add(const Duration(hours: 1)),
-      countsAsReview: true,
-      quality: 0,
-    );
+  test(
+    'refresh records a rejected calibration on thin graded history',
+    () async {
+      final lessonId = (await viewModel.lessonRepository.create(
+        'ریاضی',
+        null,
+        null,
+      )).lessonId!;
+      // Inserted newest-first on purpose: the replay must be ordered by the
+      // repository's end_time clause, not by insertion order.
+      final laterStart = now.subtract(const Duration(hours: 2));
+      final earlierStart = now.subtract(const Duration(days: 3));
+      await viewModel.reviewRepository.create(
+        lessonId,
+        laterStart,
+        laterStart.add(const Duration(minutes: 30)),
+        countsAsReview: true,
+        quality: 1,
+      );
+      await viewModel.reviewRepository.create(
+        lessonId,
+        earlierStart,
+        earlierStart.add(const Duration(hours: 1)),
+        countsAsReview: true,
+        quality: 0,
+      );
 
-    await viewModel.refresh();
+      await viewModel.refresh();
 
-    expect(viewModel.loadError, isNull);
-    // Two graded reviews are far below the calibration floor, so the fit is
-    // attempted and rejected: the card must show not-enough-data, never a
-    // defaults-vs-defaults comparison.
-    final calibration = viewModel.memoryCalibration;
-    expect(calibration, isNotNull);
-    expect(calibration!.personalized, isFalse);
-    expect(calibration.holdoutEvents, 0);
+      expect(viewModel.loadError, isNull);
+      // Two graded reviews are far below the calibration floor, so the fit is
+      // attempted and rejected: the card must show not-enough-data, never a
+      // defaults-vs-defaults comparison.
+      final calibration = viewModel.memoryCalibration;
+      expect(calibration, isNotNull);
+      expect(calibration!.personalized, isFalse);
+      expect(calibration.holdoutEvents, 0);
 
-    viewModel.dispose();
-  });
+      viewModel.dispose();
+    },
+  );
 
   test('refresh after dispose does not throw', () async {
     // The overlay handler and initState both start refresh() without awaiting,
@@ -255,14 +251,12 @@ void main() {
       'ریاضی',
       null,
       null,
-    ))
-        .lessonId!;
+    )).lessonId!;
     final physicsId = (await viewModel.lessonRepository.create(
       'فیزیک',
       null,
       null,
-    ))
-        .lessonId!;
+    )).lessonId!;
     final start = now.subtract(const Duration(hours: 3));
     await viewModel.reviewRepository.create(
       mathId,
@@ -304,8 +298,7 @@ void main() {
       'الف',
       null,
       null,
-    ))
-        .lessonId!;
+    )).lessonId!;
     await viewModel.lessonRepository.create('ب', null, null);
     await viewModel.refresh();
     expect(viewModel.selectedLessonId, firstId);
@@ -319,42 +312,42 @@ void main() {
     viewModel.dispose();
   });
 
-  test('deleting a session removes it from history instead of just unflagging',
-      () async {
-    // Regression: deleteReviewSession used to only clear counts_as_review,
-    // so the row stayed visible in history and "حذف" appeared to do nothing.
-    final lessonId = (await viewModel.lessonRepository.create(
-      'ریاضی',
-      null,
-      null,
-    ))
-        .lessonId!;
-    final start = now.subtract(const Duration(hours: 2));
-    final sessionId = (await viewModel.reviewRepository.create(
-      lessonId,
-      start,
-      start.add(const Duration(minutes: 30)),
-      countsAsReview: true,
-    ))
-        .sessionId!;
-    await viewModel.refresh();
-    expect(viewModel.historySessions, hasLength(1));
+  test(
+    'deleting a session removes it from history instead of just unflagging',
+    () async {
+      // Regression: deleteReviewSession used to only clear counts_as_review,
+      // so the row stayed visible in history and "حذف" appeared to do nothing.
+      final lessonId = (await viewModel.lessonRepository.create(
+        'ریاضی',
+        null,
+        null,
+      )).lessonId!;
+      final start = now.subtract(const Duration(hours: 2));
+      final sessionId = (await viewModel.reviewRepository.create(
+        lessonId,
+        start,
+        start.add(const Duration(minutes: 30)),
+        countsAsReview: true,
+      )).sessionId!;
+      await viewModel.refresh();
+      expect(viewModel.historySessions, hasLength(1));
 
-    final error = await viewModel.deleteReviewSession(sessionId);
+      final error = await viewModel.deleteReviewSession(sessionId);
 
-    expect(error, isNull);
-    expect(viewModel.historySessions, isEmpty);
-    expect(viewModel.historyTotal, 0);
-    expect(viewModel.overallStats?.totalReviews, 0);
+      expect(error, isNull);
+      expect(viewModel.historySessions, isEmpty);
+      expect(viewModel.historyTotal, 0);
+      expect(viewModel.overallStats?.totalReviews, 0);
 
-    // A second delete is idempotent: the soft-deleted row is matched again,
-    // so it succeeds quietly and history stays empty rather than throwing.
-    final missing = await viewModel.deleteReviewSession(sessionId);
-    expect(missing, isNull);
-    expect(viewModel.historySessions, isEmpty);
+      // A second delete is idempotent: the soft-deleted row is matched again,
+      // so it succeeds quietly and history stays empty rather than throwing.
+      final missing = await viewModel.deleteReviewSession(sessionId);
+      expect(missing, isNull);
+      expect(viewModel.historySessions, isEmpty);
 
-    viewModel.dispose();
-  });
+      viewModel.dispose();
+    },
+  );
 
   test(
     'checking off a due review records 15 minutes and schedules the next',
@@ -363,8 +356,7 @@ void main() {
         'ریاضی',
         null,
         null,
-      ))
-          .lessonId!;
+      )).lessonId!;
       // 15 days ago with default intervals [7, 14, 45]: the single flagged
       // session is round 1, so the seed is the second entry (14 days) and
       // the item is due since yesterday.
@@ -391,10 +383,7 @@ void main() {
       final next = viewModel.scheduledReviews.single;
       expect(next.reviewCount, 2);
       expect(next.sessionId, result.completedSessionId);
-      expect(
-        next.dueAt.isAfter(now.add(const Duration(days: 6))),
-        isTrue,
-      );
+      expect(next.dueAt.isAfter(now.add(const Duration(days: 6))), isTrue);
       // History keeps both rows. The split follows the flag: the recorded
       // 15 minutes count as review, the unflagged source as study.
       expect(viewModel.historyTotal, 2);
@@ -424,8 +413,7 @@ void main() {
       'ریاضی',
       null,
       null,
-    ))
-        .lessonId!;
+    )).lessonId!;
     final start = now.subtract(const Duration(days: 8));
     final session = await viewModel.reviewRepository.create(
       lessonId,
@@ -441,10 +429,7 @@ void main() {
     expect(error, isNull);
     // Still one item per lesson; the rating feeds the next rebuild.
     expect(viewModel.scheduledReviews, hasLength(1));
-    expect(
-      viewModel.scheduledReviews.single.intervalSource,
-      isNotNull,
-    );
+    expect(viewModel.scheduledReviews.single.intervalSource, isNotNull);
 
     final missing = await viewModel.rateReview(999999, 1);
     expect(missing, isNotNull);
@@ -457,8 +442,7 @@ void main() {
       'ریاضی',
       null,
       null,
-    ))
-        .lessonId!;
+    )).lessonId!;
     final start = now.subtract(const Duration(days: 20));
     final session = await viewModel.reviewRepository.create(
       lessonId,
@@ -503,8 +487,7 @@ void main() {
           'ریاضی',
           null,
           null,
-        ))
-            .lessonId!;
+        )).lessonId!;
         await viewModel.refreshAggregates();
         expect(viewModel.overallStats?.totalReviews, 0);
         expect(
@@ -539,8 +522,7 @@ void main() {
           'ریاضی',
           null,
           null,
-        ))
-            .lessonId!;
+        )).lessonId!;
         final start = now.subtract(const Duration(minutes: 30));
         await viewModel.reviewRepository.create(
           lessonId,
@@ -568,8 +550,7 @@ void main() {
         'ریاضی',
         null,
         null,
-      ))
-          .lessonId!;
+      )).lessonId!;
       final start = now.subtract(const Duration(hours: 1));
       await viewModel.reviewRepository.create(
         lessonId,
@@ -600,50 +581,48 @@ void main() {
       viewModel.dispose();
     });
 
-    test('a separator-only query is not treated as an active history filter',
-        () async {
-      final lessonId = (await viewModel.lessonRepository.create(
-        'ریاضی',
-        null,
-        null,
-      ))
-          .lessonId!;
-      final start = now.subtract(const Duration(hours: 1));
-      await viewModel.reviewRepository.create(
-        lessonId,
-        start,
-        start.add(const Duration(minutes: 10)),
-        notes: 'مشتق‌گیری',
-      );
-      await viewModel.refresh();
-
-      await viewModel.setHistoryQuery('—');
-
-      expect(
-        viewModel.hasHistoryFilters,
-        isFalse,
-        reason: 'folding leaves nothing to match, so no filter is applied',
-      );
-      expect(viewModel.historySessions, hasLength(1));
-
-      viewModel.dispose();
-    });
-
     test(
-        'setHistoryFilter narrows to one lesson and clearHistoryFilters '
+      'a separator-only query is not treated as an active history filter',
+      () async {
+        final lessonId = (await viewModel.lessonRepository.create(
+          'ریاضی',
+          null,
+          null,
+        )).lessonId!;
+        final start = now.subtract(const Duration(hours: 1));
+        await viewModel.reviewRepository.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 10)),
+          notes: 'مشتق‌گیری',
+        );
+        await viewModel.refresh();
+
+        await viewModel.setHistoryQuery('—');
+
+        expect(
+          viewModel.hasHistoryFilters,
+          isFalse,
+          reason: 'folding leaves nothing to match, so no filter is applied',
+        );
+        expect(viewModel.historySessions, hasLength(1));
+
+        viewModel.dispose();
+      },
+    );
+
+    test('setHistoryFilter narrows to one lesson and clearHistoryFilters '
         'restores the rest', () async {
       final mathId = (await viewModel.lessonRepository.create(
         'ریاضی',
         null,
         null,
-      ))
-          .lessonId!;
+      )).lessonId!;
       final physicsId = (await viewModel.lessonRepository.create(
         'فیزیک',
         null,
         null,
-      ))
-          .lessonId!;
+      )).lessonId!;
       final start = now.subtract(const Duration(hours: 1));
       await viewModel.reviewRepository.create(
         mathId,
@@ -674,8 +653,7 @@ void main() {
         'ریاضی',
         null,
         null,
-      ))
-          .lessonId!;
+      )).lessonId!;
       final start = now.subtract(const Duration(hours: 1));
       final created = await viewModel.reviewRepository.create(
         lessonId,
@@ -685,12 +663,9 @@ void main() {
       await viewModel.refresh();
       expect(viewModel.scheduledReviews, isEmpty);
 
-      final error = await viewModel.markSessionsAsReview(
-        [
-          created.sessionId!,
-        ],
-        countsAsReview: true,
-      );
+      final error = await viewModel.markSessionsAsReview([
+        created.sessionId!,
+      ], countsAsReview: true);
 
       expect(error, isNull);
       expect(
@@ -734,10 +709,7 @@ void main() {
         '2026-08-03T09:30:00',
         quality: 2,
       );
-      expect(
-        gradedHistorySignature([a, b]),
-        gradedHistorySignature([b, a]),
-      );
+      expect(gradedHistorySignature([a, b]), gradedHistorySignature([b, a]));
     });
 
     test('unrated sessions do not participate', () {

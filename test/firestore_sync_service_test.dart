@@ -33,33 +33,31 @@ void main() {
     String? updatedAt = '2026-08-20T10:00:00.000Z',
     String? deletedAt,
     int isArchived = 0,
-  }) =>
-      {
-        'sync_id': syncId,
-        'name': name,
-        'category': null,
-        'description': null,
-        'is_archived': isArchived,
-        'created_at': '2026-08-01T10:00:00.000Z',
-        'updated_at': updatedAt,
-        'deleted_at': deletedAt,
-      };
+  }) => {
+    'sync_id': syncId,
+    'name': name,
+    'category': null,
+    'description': null,
+    'is_archived': isArchived,
+    'created_at': '2026-08-01T10:00:00.000Z',
+    'updated_at': updatedAt,
+    'deleted_at': deletedAt,
+  };
 
   Map<String, dynamic> remoteLesson({
     String name = 'ریاضی',
     String? updatedAt = '2026-08-20T10:00:00.000Z',
     String? deletedAt,
     bool isArchived = false,
-  }) =>
-      {
-        'name': name,
-        'category': null,
-        'description': null,
-        'isArchived': isArchived,
-        'createdAt': '2026-08-01T10:00:00.000Z',
-        'updatedAt': updatedAt,
-        'deletedAt': deletedAt,
-      };
+  }) => {
+    'name': name,
+    'category': null,
+    'description': null,
+    'isArchived': isArchived,
+    'createdAt': '2026-08-01T10:00:00.000Z',
+    'updatedAt': updatedAt,
+    'deletedAt': deletedAt,
+  };
 
   Map<String, Object?> localReview({
     String syncId = 'review-1',
@@ -68,19 +66,18 @@ void main() {
     int durationSeconds = 600,
     String? notes,
     String? deletedAt,
-  }) =>
-      {
-        'sync_id': syncId,
-        'lessonSyncId': lessonSyncId,
-        'start_time': '2026-08-20T09:00:00.000Z',
-        'end_time': '2026-08-20T09:10:00.000Z',
-        'duration_seconds': durationSeconds,
-        'counts_as_review': 1,
-        'notes': notes,
-        'created_at': '2026-08-20T09:10:00.000Z',
-        'updated_at': updatedAt,
-        'deleted_at': deletedAt,
-      };
+  }) => {
+    'sync_id': syncId,
+    'lessonSyncId': lessonSyncId,
+    'start_time': '2026-08-20T09:00:00.000Z',
+    'end_time': '2026-08-20T09:10:00.000Z',
+    'duration_seconds': durationSeconds,
+    'counts_as_review': 1,
+    'notes': notes,
+    'created_at': '2026-08-20T09:10:00.000Z',
+    'updated_at': updatedAt,
+    'deleted_at': deletedAt,
+  };
 
   Map<String, dynamic> remoteReview({
     String? updatedAt = '2026-08-20T10:00:00.000Z',
@@ -88,18 +85,17 @@ void main() {
     String? title,
     String? deletedAt,
     String lessonSyncId = 'lesson-1',
-  }) =>
-      {
-        'lessonSyncId': lessonSyncId,
-        'startTime': '2026-08-20T09:00:00.000Z',
-        'endTime': '2026-08-20T09:10:00.000Z',
-        'durationSeconds': durationSeconds,
-        'countsAsReview': true,
-        'title': title,
-        'createdAt': '2026-08-20T09:10:00.000Z',
-        'updatedAt': updatedAt,
-        'deletedAt': deletedAt,
-      };
+  }) => {
+    'lessonSyncId': lessonSyncId,
+    'startTime': '2026-08-20T09:00:00.000Z',
+    'endTime': '2026-08-20T09:10:00.000Z',
+    'durationSeconds': durationSeconds,
+    'countsAsReview': true,
+    'title': title,
+    'createdAt': '2026-08-20T09:10:00.000Z',
+    'updatedAt': updatedAt,
+    'deletedAt': deletedAt,
+  };
 
   test('identical records produce no change', () {
     final changes = service.compareForTest(
@@ -402,30 +398,32 @@ void main() {
       expect(await appDatabase.db.query('review_sessions'), isEmpty);
     });
 
-    test('a remote review with garbage dates is skipped, not epoch-stored',
-        () async {
-      await appDatabase.db.insert('lessons', {
-        'sync_id': 'lesson-1',
-        'name': 'ریاضی',
-        'created_at': '2026-08-01T10:00:00.000Z',
-        'updated_at': '2026-08-01T10:00:00.000Z',
-      });
-
-      final applied = await appDatabase.db.transaction((txn) async {
-        return service.applyRemoteReviewForTest(txn, {
-          'syncId': 'remote-review-bad-date',
-          'lessonSyncId': 'lesson-1',
-          'startTime': 'not-a-date',
-          'endTime': 'also-not-a-date',
-          'durationSeconds': 600,
-          'createdAt': '2026-08-20T09:10:00.000Z',
-          'updatedAt': '2026-08-20T10:00:00.000Z',
+    test(
+      'a remote review with garbage dates is skipped, not epoch-stored',
+      () async {
+        await appDatabase.db.insert('lessons', {
+          'sync_id': 'lesson-1',
+          'name': 'ریاضی',
+          'created_at': '2026-08-01T10:00:00.000Z',
+          'updated_at': '2026-08-01T10:00:00.000Z',
         });
-      });
 
-      expect(applied, isFalse);
-      expect(await appDatabase.db.query('review_sessions'), isEmpty);
-    });
+        final applied = await appDatabase.db.transaction((txn) async {
+          return service.applyRemoteReviewForTest(txn, {
+            'syncId': 'remote-review-bad-date',
+            'lessonSyncId': 'lesson-1',
+            'startTime': 'not-a-date',
+            'endTime': 'also-not-a-date',
+            'durationSeconds': 600,
+            'createdAt': '2026-08-20T09:10:00.000Z',
+            'updatedAt': '2026-08-20T10:00:00.000Z',
+          });
+        });
+
+        expect(applied, isFalse);
+        expect(await appDatabase.db.query('review_sessions'), isEmpty);
+      },
+    );
 
     test('a review with wrong-typed fields is stored with defaults', () async {
       await appDatabase.db.insert('lessons', {

@@ -43,16 +43,15 @@ void main() {
     DateTime end, {
     int? quality,
     int lessonId = 1,
-  }) =>
-      ReviewSession(
-        lessonId: lessonId,
-        startTime: start.toIso8601String(),
-        endTime: end.toIso8601String(),
-        durationSeconds: end.difference(start).inSeconds,
-        countsAsReview: true,
-        quality: quality,
-        createdAt: start.toIso8601String(),
-      );
+  }) => ReviewSession(
+    lessonId: lessonId,
+    startTime: start.toIso8601String(),
+    endTime: end.toIso8601String(),
+    durationSeconds: end.difference(start).inSeconds,
+    countsAsReview: true,
+    quality: quality,
+    createdAt: start.toIso8601String(),
+  );
 
   final history = [
     session(firstStart, firstEnd, quality: 1),
@@ -179,7 +178,8 @@ void main() {
       expect(
         estimate,
         isNot(closeTo(retrievabilityUnderStartToStart(), 1e-6)),
-        reason: 'a Start-to-start wait is not the wait the due date held the '
+        reason:
+            'a Start-to-start wait is not the wait the due date held the '
             'learner to',
       );
     });
@@ -224,7 +224,8 @@ void main() {
       expect(
         interval.intervalDays,
         expected.clamp(lo, hi),
-        reason: 'the due date is projected from the same replay the stats pass '
+        reason:
+            'the due date is projected from the same replay the stats pass '
             'and the recommender read',
       );
     });
@@ -261,7 +262,8 @@ void main() {
       expect(
         calibration.informativeEvents,
         2,
-        reason: 'the half-hour review that finished 23h after the previous '
+        reason:
+            'the half-hour review that finished 23h after the previous '
             'completion is not a whole day; on the start-to-start axis it '
             'counted as one',
       );

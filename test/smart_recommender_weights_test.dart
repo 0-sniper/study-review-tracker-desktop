@@ -47,11 +47,8 @@ void main() {
   // and a uniform "normal" grade lifts the ease to exactly 1.0, so the
   // interval is 30 days with nothing left to chance. The last review closes
   // exactly 25 days before the reference, so elapsed = 25.
-  SessionDigest digestAt(DateTime startedAt) => SessionDigest(
-        lessonId: 1,
-        startedAt: startedAt,
-        durationSeconds: 1800,
-      );
+  SessionDigest digestAt(DateTime startedAt) =>
+      SessionDigest(lessonId: 1, startedAt: startedAt, durationSeconds: 1800);
 
   final lastNormalEnd = at(1, 15);
   final lastNormalStart = lastNormalEnd.subtract(const Duration(minutes: 30));
@@ -153,10 +150,7 @@ void main() {
           expect(weights.streakContinuity, lessThanOrEqualTo(0.20));
 
           // Normalization may only confirm the literals, never repair them.
-          expect(
-            literalLiveSum(weights.normalized()),
-            closeTo(1.0, 1e-9),
-          );
+          expect(literalLiveSum(weights.normalized()), closeTo(1.0, 1e-9));
           expect(
             weights.normalized().streakContinuity,
             lessThanOrEqualTo(0.20),

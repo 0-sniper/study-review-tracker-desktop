@@ -65,12 +65,8 @@ Future<void> main(List<String> args) async {
 
 /// The parameters the two presented surfaces run on: the fitted vector, or
 /// the published defaults when [--published] holds the model fixed.
-({FSRS fsrs, FsrsCalibration calibration}) _model(
-  List<ReviewSession> graded,
-) {
-  final calibration = const FsrsOptimizer().calibrate(
-    gradedSessions: graded,
-  );
+({FSRS fsrs, FsrsCalibration calibration}) _model(List<ReviewSession> graded) {
+  final calibration = const FsrsOptimizer().calibrate(gradedSessions: graded);
   return (
     fsrs: _publishedOnly ? const FSRS() : FSRS(calibration.parameters),
     calibration: calibration,
@@ -119,10 +115,14 @@ Future<void> _runReal(String path, String? nowIso) async {
   stdout.writeln('=== AI replay contract audit: real history ===');
   stdout.writeln('db (read-only): $path');
   stdout.writeln('now: ${now.toIso8601String()}');
-  stdout.writeln('base intervals: $kBaseIntervalsDays  '
-      'daily goal: ${kDailyGoalMinutes}m');
-  stdout.writeln('lessons: ${history.lessons.length}  '
-      'flagged: ${history.flagged.length}  graded: ${graded.length}');
+  stdout.writeln(
+    'base intervals: $kBaseIntervalsDays  '
+    'daily goal: ${kDailyGoalMinutes}m',
+  );
+  stdout.writeln(
+    'lessons: ${history.lessons.length}  '
+    'flagged: ${history.flagged.length}  graded: ${graded.length}',
+  );
 
   final model = _model(history.flagged);
   final calibration = model.calibration;
@@ -131,25 +131,28 @@ Future<void> _runReal(String path, String? nowIso) async {
     'model in use: '
     '${_publishedOnly ? 'published (forced)' : 'calibrated-per-app-wiring'}',
   );
-  stdout.writeln('calibration: personalized=${calibration.personalized}  '
-      'informative=${calibration.informativeEvents}  '
-      'train=${calibration.trainEvents}  '
-      'holdout=${calibration.holdoutEvents}  '
-      'log-loss ${calibration.defaultHoldoutLogLoss.toStringAsFixed(4)}->'
-      '${calibration.calibratedHoldoutLogLoss.toStringAsFixed(4)}  '
-      'brier ${calibration.defaultHoldoutBrier.toStringAsFixed(4)}->'
-      '${calibration.calibratedHoldoutBrier.toStringAsFixed(4)}');
+  stdout.writeln(
+    'calibration: personalized=${calibration.personalized}  '
+    'informative=${calibration.informativeEvents}  '
+    'train=${calibration.trainEvents}  '
+    'holdout=${calibration.holdoutEvents}  '
+    'log-loss ${calibration.defaultHoldoutLogLoss.toStringAsFixed(4)}->'
+    '${calibration.calibratedHoldoutLogLoss.toStringAsFixed(4)}  '
+    'brier ${calibration.defaultHoldoutBrier.toStringAsFixed(4)}->'
+    '${calibration.calibratedHoldoutBrier.toStringAsFixed(4)}',
+  );
   stdout.writeln('             reason: ${calibration.reason}');
 
   _contractEvidence(history.flagged, fsrs);
 
-  final schedule = ReviewScheduleService(
-    adaptiveMemoryService: AdaptiveMemoryService(fsrs: fsrs),
-  ).buildSchedule(
-    lessons: history.lessons,
-    sessions: history.flagged,
-    intervalsDays: kBaseIntervalsDays,
-  );
+  final schedule =
+      ReviewScheduleService(
+        adaptiveMemoryService: AdaptiveMemoryService(fsrs: fsrs),
+      ).buildSchedule(
+        lessons: history.lessons,
+        sessions: history.flagged,
+        intervalsDays: kBaseIntervalsDays,
+      );
   _presented(schedule, history.lessons);
 
   final insights = AnalyticsService().calculateInsights(
@@ -340,15 +343,20 @@ void _contractEvidence(List<ReviewSession> flagged, FSRS fsrs) {
   final denom = pairs == 0 ? 1 : pairs;
   stdout.writeln('  pairs examined: $pairs');
   stdout.writeln(
-      '  mean |gap - promised|:  ee=${(eeSum / denom).toStringAsFixed(3)}'
-      '  ss=${(ssSum / denom).toStringAsFixed(3)}'
-      '  es=${(esSum / denom).toStringAsFixed(3)}');
-  stdout.writeln('  exact matches: ee=$eeExact/$pairs  ss=$ssExact/$pairs  '
-      'es=$esExact/$pairs');
-  stdout.writeln('  mean log-loss on the recorded grade: '
-      'ee=${(eeLoss / denom).toStringAsFixed(4)}  '
-      'ss=${(ssLoss / denom).toStringAsFixed(4)}  '
-      'es=${(esLoss / denom).toStringAsFixed(4)}');
+    '  mean |gap - promised|:  ee=${(eeSum / denom).toStringAsFixed(3)}'
+    '  ss=${(ssSum / denom).toStringAsFixed(3)}'
+    '  es=${(esSum / denom).toStringAsFixed(3)}',
+  );
+  stdout.writeln(
+    '  exact matches: ee=$eeExact/$pairs  ss=$ssExact/$pairs  '
+    'es=$esExact/$pairs',
+  );
+  stdout.writeln(
+    '  mean log-loss on the recorded grade: '
+    'ee=${(eeLoss / denom).toStringAsFixed(4)}  '
+    'ss=${(ssLoss / denom).toStringAsFixed(4)}  '
+    'es=${(esLoss / denom).toStringAsFixed(4)}',
+  );
 }
 
 /// The interval the schedule announced for [session]'s chain link, replayed
@@ -419,22 +427,29 @@ void _presented(List<DueReview> schedule, List<Lesson> lessons) {
     final days = item.intervalDays ?? 0;
     final lastReviewed = item.lastReviewed;
     sum += days;
-    stdout.writeln('  L${lesson.lessonId}: next interval '
-        '${days}d (source ${item.intervalSource?.name ?? '-'}) due '
-        '${item.dueAt.toIso8601String().split('T').first}  '
-        'dueAt-prevEnd=${lastReviewed == null ? '-' : '${item.dueAt.difference(lastReviewed).inDays}d'}');
+    stdout.writeln(
+      '  L${lesson.lessonId}: next interval '
+      '${days}d (source ${item.intervalSource?.name ?? '-'}) due '
+      '${item.dueAt.toIso8601String().split('T').first}  '
+      'dueAt-prevEnd=${lastReviewed == null ? '-' : '${item.dueAt.difference(lastReviewed).inDays}d'}',
+    );
   }
-  stdout.writeln('  queue items: ${schedule.length}  '
-      'sum of the newest interval per lesson: ${sum}d');
+  stdout.writeln(
+    '  queue items: ${schedule.length}  '
+    'sum of the newest interval per lesson: ${sum}d',
+  );
 }
 
 void _analytics(AnalyticsInsights insights, List<Lesson> lessons) {
   stdout.writeln('');
   stdout.writeln('--- C. analytics pass (the stats page) ---');
-  stdout
-      .writeln('  forgetting risk lessons: ${insights.forgettingRiskLessons}');
-  stdout.writeln('  study streak: ${insights.studyStreakDays}d  '
-      'observed days: ${insights.observedDays}');
+  stdout.writeln(
+    '  forgetting risk lessons: ${insights.forgettingRiskLessons}',
+  );
+  stdout.writeln(
+    '  study streak: ${insights.studyStreakDays}d  '
+    'observed days: ${insights.observedDays}',
+  );
   final byLesson = <int, SmartRecommendation>{};
   for (final rec in insights.smartRecommendations) {
     final id = rec.lesson.lessonId;
@@ -449,15 +464,21 @@ void _analytics(AnalyticsInsights insights, List<Lesson> lessons) {
     final retention = 1 - (rec.signals['dueSoon'] ?? 0);
     sum += retention;
     counted++;
-    stdout.writeln('  L${lesson.lessonId}: retention '
-        '${retention.toStringAsFixed(4)}  score '
-        '${rec.score.toStringAsFixed(4)}  (${rec.primaryReason})');
+    stdout.writeln(
+      '  L${lesson.lessonId}: retention '
+      '${retention.toStringAsFixed(4)}  score '
+      '${rec.score.toStringAsFixed(4)}  (${rec.primaryReason})',
+    );
   }
-  stdout.writeln('  pooled retention: '
-      '${counted == 0 ? '-' : (sum / counted).toStringAsFixed(4)}  '
-      'over $counted lessons');
-  stdout.writeln('  ranked: '
-      '${insights.smartRecommendations.map((r) => 'L${r.lesson.lessonId}(${r.score.toStringAsFixed(3)})').join(' ')}');
+  stdout.writeln(
+    '  pooled retention: '
+    '${counted == 0 ? '-' : (sum / counted).toStringAsFixed(4)}  '
+    'over $counted lessons',
+  );
+  stdout.writeln(
+    '  ranked: '
+    '${insights.smartRecommendations.map((r) => 'L${r.lesson.lessonId}(${r.score.toStringAsFixed(3)})').join(' ')}',
+  );
 }
 
 // --- Synthetic learner profiles -------------------------------------------
@@ -574,8 +595,10 @@ class _Lcg {
 
 void _runProfiles() {
   stdout.writeln('=== AI replay contract audit: learner profiles ===');
-  stdout.writeln('base intervals: $kBaseIntervalsDays  '
-      'daily goal: ${kDailyGoalMinutes}m');
+  stdout.writeln(
+    'base intervals: $kBaseIntervalsDays  '
+    'daily goal: ${kDailyGoalMinutes}m',
+  );
   for (final profile in _profiles) {
     stdout.writeln('');
     stdout.writeln('--- ${profile.name} ---');
@@ -594,10 +617,12 @@ void _runProfiles() {
 
     final model = _model(recorded);
     final fsrs = model.fsrs;
-    stdout.writeln('  traced ${recorded.length} graded reviews  '
-        'model=${_publishedOnly ? 'published (forced)' : 'calibrated'}  '
-        'calibration personalized=${model.calibration.personalized} '
-        '(${model.calibration.reason})');
+    stdout.writeln(
+      '  traced ${recorded.length} graded reviews  '
+      'model=${_publishedOnly ? 'published (forced)' : 'calibrated'}  '
+      'calibration personalized=${model.calibration.personalized} '
+      '(${model.calibration.reason})',
+    );
 
     final digests = _digests(recorded);
     final insights = AnalyticsService().calculateInsights(
@@ -615,13 +640,14 @@ void _runProfiles() {
       ratedSessions: recorded,
       dailyGoalMinutes: kDailyGoalMinutes,
     );
-    final schedule = ReviewScheduleService(
-      adaptiveMemoryService: AdaptiveMemoryService(fsrs: fsrs),
-    ).buildSchedule(
-      lessons: lessons,
-      sessions: recorded,
-      intervalsDays: kBaseIntervalsDays,
-    );
+    final schedule =
+        ReviewScheduleService(
+          adaptiveMemoryService: AdaptiveMemoryService(fsrs: fsrs),
+        ).buildSchedule(
+          lessons: lessons,
+          sessions: recorded,
+          intervalsDays: kBaseIntervalsDays,
+        );
     _analytics(insights, lessons);
     _presented(schedule, lessons);
     _contractEvidence(recorded, fsrs);
@@ -638,8 +664,13 @@ List<ReviewSession> _simulate(_Profile profile) {
   var sessionId = 1;
   for (var lesson = 1; lesson <= _kProfileLessons; lesson++) {
     var state = fsrs.initState();
-    var moment = DateTime(2026, 1, 1, _kStartHour, _kStartMinute)
-        .add(Duration(days: lesson * 2));
+    var moment = DateTime(
+      2026,
+      1,
+      1,
+      _kStartHour,
+      _kStartMinute,
+    ).add(Duration(days: lesson * 2));
     for (var r = 0; r < profile.reviewsPerLesson; r++) {
       int quality;
       if (r == 0) {
@@ -675,20 +706,23 @@ List<ReviewSession> _simulate(_Profile profile) {
 }
 
 List<SessionDigest> _digests(List<ReviewSession> sessions) => [
-      for (final s in sessions)
-        SessionDigest(
-          lessonId: s.lessonId,
-          startedAt: _start(s),
-          durationSeconds: s.durationSeconds,
-        ),
-    ];
+  for (final s in sessions)
+    SessionDigest(
+      lessonId: s.lessonId,
+      startedAt: _start(s),
+      durationSeconds: s.durationSeconds,
+    ),
+];
 
 /// The 90-day activity series the analytics pass reads, bucketed by **local**
 /// calendar day off the session digests (the repository buckets in Dart for
 /// the same reason: timestamps are stored in UTC).
 List<DailyActivity> _daily(List<SessionDigest> digests, DateTime now) {
-  final base =
-      DateTime(now.year, now.month, now.day).subtract(const Duration(days: 89));
+  final base = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).subtract(const Duration(days: 89));
   final out = <DailyActivity>[];
   for (var i = 0; i < 90; i++) {
     final day = base.add(Duration(days: i));
@@ -745,11 +779,7 @@ OverallStats _overallFrom({
     seconds[session.lessonId] =
         (seconds[session.lessonId] ?? 0) + session.durationSeconds;
   }
-  return _overall(
-    counts: counts,
-    seconds: seconds,
-    lessonCount: lessonCount,
-  );
+  return _overall(counts: counts, seconds: seconds, lessonCount: lessonCount);
 }
 
 // --- Small helpers --------------------------------------------------------

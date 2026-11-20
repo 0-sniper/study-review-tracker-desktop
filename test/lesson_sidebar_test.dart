@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/theme/app_theme.dart';
@@ -66,10 +66,7 @@ void main() {
     // The picked name wears its lesson colour; a plain row keeps the theme's
     // own text colour (a concrete value from the text theme, not null).
     final plain = tester.widget<Text>(find.text('ریاضی')).style?.color;
-    expect(
-      tester.widget<Text>(find.text('زیست‌شناسی')).style?.color,
-      accent,
-    );
+    expect(tester.widget<Text>(find.text('زیست‌شناسی')).style?.color, accent);
     expect(plain, isNot(accent));
 
     // The row that is not picked says nothing.
@@ -78,9 +75,7 @@ void main() {
     expect(borderOf(other).start.color, Colors.transparent);
   });
 
-  testWidgets('an inactive selection leaves every row neutral', (
-    tester,
-  ) async {
+  testWidgets('an inactive selection leaves every row neutral', (tester) async {
     // On the statistics page the chosen lesson changes nothing, so a tinted
     // row would promise a scope the page does not honour.
     await pumpSidebar(tester, selectionActive: false);

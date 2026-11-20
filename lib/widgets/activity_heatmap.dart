@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/formatting/fa_format.dart';
 import '../core/formatting/jalali.dart';
@@ -74,7 +74,8 @@ class ActivityHeatmap extends StatelessWidget {
       // The painted grid is a hover affordance; a screen reader gets the
       // same story as one sentence instead. The window is always weeks*7
       // days (4×7=28), independent of the dashboard range.
-      label: 'فعالیت ${faNum(weeks * 7)} روز اخیر: '
+      label:
+          'فعالیت ${faNum(weeks * 7)} روز اخیر: '
           '${faNum(totalReviews)} مرور، مجموع ${faDurationPlain(totalSeconds)}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -121,9 +122,9 @@ class ActivityHeatmap extends StatelessWidget {
                                     excludeSemantics: true,
                                     child: Text(
                                       _weekdayLabels[i],
-                                      style: StatsType.micro(context).copyWith(
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                                      style: StatsType.micro(
+                                        context,
+                                      ).copyWith(fontWeight: FontWeight.w700),
                                     ),
                                   ),
                                 ),
@@ -325,7 +326,7 @@ class _DayCell extends StatelessWidget {
     final details = empty
         ? 'روز بدون داده'
         : '${faDatePlain(day!.date)}\n${faNum(day!.reviewCount)} مرور '
-            '$kMiddleDot ${faDurationPlain(day!.totalSeconds)}';
+              '$kMiddleDot ${faDurationPlain(day!.totalSeconds)}';
 
     // Minutes inside the cell, so a light day is still legible as a number
     // rather than only as a tint.
@@ -356,10 +357,10 @@ class _DayCell extends StatelessWidget {
                 color: isNewest
                     ? ChartColors.amber
                     : step == 0
-                        ? colors.outlineVariant
-                        : hot
-                            ? colors.surface.withValues(alpha: 0.5)
-                            : Colors.transparent,
+                    ? colors.outlineVariant
+                    : hot
+                    ? colors.surface.withValues(alpha: 0.5)
+                    : Colors.transparent,
                 width: isNewest ? 2 : 1,
               ),
             ),

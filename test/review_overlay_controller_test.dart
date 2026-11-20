@@ -18,8 +18,9 @@ import 'package:study_review_tracker/view_models/active_review_view_model.dart';
 /// method handler asynchronously during its own boot.
 void main() {
   const mainChannel = MethodChannel('mixin.one/desktop_multi_window');
-  const channelsChannel =
-      MethodChannel('mixin.one/desktop_multi_window/channels');
+  const channelsChannel = MethodChannel(
+    'mixin.one/desktop_multi_window/channels',
+  );
 
   const mainWindowId = 'test-main-window';
   const overlayWindowId = 'test-overlay-window';
@@ -71,37 +72,40 @@ void main() {
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(mainChannel, (call) async {
-      switch (call.method) {
-        case 'getWindowDefinition':
-          return {'windowId': mainWindowId, 'windowArgument': ''};
-        case 'getAllWindows':
-          return [
-            {'windowId': overlayWindowId, 'windowArgument': 'review-overlay'},
-          ];
-        case 'window_show':
-        case 'window_hide':
-          return null;
-        default:
-          return null;
-      }
-    });
+          switch (call.method) {
+            case 'getWindowDefinition':
+              return {'windowId': mainWindowId, 'windowArgument': ''};
+            case 'getAllWindows':
+              return [
+                {
+                  'windowId': overlayWindowId,
+                  'windowArgument': 'review-overlay',
+                },
+              ];
+            case 'window_show':
+            case 'window_hide':
+              return null;
+            default:
+              return null;
+          }
+        });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channelsChannel, (call) async {
-      switch (call.method) {
-        case 'registerMethodHandler':
-        case 'unregisterMethodHandler':
-          return null;
-        case 'invokeMethod':
-          final args = Map<String, dynamic>.from(call.arguments as Map);
-          if (failInvokes) {
-            throw PlatformException(code: 'CHANNEL_UNREGISTERED');
+          switch (call.method) {
+            case 'registerMethodHandler':
+            case 'unregisterMethodHandler':
+              return null;
+            case 'invokeMethod':
+              final args = Map<String, dynamic>.from(call.arguments as Map);
+              if (failInvokes) {
+                throw PlatformException(code: 'CHANNEL_UNREGISTERED');
+              }
+              capturedInvokes.add(args);
+              return null;
+            default:
+              return null;
           }
-          capturedInvokes.add(args);
-          return null;
-        default:
-          return null;
-      }
-    });
+        });
   });
 
   tearDown(() {
@@ -123,8 +127,7 @@ void main() {
     return viewModel;
   }
 
-  test(
-      'a push that lands before the overlay boots is a warning, not an '
+  test('a push that lands before the overlay boots is a warning, not an '
       'uncaught error', () async {
     failInvokes = true;
     final viewModel = await newViewModel();
@@ -140,11 +143,7 @@ void main() {
       path: inMemoryDatabasePath,
     );
     addTearDown(db.close);
-    await driveSinglePush(
-      controller,
-      viewModel,
-      LessonRepository(db.db),
-    );
+    await driveSinglePush(controller, viewModel, LessonRepository(db.db));
 
     // The old code let WindowChannelException escape _pushState and surface
     // as "Uncaught platform error". Reaching here without the test
@@ -156,6 +155,8 @@ void main() {
   test('once the overlay signals ready, the state push is delivered', () async {
     failInvokes = false;
     final viewModel = await newViewModel();
+    // A changed goal must travel with the state, not wait for a restart.
+    expect(await viewModel.setSessionGoalMinutes(50), isNull);
     final controller = ReviewOverlayController(
       viewModel: viewModel,
       onSessionSaved: () async {},
@@ -167,27 +168,23 @@ void main() {
     // on the main window's channel through the real plugin dispatch.
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .handlePlatformMessage(
-      channelsChannel.name,
-      const StandardMethodCodec().encodeMethodCall(
-        const MethodCall('methodCall', {
-          'channel': mainHandlerChannel,
-          'method': 'overlay_ready',
-          'arguments': {'windowId': overlayWindowId},
-        }),
-      ),
-      (_) {},
-    );
+          channelsChannel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('methodCall', {
+              'channel': mainHandlerChannel,
+              'method': 'overlay_ready',
+              'arguments': {'windowId': overlayWindowId},
+            }),
+          ),
+          (_) {},
+        );
 
     final db = await AppDatabase.openWith(
       factory: databaseFactoryFfi,
       path: inMemoryDatabasePath,
     );
     addTearDown(db.close);
-    await driveSinglePush(
-      controller,
-      viewModel,
-      LessonRepository(db.db),
-    );
+    await driveSinglePush(controller, viewModel, LessonRepository(db.db));
 
     final pushes = capturedInvokes.where(
       (invoke) => invoke['method'] == 'review_state',
@@ -196,6 +193,7 @@ void main() {
     final args = Map<String, dynamic>.from(pushes.first['arguments'] as Map);
     expect(args['lessonName'], 'شیمی');
     expect(args['elapsedSeconds'], isA<int>());
+    expect(args['goalSeconds'], 50 * 60);
     await finishSession(viewModel);
   });
 }

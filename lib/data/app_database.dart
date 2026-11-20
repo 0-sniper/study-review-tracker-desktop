@@ -176,26 +176,18 @@ class AppDatabase {
       // Version 5 introduced the explicit review flag. This branch originally
       // reset every existing session to 0, which made all prior reviews vanish
       // from the review queue even though the rows remained in history.
-      await db.update(
-        'review_sessions',
-        {
-          'counts_as_review': 0,
-        },
-        where: 'deleted_at IS NULL',
-      );
+      await db.update('review_sessions', {
+        'counts_as_review': 0,
+      }, where: 'deleted_at IS NULL');
     }
     if (oldVersion < 7) {
       // There is no reliable way to infer whether a legacy study session was
       // intended as a review. Keep every historical row in history, but make
       // the review queue opt-in: only a new session explicitly marked by the
       // user can enter it.
-      await db.update(
-        'review_sessions',
-        {
-          'counts_as_review': 0,
-        },
-        where: 'deleted_at IS NULL',
-      );
+      await db.update('review_sessions', {
+        'counts_as_review': 0,
+      }, where: 'deleted_at IS NULL');
     }
     if (oldVersion < 8) {
       // v8 introduces the optional post-session self-rating (0 = forgot,
@@ -206,12 +198,7 @@ class AppDatabase {
       // Runs BEFORE v9 on purpose: both branches only ever add their own
       // column, so a v7 file ends up with both regardless of order - but
       // keeping version order makes the chain auditable.
-      await _addColumnIfMissing(
-        db,
-        'review_sessions',
-        'quality',
-        'INTEGER',
-      );
+      await _addColumnIfMissing(db, 'review_sessions', 'quality', 'INTEGER');
     }
     if (oldVersion < 9) {
       // v9 introduces the explicit review round: each flagged session knows
@@ -247,7 +234,8 @@ class AppDatabase {
         final unnumbered = await db.query(
           'review_sessions',
           columns: ['session_id'],
-          where: 'lesson_id = ? AND deleted_at IS NULL '
+          where:
+              'lesson_id = ? AND deleted_at IS NULL '
               'AND counts_as_review = 1 AND review_round IS NULL',
           whereArgs: [lessonId],
           orderBy: 'end_time ASC, session_id ASC',

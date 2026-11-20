@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
@@ -38,30 +38,27 @@ void main() {
     int hour, [
     int minute = 0,
     int durationMinutes = 60,
-  ]) =>
-      SessionDigest(
-        lessonId: 1,
-        startedAt: DateTime(2026, 8, 26 + dayOffset, hour, minute),
-        durationSeconds: durationMinutes * 60,
-      );
+  ]) => SessionDigest(
+    lessonId: 1,
+    startedAt: DateTime(2026, 8, 26 + dayOffset, hour, minute),
+    durationSeconds: durationMinutes * 60,
+  );
 
   group('HourlyBuckets', () {
     test('splits a session across the hours it covers', () {
       // 10:30 for 90 minutes -> 30 in hour 10, 60 in hour 11.
-      final hours = HourlyBuckets.forDay(
-        [session(0, 10, 30, 90)],
-        DateTime(2026, 8, 26),
-      );
+      final hours = HourlyBuckets.forDay([
+        session(0, 10, 30, 90),
+      ], DateTime(2026, 8, 26));
       expect(hours[10], 30);
       expect(hours[11], 60);
       expect(hours[12], 0);
     });
 
     test('ignores sessions outside the day', () {
-      final hours = HourlyBuckets.forDay(
-        [session(-1, 20)],
-        DateTime(2026, 8, 26),
-      );
+      final hours = HourlyBuckets.forDay([
+        session(-1, 20),
+      ], DateTime(2026, 8, 26));
       expect(hours.every((value) => value == 0), isTrue);
     });
 
@@ -97,9 +94,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('today is the default page with total and peak', (
-    tester,
-  ) async {
+  testWidgets('today is the default page with total and peak', (tester) async {
     await pumpChart(tester, [
       session(0, 9), // 60 min at hour 9
       session(0, 14, 0, 30), // 30 min at hour 14

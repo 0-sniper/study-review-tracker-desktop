@@ -69,10 +69,7 @@ class RoundTimeline {
 ///
 /// Deterministic and pure: the same chains always produce the same timelines.
 class CompletionPredictor {
-  const CompletionPredictor({
-    this.minStepDeaths = 3,
-    this.zScore = 1.6449,
-  });
+  const CompletionPredictor({this.minStepDeaths = 3, this.zScore = 1.6449});
 
   /// Fewer completions than this and the step is left out entirely.
   final int minStepDeaths;
@@ -115,7 +112,8 @@ class CompletionPredictor {
       double? low;
       double? high;
       for (final time in distinct) {
-        final atRisk = deaths.where((g) => g >= time).length +
+        final atRisk =
+            deaths.where((g) => g >= time).length +
             censored.where((g) => g >= time).length;
         final died = deaths.where((g) => g == time).length;
         final stillOpen = atRisk - died;
@@ -189,9 +187,9 @@ class CompletionPredictor {
       if (roundNumber == null) continue;
       final start = DateTime.tryParse(session.startTime);
       if (start == null) continue;
-      byLesson.putIfAbsent(session.lessonId, () => []).add(
-            _RoundAnchor(round: roundNumber, start: start),
-          );
+      byLesson
+          .putIfAbsent(session.lessonId, () => [])
+          .add(_RoundAnchor(round: roundNumber, start: start));
     }
     return [
       for (final chain in byLesson.values)

@@ -39,9 +39,7 @@ void main() {
     ];
     final out = const StudyArchetypeService().classify(
       dailyActivity: daily,
-      sessions: [
-        for (var i = 0; i < 5; i++) ses(DateTime(2026, 9, 1 + i), 45),
-      ],
+      sessions: [for (var i = 0; i < 5; i++) ses(DateTime(2026, 9, 1 + i), 45)],
       now: DateTime(2026, 9, 20),
     );
     expect(out, isNull);

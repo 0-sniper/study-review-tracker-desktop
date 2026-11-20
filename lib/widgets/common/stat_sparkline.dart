@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The vertical scale for a sparkline: the 95th percentile of the positive
 /// values, so one monster day stops flattening the other 74 into the
@@ -12,8 +12,10 @@ double sparklineScaleTop(List<double> values) {
       if (value > 0) value,
   ]..sort();
   if (positive.isEmpty) return 1.0;
-  final index =
-      ((positive.length * 0.95).ceil() - 1).clamp(0, positive.length - 1);
+  final index = ((positive.length * 0.95).ceil() - 1).clamp(
+    0,
+    positive.length - 1,
+  );
   return math.max(1.0, positive[index]);
 }
 
@@ -150,11 +152,7 @@ class _SparkPainter extends CustomPainter {
 
     // The latest point gets a dot: the eye lands on "now" first.
     final last = pointAt(values.length - 1);
-    canvas.drawCircle(
-      last,
-      2.6,
-      Paint()..color = color,
-    );
+    canvas.drawCircle(last, 2.6, Paint()..color = color);
   }
 
   @override

@@ -68,10 +68,9 @@ class BurnoutRisk {
   /// even if the composite level is still low: the "slipping" reading that
   /// sits between medium risk and a steady routine.
   bool get isTrendDeclining => factors.any(
-        (factor) =>
-            _watchFactors.contains(factor.name) &&
-            factor.severity > _watchSeverity,
-      );
+    (factor) =>
+        _watchFactors.contains(factor.name) && factor.severity > _watchSeverity,
+  );
 
   @override
   String toString() =>
@@ -129,10 +128,7 @@ class BurnoutPredictor {
     factors.add(varianceFactor);
 
     // 6. Goal adherence (recent 7 completed days vs goal, or the window)
-    final goalFactor = _goalAdherenceFactor(
-      completedWindow,
-      dailyGoalMinutes,
-    );
+    final goalFactor = _goalAdherenceFactor(completedWindow, dailyGoalMinutes);
     factors.add(goalFactor);
 
     // Composite score (weighted average)
@@ -173,8 +169,9 @@ class BurnoutPredictor {
       recommendedAction: action,
       details: {
         'analyzedAt': reference.toIso8601String(),
-        'totalActiveDays':
-            dailyActivity.where((d) => d.totalSeconds > 0).length,
+        'totalActiveDays': dailyActivity
+            .where((d) => d.totalSeconds > 0)
+            .length,
         'totalSessions': sessions.length,
       },
     );
@@ -227,8 +224,10 @@ class BurnoutPredictor {
     // If longest streak is much longer than current, frequent breaks
     final streakGap = insights.longestStreakDays - insights.studyStreakDays;
     final severity =
-        (breakRatio * 0.6 + (streakGap / 30.0).clamp(0.0, 1.0) * 0.4)
-            .clamp(0.0, 1.0);
+        (breakRatio * 0.6 + (streakGap / 30.0).clamp(0.0, 1.0) * 0.4).clamp(
+          0.0,
+          1.0,
+        );
 
     return BurnoutFactor(
       name: 'streakBreaks',
@@ -259,10 +258,10 @@ class BurnoutPredictor {
   }
 
   String _trendLabel(EfficiencyTrend t) => switch (t) {
-        EfficiencyTrend.improving => 'بهبودی',
-        EfficiencyTrend.stable => 'ثابت',
-        EfficiencyTrend.declining => 'کاهشی',
-      };
+    EfficiencyTrend.improving => 'بهبودی',
+    EfficiencyTrend.stable => 'ثابت',
+    EfficiencyTrend.declining => 'کاهشی',
+  };
 
   BurnoutFactor _weekOverWeekFactor(AnalyticsInsights insights) {
     final pct = insights.weekOverWeekReviewChangePercent;
@@ -348,12 +347,13 @@ class BurnoutPredictor {
         value: 0,
       );
     }
-    final durations =
-        recent30.map((s) => s.durationSeconds.toDouble()).toList();
+    final durations = recent30
+        .map((s) => s.durationSeconds.toDouble())
+        .toList();
     final mean = durations.reduce((a, b) => a + b) / durations.length;
     final variance =
         durations.map((d) => (d - mean) * (d - mean)).reduce((a, b) => a + b) /
-            durations.length;
+        durations.length;
     final stdDev = variance > 0 ? math.sqrt(variance) : 0.0;
     final cv = mean > 0 ? stdDev / mean : 0.0; // coefficient of variation
 

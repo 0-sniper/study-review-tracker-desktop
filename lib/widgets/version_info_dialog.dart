@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../config/app_config.dart';
 
@@ -12,7 +12,7 @@ Future<void> showVersionInfoDialog(BuildContext context) {
     barrierLabel: 'بستن پنجرهٔ اطلاعات',
     barrierColor: Colors.black.withValues(alpha: 0.22),
     transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (context, _, __) => BackdropFilter(
+    pageBuilder: (context, _, _) => BackdropFilter(
       filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
       child: const _VersionInfoDialog(),
     ),

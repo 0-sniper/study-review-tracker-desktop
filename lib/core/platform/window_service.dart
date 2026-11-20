@@ -7,16 +7,19 @@
 /// the UI assumes.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter/widgets.dart';
+import 'package:nativeapi/nativeapi.dart' show Application;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../logging/app_logger.dart';
+import 'window_close_guard.dart';
 
-class WindowService with WindowListener {
+class WindowService {
   WindowService._();
 
   static final WindowService instance = WindowService._();
@@ -31,25 +34,33 @@ class WindowService with WindowListener {
   static bool get isSupported =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
+  Window? _window;
+  ListenerId? _listenerId;
+
   Future<void> initialize() async {
     if (!isSupported) return;
     try {
-      await windowManager.ensureInitialized();
+      final window = WindowManager.instance.getCurrent();
+      if (window == null) {
+        AppLogger.instance.warning('Window setup skipped: no native window');
+        return;
+      }
+      _window = window;
       final restored = await _loadGeometry();
-      final options = WindowOptions(
-        size: restored?.size ?? defaultSize,
-        minimumSize: minimumSize,
-        center: restored == null,
-        title: 'ردیاب مرور مطالعه',
-      );
-      await windowManager.waitUntilReadyToShow(options, () async {
-        await windowManager.setMinimumSize(minimumSize);
-        final offset = restored?.offset;
-        if (offset != null) await windowManager.setPosition(offset);
-        await windowManager.show();
-        await windowManager.focus();
-      });
-      windowManager.addListener(this);
+      window.title = 'ردیاب مرور مطالعه';
+      window.minimumSize = minimumSize.toNative();
+      window.setSize((restored?.size ?? defaultSize).toNative(), false);
+      final offset = restored?.offset;
+      if (offset != null) {
+        window.position = offset.toNative();
+      } else {
+        window.center();
+      }
+      // Listening is what turns a close request into a question instead of a
+      // destroyed window that owns a running review; see [_reviewCloseGuard].
+      _listenerId = window.addListener(_onWindowEvent);
+      window.show();
+      window.focus();
     } catch (e, stackTrace) {
       AppLogger.instance.warning('Window setup failed: $e');
       AppLogger.instance.debug(stackTrace.toString());
@@ -58,25 +69,108 @@ class WindowService with WindowListener {
 
   Future<void> dispose() async {
     if (!isSupported) return;
-    windowManager.removeListener(this);
+    final window = _window;
+    final listenerId = _listenerId;
+    if (window != null && listenerId != null) window.removeListener(listenerId);
+    _listenerId = null;
   }
 
-  @override
-  void onWindowResized() => _persistGeometry();
+  WindowCloseGuard? _reviewCloseGuard;
+  bool _closing = false;
 
-  @override
-  void onWindowMoved() => _persistGeometry();
+  /// Lets the screen decide whether a native close would discard a review.
+  ///
+  /// Registered once the active-review view model exists. Until then a close
+  /// keeps its old meaning: persist geometry and exit.
+  void setReviewCloseGuard({
+    required bool Function() isReviewActive,
+    required Future<bool> Function() confirmClose,
+    required Future<void> Function() discardReview,
+  }) {
+    _reviewCloseGuard = WindowCloseGuard(
+      isReviewActive: isReviewActive,
+      confirmClose: confirmClose,
+      discardReview: discardReview,
+      closeWindow: _closeWindow,
+    );
+  }
+
+  /// Call before the screen (and its review view model) is disposed.
+  void clearReviewCloseGuard() {
+    _reviewCloseGuard = null;
+  }
+
+  void _onWindowEvent(WindowEvent event) {
+    switch (event) {
+      case WindowCloseRequestedEvent():
+        unawaited(_handleNativeClose(event.request));
+      case WindowResizedEvent() || WindowMovedEvent():
+        unawaited(_persistGeometry());
+      default:
+        break;
+    }
+  }
+
+  Future<void> _handleNativeClose(EventRequest request) async {
+    // The close the guard itself confirmed arrives here a second time; that
+    // one must go through instead of being cancelled again.
+    if (_closing) return;
+    final guard = _reviewCloseGuard;
+    if (guard == null) {
+      await _persistGeometry();
+      return;
+    }
+    request.cancel();
+    // A close request can arrive from the taskbar while the window is
+    // minimized. Bring it back before asking, or the confirmation would wait
+    // on a modal the user cannot see.
+    if (guard.reviewIsActive) await _revealForConfirmation();
+    await guard.handleCloseRequested();
+  }
+
+  Future<void> _revealForConfirmation() async {
+    try {
+      final window = _window;
+      if (window == null) return;
+      if (window.isMinimized) window.restore();
+      window.show();
+      window.focus();
+    } catch (e) {
+      // The dialog still blocks the close; this is only a visibility help.
+      AppLogger.instance.debug('Could not reveal window for close warning: $e');
+    }
+  }
+
+  Future<void> _closeWindow() async {
+    if (_closing) return;
+    final window = _window;
+    if (window == null) return;
+    _closing = true;
+    await _persistGeometry();
+    try {
+      if (!window.close()) {
+        // A platform the core cannot close a window on still has to end the
+        // app, as the previous close path did.
+        Application.instance.quit(0);
+      }
+    } catch (e) {
+      // Let the user try the close again if the platform refused it.
+      _closing = false;
+      AppLogger.instance.warning('Window close failed: $e');
+    }
+  }
 
   Future<void> _persistGeometry() async {
     try {
-      if (await windowManager.isMaximized() ||
-          await windowManager.isFullScreen()) {
+      final window = _window;
+      if (window == null) return;
+      if (window.isMaximized || window.isFullScreen) {
         // Storing a maximised frame would restore a window that cannot be
         // un-maximised back to a sensible size.
         return;
       }
-      final size = await windowManager.getSize();
-      final position = await windowManager.getPosition();
+      final size = window.size.toSize();
+      final position = window.position.toOffset();
       final preferences = await SharedPreferences.getInstance();
       await preferences.setString(
         _geometryKey,

@@ -243,8 +243,9 @@ class AnalyticsService {
     final referenceTime = now ?? DateTime.now();
     final totalHours =
         overallStats.totalSeconds / _AnalyticsConstants.secondsPerHour;
-    final velocity =
-        totalHours > 0 ? overallStats.totalReviews / totalHours : 0.0;
+    final velocity = totalHours > 0
+        ? overallStats.totalReviews / totalHours
+        : 0.0;
     final summaryByLesson = _summarizeSessionsByLesson(sessions);
     final ratedByLesson = _groupRatedSessionsByLesson(ratedSessions);
 
@@ -272,8 +273,9 @@ class AnalyticsService {
     // baseline of inactivity. When there is no activity at all, the full
     // series is still the right input - both weeks are genuinely empty, and
     // the week-over-week answer is a truthful zero rather than null.
-    final comparisonWindow =
-        observedWindow.isEmpty ? dailyActivity : observedWindow;
+    final comparisonWindow = observedWindow.isEmpty
+        ? dailyActivity
+        : observedWindow;
     final efficiencyTrend = _calculateEfficiencyTrend(comparisonWindow);
     final averageSessionMinutes = _calculateAverageSessionMinutes(overallStats);
     final studyStreakDays = _calculateStreak(dailyActivity, referenceTime);
@@ -432,8 +434,9 @@ class AnalyticsService {
   int _calculateConsistency(List<DailyActivity> observedActivity) {
     if (observedActivity.length < 2) return 0;
 
-    final secondsList =
-        observedActivity.map((d) => d.totalSeconds.toDouble()).toList();
+    final secondsList = observedActivity
+        .map((d) => d.totalSeconds.toDouble())
+        .toList();
     final mean = _mean(secondsList);
 
     if (mean == 0) return 0;
@@ -492,7 +495,8 @@ class AnalyticsService {
     required int reviewCount,
     required int daysSinceLastReview,
   }) {
-    final stabilityDays = _AnalyticsConstants.retentionBaseStabilityDays *
+    final stabilityDays =
+        _AnalyticsConstants.retentionBaseStabilityDays *
         (1 + math.sqrt(reviewCount));
     return math.exp(-daysSinceLastReview / stabilityDays);
   }
@@ -645,8 +649,9 @@ class AnalyticsService {
         continue; // archived/soft-deleted since the digest was built
       }
 
-      final daysSince =
-          referenceTime.difference(entry.value.lastReviewedAt).inDays;
+      final daysSince = referenceTime
+          .difference(entry.value.lastReviewedAt)
+          .inDays;
       final safeDays = daysSince < 0 ? 0 : daysSince;
       final retention = retentionByLesson[entry.key]!;
       if (retention >= _AnalyticsConstants.moderateRetentionThreshold) continue;
@@ -722,9 +727,9 @@ class AnalyticsService {
     if (urgency == RetentionUrgency.critical) {
       return reviewCount <= 2
           ? '«$lessonName» فقط ${faNum(reviewCount)} بار مرور شده و آخرین بار '
-              '$dayPhrase بوده - در آستانهٔ فراموشیه، همین حالا مرورش کن.'
+                '$dayPhrase بوده - در آستانهٔ فراموشیه، همین حالا مرورش کن.'
           : '«$lessonName» آخرین بار $dayPhrase مرور شده و داره فراموش '
-              'می‌شه؛ وقتشه دوباره سراغش بری.';
+                'می‌شه؛ وقتشه دوباره سراغش بری.';
     }
     return '«$lessonName» مدتیه مرور نشده (آخرین بار $dayPhrase). یه مرور '
         'کوتاه الان کمک می‌کنه پابرجا بمونه.';
@@ -790,12 +795,14 @@ class AnalyticsService {
           (best, entry) =>
               best == null || entry.value > best.value ? entry : best,
         );
-    final dominantName =
-        dominantEntry == null ? null : lessonNameById[dominantEntry.key];
+    final dominantName = dominantEntry == null
+        ? null
+        : lessonNameById[dominantEntry.key];
     final neglectedName = lessonNameById[neglectedId]!;
     final neglectedSummary = summaryByLesson[neglectedId]!;
-    final daysSince =
-        referenceTime.difference(neglectedSummary.lastReviewedAt).inDays;
+    final daysSince = referenceTime
+        .difference(neglectedSummary.lastReviewedAt)
+        .inDays;
     final safeDays = daysSince < 0 ? 0 : daysSince;
 
     return LessonRecommendation(
@@ -808,11 +815,11 @@ class AnalyticsService {
       reason: RecommendationReason.balance,
       message: dominantName == null
           ? 'این هفته تقریباً همهٔ وقتت رو روی درس‌های دیگه گذاشتی؛ «$neglectedName» '
-              'کمتر از ${faPercent((_AnalyticsConstants.balanceNeglectedShareThreshold * 100).round())} '
-              'از توجهت رو گرفته - یه سر بهش بزن.'
+                'کمتر از ${faPercent((_AnalyticsConstants.balanceNeglectedShareThreshold * 100).round())} '
+                'از توجهت رو گرفته - یه سر بهش بزن.'
           : 'این هفته بیشتر تمرکزت روی «$dominantName» بوده؛ به «$neglectedName» '
-              'کمتر از ${faPercent((_AnalyticsConstants.balanceNeglectedShareThreshold * 100).round())} '
-              'از وقتت رسیده - بد نیست امروز بهش سر بزنی.',
+                'کمتر از ${faPercent((_AnalyticsConstants.balanceNeglectedShareThreshold * 100).round())} '
+                'از وقتت رسیده - بد نیست امروز بهش سر بزنی.',
     );
   }
 
@@ -1006,7 +1013,7 @@ class AnalyticsService {
     if (values.length < 2) return 0.0;
     final variance =
         values.map((v) => (v - mean) * (v - mean)).reduce((a, b) => a + b) /
-            values.length;
+        values.length;
     return math.sqrt(variance);
   }
 }

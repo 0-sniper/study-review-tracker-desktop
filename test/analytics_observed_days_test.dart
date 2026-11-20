@@ -82,22 +82,24 @@ void main() {
       expect(insights.consistencyScore, 100);
     });
 
-    test('one heavier day among uniform days lowers the score, not zeroes it',
-        () {
-      final daily = zeroFilledWindow(activeDays: 21);
-      daily[89] = DailyActivity(
-        date: daily[89].date,
-        reviewCount: 8,
-        totalSeconds: 3600,
-      );
+    test(
+      'one heavier day among uniform days lowers the score, not zeroes it',
+      () {
+        final daily = zeroFilledWindow(activeDays: 21);
+        daily[89] = DailyActivity(
+          date: daily[89].date,
+          reviewCount: 8,
+          totalSeconds: 3600,
+        );
 
-      final insights = insightsFor(daily);
+        final insights = insightsFor(daily);
 
-      // The variation is real and modest: it must show up as a reduced score,
-      // not be washed out by the zero-filled pre-history.
-      expect(insights.consistencyScore, lessThan(100));
-      expect(insights.consistencyScore, greaterThan(0));
-    });
+        // The variation is real and modest: it must show up as a reduced score,
+        // not be washed out by the zero-filled pre-history.
+        expect(insights.consistencyScore, lessThan(100));
+        expect(insights.consistencyScore, greaterThan(0));
+      },
+    );
 
     test('no active days at all reads as no consistency signal', () {
       final insights = insightsFor(zeroFilledWindow(activeDays: 0));
@@ -164,23 +166,25 @@ void main() {
       expect(zeroDays.severity, greaterThan(0));
     });
 
-    test('a three-day-old learner is judged on three days of goal adherence',
-        () {
-      final daily = zeroFilledWindow(activeDays: 3);
-      final insights = insightsFor(daily);
-      final risk = const BurnoutPredictor().analyze(
-        dailyActivity: daily,
-        sessions: sessions,
-        insights: insights,
-        dailyGoalMinutes: 60,
-      );
+    test(
+      'a three-day-old learner is judged on three days of goal adherence',
+      () {
+        final daily = zeroFilledWindow(activeDays: 3);
+        final insights = insightsFor(daily);
+        final risk = const BurnoutPredictor().analyze(
+          dailyActivity: daily,
+          sessions: sessions,
+          insights: insights,
+          dailyGoalMinutes: 60,
+        );
 
-      final goal = factorOf(risk, 'goalAdherence');
+        final goal = factorOf(risk, 'goalAdherence');
 
-      // 30 of 60 minutes on each of the three observed days.
-      expect(goal.value, closeTo(0.5, 1e-9));
-      expect(goal.description, contains('۳ روز اخیر'));
-    });
+        // 30 of 60 minutes on each of the three observed days.
+        expect(goal.value, closeTo(0.5, 1e-9));
+        expect(goal.description, contains('۳ روز اخیر'));
+      },
+    );
 
     test('the streak-break signal waits until two weeks are observed', () {
       final daily = zeroFilledWindow(activeDays: 10);

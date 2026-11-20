@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../core/painting/dashed_path.dart';
@@ -55,10 +55,7 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
     }
     final total = values.fold<double>(0, (sum, value) => sum + value);
     final subtitle = maxValue <= 0
-        ? faDotJoin([
-            '${faNum(values.length)} روز',
-            'بدون جلسه',
-          ])
+        ? faDotJoin(['${faNum(values.length)} روز', 'بدون جلسه'])
         : faDotJoin([
             '${faNum(values.length)} روز',
             'سقف روز ${faMinutes((maxValue * 60).round())}',
@@ -143,14 +140,14 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                     width: 40,
                                     child: Text(
                                       faNum(values[i].round()),
-                                      style:
-                                          theme.textTheme.labelSmall?.copyWith(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: i == values.length - 1
-                                            ? ChartColors.amber
-                                            : colors.onSurfaceVariant,
-                                      ),
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: i == values.length - 1
+                                                ? ChartColors.amber
+                                                : colors.onSurfaceVariant,
+                                          ),
                                       textAlign: TextAlign.start,
                                     ),
                                   ),
@@ -164,9 +161,7 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                                       dimmed: _hot != null && _hot != i,
                                       tooltip: faDotJoin([
                                         'روز ${faNum(i + 1)}',
-                                        faMinutes(
-                                          (values[i] * 60).round(),
-                                        ),
+                                        faMinutes((values[i] * 60).round()),
                                       ]),
                                       onEnter: () => setState(() => _hot = i),
                                       onExit: () => setState(() => _hot = null),
@@ -181,8 +176,9 @@ class _MonthlyBarsChartState extends State<MonthlyBarsChart> {
                         child: IgnorePointer(
                           child: CustomPaint(
                             painter: _ValueGrid(
-                              color:
-                                  colors.outlineVariant.withValues(alpha: 0.55),
+                              color: colors.outlineVariant.withValues(
+                                alpha: 0.55,
+                              ),
                             ),
                           ),
                         ),
@@ -237,9 +233,7 @@ class _MonthRow extends StatelessWidget {
         child: Container(
           height: _MonthlyBarsChartState._barHeight,
           decoration: BoxDecoration(
-            color: Theme.of(context)
-                .colorScheme
-                .outlineVariant
+            color: Theme.of(context).colorScheme.outlineVariant
                 .withValues(alpha: 0.30),
             borderRadius: BorderRadius.circular(2),
           ),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/lesson.dart';
@@ -30,10 +30,16 @@ void main() {
     mostReviewed: null,
     perLesson: [],
     today: PeriodSummary(label: 'امروز', reviewCount: 2, totalSeconds: 3720),
-    thisWeek:
-        PeriodSummary(label: 'این هفته', reviewCount: 12, totalSeconds: 30000),
-    thisMonth:
-        PeriodSummary(label: 'این ماه', reviewCount: 57, totalSeconds: 85200),
+    thisWeek: PeriodSummary(
+      label: 'این هفته',
+      reviewCount: 12,
+      totalSeconds: 30000,
+    ),
+    thisMonth: PeriodSummary(
+      label: 'این ماه',
+      reviewCount: 57,
+      totalSeconds: 85200,
+    ),
   );
 
   const baseInsights = AnalyticsInsights(
@@ -394,48 +400,50 @@ void main() {
       required List<Lesson> scenarioLessons,
       required List<SessionDigest> digests,
       required DateTime now,
-    }) =>
-        AnalyticsService().calculateInsights(
-          sessions: digests,
-          dailyActivity: [
-            for (var i = 29; i >= 0; i--)
-              DailyActivity(
-                date: DateTime(now.year, now.month, now.day)
-                    .subtract(Duration(days: i)),
-                reviewCount: i.isEven ? 2 : 1,
-                totalSeconds: i.isEven ? 2400 : 1200,
-              ),
-          ],
-          overallStats: OverallStats(
-            totalLessons: scenarioLessons.length,
-            totalReviews: digests.length,
-            totalSeconds: digests.fold<int>(
-              0,
-              (sum, digest) => sum + digest.durationSeconds,
-            ),
-            mostReviewed: null,
-            perLesson: const [],
-            today: const PeriodSummary(
-              label: 'امروز',
-              reviewCount: 0,
-              totalSeconds: 0,
-            ),
-            thisWeek: const PeriodSummary(
-              label: 'هفته',
-              reviewCount: 0,
-              totalSeconds: 0,
-            ),
-            thisMonth: const PeriodSummary(
-              label: 'ماه',
-              reviewCount: 0,
-              totalSeconds: 0,
-            ),
+    }) => AnalyticsService().calculateInsights(
+      sessions: digests,
+      dailyActivity: [
+        for (var i = 29; i >= 0; i--)
+          DailyActivity(
+            date: DateTime(
+              now.year,
+              now.month,
+              now.day,
+            ).subtract(Duration(days: i)),
+            reviewCount: i.isEven ? 2 : 1,
+            totalSeconds: i.isEven ? 2400 : 1200,
           ),
-          lessons: scenarioLessons,
-          now: now,
-          baseIntervalsDays: const [7, 14, 45],
-          dailyGoalMinutes: 60,
-        );
+      ],
+      overallStats: OverallStats(
+        totalLessons: scenarioLessons.length,
+        totalReviews: digests.length,
+        totalSeconds: digests.fold<int>(
+          0,
+          (sum, digest) => sum + digest.durationSeconds,
+        ),
+        mostReviewed: null,
+        perLesson: const [],
+        today: const PeriodSummary(
+          label: 'امروز',
+          reviewCount: 0,
+          totalSeconds: 0,
+        ),
+        thisWeek: const PeriodSummary(
+          label: 'هفته',
+          reviewCount: 0,
+          totalSeconds: 0,
+        ),
+        thisMonth: const PeriodSummary(
+          label: 'ماه',
+          reviewCount: 0,
+          totalSeconds: 0,
+        ),
+      ),
+      lessons: scenarioLessons,
+      now: now,
+      baseIntervalsDays: const [7, 14, 45],
+      dailyGoalMinutes: 60,
+    );
 
     Future<void> pumpTab(
       WidgetTester tester,
@@ -463,8 +471,9 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('renders the recommendations the real service computed',
-        (tester) async {
+    testWidgets('renders the recommendations the real service computed', (
+      tester,
+    ) async {
       const scenarioLessons = [
         Lesson(lessonId: 1, name: 'ریاضی', createdAt: '2026-01-01T00:00:00Z'),
         Lesson(lessonId: 2, name: 'شیمی', createdAt: '2026-01-01T00:00:00Z'),
@@ -519,13 +528,15 @@ void main() {
       expect(
         find.text(insights.smartRecommendations.first.explanation),
         findsNothing,
-        reason: 'the quantified sentence is the head\'s reason, not a '
+        reason:
+            'the quantified sentence is the head\'s reason, not a '
             'second paragraph',
       );
     });
 
-    testWidgets('lists the advice even when the smart engine is quiet',
-        (tester) async {
+    testWidgets('lists the advice even when the smart engine is quiet', (
+      tester,
+    ) async {
       const insights = AnalyticsInsights(
         learningVelocity: 0.2,
         consistencyScore: 84,

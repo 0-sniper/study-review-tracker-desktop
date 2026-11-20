@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One destination in a pill-style navigation bar. Lives here - not inside
 /// either bar - so the desktop pill and the narrow floating bar share the
@@ -17,21 +17,13 @@ class GlassNavTab {
 /// the merged node, and a second label on this wrapper made every pill
 /// announce its name twice.
 class PillSemantics extends StatelessWidget {
-  const PillSemantics({
-    super.key,
-    required this.selected,
-    required this.child,
-  });
+  const PillSemantics({super.key, required this.selected, required this.child});
 
   final bool selected;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: child,
-    );
+    return Semantics(button: true, selected: selected, child: child);
   }
 }

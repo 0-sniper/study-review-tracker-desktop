@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The geometry of the print sheet. Radii are deliberately small - the
 /// editorial observatory reads as an instrument sheet, not an app-store
@@ -144,7 +144,8 @@ Color onLessonColor(Color background) {
         : math.pow((s + 0.055) / 1.055, 2.4) as double;
   }
 
-  final luminance = 0.2126 * channel((background.r * 255).round()) +
+  final luminance =
+      0.2126 * channel((background.r * 255).round()) +
       0.7152 * channel((background.g * 255).round()) +
       0.0722 * channel((background.b * 255).round());
   return luminance > 0.35 ? Colors.black87 : Colors.white;
@@ -385,9 +386,7 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
       backgroundColor: colorScheme.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.lg),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
       ),
     ),
     // All static theme entries: resolved once per theme, zero per-frame cost.

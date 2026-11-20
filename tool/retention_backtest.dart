@@ -70,26 +70,28 @@ void main(List<String> args) {
         createdAt: '2026-01-01T00:00:00.000Z',
       ),
   ];
-  final all = <ReviewSession>[
-    for (final s in data['sessions'] as List)
-      ReviewSession(
-        lessonId: (s as Map)['lessonId'] as int,
-        startTime: s['start'] as String,
-        endTime: s['end'] as String,
-        durationSeconds: s['durationSeconds'] as int,
-        countsAsReview: true,
-        quality: s['quality'] as int?,
-        createdAt: s['start'] as String,
-      ),
-  ]..sort(
-      (a, b) =>
-          DateTime.parse(a.startTime).compareTo(DateTime.parse(b.startTime)),
-    );
+  final all =
+      <ReviewSession>[
+        for (final s in data['sessions'] as List)
+          ReviewSession(
+            lessonId: (s as Map)['lessonId'] as int,
+            startTime: s['start'] as String,
+            endTime: s['end'] as String,
+            durationSeconds: s['durationSeconds'] as int,
+            countsAsReview: true,
+            quality: s['quality'] as int?,
+            createdAt: s['start'] as String,
+          ),
+      ]..sort(
+        (a, b) =>
+            DateTime.parse(a.startTime).compareTo(DateTime.parse(b.startTime)),
+      );
 
   final events = <Event>[];
   for (final lesson in lessons) {
-    final mine =
-        all.where((s) => s.lessonId == lesson.lessonId).toList(growable: false);
+    final mine = all
+        .where((s) => s.lessonId == lesson.lessonId)
+        .toList(growable: false);
     final graded = mine.where(_graded).toList(growable: false);
     for (var i = 1; i < graded.length; i++) {
       final moment = DateTime.parse(graded[i].startTime);
@@ -112,46 +114,62 @@ void main(List<String> args) {
   }
 
   for (final e in events) {
-    e.oldRetention =
-        _retention(_run(e, e.moment, useFsrs: false), e.lesson.lessonId!);
-    e.newRetention =
-        _retention(_run(e, e.moment, useFsrs: true), e.lesson.lessonId!);
+    e.oldRetention = _retention(
+      _run(e, e.moment, useFsrs: false),
+      e.lesson.lessonId!,
+    );
+    e.newRetention = _retention(
+      _run(e, e.moment, useFsrs: true),
+      e.lesson.lessonId!,
+    );
     e.oldHorizon = _warningHorizon(e, useFsrs: false);
     e.newHorizon = _warningHorizon(e, useFsrs: true);
   }
   stdout.writeln('history: $path');
   stdout.writeln('graded review events scored: ${events.length}');
   stdout.writeln('');
-  stdout.writeln('Each row: what the app would have said at that review. '
-      '"horizon" is the first idle day');
-  stdout.writeln('count at which it warns (bisected through the public API), '
-      'or - if it never warns');
+  stdout.writeln(
+    'Each row: what the app would have said at that review. '
+    '"horizon" is the first idle day',
+  );
+  stdout.writeln(
+    'count at which it warns (bisected through the public API), '
+    'or - if it never warns',
+  );
   stdout.writeln('within ten years.');
   stdout.writeln('');
-  stdout.writeln('lesson | gap(d) | reviews known | graded known | actual | '
-      'old at that moment | old horizon | new at that moment | new horizon');
+  stdout.writeln(
+    'lesson | gap(d) | reviews known | graded known | actual | '
+    'old at that moment | old horizon | new at that moment | new horizon',
+  );
   for (final e in events) {
-    stdout.writeln('${e.lesson.name} | ${e.gapDays} | ${e.known.length} | '
-        '${e.knownGraded} | ${_label(e.actualQuality)} | '
-        '${_cell(e.oldRetention, e.oldAlarm)} | '
-        '${_days(e.oldHorizon)} | ${_cell(e.newRetention, e.newAlarm)} | '
-        '${_days(e.newHorizon)}'
-        '${e.knownGraded >= minGradedForFsrs ? '' : ' (fallback)'}');
+    stdout.writeln(
+      '${e.lesson.name} | ${e.gapDays} | ${e.known.length} | '
+      '${e.knownGraded} | ${_label(e.actualQuality)} | '
+      '${_cell(e.oldRetention, e.oldAlarm)} | '
+      '${_days(e.oldHorizon)} | ${_cell(e.newRetention, e.newAlarm)} | '
+      '${_days(e.newHorizon)}'
+      '${e.knownGraded >= minGradedForFsrs ? '' : ' (fallback)'}',
+    );
   }
 
   final forgot = events.where((e) => e.forgot).toList();
   final fine = events.where((e) => !e.forgot).toList();
   stdout.writeln('');
-  stdout.writeln('events=${events.length} forgot=${forgot.length} '
-      'normal_or_easy=${fine.length}');
+  stdout.writeln(
+    'events=${events.length} forgot=${forgot.length} '
+    'normal_or_easy=${fine.length}',
+  );
   for (final useNew in [false, true]) {
     final hit = forgot.where((e) => useNew ? e.newAlarm : e.oldAlarm).length;
-    final falseAlarm =
-        fine.where((e) => useNew ? e.newAlarm : e.oldAlarm).length;
+    final falseAlarm = fine
+        .where((e) => useNew ? e.newAlarm : e.oldAlarm)
+        .length;
     stdout.writeln(
-        '${useNew ? 'fsrs' : 'old '} model: alarms=${hit + falseAlarm} '
-        'caught_forgets=$hit/${forgot.length} '
-        'false_alarms=$falseAlarm/${fine.length}');
+      '${useNew ? 'fsrs' : 'old '} model: alarms=${hit + falseAlarm} '
+      'caught_forgets=$hit/${forgot.length} '
+      'false_alarms=$falseAlarm/${fine.length}',
+    );
   }
 
   // The uncensored comparison: how long a lesson may sit idle before the app
@@ -256,8 +274,11 @@ OverallStats _overall(Event event) {
 }
 
 List<DailyActivity> _daily(Event event, DateTime now) {
-  final base =
-      DateTime(now.year, now.month, now.day).subtract(const Duration(days: 89));
+  final base = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).subtract(const Duration(days: 89));
   final out = <DailyActivity>[];
   for (var i = 0; i < 90; i++) {
     final day = base.add(Duration(days: i));
@@ -287,7 +308,7 @@ String _cell(double? retention, bool alarm) {
 String _days(int? horizon) => horizon == null ? 'never' : '$horizon d';
 
 String _label(int quality) => switch (quality) {
-      0 => 'forgot',
-      1 => 'normal',
-      _ => 'easy',
-    };
+  0 => 'forgot',
+  1 => 'normal',
+  _ => 'easy',
+};

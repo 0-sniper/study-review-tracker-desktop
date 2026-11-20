@@ -80,12 +80,18 @@ Future<void> main(List<String> args) async {
     _runLearner(learner);
   }
   stdout.writeln('=' * 78);
-  stdout.writeln('Reminder: a simulated learner is how an optimizer is '
-      'validated in the absence of');
-  stdout.writeln('a real review log - the true process behind the grades is '
-      'known, which the app');
-  stdout.writeln('never knows. Real-world calibration quality needs a real '
-      'history export.');
+  stdout.writeln(
+    'Reminder: a simulated learner is how an optimizer is '
+    'validated in the absence of',
+  );
+  stdout.writeln(
+    'a real review log - the true process behind the grades is '
+    'known, which the app',
+  );
+  stdout.writeln(
+    'never knows. Real-world calibration quality needs a real '
+    'history export.',
+  );
 }
 
 // --- The learners ---------------------------------------------------------
@@ -165,7 +171,8 @@ final List<_Learner> _learners = [
   _Learner(
     name: 'average (published parameters)',
     truth: List<double>.from(const FSRSParameters().w),
-    note: 'a learner the published fit already describes - the gate should '
+    note:
+        'a learner the published fit already describes - the gate should '
         'not invent personalization',
     seed: 11,
   ),
@@ -179,7 +186,8 @@ final List<_Learner> _learners = [
       decay: 0.16,
       lapse: 0.9,
     ),
-    note: 'short initial stability and slow growth: the published curve '
+    note:
+        'short initial stability and slow growth: the published curve '
         'expects today\'s lesson to survive far longer than it does',
     lessons: 8,
     reviewsPerLesson: 18,
@@ -197,7 +205,8 @@ final List<_Learner> _learners = [
       decay: 0.08,
       lapse: 3.4,
     ),
-    note: 'long initial stability and fast growth: the published curve warns '
+    note:
+        'long initial stability and fast growth: the published curve warns '
         'long after this learner has forgotten anything',
     gapLowDays: 3,
     gapHighDays: 16,
@@ -267,18 +276,17 @@ ReviewSession _session(
   DateTime moment,
   int quality,
   int sessionId,
-) =>
-    ReviewSession(
-      sessionId: sessionId,
-      lessonId: lessonId,
-      startTime: moment.toIso8601String(),
-      endTime: moment.add(const Duration(minutes: 25)).toIso8601String(),
-      durationSeconds: 1500,
-      countsAsReview: true,
-      quality: quality,
-      reviewRound: 1,
-      createdAt: moment.toIso8601String(),
-    ); // --- Scoring --------------------------------------------------------------
+) => ReviewSession(
+  sessionId: sessionId,
+  lessonId: lessonId,
+  startTime: moment.toIso8601String(),
+  endTime: moment.add(const Duration(minutes: 25)).toIso8601String(),
+  durationSeconds: 1500,
+  countsAsReview: true,
+  quality: quality,
+  reviewRound: 1,
+  createdAt: moment.toIso8601String(),
+); // --- Scoring --------------------------------------------------------------
 
 /// The model's probability that the review of [lessonId] at [moment] is
 /// recalled, replayed from every *graded* review of that lesson before it -
@@ -358,11 +366,7 @@ double _brier(double probability, bool recalled) =>
     events += 1;
   }
   if (events == 0) return (logLoss: 0, brier: 0, events: 0);
-  return (
-    logLoss: logLoss / events,
-    brier: brier / events,
-    events: events,
-  );
+  return (logLoss: logLoss / events, brier: brier / events, events: events);
 }
 
 int _clamp(int days) => days < 0 ? 0 : (days > 36500 ? 36500 : days);
@@ -442,14 +446,11 @@ class _Window {
   /// Positive means the app's own behaviour was *worse* than the published
   /// parameters on that review.
   List<double> get losses => [
-        for (var i = 0; i < published.length; i++) app[i] - published[i],
-      ];
+    for (var i = 0; i < published.length; i++) app[i] - published[i],
+  ];
 }
 
-_Window _expandingWindow(
-  List<ReviewSession> graded, {
-  int maxPoints = 8,
-}) {
+_Window _expandingWindow(List<ReviewSession> graded, {int maxPoints = 8}) {
   final points = _testPoints(graded);
   final start = math.max(0, points.length - maxPoints);
   final published = <double>[];
@@ -466,9 +467,7 @@ _Window _expandingWindow(
         if (DateTime.parse(session.startTime).isBefore(point.moment)) session,
     ];
     fits += 1;
-    final calibration = const FsrsOptimizer().calibrate(
-      gradedSessions: train,
-    );
+    final calibration = const FsrsOptimizer().calibrate(gradedSessions: train);
     if (calibration.personalized) accepted += 1;
 
     final baseline = _probabilityAt(
@@ -554,11 +553,15 @@ Future<void> _runBench({required int sessions}) async {
 
   const optimizer = FsrsOptimizer();
   final cap = optimizer.maxGradedSessions;
-  stdout.writeln('bench: ${graded.length} graded reviews over $lessons lessons '
-      '(all informative, whole-day gaps)');
-  stdout.writeln('cap: maxGradedSessions = $cap '
-      '(a longer history is trimmed to this), '
-      '${(graded.length / 600 * 100).toStringAsFixed(0)}% of the cap');
+  stdout.writeln(
+    'bench: ${graded.length} graded reviews over $lessons lessons '
+    '(all informative, whole-day gaps)',
+  );
+  stdout.writeln(
+    'cap: maxGradedSessions = $cap '
+    '(a longer history is trimmed to this), '
+    '${(graded.length / 600 * 100).toStringAsFixed(0)}% of the cap',
+  );
 
   final onThread = Stopwatch()..start();
   final sync = optimizer.calibrate(gradedSessions: graded);
@@ -585,19 +588,25 @@ Future<void> _runBench({required int sessions}) async {
     graded.length,
   );
 
-  stdout.writeln('  same parameters on both paths: '
-      '${_sameParameters(sync, isolated)}');
-  stdout.writeln('  60 fps frame budget: 16.7 ms; '
-      'the old path blocked '
-      '${(syncMs / 16.7).toStringAsFixed(0)} frames, the app path blocks 0.');
+  stdout.writeln(
+    '  same parameters on both paths: '
+    '${_sameParameters(sync, isolated)}',
+  );
+  stdout.writeln(
+    '  60 fps frame budget: 16.7 ms; '
+    'the old path blocked '
+    '${(syncMs / 16.7).toStringAsFixed(0)} frames, the app path blocks 0.',
+  );
 
   if (graded.length > cap) {
     final untrimmed = Stopwatch()..start();
     FsrsOptimizer(maxGradedSessions: graded.length)
         .calibrate(gradedSessions: graded);
     untrimmed.stop();
-    stdout.writeln('  cap effect: ${untrimmed.elapsedMilliseconds} ms without '
-        'the cap vs $syncMs ms at it');
+    stdout.writeln(
+      '  cap effect: ${untrimmed.elapsedMilliseconds} ms without '
+      'the cap vs $syncMs ms at it',
+    );
   }
   stdout.writeln('');
 }
@@ -608,13 +617,15 @@ void _benchRow(
   int milliseconds,
   int sessions,
 ) {
-  stdout.writeln('  $label: $milliseconds ms '
-      '(${(milliseconds / sessions).toStringAsFixed(2)} ms per review, '
-      '${calibration.informativeEvents} informative, '
-      'train ${calibration.trainEvents} / held out '
-      '${calibration.holdoutEvents}, '
-      '${calibration.fittedParameters} parameters, '
-      '${calibration.personalized ? 'PERSONALIZED' : 'defaults'})');
+  stdout.writeln(
+    '  $label: $milliseconds ms '
+    '(${(milliseconds / sessions).toStringAsFixed(2)} ms per review, '
+    '${calibration.informativeEvents} informative, '
+    'train ${calibration.trainEvents} / held out '
+    '${calibration.holdoutEvents}, '
+    '${calibration.fittedParameters} parameters, '
+    '${calibration.personalized ? 'PERSONALIZED' : 'defaults'})',
+  );
 }
 
 bool _sameParameters(FsrsCalibration a, FsrsCalibration b) {
@@ -635,15 +646,23 @@ bool _sameParameters(FsrsCalibration a, FsrsCalibration b) {
 /// the shipped app would have predicted versus the published parameters.
 void _runSweep({required int seeds}) {
   const volumes = [12, 16, 24, 40, 64, 96];
-  stdout.writeln('sweep: ${_learners.length} profiles x ${volumes.length} '
-      'volumes x $seeds seeds, $_maxPointsForSweep scored reviews each');
-  stdout.writeln('protocol: expanding window - train on every graded review '
-      'before a review, predict it, score the real grade');
-  stdout.writeln('scoring: log-loss, lower is better; Δ is app minus '
-      'published (negative = the app did better)');
+  stdout.writeln(
+    'sweep: ${_learners.length} profiles x ${volumes.length} '
+    'volumes x $seeds seeds, $_maxPointsForSweep scored reviews each',
+  );
+  stdout.writeln(
+    'protocol: expanding window - train on every graded review '
+    'before a review, predict it, score the real grade',
+  );
+  stdout.writeln(
+    'scoring: log-loss, lower is better; Δ is app minus '
+    'published (negative = the app did better)',
+  );
   stdout.writeln('');
-  stdout.writeln('volume | profile | tests | accepted | published LL | app LL '
-      '| Δ abs | Δ%');
+  stdout.writeln(
+    'volume | profile | tests | accepted | published LL | app LL '
+    '| Δ abs | Δ%',
+  );
 
   final perVolume = <int, List<_Window>>{};
   final perFastest = <int, List<_Window>>{};
@@ -656,9 +675,7 @@ void _runSweep({required int seeds}) {
           seed: profile.seed + seed * 101,
         );
         final recorded = _simulate(learner).recorded;
-        windows.add(
-          _expandingWindow(recorded, maxPoints: _maxPointsForSweep),
-        );
+        windows.add(_expandingWindow(recorded, maxPoints: _maxPointsForSweep));
       }
       perVolume.putIfAbsent(volume, () => []).addAll(windows);
       if (profile.name == 'fast forgetter') {
@@ -670,10 +687,14 @@ void _runSweep({required int seeds}) {
   }
 
   stdout.writeln('=' * 78);
-  stdout.writeln('verdict per volume: paired log-loss difference (app minus '
-      'published), bootstrap 95% CI');
-  stdout.writeln('  negative = the app predicted better than the published '
-      'parameters on reviews it had not trained on');
+  stdout.writeln(
+    'verdict per volume: paired log-loss difference (app minus '
+    'published), bootstrap 95% CI',
+  );
+  stdout.writeln(
+    '  negative = the app predicted better than the published '
+    'parameters on reviews it had not trained on',
+  );
   for (final volume in volumes) {
     final all = perVolume[volume] ?? const <_Window>[];
     final fastest = perFastest[volume] ?? const <_Window>[];
@@ -683,8 +704,10 @@ void _runSweep({required int seeds}) {
     final fastestApp = _pooled(fastest, (w) => w.app);
     final accepted = all.fold<int>(0, (sum, w) => sum + w.accepted);
     final fits = all.fold<int>(0, (sum, w) => sum + w.fits);
-    stdout.writeln('  $volume events (${published.length} predictions, gate '
-        'accepted $accepted/$fits fits)');
+    stdout.writeln(
+      '  $volume events (${published.length} predictions, gate '
+      'accepted $accepted/$fits fits)',
+    );
     stdout.writeln('    pooled      ${_paired(published, app)}');
     stdout.writeln('    fast        ${_paired(fastestPublished, fastestApp)}');
   }
@@ -698,18 +721,19 @@ void _sweepRow(int volume, String profile, List<_Window> windows) {
   final accepted = windows.fold<int>(0, (sum, w) => sum + w.accepted);
   final fits = windows.fold<int>(0, (sum, w) => sum + w.fits);
   final absolute = _mean(app) - _mean(published);
-  stdout.writeln('$volume | $profile | ${published.length} | $accepted/$fits | '
-      '${_mean(published).toStringAsFixed(4)} | '
-      '${_mean(app).toStringAsFixed(4)} | '
-      '${absolute >= 0 ? '+' : ''}${absolute.toStringAsFixed(4)} | '
-      '${_delta(published, app)}');
+  stdout.writeln(
+    '$volume | $profile | ${published.length} | $accepted/$fits | '
+    '${_mean(published).toStringAsFixed(4)} | '
+    '${_mean(app).toStringAsFixed(4)} | '
+    '${absolute >= 0 ? '+' : ''}${absolute.toStringAsFixed(4)} | '
+    '${_delta(published, app)}',
+  );
 }
 
 List<double> _pooled(
   List<_Window> windows,
   List<double> Function(_Window) pick,
-) =>
-    [for (final window in windows) ...pick(window)];
+) => [for (final window in windows) ...pick(window)];
 
 String _delta(List<double> published, List<double> app) {
   if (published.isEmpty) return 'n/a';
@@ -741,9 +765,7 @@ void _runLearner(_Learner learner) {
   final future = simulation.future;
 
   final stopwatch = Stopwatch()..start();
-  final calibration = const FsrsOptimizer().calibrate(
-    gradedSessions: recorded,
-  );
+  final calibration = const FsrsOptimizer().calibrate(gradedSessions: recorded);
   stopwatch.stop();
   final defaults = const FSRSParameters();
   final published = _prospective(recorded, future, defaults);
@@ -753,39 +775,47 @@ void _runLearner(_Learner learner) {
   stdout.writeln('learner: ${learner.name}');
   stdout.writeln('  ${learner.note}');
   stdout.writeln(
-      '  recorded: ${recorded.length} graded reviews over ${learner.lessons} '
-      'lessons; prospective test: ${published.events} more reviews');
+    '  recorded: ${recorded.length} graded reviews over ${learner.lessons} '
+    'lessons; prospective test: ${published.events} more reviews',
+  );
   stdout.writeln('');
-  final decision =
-      calibration.personalized ? 'PERSONALIZED' : 'kept published defaults';
-  stdout.writeln('  calibration: $decision '
-      '(refit took ${stopwatch.elapsedMilliseconds} ms)');
-  stdout.writeln('    ${calibration.reason}');
-  stdout.writeln('    informative events: ${calibration.informativeEvents} '
-      '(train ${calibration.trainEvents} / held out '
-      '${calibration.holdoutEvents}, '
-      '${calibration.holdoutLapses} of them forgotten)');
-  stdout.writeln('    parameters the gate allowed: '
-      '${calibration.fittedParameters}');
+  final decision = calibration.personalized
+      ? 'PERSONALIZED'
+      : 'kept published defaults';
   stdout.writeln(
-      '    held-out log-loss: ${calibration.defaultHoldoutLogLoss.toStringAsFixed(4)} -> '
-      '${calibration.calibratedHoldoutLogLoss.toStringAsFixed(4)}');
+    '  calibration: $decision '
+    '(refit took ${stopwatch.elapsedMilliseconds} ms)',
+  );
+  stdout.writeln('    ${calibration.reason}');
+  stdout.writeln(
+    '    informative events: ${calibration.informativeEvents} '
+    '(train ${calibration.trainEvents} / held out '
+    '${calibration.holdoutEvents}, '
+    '${calibration.holdoutLapses} of them forgotten)',
+  );
+  stdout.writeln(
+    '    parameters the gate allowed: '
+    '${calibration.fittedParameters}',
+  );
+  stdout.writeln(
+    '    held-out log-loss: ${calibration.defaultHoldoutLogLoss.toStringAsFixed(4)} -> '
+    '${calibration.calibratedHoldoutLogLoss.toStringAsFixed(4)}',
+  );
   stdout.writeln('');
   stdout.writeln('  PROSPECTIVE (reviews the fit never saw):');
-  stdout.writeln('    log-loss  ${published.logLoss.toStringAsFixed(4)} -> '
-      '${fitted.logLoss.toStringAsFixed(4)}   '
-      '(${_pct(published.logLoss, fitted.logLoss)})');
-  stdout.writeln('    Brier     ${published.brier.toStringAsFixed(4)} -> '
-      '${fitted.brier.toStringAsFixed(4)}   '
-      '(${_pct(published.brier, fitted.brier)})');
+  stdout.writeln(
+    '    log-loss  ${published.logLoss.toStringAsFixed(4)} -> '
+    '${fitted.logLoss.toStringAsFixed(4)}   '
+    '(${_pct(published.logLoss, fitted.logLoss)})',
+  );
+  stdout.writeln(
+    '    Brier     ${published.brier.toStringAsFixed(4)} -> '
+    '${fitted.brier.toStringAsFixed(4)}   '
+    '(${_pct(published.brier, fitted.brier)})',
+  );
   _moved(calibration, defaults);
   stdout.writeln('');
-  _appPath(
-    learner.lessons,
-    recorded,
-    calibration.parameters,
-    defaults,
-  );
+  _appPath(learner.lessons, recorded, calibration.parameters, defaults);
   stdout.writeln('');
 }
 
@@ -801,8 +831,10 @@ void _moved(FsrsCalibration calibration, FSRSParameters defaults) {
   final moved = <String>[];
   for (var i = 0; i < fitted.length; i++) {
     if ((fitted[i] - defaults.w[i]).abs() < 1e-9) continue;
-    moved.add('w$i ${defaults.w[i].toStringAsFixed(3)} -> '
-        '${fitted[i].toStringAsFixed(3)}');
+    moved.add(
+      'w$i ${defaults.w[i].toStringAsFixed(3)} -> '
+      '${fitted[i].toStringAsFixed(3)}',
+    );
   }
   if (moved.isEmpty) {
     stdout.writeln('    parameters moved: none (published values kept)');
@@ -852,18 +884,24 @@ void _appPath(
   final before = pass(defaults);
   final after = pass(fitted);
 
-  stdout.writeln('  APP PATH - stats page, as of '
-      '${_date(now)} (30 idle days):');
-  stdout.writeln('    at-risk lessons: ${before.forgettingRiskLessons} -> '
-      '${after.forgettingRiskLessons}');
+  stdout.writeln(
+    '  APP PATH - stats page, as of '
+    '${_date(now)} (30 idle days):',
+  );
+  stdout.writeln(
+    '    at-risk lessons: ${before.forgettingRiskLessons} -> '
+    '${after.forgettingRiskLessons}',
+  );
   final beforeBy = {for (final r in before.recommendations) r.lessonId: r};
   final afterBy = {for (final r in after.recommendations) r.lessonId: r};
   for (final lesson in lessons) {
     final b = beforeBy[lesson.lessonId];
     final a = afterBy[lesson.lessonId];
     if (!showNames && b == null && a == null) continue;
-    stdout.writeln('    lesson ${lesson.lessonId}: '
-        '${_ret(b)} -> ${_ret(a)}');
+    stdout.writeln(
+      '    lesson ${lesson.lessonId}: '
+      '${_ret(b)} -> ${_ret(a)}',
+    );
   }
   final topBefore = before.smartRecommendations.isEmpty
       ? null
@@ -871,28 +909,32 @@ void _appPath(
   final topAfter = after.smartRecommendations.isEmpty
       ? null
       : after.smartRecommendations.first;
-  stdout.writeln('    "next read": ${topBefore?.lesson.name ?? "(none)"} '
-      '(${topBefore?.primaryReason ?? "-"}) -> '
-      '${topAfter?.lesson.name ?? "(none)"} '
-      '(${topAfter?.primaryReason ?? "-"})');
+  stdout.writeln(
+    '    "next read": ${topBefore?.lesson.name ?? "(none)"} '
+    '(${topBefore?.primaryReason ?? "-"}) -> '
+    '${topAfter?.lesson.name ?? "(none)"} '
+    '(${topAfter?.primaryReason ?? "-"})',
+  );
   if (topAfter != null && showNames) {
     stdout.writeln('      "${topAfter.explanation}"');
   }
 
-  final schedule = ReviewScheduleService(
-    adaptiveMemoryService: AdaptiveMemoryService(fsrs: FSRS(fitted)),
-  ).buildSchedule(
-    lessons: lessons,
-    sessions: recorded,
-    intervalsDays: const [7, 14, 45],
-  );
-  final baseline = ReviewScheduleService(
-    adaptiveMemoryService: AdaptiveMemoryService(fsrs: FSRS(defaults)),
-  ).buildSchedule(
-    lessons: lessons,
-    sessions: recorded,
-    intervalsDays: const [7, 14, 45],
-  );
+  final schedule =
+      ReviewScheduleService(
+        adaptiveMemoryService: AdaptiveMemoryService(fsrs: FSRS(fitted)),
+      ).buildSchedule(
+        lessons: lessons,
+        sessions: recorded,
+        intervalsDays: const [7, 14, 45],
+      );
+  final baseline =
+      ReviewScheduleService(
+        adaptiveMemoryService: AdaptiveMemoryService(fsrs: FSRS(defaults)),
+      ).buildSchedule(
+        lessons: lessons,
+        sessions: recorded,
+        intervalsDays: const [7, 14, 45],
+      );
   final byLesson = {
     for (final item in baseline)
       if (item.sessionId != null) item.sessionId!: item,
@@ -907,17 +949,23 @@ void _appPath(
     if (after < before) shorter++;
     if (after > before) longer++;
   }
-  stdout.writeln('  APP PATH - review queue '
-      '(${schedule.length} scheduled items):');
-  stdout.writeln('    intervals shortened: $shorter, lengthened: $longer '
-      '(published -> personalized)');
+  stdout.writeln(
+    '  APP PATH - review queue '
+    '(${schedule.length} scheduled items):',
+  );
+  stdout.writeln(
+    '    intervals shortened: $shorter, lengthened: $longer '
+    '(published -> personalized)',
+  );
   final sample = schedule.last;
   final sampleBefore = byLesson[sample.sessionId];
   final beforeDays = sampleBefore?.intervalDays ?? -1;
   final afterDays = sample.intervalDays ?? -1;
-  stdout.writeln('    last item (lesson ${sample.lesson.lessonId}): due '
-      '${_date(sampleBefore?.dueAt)} in ${beforeDays}d -> '
-      'due ${_date(sample.dueAt)} in ${afterDays}d');
+  stdout.writeln(
+    '    last item (lesson ${sample.lesson.lessonId}): due '
+    '${_date(sampleBefore?.dueAt)} in ${beforeDays}d -> '
+    'due ${_date(sample.dueAt)} in ${afterDays}d',
+  );
 }
 
 String _ret(LessonRecommendation? rec) => rec == null
@@ -928,17 +976,20 @@ String _date(DateTime? moment) =>
     moment == null ? '-' : moment.toIso8601String().split('T').first;
 
 List<SessionDigest> _digests(List<ReviewSession> sessions) => [
-      for (final s in sessions)
-        SessionDigest(
-          lessonId: s.lessonId,
-          startedAt: DateTime.parse(s.startTime),
-          durationSeconds: s.durationSeconds,
-        ),
-    ];
+  for (final s in sessions)
+    SessionDigest(
+      lessonId: s.lessonId,
+      startedAt: DateTime.parse(s.startTime),
+      durationSeconds: s.durationSeconds,
+    ),
+];
 
 List<DailyActivity> _daily(List<ReviewSession> sessions, DateTime now) {
-  final base =
-      DateTime(now.year, now.month, now.day).subtract(const Duration(days: 89));
+  final base = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).subtract(const Duration(days: 89));
   final out = <DailyActivity>[];
   for (var i = 0; i < 90; i++) {
     final day = base.add(Duration(days: i));
@@ -1021,20 +1072,30 @@ void _runCv(String path) {
   stopwatch.stop();
 
   stdout.writeln('history: $path');
-  stdout.writeln('lessons: ${export.lessons}  flagged reviews: '
-      '${export.sessions.length}  graded: ${graded.length}');
-  stdout.writeln('scored reviews (whole-day gaps, not a lesson\'s first): '
-      '${window.scored}');
+  stdout.writeln(
+    'lessons: ${export.lessons}  flagged reviews: '
+    '${export.sessions.length}  graded: ${graded.length}',
+  );
+  stdout.writeln(
+    'scored reviews (whole-day gaps, not a lesson\'s first): '
+    '${window.scored}',
+  );
   stdout.writeln('expanding window took ${stopwatch.elapsedMilliseconds} ms');
   stdout.writeln('');
-  stdout.writeln('window protocol: train on every graded review before each '
-      'scored review, predict it, score the real grade');
-  stdout.writeln('  published parameters: log-loss '
-      '${window.publishedLogLoss.toStringAsFixed(4)}, Brier '
-      '${window.publishedBrierMean.toStringAsFixed(4)}');
-  stdout.writeln('  what the app would do (fitted when accepted): log-loss '
-      '${window.appLogLoss.toStringAsFixed(4)}, Brier '
-      '${window.appBrierMean.toStringAsFixed(4)}');
+  stdout.writeln(
+    'window protocol: train on every graded review before each '
+    'scored review, predict it, score the real grade',
+  );
+  stdout.writeln(
+    '  published parameters: log-loss '
+    '${window.publishedLogLoss.toStringAsFixed(4)}, Brier '
+    '${window.publishedBrierMean.toStringAsFixed(4)}',
+  );
+  stdout.writeln(
+    '  what the app would do (fitted when accepted): log-loss '
+    '${window.appLogLoss.toStringAsFixed(4)}, Brier '
+    '${window.appBrierMean.toStringAsFixed(4)}',
+  );
   stdout.writeln('  gate accepted ${window.accepted}/${window.fits} fits');
   final deltas = window.losses;
   if (deltas.isEmpty) {
@@ -1042,16 +1103,18 @@ void _runCv(String path) {
     return;
   }
   final ci = _bootstrap(deltas);
-  stdout.writeln('  paired log-loss difference (app - published): mean '
-      '${_mean(deltas).toStringAsFixed(4)} '
-      '[95% CI ${ci.low.toStringAsFixed(4)}, '
-      '${ci.high.toStringAsFixed(4)}]');
+  stdout.writeln(
+    '  paired log-loss difference (app - published): mean '
+    '${_mean(deltas).toStringAsFixed(4)} '
+    '[95% CI ${ci.low.toStringAsFixed(4)}, '
+    '${ci.high.toStringAsFixed(4)}]',
+  );
   final verdict = ci.high < 0
       ? 'the fit helped on this history'
       : ci.low > 0
-          ? 'the fit hurt on this history'
-          : 'no evidence of a difference at this history size - the gate '
-              'keeps the published parameters';
+      ? 'the fit hurt on this history'
+      : 'no evidence of a difference at this history size - the gate '
+            'keeps the published parameters';
   stdout.writeln('  verdict: $verdict');
   stdout.writeln('');
   _appPath(
@@ -1069,26 +1132,37 @@ void _runExport(String path) {
   final graded = sessions.where((s) => s.quality != null).length;
 
   stdout.writeln('history: $path');
-  stdout.writeln('lessons: ${export.lessons}  flagged reviews: '
-      '${sessions.length}  graded: $graded');
+  stdout.writeln(
+    'lessons: ${export.lessons}  flagged reviews: '
+    '${sessions.length}  graded: $graded',
+  );
 
   final stopwatch = Stopwatch()..start();
   final calibration = const FsrsOptimizer().calibrate(gradedSessions: sessions);
   stopwatch.stop();
-  final decision =
-      calibration.personalized ? 'PERSONALIZED' : 'kept published defaults';
-  stdout.writeln("  calibration: $decision "
-      '(refit took ${stopwatch.elapsedMilliseconds} ms)');
+  final decision = calibration.personalized
+      ? 'PERSONALIZED'
+      : 'kept published defaults';
+  stdout.writeln(
+    "  calibration: $decision "
+    '(refit took ${stopwatch.elapsedMilliseconds} ms)',
+  );
   stdout.writeln('    ${calibration.reason}');
-  stdout.writeln('    informative events: ${calibration.informativeEvents} '
-      '(train ${calibration.trainEvents} / held out '
-      '${calibration.holdoutEvents}, '
-      '${calibration.holdoutLapses} of them forgotten)');
-  stdout.writeln('    held-out log-loss: '
-      '${calibration.defaultHoldoutLogLoss.toStringAsFixed(4)} -> '
-      '${calibration.calibratedHoldoutLogLoss.toStringAsFixed(4)}');
-  stdout.writeln('    parameters the gate allowed: '
-      '${calibration.fittedParameters}');
+  stdout.writeln(
+    '    informative events: ${calibration.informativeEvents} '
+    '(train ${calibration.trainEvents} / held out '
+    '${calibration.holdoutEvents}, '
+    '${calibration.holdoutLapses} of them forgotten)',
+  );
+  stdout.writeln(
+    '    held-out log-loss: '
+    '${calibration.defaultHoldoutLogLoss.toStringAsFixed(4)} -> '
+    '${calibration.calibratedHoldoutLogLoss.toStringAsFixed(4)}',
+  );
+  stdout.writeln(
+    '    parameters the gate allowed: '
+    '${calibration.fittedParameters}',
+  );
   _moved(calibration, const FSRSParameters());
   stdout.writeln('');
   if (sessions.isEmpty) return;

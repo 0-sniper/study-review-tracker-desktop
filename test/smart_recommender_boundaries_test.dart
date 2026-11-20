@@ -52,9 +52,7 @@ void main() {
         createdAt: startedAt.toIso8601String(),
       );
 
-  AnalyticsInsights insights([
-    List<LessonRecommendation>? recommendations,
-  ]) =>
+  AnalyticsInsights insights([List<LessonRecommendation>? recommendations]) =>
       AnalyticsInsights(
         learningVelocity: 0,
         consistencyScore: 0,
@@ -78,20 +76,20 @@ void main() {
     final clock = now ?? reference;
     return SmartRecommender(adaptiveMemory: const AdaptiveMemoryService())
         .recommend(
-      lessons: lessons,
-      sessions: digests,
-      dailyActivity: const [],
-      rangeStats: RangeStats.forRange(
-        range: StatsRange.quarter,
-        digests: digests,
-        lessons: lessons,
-        now: clock,
-      ),
-      insights: insights(recommendations),
-      baseIntervalsDays: const [1, 3, 7, 14, 30],
-      ratedSessions: rated,
-      now: clock,
-    );
+          lessons: lessons,
+          sessions: digests,
+          dailyActivity: const [],
+          rangeStats: RangeStats.forRange(
+            range: StatsRange.quarter,
+            digests: digests,
+            lessons: lessons,
+            now: clock,
+          ),
+          insights: insights(recommendations),
+          baseIntervalsDays: const [1, 3, 7, 14, 30],
+          ratedSessions: rated,
+          now: clock,
+        );
   }
 
   group('legacy due signal at its real boundaries', () {
@@ -99,10 +97,7 @@ void main() {
       // Every digest carries duration 0: no lesson has flagged history, so
       // the flagged-empty branch must keep the pass afloat and empty.
       final out = runLegacyPass(
-        digests: [
-          digest(1, base, length: 0),
-          digest(2, base, length: 0),
-        ],
+        digests: [digest(1, base, length: 0), digest(2, base, length: 0)],
         rated: [graded(1, base, 1), graded(2, base, 1)],
       );
       expect(out, isEmpty);
@@ -117,9 +112,7 @@ void main() {
       final futureEnd = reference.add(const Duration(days: 5));
       final out = runLegacyPass(
         digests: [digest(1, futureEnd.subtract(const Duration(minutes: 30)))],
-        rated: [
-          graded(1, futureEnd.subtract(const Duration(minutes: 30)), 1),
-        ],
+        rated: [graded(1, futureEnd.subtract(const Duration(minutes: 30)), 1)],
         recommendations: [
           const LessonRecommendation(
             lessonId: 1,
@@ -167,24 +160,25 @@ void main() {
         graded(2, reference.subtract(const Duration(days: 5)), 2),
       ];
       for (final persona in StudyPersona.values) {
-        final out = SmartRecommender(
-          persona: persona,
-          adaptiveMemory: const AdaptiveMemoryService(),
-        ).recommend(
-          lessons: lessons,
-          sessions: digests,
-          dailyActivity: const [],
-          rangeStats: RangeStats.forRange(
-            range: StatsRange.quarter,
-            digests: digests,
-            lessons: lessons,
-            now: reference,
-          ),
-          insights: insights(),
-          baseIntervalsDays: const [1, 3, 7, 14, 30],
-          ratedSessions: rated,
-          now: reference,
-        );
+        final out =
+            SmartRecommender(
+              persona: persona,
+              adaptiveMemory: const AdaptiveMemoryService(),
+            ).recommend(
+              lessons: lessons,
+              sessions: digests,
+              dailyActivity: const [],
+              rangeStats: RangeStats.forRange(
+                range: StatsRange.quarter,
+                digests: digests,
+                lessons: lessons,
+                now: reference,
+              ),
+              insights: insights(),
+              baseIntervalsDays: const [1, 3, 7, 14, 30],
+              ratedSessions: rated,
+              now: reference,
+            );
         for (final rec in out) {
           for (final entry in rec.signals.entries) {
             expect(

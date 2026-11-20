@@ -21,32 +21,31 @@ void main() {
   final now = DateTime(2026, 10, 6, 12);
 
   SessionDigest digest(DateTime start, {int lessonId = 1}) => SessionDigest(
-        lessonId: lessonId,
-        startedAt: start,
-        durationSeconds: 1800,
-      );
+    lessonId: lessonId,
+    startedAt: start,
+    durationSeconds: 1800,
+  );
 
   ReviewSession rated(
     DateTime start, {
     int? quality,
     int lessonId = 1,
     Duration length = const Duration(minutes: 30),
-  }) =>
-      ReviewSession(
-        lessonId: lessonId,
-        startTime: start.toIso8601String(),
-        endTime: start.add(length).toIso8601String(),
-        durationSeconds: length.inSeconds,
-        countsAsReview: true,
-        quality: quality,
-        createdAt: start.toIso8601String(),
-      );
+  }) => ReviewSession(
+    lessonId: lessonId,
+    startTime: start.toIso8601String(),
+    endTime: start.add(length).toIso8601String(),
+    durationSeconds: length.inSeconds,
+    countsAsReview: true,
+    quality: quality,
+    createdAt: start.toIso8601String(),
+  );
 
   Lesson lesson(int id, String name) => Lesson(
-        lessonId: id,
-        name: name,
-        createdAt: DateTime(2026, 1, 1).toUtc().toIso8601String(),
-      );
+    lessonId: id,
+    name: name,
+    createdAt: DateTime(2026, 1, 1).toUtc().toIso8601String(),
+  );
 
   OverallStats stats({required int reviews}) {
     const summary = PeriodSummary(
@@ -70,16 +69,15 @@ void main() {
     required List<SessionDigest> digests,
     List<ReviewSession>? ratedSessions,
     List<Lesson>? lessons,
-  }) =>
-      service.calculateInsights(
-        sessions: digests,
-        dailyActivity: const [],
-        overallStats: stats(reviews: digests.length),
-        lessons: lessons ?? [lesson(1, 'شیمی'), lesson(2, 'ریاضی')],
-        now: now,
-        fsrs: ratedSessions == null ? null : fsrs,
-        ratedSessions: ratedSessions,
-      );
+  }) => service.calculateInsights(
+    sessions: digests,
+    dailyActivity: const [],
+    overallStats: stats(reviews: digests.length),
+    lessons: lessons ?? [lesson(1, 'شیمی'), lesson(2, 'ریاضی')],
+    now: now,
+    fsrs: ratedSessions == null ? null : fsrs,
+    ratedSessions: ratedSessions,
+  );
 
   /// 21 reviews, three days apart, ending 30 days before [now] - a lesson the
   /// user has clearly learned. `quality` grades every one of them.
@@ -87,10 +85,7 @@ void main() {
     final last = now.subtract(const Duration(days: 30));
     return [
       for (var i = 0; i < count; i++)
-        digest(
-          last.subtract(Duration(days: i * 3)),
-          lessonId: lessonId,
-        ),
+        digest(last.subtract(Duration(days: i * 3)), lessonId: lessonId),
     ];
   }
 
@@ -111,8 +106,7 @@ void main() {
   }
 
   group('FSRS-backed retention estimate', () {
-    test(
-        'a long-studied lesson stops being a false "at risk" alarm once its '
+    test('a long-studied lesson stops being a false "at risk" alarm once its '
         'grades are used', () {
       final digests = wellReviewedDigests();
 
@@ -133,7 +127,8 @@ void main() {
       expect(
         graded.forgettingRiskLessons,
         0,
-        reason: '21 graded reviews over two months is not a lesson at risk '
+        reason:
+            '21 graded reviews over two months is not a lesson at risk '
             'of being forgotten after a 30-day break',
       );
       expect(graded.recommendations, isEmpty);
@@ -144,17 +139,17 @@ void main() {
       // idle days. The only difference is what the user reported each time.
       final start = now.subtract(const Duration(days: 25 + 6));
       List<SessionDigest> digestsFor(int id) => [
-            for (var i = 0; i < 3; i++)
-              digest(start.add(Duration(days: i * 3)), lessonId: id),
-          ];
+        for (var i = 0; i < 3; i++)
+          digest(start.add(Duration(days: i * 3)), lessonId: id),
+      ];
       List<ReviewSession> ratedFor(int id, int quality) => [
-            for (var i = 0; i < 3; i++)
-              rated(
-                start.add(Duration(days: i * 3)),
-                lessonId: id,
-                quality: quality,
-              ),
-          ];
+        for (var i = 0; i < 3; i++)
+          rated(
+            start.add(Duration(days: i * 3)),
+            lessonId: id,
+            quality: quality,
+          ),
+      ];
 
       final insights = insightsFor(
         digests: [...digestsFor(1), ...digestsFor(2)],
@@ -175,21 +170,21 @@ void main() {
       expect(
         byLesson[2]?.urgency,
         RetentionUrgency.critical,
-        reason: 'three "again" grades leave stability under a day, so 25 '
+        reason:
+            'three "again" grades leave stability under a day, so 25 '
             'idle days is critical',
       );
       expect(
         byLesson.containsKey(1),
         isFalse,
-        reason: 'the same schedule graded "normal" is comfortably retained - '
+        reason:
+            'the same schedule graded "normal" is comfortably retained - '
             'the review count alone could never tell these two apart',
       );
     });
 
     test('a single graded review keeps the old fallback numbers exactly', () {
-      final digests = [
-        digest(now.subtract(const Duration(days: 10))),
-      ];
+      final digests = [digest(now.subtract(const Duration(days: 10)))];
       final singleGrade = [
         rated(now.subtract(const Duration(days: 10)), quality: 1),
       ];
@@ -248,10 +243,7 @@ void main() {
       final digests = [digest(first), digest(second)];
       final insights = insightsFor(
         digests: digests,
-        ratedSessions: [
-          rated(first, quality: 1),
-          rated(second, quality: 1),
-        ],
+        ratedSessions: [rated(first, quality: 1), rated(second, quality: 1)],
       );
 
       // The same replay the scheduler performs: seed on the first grade, then
@@ -270,7 +262,8 @@ void main() {
       expect(
         insights.recommendations.single.retentionEstimate,
         closeTo(retrievability, 1e-9),
-        reason: 'retention must be the FSRS curve itself (FSRS-5 defaults '
+        reason:
+            'retention must be the FSRS curve itself (FSRS-5 defaults '
             'leave two "good" reviews at ~0.53 after 120 idle days)',
       );
       expect(retrievability, greaterThan(0.5));

@@ -8,11 +8,7 @@ import 'package:study_review_tracker/services/completion_predictor.dart';
 // as slow? The median and its 90% interval must come out of the Kaplan-Meier
 // bookkeeping, not out of a plain average.
 void main() {
-  ReviewSession round(
-    int lessonId,
-    int round,
-    String start,
-  ) {
+  ReviewSession round(int lessonId, int round, String start) {
     return ReviewSession(
       lessonId: lessonId,
       startTime: start,
@@ -205,13 +201,13 @@ void main() {
   // silences the whole date rather than being left out of the sum.
   group('predictCompletion', () {
     RoundTimeline step(int round, double? median) => RoundTimeline(
-          fromRound: round,
-          deaths: 5,
-          censored: 0,
-          medianDays: median,
-          lowDays: null,
-          highDays: null,
-        );
+      fromRound: round,
+      deaths: 5,
+      censored: 0,
+      medianDays: median,
+      lowDays: null,
+      highDays: null,
+    );
 
     test('sums the medians up to the configured round', () {
       final date = const CompletionPredictor().predictCompletion(

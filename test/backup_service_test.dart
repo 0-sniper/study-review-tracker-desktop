@@ -32,17 +32,16 @@ void main() {
     String syncId = 'lesson-1',
     String name = 'فیزیک',
     String updatedAt = '2026-08-20T10:00:00.000Z',
-  }) =>
-      {
-        'syncId': syncId,
-        'name': name,
-        'category': null,
-        'description': null,
-        'isArchived': false,
-        'createdAt': '2026-08-01T10:00:00.000Z',
-        'updatedAt': updatedAt,
-        'deletedAt': null,
-      };
+  }) => {
+    'syncId': syncId,
+    'name': name,
+    'category': null,
+    'description': null,
+    'isArchived': false,
+    'createdAt': '2026-08-01T10:00:00.000Z',
+    'updatedAt': updatedAt,
+    'deletedAt': null,
+  };
 
   Map<String, Object?> review({
     String syncId = 'review-1',
@@ -53,27 +52,25 @@ void main() {
     int? quality = 2,
     int? reviewRound = 3,
     String updatedAt = '2026-08-20T10:00:00.000Z',
-  }) =>
-      {
-        'syncId': syncId,
-        'lessonSyncId': lessonSyncId,
-        'startTime': startTime,
-        'endTime': endTime,
-        'durationSeconds': 1200,
-        'countsAsReview': countsAsReview,
-        'quality': quality,
-        'reviewRound': reviewRound,
-        'title': 'فصل ۲',
-        'createdAt': '2026-08-20T09:20:00.000Z',
-        'updatedAt': updatedAt,
-        'deletedAt': null,
-      };
+  }) => {
+    'syncId': syncId,
+    'lessonSyncId': lessonSyncId,
+    'startTime': startTime,
+    'endTime': endTime,
+    'durationSeconds': 1200,
+    'countsAsReview': countsAsReview,
+    'quality': quality,
+    'reviewRound': reviewRound,
+    'title': 'فصل ۲',
+    'createdAt': '2026-08-20T09:20:00.000Z',
+    'updatedAt': updatedAt,
+    'deletedAt': null,
+  };
 
   BackupContents contents({
     List<Map<String, Object?>> lessons = const [],
     List<Map<String, Object?>> reviews = const [],
-  }) =>
-      BackupContents(lessons: lessons, reviews: reviews, skippedEntries: 0);
+  }) => BackupContents(lessons: lessons, reviews: reviews, skippedEntries: 0);
 
   test('model maps carry every fidelity column', () {
     const lessonModel = Lesson(
@@ -94,8 +91,10 @@ void main() {
     );
 
     final lessonMap = BackupService.lessonBackupMapForTest(lessonModel);
-    final reviewMap =
-        BackupService.reviewBackupMapForTest(sessionModel, 'lesson-1');
+    final reviewMap = BackupService.reviewBackupMapForTest(
+      sessionModel,
+      'lesson-1',
+    );
 
     expect(lessonMap['syncId'], 'lesson-1');
     expect(reviewMap['countsAsReview'], isTrue);
@@ -107,10 +106,7 @@ void main() {
   test('apply inserts lessons and sessions with full fidelity', () async {
     final result = await service.applyBackup(
       appDatabase.db,
-      contents(
-        lessons: [lesson()],
-        reviews: [review()],
-      ),
+      contents(lessons: [lesson()], reviews: [review()]),
     );
 
     expect(result.lessonsAdded, 1);
@@ -125,10 +121,7 @@ void main() {
   });
 
   test('re-applying the same backup changes nothing', () async {
-    final data = contents(
-      lessons: [lesson()],
-      reviews: [review()],
-    );
+    final data = contents(lessons: [lesson()], reviews: [review()]);
     await service.applyBackup(appDatabase.db, data);
     final second = await service.applyBackup(appDatabase.db, data);
 
@@ -140,10 +133,7 @@ void main() {
   test('newer incoming rows update, older ones do not', () async {
     await service.applyBackup(
       appDatabase.db,
-      contents(
-        lessons: [lesson()],
-        reviews: [review()],
-      ),
+      contents(lessons: [lesson()], reviews: [review()]),
     );
 
     final newer = await service.applyBackup(
@@ -152,9 +142,7 @@ void main() {
         lessons: [
           lesson(name: 'فیزیک ۲', updatedAt: '2026-08-25T10:00:00.000Z'),
         ],
-        reviews: [
-          review(quality: 0, updatedAt: '2026-08-25T10:00:00.000Z'),
-        ],
+        reviews: [review(quality: 0, updatedAt: '2026-08-25T10:00:00.000Z')],
       ),
     );
     expect(newer.lessonsUpdated, 1);
@@ -215,19 +203,13 @@ void main() {
       columns: ['name'],
       orderBy: 'lesson_id ASC',
     );
-    expect(
-      names.map((row) => row['name']).toList(),
-      ['فیزیک', 'فیزیک (2)'],
-    );
+    expect(names.map((row) => row['name']).toList(), ['فیزیک', 'فیزیک (2)']);
   });
 
   test('preview counts without writing anything', () async {
     final preview = await service.previewBackup(
       appDatabase.db,
-      contents(
-        lessons: [lesson()],
-        reviews: [review()],
-      ),
+      contents(lessons: [lesson()], reviews: [review()]),
     );
 
     expect(preview.lessonsAdded, 1);

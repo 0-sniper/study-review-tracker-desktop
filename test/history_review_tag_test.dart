@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
@@ -37,14 +37,13 @@ void main() {
       required int daysAgo,
       required bool flagged,
       int? round,
-    }) =>
-        reviews.create(
-          id,
-          now.subtract(Duration(days: daysAgo, hours: 1)),
-          now.subtract(Duration(days: daysAgo)),
-          countsAsReview: flagged,
-          reviewRound: round,
-        );
+    }) => reviews.create(
+      id,
+      now.subtract(Duration(days: daysAgo, hours: 1)),
+      now.subtract(Duration(days: daysAgo)),
+      countsAsReview: flagged,
+      reviewRound: round,
+    );
 
     // Queue-born, still flagged.
     await row(daysAgo: 1, flagged: true, round: 2);

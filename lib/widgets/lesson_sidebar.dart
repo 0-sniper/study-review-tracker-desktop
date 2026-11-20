@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/lesson.dart';
 import '../models/statistics.dart';
@@ -153,7 +153,8 @@ class _LessonSidebarState extends State<LessonSidebar> {
                     itemBuilder: (context, index) {
                       final lesson = lessons[index];
                       final stats = statsByLessonId[lesson.lessonId];
-                      final isSelected = selectionActive &&
+                      final isSelected =
+                          selectionActive &&
                           lesson.lessonId == selectedLessonId;
                       final color = lessonColor(lesson.lessonId);
 

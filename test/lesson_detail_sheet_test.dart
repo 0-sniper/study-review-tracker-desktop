@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
 import 'package:study_review_tracker/services/completion_predictor.dart';
@@ -93,10 +93,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: SizedBox(
-                width: 200,
-                child: StatSparkline(values: values),
-              ),
+              body: SizedBox(width: 200, child: StatSparkline(values: values)),
             ),
           ),
         );
@@ -193,17 +190,15 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('states the predicted completion date', (
-      tester,
-    ) async {
+    testWidgets('states the predicted completion date', (tester) async {
       RoundTimeline step(int round, double median) => RoundTimeline(
-            fromRound: round,
-            deaths: 5,
-            censored: 0,
-            medianDays: median,
-            lowDays: null,
-            highDays: null,
-          );
+        fromRound: round,
+        deaths: 5,
+        censored: 0,
+        medianDays: median,
+        lowDays: null,
+        highDays: null,
+      );
 
       await pumpSheet(
         tester,

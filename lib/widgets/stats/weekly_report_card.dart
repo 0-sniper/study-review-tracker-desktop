@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../core/formatting/jalali.dart';
@@ -117,9 +117,7 @@ class _WeeklyReportCardState extends State<WeeklyReportCard> {
   /// itself.
   static String _weekRangeLabel(DateTime weekStart) {
     final start = Jalali.fromDateTime(weekStart);
-    final end = Jalali.fromDateTime(
-      weekStart.add(const Duration(days: 6)),
-    );
+    final end = Jalali.fromDateTime(weekStart.add(const Duration(days: 6)));
     return rtl(
       'هفتهٔ ${Jalali.weekDayNames.first} ${faNum(start.day)} '
       '${start.monthName} – ${Jalali.weekDayNames.last} '

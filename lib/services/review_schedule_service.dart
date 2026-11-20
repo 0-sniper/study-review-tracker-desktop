@@ -21,8 +21,8 @@ import 'chain_rounds.dart';
 /// null".
 class ReviewScheduleService {
   const ReviewScheduleService({AdaptiveMemoryService? adaptiveMemoryService})
-      : adaptiveMemoryService =
-            adaptiveMemoryService ?? const AdaptiveMemoryService();
+    : adaptiveMemoryService =
+          adaptiveMemoryService ?? const AdaptiveMemoryService();
 
   /// Adapts each lesson's interval from its ratings / real review gaps,
   /// seeded by [intervalsDays]. Exposed for tests that want to observe the
@@ -102,10 +102,7 @@ class ReviewScheduleService {
 
   /// Convenience view of the plan filtered to items due at or before
   /// [referenceTime] - what the UI used to call "the queue".
-  List<DueReview> dueItems({
-    required List<DueReview> schedule,
-    DateTime? now,
-  }) {
+  List<DueReview> dueItems({required List<DueReview> schedule, DateTime? now}) {
     final referenceTime = now ?? DateTime.now();
     return schedule
         .where((review) => !review.dueAt.isAfter(referenceTime))

@@ -77,11 +77,11 @@ void main() {
       }
 
       BacktestResult run(List<ReviewSession> input) => service.runBacktest(
-            sessions: input,
-            defaultParams: defaultParams,
-            calibratedParams: defaultParams,
-            windowDays: 30,
-          );
+        sessions: input,
+        defaultParams: defaultParams,
+        calibratedParams: defaultParams,
+        windowDays: 30,
+      );
 
       final inOrder = run(sessions);
       final shuffled = run(sessions.reversed.toList());
@@ -136,7 +136,8 @@ void main() {
       final now = DateTime(2026, 10, 11);
       final calibratedParams = FSRSParameters(
         w: List<double>.from(defaultParams.w)
-          ..[2] = 1.5 // S0(Good) reduced from 3.173 to 1.5
+          ..[2] =
+              1.5 // S0(Good) reduced from 3.173 to 1.5
           ..[3] = 8.0, // S0(Easy) reduced from 15.69 to 8.0
       );
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/theme/app_theme.dart';
 
@@ -54,10 +54,7 @@ void main() {
     // "broken" on the small avatar even though it contrasts a hair more).
     expect(onLessonColor(const Color(0xFFC06C3B)), Colors.white);
     for (final color in lessonPalette) {
-      expect(
-        onLessonColor(color),
-        anyOf([Colors.white, Colors.black87]),
-      );
+      expect(onLessonColor(color), anyOf([Colors.white, Colors.black87]));
     }
   });
 }

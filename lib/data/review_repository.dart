@@ -68,7 +68,8 @@ class ReviewRepository {
     return db.transaction((txn) async {
       // A flagged session without an explicit round continues its lesson's
       // chain, so no caller can strand a queue item at "round null".
-      final round = reviewRound ??
+      final round =
+          reviewRound ??
           (countsAsReview
               ? await _maxReviewRoundInTxn(txn, lessonId) + 1
               : null);
@@ -266,8 +267,9 @@ class ReviewRepository {
       // limit (999 by default).
       const chunkSize = 400;
       for (var start = 0; start < ids.length; start += chunkSize) {
-        final end =
-            start + chunkSize > ids.length ? ids.length : start + chunkSize;
+        final end = start + chunkSize > ids.length
+            ? ids.length
+            : start + chunkSize;
         final chunk = ids.sublist(start, end);
         final placeholders = List.filled(chunk.length, '?').join(', ');
         updated += await txn.rawUpdate(
@@ -283,13 +285,11 @@ class ReviewRepository {
         // Newly flagged rows join their lesson's chain instead of queuing
         // at "round null". Rows that already carry a round (an undo
         // re-flag, a previous bulk flag) keep it - the chain is stable.
-        final flagged = await txn.rawQuery(
-          '''
+        final flagged = await txn.rawQuery('''
           SELECT session_id, lesson_id, end_time FROM review_sessions
            WHERE counts_as_review = 1 AND deleted_at IS NULL
              AND review_round IS NULL
-        ''',
-        );
+        ''');
         final byLesson = <int, List<Map<String, Object?>>>{};
         for (final row in flagged) {
           final lessonId = row['lesson_id'] as int?;
@@ -306,7 +306,8 @@ class ReviewRepository {
             [entry.key],
           );
           var round = (maxRows.first['max_round'] as int?) ?? 0;
-          final ordered = [...entry.value]..sort(
+          final ordered = [...entry.value]
+            ..sort(
               (a, b) => (a['end_time'] as String? ?? '').compareTo(
                 b['end_time'] as String? ?? '',
               ),
@@ -381,7 +382,8 @@ class ReviewRepository {
       final settled = await txn.update(
         'review_sessions',
         {'counts_as_review': 0, 'updated_at': now},
-        where: 'session_id = ? AND deleted_at IS NULL '
+        where:
+            'session_id = ? AND deleted_at IS NULL '
             'AND counts_as_review = 1',
         whereArgs: [sourceSessionId],
       );
@@ -427,7 +429,8 @@ class ReviewRepository {
       await txn.update(
         'review_sessions',
         {'counts_as_review': 1, 'updated_at': now},
-        where: 'session_id = ? AND deleted_at IS NULL '
+        where:
+            'session_id = ? AND deleted_at IS NULL '
             'AND counts_as_review = 0',
         whereArgs: [sourceSessionId],
       );
@@ -696,8 +699,8 @@ class ReviewRepository {
 
     final byDay = <String, _DayAggregate>{};
     for (final row in rows) {
-      final startedAt =
-          DateTime.tryParse(row['start_time'] as String? ?? '')?.toLocal();
+      final startedAt = DateTime.tryParse(row['start_time'] as String? ?? '')
+          ?.toLocal();
       if (startedAt == null) continue;
       final key = _dateKey(startedAt);
       final existing = byDay[key];

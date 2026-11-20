@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/formatting/fa_format.dart';
 import '../data/exceptions.dart';
 import '../data/review_repository.dart';
 import '../models/lesson.dart';
 import '../services/active_review_draft_service.dart';
+import '../services/session_goal_preference_service.dart';
 import '../utils/time_utils.dart';
 
 /// Owns the single in-progress review session, including pauses. Only active
@@ -15,8 +17,11 @@ class ActiveReviewViewModel extends ChangeNotifier {
     required this.reviewRepository,
     DateTime Function()? clock,
     ActiveReviewDraftService? draftService,
-  })  : clock = clock ?? DateTime.now,
-        _drafts = draftService ?? const ActiveReviewDraftService();
+    SessionGoalPreferenceService? sessionGoalService,
+  }) : clock = clock ?? DateTime.now,
+       _drafts = draftService ?? const ActiveReviewDraftService(),
+       _sessionGoalPreferences =
+           sessionGoalService ?? const SessionGoalPreferenceService();
 
   final ReviewRepository reviewRepository;
 
@@ -24,6 +29,7 @@ class ActiveReviewViewModel extends ChangeNotifier {
   /// Production passes nothing and gets [DateTime.now].
   final DateTime Function() clock;
   final ActiveReviewDraftService _drafts;
+  final SessionGoalPreferenceService _sessionGoalPreferences;
 
   DateTime _now() => clock();
 
@@ -31,6 +37,9 @@ class ActiveReviewViewModel extends ChangeNotifier {
   DateTime? _sessionStartedAt;
   DateTime? _activeSegmentStartedAt;
   Duration _accumulated = Duration.zero;
+  Duration _sessionGoal = const Duration(
+    minutes: SessionGoalPreferenceService.defaultMinutes,
+  );
   Timer? _ticker;
   Timer? _autosaveTimer;
   final ValueNotifier<bool> _interactionLocked = ValueNotifier(false);
@@ -110,6 +119,48 @@ class ActiveReviewViewModel extends ChangeNotifier {
     final activeSegment = _activeSegmentStartedAt;
     if (activeSegment == null) return _accumulated;
     return _accumulated + _now().difference(activeSegment);
+  }
+
+  /// Wall-clock start of the current session, for the timer's «شروع ۰۹:۳۹»
+  /// caption. Null when no session exists.
+  DateTime? get sessionStartedAt => _sessionStartedAt;
+
+  /// The target duration of the session, picked before or during it. Unlike
+  /// the elapsed time this survives a stop/cancel: it is a preference for
+  /// the next session, not a property of the recorded row.
+  Duration get sessionGoal => _sessionGoal;
+
+  /// Reads the persisted target once at startup. A failure keeps the default
+  /// 25-minute goal, exactly like the other lightweight preferences.
+  Future<void> loadSessionGoal() async {
+    final minutes = await _sessionGoalPreferences.loadMinutes();
+    if (_disposed) return;
+    final next = Duration(minutes: minutes);
+    if (next == _sessionGoal) return;
+    _sessionGoal = next;
+    _safeNotifyListeners();
+  }
+
+  /// Persists and publishes a new target. The session is never started,
+  /// paused, or stopped by this: it only changes what the timer measures
+  /// progress against. Returns a user-presentable error when the value is
+  /// outside the supported range or could not be saved.
+  Future<String?> setSessionGoalMinutes(int minutes) async {
+    if (minutes < SessionGoalPreferenceService.minimumMinutes ||
+        minutes > SessionGoalPreferenceService.maximumMinutes) {
+      return 'هدف جلسه باید بین '
+          '${faNum(SessionGoalPreferenceService.minimumMinutes)} و '
+          '${faNum(SessionGoalPreferenceService.maximumMinutes)} دقیقه باشد.';
+    }
+    try {
+      await _sessionGoalPreferences.saveMinutes(minutes);
+      if (_disposed) return null;
+      _sessionGoal = Duration(minutes: minutes);
+      _safeNotifyListeners();
+      return null;
+    } catch (e) {
+      return 'ذخیرهٔ هدف جلسه ناموفق بود: $e';
+    }
   }
 
   /// The sidebar should disable lesson switching while a session exists, even
@@ -224,7 +275,8 @@ class ActiveReviewViewModel extends ChangeNotifier {
     final activeSegment = _activeSegmentStartedAt;
     final endedAt = _now();
     final wallClockDuration = endedAt.difference(_sessionStartedAt!);
-    final measuredActiveDuration = _accumulated +
+    final measuredActiveDuration =
+        _accumulated +
         (activeSegment == null
             ? Duration.zero
             : endedAt.difference(activeSegment));
@@ -264,9 +316,12 @@ class ActiveReviewViewModel extends ChangeNotifier {
       _lastSavedSessionId = saved.sessionId;
       _lastSavedCountsAsReview = countsAsReview;
       _stopAutosave();
-      _clearSession();
       // The row now exists exactly once; the draft must not be offered again.
-      unawaited(_drafts.clear());
+      // Await the removal before clearing the timer: a fire-and-forget clear
+      // could lose the race against an immediate window close, and the next
+      // launch would offer to recover a session that is already saved.
+      await _drafts.clear();
+      _clearSession();
       return null;
     } on ValidationException catch (e) {
       _restoreAfterFailedSave();

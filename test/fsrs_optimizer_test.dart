@@ -45,10 +45,7 @@ void main() {
   /// backtest tool prints: a fixed rhythm with jitter, recall drawn from the
   /// true curve, `reviewsPerLesson` recorded reviews followed by
   /// [futureReviews] that only the evaluation may look at.
-  ({
-    List<ReviewSession> recorded,
-    List<ReviewSession> future,
-  }) simulate({
+  ({List<ReviewSession> recorded, List<ReviewSession> future}) simulate({
     required List<double> truth,
     required int seed,
     int lessons = 6,
@@ -197,9 +194,7 @@ void main() {
           ),
       ];
 
-      final calibration = const FsrsOptimizer().calibrate(
-        gradedSessions: few,
-      );
+      final calibration = const FsrsOptimizer().calibrate(gradedSessions: few);
 
       expect(calibration.personalized, isFalse);
       expect(calibration.parameters.w, published.w);
@@ -267,24 +262,28 @@ void main() {
         for (var i = 0; i < 120; i++)
           ReviewSession(
             lessonId: 1 + (i % 4),
-            startTime: DateTime(2026, 1, 1)
-                .add(Duration(days: i * 3))
-                .toIso8601String(),
-            endTime: DateTime(2026, 1, 1)
-                .add(Duration(days: i * 3, minutes: 20))
-                .toIso8601String(),
+            startTime: DateTime(
+              2026,
+              1,
+              1,
+            ).add(Duration(days: i * 3)).toIso8601String(),
+            endTime: DateTime(
+              2026,
+              1,
+              1,
+            ).add(Duration(days: i * 3, minutes: 20)).toIso8601String(),
             durationSeconds: 1200,
             countsAsReview: true,
             quality: 1,
-            createdAt: DateTime(2026, 1, 1)
-                .add(Duration(days: i * 3))
-                .toIso8601String(),
+            createdAt: DateTime(
+              2026,
+              1,
+              1,
+            ).add(Duration(days: i * 3)).toIso8601String(),
           ),
       ];
 
-      final calibration = const FsrsOptimizer().calibrate(
-        gradedSessions: easy,
-      );
+      final calibration = const FsrsOptimizer().calibrate(gradedSessions: easy);
 
       expect(calibration.personalized, isFalse);
       // Widening the window is the honest answer to a run of easy recalls -
@@ -541,35 +540,37 @@ void main() {
       expect(models.parametersFor(null).w, published.w);
     });
 
-    test('a thin lesson falls back to the verified global fit, not defaults',
-        () {
-      final both = simulate(
-        truth: lessonForgetfulTruth,
-        seed: 5,
-        lessons: 2,
-        reviewsPerLesson: 18,
-        gapLowDays: 18,
-        gapHighDays: 60,
-      ).recorded;
-      final graded = [
-        ...both.where((s) => s.lessonId == 1),
-        // Lesson 2 keeps only its chain head: three reviews, below the
-        // informative-event floor, so it cannot own a fit.
-        ...both.where((s) => s.lessonId == 2).take(3),
-      ];
+    test(
+      'a thin lesson falls back to the verified global fit, not defaults',
+      () {
+        final both = simulate(
+          truth: lessonForgetfulTruth,
+          seed: 5,
+          lessons: 2,
+          reviewsPerLesson: 18,
+          gapLowDays: 18,
+          gapHighDays: 60,
+        ).recorded;
+        final graded = [
+          ...both.where((s) => s.lessonId == 1),
+          // Lesson 2 keeps only its chain head: three reviews, below the
+          // informative-event floor, so it cannot own a fit.
+          ...both.where((s) => s.lessonId == 2).take(3),
+        ];
 
-      final models = const FsrsOptimizer().calibrateByLesson(
-        gradedSessions: graded,
-      );
+        final models = const FsrsOptimizer().calibrateByLesson(
+          gradedSessions: graded,
+        );
 
-      expect(models.ownedByLesson.containsKey(1), isTrue);
-      expect(models.ownedByLesson.containsKey(2), isFalse);
-      // The thin lesson runs the aggregate outcome - which the pooled
-      // history verified (its forgetting is dense across two lessons) -
-      // never the defaults outright, never its own invented curve.
-      expect(models.global.personalized, isTrue);
-      expect(models.parametersFor(2).w, models.global.parameters.w);
-    });
+        expect(models.ownedByLesson.containsKey(1), isTrue);
+        expect(models.ownedByLesson.containsKey(2), isFalse);
+        // The thin lesson runs the aggregate outcome - which the pooled
+        // history verified (its forgetting is dense across two lessons) -
+        // never the defaults outright, never its own invented curve.
+        expect(models.global.personalized, isTrue);
+        expect(models.parametersFor(2).w, models.global.parameters.w);
+      },
+    );
 
     test('an all-recall recent tail refuses the lesson by the same gates', () {
       // The exact shape the live database produced: a history whose lapses
@@ -650,15 +651,17 @@ void main() {
       expect(after, lessThan(before * 0.95));
     });
 
-    test('a learner the published parameters already describe is left alone',
-        () {
-      final calibration = const FsrsOptimizer().calibrate(
-        gradedSessions: average.recorded,
-      );
+    test(
+      'a learner the published parameters already describe is left alone',
+      () {
+        final calibration = const FsrsOptimizer().calibrate(
+          gradedSessions: average.recorded,
+        );
 
-      expect(calibration.personalized, isFalse);
-      expect(calibration.parameters.w, published.w);
-    });
+        expect(calibration.personalized, isFalse);
+        expect(calibration.parameters.w, published.w);
+      },
+    );
 
     test('the search is deterministic', () {
       final first = const FsrsOptimizer().calibrate(
@@ -732,8 +735,11 @@ void main() {
           dailyActivity: [
             for (var i = 0; i < 90; i++)
               DailyActivity(
-                date: DateTime(now.year, now.month, now.day)
-                    .subtract(Duration(days: 89 - i)),
+                date: DateTime(
+                  now.year,
+                  now.month,
+                  now.day,
+                ).subtract(Duration(days: 89 - i)),
                 reviewCount: 0,
                 totalSeconds: 0,
               ),
@@ -796,7 +802,8 @@ void main() {
       expect(
         afterSum / shared.length,
         lessThanOrEqualTo(beforeSum / shared.length),
-        reason: 'the published curve calls these lessons healthier than the '
+        reason:
+            'the published curve calls these lessons healthier than the '
             'calibrated one does',
       );
       expect(
@@ -808,7 +815,8 @@ void main() {
 
     test('the review queue pulls reviews sooner on balance', () {
       List<DueReviewLike> schedule(FSRSParameters parameters) => [
-            for (final item in ReviewScheduleService(
+        for (final item
+            in ReviewScheduleService(
               adaptiveMemoryService: AdaptiveMemoryService(
                 fsrs: FSRS(parameters),
               ),
@@ -817,12 +825,12 @@ void main() {
               sessions: forgetful.recorded,
               intervalsDays: const [7, 14, 45],
             ))
-              DueReviewLike(
-                sessionId: item.sessionId,
-                intervalDays: item.intervalDays,
-                dueAt: item.dueAt,
-              ),
-          ];
+          DueReviewLike(
+            sessionId: item.sessionId,
+            intervalDays: item.intervalDays,
+            dueAt: item.dueAt,
+          ),
+      ];
 
       final before = {
         for (final item in schedule(published)) item.sessionId!: item,
@@ -849,7 +857,8 @@ void main() {
       expect(
         shortened,
         greaterThan(0),
-        reason: 'a faster-forgetting history must pull at least one review '
+        reason:
+            'a faster-forgetting history must pull at least one review '
             'sooner',
       );
       expect(
@@ -860,7 +869,8 @@ void main() {
       expect(
         totalAfter,
         lessThanOrEqualTo(totalBefore),
-        reason: 'the personalized fit must not schedule a longer queue '
+        reason:
+            'the personalized fit must not schedule a longer queue '
             'overall',
       );
     });
@@ -910,8 +920,9 @@ void main() {
               sessionId: recorded.length + 1,
               lessonId: lesson,
               startTime: moment.toIso8601String(),
-              endTime:
-                  moment.add(const Duration(minutes: 25)).toIso8601String(),
+              endTime: moment
+                  .add(const Duration(minutes: 25))
+                  .toIso8601String(),
               durationSeconds: 1500,
               countsAsReview: true,
               quality: quality,

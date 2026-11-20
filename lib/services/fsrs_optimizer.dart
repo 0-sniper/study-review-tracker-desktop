@@ -140,7 +140,7 @@ class FsrsCalibration {
   double get logLossImprovement => defaultHoldoutLogLoss <= 0
       ? 0
       : (defaultHoldoutLogLoss - calibratedHoldoutLogLoss) /
-          defaultHoldoutLogLoss;
+            defaultHoldoutLogLoss;
 
   /// The same comparison under Brier, so a win must hold on surprise *and*
   /// on raw distance, not just one of them.
@@ -173,7 +173,8 @@ class FsrsCalibration {
     if (!personalized) {
       return CalibrationVerdict.defaultsConfirmed;
     }
-    final measurable = logLossImprovement >= significanceThreshold &&
+    final measurable =
+        logLossImprovement >= significanceThreshold &&
         brierImprovement >= significanceThreshold;
     return measurable
         ? CalibrationVerdict.personalizedWin
@@ -181,7 +182,8 @@ class FsrsCalibration {
   }
 
   @override
-  String toString() => 'FsrsCalibration(personalized=$personalized, '
+  String toString() =>
+      'FsrsCalibration(personalized=$personalized, '
       'events=$informativeEvents, train=$trainEvents, holdout=$holdoutEvents, '
       'params=$fittedParameters, '
       'logLoss=${defaultHoldoutLogLoss.toStringAsFixed(4)} -> '
@@ -210,10 +212,7 @@ extension FsrsCalibrationCard on FsrsCalibration? {
 /// existed, so a thin lesson can never schedule a curve no window could
 /// verify.
 class FsrsLessonModels {
-  const FsrsLessonModels({
-    required this.global,
-    required this.ownedByLesson,
-  });
+  const FsrsLessonModels({required this.global, required this.ownedByLesson});
 
   /// The aggregate fit: the fallback for every lesson, and the model the
   /// analytics and retention passes keep running (lesson-fitting replaces
@@ -465,8 +464,9 @@ class FsrsOptimizer {
         );
       }
       holdoutIndices = all.sublist(events.length - holdoutCount);
-      holdoutLapses =
-          holdoutIndices.where((i) => _forgot(events[i], chains)).length;
+      holdoutLapses = holdoutIndices
+          .where((i) => _forgot(events[i], chains))
+          .length;
       holdoutRecalls = holdoutIndices.length - holdoutLapses;
       if (holdoutLapses >= minHoldoutLapses &&
           holdoutRecalls >= minHoldoutRecalls) {
@@ -524,21 +524,22 @@ class FsrsOptimizer {
     // that only games one of them is not a calibration.
     final improved =
         fitted.logLoss < baseline.logLoss * (1 - minRelativeImprovement) &&
-            fitted.brier < baseline.brier;
+        fitted.brier < baseline.brier;
 
     return FsrsCalibration(
-      parameters:
-          improved ? FSRSParameters(w: fittedW) : FSRSParameters(w: defaults.w),
+      parameters: improved
+          ? FSRSParameters(w: fittedW)
+          : FSRSParameters(w: defaults.w),
       personalized: improved,
       reason: improved
           ? 'fitted on ${trainIndices.length} reviews; held-out log-loss '
-              'improved by '
-              '${_percent(baseline.logLoss, fitted.logLoss)}%, Brier by '
-              '${_percent(baseline.brier, fitted.brier)}% '
-              '($holdoutRecalls recalled, $holdoutLapses forgotten)'
+                'improved by '
+                '${_percent(baseline.logLoss, fitted.logLoss)}%, Brier by '
+                '${_percent(baseline.brier, fitted.brier)}% '
+                '($holdoutRecalls recalled, $holdoutLapses forgotten)'
           : 'fitted parameters did not beat the published ones on the '
-              'held-out reviews ($holdoutRecalls recalled, '
-              '$holdoutLapses forgotten)',
+                'held-out reviews ($holdoutRecalls recalled, '
+                '$holdoutLapses forgotten)',
       informativeEvents: events.length,
       trainEvents: trainIndices.length,
       holdoutEvents: holdoutIndices.length,
@@ -641,9 +642,11 @@ class FsrsOptimizer {
       final start = DateTime.tryParse(session.startTime);
       final end = DateTime.tryParse(session.endTime);
       if (start == null || end == null) continue;
-      byLesson
-          .putIfAbsent(session.lessonId, () => [])
-          .add((start: start, end: end, grade: grade));
+      byLesson.putIfAbsent(session.lessonId, () => []).add((
+        start: start,
+        end: end,
+        grade: grade,
+      ));
     }
 
     // Keep the most recent graded reviews when the history is very long.
@@ -656,23 +659,23 @@ class FsrsOptimizer {
           <({int lessonId, DateTime start, DateTime end, FSRSGrade grade})>[];
       for (final entry in byLesson.entries) {
         for (final item in entry.value) {
-          flat.add(
-            (
-              lessonId: entry.key,
-              start: item.start,
-              end: item.end,
-              grade: item.grade,
-            ),
-          );
+          flat.add((
+            lessonId: entry.key,
+            start: item.start,
+            end: item.end,
+            grade: item.grade,
+          ));
         }
       }
       flat.sort((a, b) => a.start.compareTo(b.start));
       final kept = flat.sublist(flat.length - maxGradedSessions);
       byLesson.clear();
       for (final item in kept) {
-        byLesson
-            .putIfAbsent(item.lessonId, () => [])
-            .add((start: item.start, end: item.end, grade: item.grade));
+        byLesson.putIfAbsent(item.lessonId, () => []).add((
+          start: item.start,
+          end: item.end,
+          grade: item.grade,
+        ));
       }
     }
 

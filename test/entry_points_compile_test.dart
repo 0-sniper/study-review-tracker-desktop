@@ -1,12 +1,17 @@
+import 'dart:ui' show Offset, Rect, Size;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/controllers/data_actions_controller.dart';
 import 'package:study_review_tracker/controllers/review_overlay_controller.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/core/formatting/jalali.dart';
 import 'package:study_review_tracker/core/logging/app_logger.dart';
+import 'package:study_review_tracker/core/platform/window_close_guard.dart';
+import 'package:study_review_tracker/core/platform/window_placement.dart';
 import 'package:study_review_tracker/core/platform/window_service.dart';
 import 'package:study_review_tracker/core/text/fa_search.dart';
 import 'package:study_review_tracker/main.dart';
+import 'package:study_review_tracker/main_web.dart' as web_preview;
 import 'package:study_review_tracker/screens/home_screen.dart';
 import 'package:study_review_tracker/services/analytics_service.dart';
 import 'package:study_review_tracker/services/active_review_draft_service.dart';
@@ -16,6 +21,7 @@ import 'package:study_review_tracker/services/burnout_predictor.dart';
 import 'package:study_review_tracker/services/completion_predictor.dart';
 import 'package:study_review_tracker/services/insight_generator.dart';
 import 'package:study_review_tracker/services/queue_risk_order.dart';
+import 'package:study_review_tracker/services/session_goal_preference_service.dart';
 import 'package:study_review_tracker/services/study_archetype_service.dart';
 import 'package:study_review_tracker/services/export_service.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
@@ -24,7 +30,9 @@ import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/widgets/common/async_state_view.dart';
 import 'package:study_review_tracker/widgets/history_tab.dart';
 import 'package:study_review_tracker/widgets/persona_dialog.dart';
+import 'package:study_review_tracker/widgets/review_close_dialog.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
+import 'package:study_review_tracker/widgets/session_goal_dialog.dart';
 import 'package:study_review_tracker/widgets/stats/ai_pattern_panels.dart';
 import 'package:study_review_tracker/widgets/stats/weekly_report_card.dart';
 import 'package:study_review_tracker/widgets/stats/backtest_card.dart';
@@ -45,6 +53,9 @@ import 'package:study_review_tracker/windows/review_overlay.dart';
 void main() {
   test('every entry point resolves and compiles', () {
     expect(StudyReviewTrackerApp, isNotNull);
+    // The web visual harness has its own entry point; importing it here forces
+    // its graph through the compiler even though the desktop app never does.
+    expect(web_preview.main, isNotNull);
     expect(HomeScreen, isNotNull);
     expect(ReviewOverlayApp, isNotNull);
     expect(SyncCenterDialog, isNotNull);
@@ -56,6 +67,17 @@ void main() {
     expect(ReviewOverlayController, isNotNull);
     expect(AppLogger, isNotNull);
     expect(WindowService, isNotNull);
+    expect(WindowCloseGuard, isNotNull);
+    // The overlay's placement calculation, which replaced window_manager's
+    // setAlignment when the window layer moved to the native API.
+    expect(
+      bottomRightPosition(
+        windowSize: const Size(10, 10),
+        workArea: const Rect.fromLTWH(0, 0, 10, 10),
+      ),
+      Offset.zero,
+    );
+    expect(confirmReviewWindowClose, isNotNull);
     expect(Jalali, isNotNull);
     expect(EmptyStateView, isNotNull);
     expect(ErrorStateView, isNotNull);
@@ -102,6 +124,10 @@ void main() {
     expect(SmartRecommender, isNotNull);
     expect(StudyPersona.balanced, isNotNull);
     expect(ActiveReviewDraftService, isNotNull);
+    // The session target's preference, picker and shared progress model -
+    // same resolve-everything reasoning as above.
+    expect(SessionGoalPreferenceService.defaultMinutes, 25);
+    expect(SessionGoalDialog, isNotNull);
     expect(WeeklyBarsChart, isNotNull);
     expect(MonthlyBarsChart, isNotNull);
     // The calibration-evidence card on the statistics page - same

@@ -28,26 +28,27 @@ void main() {
   DateTime at(int lessonId, int day) => base.add(Duration(days: day));
 
   List<SessionDigest> digestsFor(List<int> days) => [
-        for (final lesson in lessons)
-          for (final day in days)
-            SessionDigest(
-              lessonId: lesson.lessonId!,
-              startedAt: at(lesson.lessonId!, day),
-              durationSeconds: 1800,
-            ),
-      ];
+    for (final lesson in lessons)
+      for (final day in days)
+        SessionDigest(
+          lessonId: lesson.lessonId!,
+          startedAt: at(lesson.lessonId!, day),
+          durationSeconds: 1800,
+        ),
+  ];
 
   ReviewSession graded(int lessonId, int day, int quality) => ReviewSession(
-        lessonId: lessonId,
-        startTime: at(lessonId, day).toIso8601String(),
-        endTime: at(lessonId, day)
-            .add(const Duration(minutes: 30))
-            .toIso8601String(),
-        durationSeconds: 1800,
-        countsAsReview: true,
-        quality: quality,
-        createdAt: at(lessonId, day).toIso8601String(),
-      );
+    lessonId: lessonId,
+    startTime: at(lessonId, day).toIso8601String(),
+    endTime: at(
+      lessonId,
+      day,
+    ).add(const Duration(minutes: 30)).toIso8601String(),
+    durationSeconds: 1800,
+    countsAsReview: true,
+    quality: quality,
+    createdAt: at(lessonId, day).toIso8601String(),
+  );
 
   /// Lesson 1 is all "normal"; lesson 2 records one "forgot" in the middle.
   final gradedSessions = [
@@ -100,9 +101,7 @@ void main() {
     ),
   ];
 
-  AnalyticsInsights insightsFor(
-    List<LessonRecommendation> recommendations,
-  ) =>
+  AnalyticsInsights insightsFor(List<LessonRecommendation> recommendations) =>
       AnalyticsInsights(
         learningVelocity: 1,
         consistencyScore: 50,
@@ -189,13 +188,13 @@ void main() {
   /// instant a due date is anchored on (see `fsrsGapDays`).
   double replayedDue(List<int> grades) {
     var state = fsrs.initState();
-    final last =
-        at(1, 10 * (grades.length - 1)).add(const Duration(minutes: 30));
+    final last = at(
+      1,
+      10 * (grades.length - 1),
+    ).add(const Duration(minutes: 30));
     for (var i = 0; i < grades.length; i++) {
       if (i > 0) {
-        state = state.copyWith(
-          elapsedDays: 10,
-        );
+        state = state.copyWith(elapsedDays: 10);
       }
       state = fsrs.repeat(state, FSRSGrade.fromQuality(grades[i])!).state;
     }
@@ -220,14 +219,8 @@ void main() {
 
     test('the graded replay is exactly a replay with the real grades', () {
       final after = rank(rated: gradedSessions);
-      expect(
-        dueOf(after, 2),
-        closeTo(replayedDue(const [1, 0, 1]), 1e-9),
-      );
-      expect(
-        dueOf(after, 1),
-        closeTo(replayedDue(const [1, 1, 1]), 1e-9),
-      );
+      expect(dueOf(after, 2), closeTo(replayedDue(const [1, 0, 1]), 1e-9));
+      expect(dueOf(after, 1), closeTo(replayedDue(const [1, 1, 1]), 1e-9));
     });
 
     test('a lesson with too little graded history keeps the old replay', () {
@@ -256,7 +249,8 @@ void main() {
       // wait is counted from that completion - 19 whole days before the
       // reference, not 20 from the review's start.
       final completion = at(1, 20).add(const Duration(minutes: 30));
-      final expected = 1 -
+      final expected =
+          1 -
           fsrs.getRetrievability(
             state,
             reference.difference(completion).inDays,
@@ -293,10 +287,7 @@ void main() {
       final after = rank(rated: gradedSessions);
 
       // Grade-blind: nothing to tell them apart, so they read the same.
-      expect(
-        blind[0].explanation,
-        blind[1].explanation,
-      );
+      expect(blind[0].explanation, blind[1].explanation);
 
       final leader = after.first;
       final other = after[1];
@@ -339,12 +330,9 @@ void main() {
 
     test('every reachable branch has its own sentence', () {
       Map<int, String> reasons(List<LessonRecommendation> recs) => {
-            for (final r in rank(
-              rated: gradedSessions,
-              recommendations: recs,
-            ))
-              r.lesson.lessonId!: r.primaryReason,
-          };
+        for (final r in rank(rated: gradedSessions, recommendations: recs))
+          r.lesson.lessonId!: r.primaryReason,
+      };
 
       // A forgetting warning wins for the lesson that carries it: the branch
       // is live, not dead copy.

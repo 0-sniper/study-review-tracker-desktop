@@ -17,28 +17,24 @@ void main() {
   const weeklySeconds = 180 * 60; // 180 minutes spread across the week
 
   OverallStats statsWith(int weekSeconds) => OverallStats(
-        totalLessons: 1,
-        totalReviews: 5,
-        totalSeconds: 90 * 60 * 20,
-        mostReviewed: null,
-        perLesson: [],
-        today: const PeriodSummary(
-          label: 'امروز',
-          reviewCount: 0,
-          totalSeconds: 0,
-        ),
-        thisMonth: const PeriodSummary(
-          label: 'این ماه',
-          reviewCount: 5,
-          totalSeconds: weeklySeconds * 2,
-        ),
-        // This is the authoritative one the generator reads.
-        thisWeek: PeriodSummary(
-          label: 'این هفته',
-          reviewCount: 3,
-          totalSeconds: weekSeconds,
-        ),
-      );
+    totalLessons: 1,
+    totalReviews: 5,
+    totalSeconds: 90 * 60 * 20,
+    mostReviewed: null,
+    perLesson: [],
+    today: const PeriodSummary(label: 'امروز', reviewCount: 0, totalSeconds: 0),
+    thisMonth: const PeriodSummary(
+      label: 'این ماه',
+      reviewCount: 5,
+      totalSeconds: weeklySeconds * 2,
+    ),
+    // This is the authoritative one the generator reads.
+    thisWeek: PeriodSummary(
+      label: 'این هفته',
+      reviewCount: 3,
+      totalSeconds: weekSeconds,
+    ),
+  );
 
   AnalyticsInsights insightsWith({
     int? peakStudyHour = 21,
@@ -46,44 +42,43 @@ void main() {
     List<LessonRecommendation> recommendations = const [],
     List<SmartRecommendation> smart = const [],
     BurnoutRisk? burnout,
-  }) =>
-      AnalyticsInsights(
-        learningVelocity: 0.2,
-        consistencyScore: 84,
-        peakStudyHour: peakStudyHour,
-        forgettingRiskLessons: recommendations.isEmpty ? 0 : 1,
-        efficiencyTrend: EfficiencyTrend.improving,
-        averageSessionMinutes: 24,
-        studyStreakDays: 3,
-        longestStreakDays: 9,
-        weekOverWeekReviewChangePercent: 12,
-        recommendations: recommendations,
-        burnoutRisk: burnout,
-        smartRecommendations: smart,
-        studyAnomalies: anomalies,
-      );
+  }) => AnalyticsInsights(
+    learningVelocity: 0.2,
+    consistencyScore: 84,
+    peakStudyHour: peakStudyHour,
+    forgettingRiskLessons: recommendations.isEmpty ? 0 : 1,
+    efficiencyTrend: EfficiencyTrend.improving,
+    averageSessionMinutes: 24,
+    studyStreakDays: 3,
+    longestStreakDays: 9,
+    weekOverWeekReviewChangePercent: 12,
+    recommendations: recommendations,
+    burnoutRisk: burnout,
+    smartRecommendations: smart,
+    studyAnomalies: anomalies,
+  );
 
   LessonRecommendation recommendation() => const LessonRecommendation(
-        lessonId: 2,
-        lessonName: 'زیست‌شناسی',
-        retentionEstimate: 0.3,
-        daysSinceLastReview: 4,
-        reviewCount: 6,
-        urgency: RetentionUrgency.critical,
-        message: '۴ روز از مرور آن گذشته است',
-      );
+    lessonId: 2,
+    lessonName: 'زیست‌شناسی',
+    retentionEstimate: 0.3,
+    daysSinceLastReview: 4,
+    reviewCount: 6,
+    urgency: RetentionUrgency.critical,
+    message: '۴ روز از مرور آن گذشته است',
+  );
 
   SmartRecommendation smartPick() => const SmartRecommendation(
-        lesson: Lesson(
-          lessonId: 2,
-          name: 'ریاضی',
-          createdAt: '2026-01-01T00:00:00Z',
-        ),
-        score: 0.75,
-        signals: {},
-        primaryReason: 'due',
-        explanation: 'ریاضی رسیده است؛ پیش از نیمه‌شب مرورش کن',
-      );
+    lesson: Lesson(
+      lessonId: 2,
+      name: 'ریاضی',
+      createdAt: '2026-01-01T00:00:00Z',
+    ),
+    score: 0.75,
+    signals: {},
+    primaryReason: 'due',
+    explanation: 'ریاضی رسیده است؛ پیش از نیمه‌شب مرورش کن',
+  );
 
   group('empty week', () {
     test('a week with no flagged minutes reports nothing', () {
@@ -300,33 +295,34 @@ void main() {
     });
 
     test('a Latin digit never reaches the copy', () {
-      final reports = [
-        insightsWith(),
-        insightsWith(recommendations: [recommendation()]),
-        insightsWith(
-          anomalies: [
-            StudyAnomaly(
-              date: DateTime(2026, 10, 20),
-              kind: StudyAnomalyKind.unusuallyLong,
-              score: 0.75,
-              message: 'مطالعهٔ غیرمعمول: ۷ ساعت',
+      final reports =
+          [
+            insightsWith(),
+            insightsWith(recommendations: [recommendation()]),
+            insightsWith(
+              anomalies: [
+                StudyAnomaly(
+                  date: DateTime(2026, 10, 20),
+                  kind: StudyAnomalyKind.unusuallyLong,
+                  score: 0.75,
+                  message: 'مطالعهٔ غیرمعمول: ۷ ساعت',
+                ),
+              ],
+              burnout: const BurnoutRisk(
+                level: BurnoutRiskLevel.high,
+                factors: [],
+                score: 0.8,
+                recommendedAction: 'فقط ۱۰ دقیقه',
+              ),
             ),
-          ],
-          burnout: const BurnoutRisk(
-            level: BurnoutRiskLevel.high,
-            factors: [],
-            score: 0.8,
-            recommendedAction: 'فقط ۱۰ دقیقه',
-          ),
-        ),
-      ].map(
-        (insights) => const InsightGenerator().generate(
-          insights: insights,
-          stats: statsWith(weeklySeconds),
-          dailyGoalMinutes: 45,
-          now: now,
-        ),
-      );
+          ].map(
+            (insights) => const InsightGenerator().generate(
+              insights: insights,
+              stats: statsWith(weeklySeconds),
+              dailyGoalMinutes: 45,
+              now: now,
+            ),
+          );
 
       for (final report in reports) {
         for (final line in report.lines) {

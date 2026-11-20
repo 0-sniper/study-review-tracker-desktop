@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/widgets/desktop_glass_navigation_pill.dart';
 import 'package:study_review_tracker/widgets/nav_pill.dart';
@@ -87,14 +87,8 @@ void main() {
                 child: DesktopGlassNavigationPill(
                   tabs: const [
                     GlassNavTab(icon: Icons.timer_outlined, label: 'مرور'),
-                    GlassNavTab(
-                      icon: Icons.history_outlined,
-                      label: 'تاریخچه',
-                    ),
-                    GlassNavTab(
-                      icon: Icons.bar_chart_outlined,
-                      label: 'آمار',
-                    ),
+                    GlassNavTab(icon: Icons.history_outlined, label: 'تاریخچه'),
+                    GlassNavTab(icon: Icons.bar_chart_outlined, label: 'آمار'),
                   ],
                   selectedIndex: selectedIndex,
                   onTabSelected: (index) => selectedIndex = index,

@@ -9,6 +9,14 @@ void main() {
     });
   });
 
+  group('toWesternDigits', () {
+    test('converts Persian-Indic digits back for numeric parsing', () {
+      expect(toWesternDigits('۳۷'), '37');
+      expect(toWesternDigits('1۲'), '12');
+      expect(toWesternDigits('abc'), 'abc');
+    });
+  });
+
   group('faNum', () {
     test('formats an integer with Persian digits, no separator below 1000', () {
       expect(faNum(45), '۴۵');
@@ -75,10 +83,7 @@ void main() {
     // them: a table whose column adds up to a different figure than its sum
     // row reads as broken.
     test('adds the printed rows, including the documented drift', () {
-      expect(
-        faDurationTotalPlain([16215, 10215, 6735, 3615]),
-        '۱۰س ۱۲د',
-      );
+      expect(faDurationTotalPlain([16215, 10215, 6735, 3615]), '۱۰س ۱۲د');
     });
 
     test('two half-hours print as one hour and one minute', () {
@@ -129,12 +134,14 @@ void main() {
   });
 
   group('faStopwatch', () {
-    test('pads hours, minutes, and seconds to two digits', () {
+    test('pads Persian hours, minutes, and seconds to two digits', () {
+      // The readout follows the rest of the interface: Persian digits inside
+      // an LTR run, so the clock never reorders in an RTL paragraph.
       expect(
         faStopwatch(const Duration(hours: 1, minutes: 2, seconds: 3)),
-        '01:02:03',
+        ltr('۰۱:۰۲:۰۳'),
       );
-      expect(faStopwatch(const Duration(seconds: 9)), '00:00:09');
+      expect(faStopwatch(const Duration(seconds: 9)), ltr('۰۰:۰۰:۰۹'));
     });
   });
 
@@ -176,8 +183,7 @@ void main() {
       expect(faTime(start), ltr(faTimePlain(start)));
     });
 
-    test(
-        'faTimeRange keeps the start time first regardless of ambient '
+    test('faTimeRange keeps the start time first regardless of ambient '
         'text direction - this is the fix for the history table showing '
         'a range as "09:39-08:48" instead of "08:48-09:39"', () {
       expect(faTimeRange(start, end), ltr('۰۸:۴۸ – ۰۹:۳۹'));

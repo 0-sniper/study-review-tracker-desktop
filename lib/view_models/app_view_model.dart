@@ -37,10 +37,12 @@ class AppViewModel extends ChangeNotifier {
     required this.lessonRepository,
     required this.reviewRepository,
     DateTime Function()? clock,
-  })  : clock = clock ?? DateTime.now,
-        statisticsService =
-            StatisticsService(lessonRepository, reviewRepository),
-        importService = ImportService(lessonRepository, reviewRepository);
+  }) : clock = clock ?? DateTime.now,
+       statisticsService = StatisticsService(
+         lessonRepository,
+         reviewRepository,
+       ),
+       importService = ImportService(lessonRepository, reviewRepository);
 
   /// Wall-clock source, injectable so tests freeze "today" instead of racing
   /// midnight. Production passes nothing and gets [DateTime.now].
@@ -403,7 +405,8 @@ class AppViewModel extends ChangeNotifier {
     // reorder only breaks ties inside a due class, and only when the memory
     // model is this user's own - an uncalibrated or tiny queue keeps the
     // plan untouched (`riskOrderSchedule` returns null).
-    scheduledReviews = riskOrderSchedule(
+    scheduledReviews =
+        riskOrderSchedule(
           schedule: plan,
           forgettingRiskByLesson: _forgettingRiskByLesson,
           calibrated: memoryCalibration?.personalized ?? false,
@@ -447,16 +450,17 @@ class AppViewModel extends ChangeNotifier {
   void _recomputeInsights() {
     // The queue's risk order reads the next two fields; the schedule rebuild
     // runs right after this pass, so the two always speak from one refresh.
-    _forgettingRiskByLesson = SmartRecommender(
-      fsrs: fsrs,
-      adaptiveMemory: AdaptiveMemoryService(fsrs: fsrs),
-    ).forgettingRiskByLesson(
-      lessons: lessons,
-      sessions: sessionDigests,
-      baseIntervalsDays: reviewIntervalsDays,
-      ratedSessions: recentFlaggedSessions,
-      now: _now(),
-    );
+    _forgettingRiskByLesson =
+        SmartRecommender(
+          fsrs: fsrs,
+          adaptiveMemory: AdaptiveMemoryService(fsrs: fsrs),
+        ).forgettingRiskByLesson(
+          lessons: lessons,
+          sessions: sessionDigests,
+          baseIntervalsDays: reviewIntervalsDays,
+          ratedSessions: recentFlaggedSessions,
+          now: _now(),
+        );
     analyticsInsights = analyticsService.calculateInsights(
       sessions: sessionDigests,
       dailyActivity: dailyActivity,
@@ -586,40 +590,38 @@ class AppViewModel extends ChangeNotifier {
   /// Records or clears the post-session self-rating and rebuilds the review
   /// plan so the lesson's next interval reflects it immediately.
   Future<String?> rateReview(int sessionId, int? quality) => _guard(() async {
-        await reviewRepository.setQuality(sessionId, quality);
-        await refreshAggregates();
-      });
+    await reviewRepository.setQuality(sessionId, quality);
+    await refreshAggregates();
+  });
 
   Future<String?> addLesson(
     String name,
     String? category,
     String? description,
-  ) =>
-      _guard(() async {
-        await lessonRepository.create(name, category, description);
-        await refresh();
-      });
+  ) => _guard(() async {
+    await lessonRepository.create(name, category, description);
+    await refresh();
+  });
 
   Future<String?> updateLesson(
     int lessonId,
     String name,
     String? category,
     String? description,
-  ) =>
-      _guard(() async {
-        await lessonRepository.update(lessonId, name, category, description);
-        await refresh();
-      });
+  ) => _guard(() async {
+    await lessonRepository.update(lessonId, name, category, description);
+    await refresh();
+  });
 
   Future<String?> archiveLesson(int lessonId) => _guard(() async {
-        await lessonRepository.setArchived(lessonId, true);
-        await refresh();
-      });
+    await lessonRepository.setArchived(lessonId, true);
+    await refresh();
+  });
 
   Future<String?> deleteLesson(int lessonId) => _guard(() async {
-        await lessonRepository.delete(lessonId);
-        await refresh();
-      });
+    await lessonRepository.delete(lessonId);
+    await refresh();
+  });
 
   Future<String?> updateReviewSession(
     int sessionId,
@@ -629,36 +631,34 @@ class AppViewModel extends ChangeNotifier {
     required int durationSeconds,
     String? title,
     bool? countsAsReview,
-  }) =>
-      _guard(() async {
-        await reviewRepository.update(
-          sessionId,
-          lessonId,
-          start,
-          end,
-          durationSeconds: durationSeconds,
-          notes: title?.trim().isEmpty ?? true ? null : title!.trim(),
-          countsAsReview: countsAsReview,
-        );
-        await refresh();
-      });
+  }) => _guard(() async {
+    await reviewRepository.update(
+      sessionId,
+      lessonId,
+      start,
+      end,
+      durationSeconds: durationSeconds,
+      notes: title?.trim().isEmpty ?? true ? null : title!.trim(),
+      countsAsReview: countsAsReview,
+    );
+    await refresh();
+  });
 
   Future<String?> deleteReviewSession(int sessionId) => _guard(() async {
-        await reviewRepository.delete(sessionId);
-        await refresh();
-      });
+    await reviewRepository.delete(sessionId);
+    await refresh();
+  });
 
   /// Removes one lesson's row from the review queue WITHOUT deleting its
   /// history: unflags the anchor session so the plan drops the item while
   /// the row stays in history and statistics. This is what the queue's
   /// "remove" menu means - unlike [deleteReviewSession], which erases.
   Future<String?> removeQueuedReview(int sessionId) => _guard(() async {
-        await reviewRepository.setCountsAsReview(
-          [sessionId],
-          countsAsReview: false,
-        );
-        await refresh();
-      });
+    await reviewRepository.setCountsAsReview([
+      sessionId,
+    ], countsAsReview: false);
+    await refresh();
+  });
 
   Future<String?> addManualReview(
     int lessonId,
@@ -666,17 +666,16 @@ class AppViewModel extends ChangeNotifier {
     DateTime end, {
     String? notes,
     bool countsAsReview = false,
-  }) =>
-      _guard(() async {
-        await reviewRepository.create(
-          lessonId,
-          start,
-          end,
-          countsAsReview: countsAsReview,
-          notes: notes,
-        );
-        await refresh();
-      });
+  }) => _guard(() async {
+    await reviewRepository.create(
+      lessonId,
+      start,
+      end,
+      countsAsReview: countsAsReview,
+      notes: notes,
+    );
+    await refresh();
+  });
 
   /// Bulk action behind the history table's selection mode. This is how
   /// imported history and rows the v5/v7 migrations reset ever reach the
@@ -684,14 +683,13 @@ class AppViewModel extends ChangeNotifier {
   Future<String?> markSessionsAsReview(
     Iterable<int> sessionIds, {
     required bool countsAsReview,
-  }) =>
-      _guard(() async {
-        await reviewRepository.setCountsAsReview(
-          sessionIds,
-          countsAsReview: countsAsReview,
-        );
-        await refresh();
-      });
+  }) => _guard(() async {
+    await reviewRepository.setCountsAsReview(
+      sessionIds,
+      countsAsReview: countsAsReview,
+    );
+    await refresh();
+  });
 
   /// Checks off one due queue item ("انجام شد"): settles that exact debt and
   /// opens the next chain link. The new flagged session carries round
@@ -720,15 +718,14 @@ class AppViewModel extends ChangeNotifier {
       final end = _now().toUtc();
       final created = await reviewRepository.recordCompletion(
         lessonId: lessonId,
-        startTime: end.subtract(
-          const Duration(minutes: quickReviewMinutes),
-        ),
+        startTime: end.subtract(const Duration(minutes: quickReviewMinutes)),
         endTime: end,
         durationSeconds: quickReviewMinutes * 60,
         nextRound: review.reviewCount + 1,
         sourceSessionId: sourceId,
-        notes:
-            review.title?.trim().isEmpty ?? true ? null : review.title!.trim(),
+        notes: review.title?.trim().isEmpty ?? true
+            ? null
+            : review.title!.trim(),
       );
       await refresh();
       return (error: null, completedSessionId: created.sessionId);
@@ -751,18 +748,17 @@ class AppViewModel extends ChangeNotifier {
   Future<String?> undoCompleteQueuedReview({
     required int completedSessionId,
     required int? sourceSessionId,
-  }) =>
-      _guard(() async {
-        if (sourceSessionId == null) {
-          await reviewRepository.delete(completedSessionId);
-        } else {
-          await reviewRepository.revertCompletion(
-            completedSessionId: completedSessionId,
-            sourceSessionId: sourceSessionId,
-          );
-        }
-        await refresh();
-      });
+  }) => _guard(() async {
+    if (sourceSessionId == null) {
+      await reviewRepository.delete(completedSessionId);
+    } else {
+      await reviewRepository.revertCompletion(
+        completedSessionId: completedSessionId,
+        sourceSessionId: sourceSessionId,
+      );
+    }
+    await refresh();
+  });
 
   Future<String?> _guard(Future<void> Function() action) async {
     try {
@@ -790,8 +786,7 @@ class AppViewModel extends ChangeNotifier {
 @visibleForTesting
 Future<FsrsLessonModels> fitMemoryModelOffThread(
   List<ReviewSession> gradedSessions,
-) =>
-    compute(_calibrateInIsolate, gradedSessions);
+) => compute(_calibrateInIsolate, gradedSessions);
 
 /// One isolate pass produces both levels at once - the aggregate fit every
 /// pre-lesson-fitting consumer used, and the lessons whose own history /// passed the same gates - so the app never installs a lesson model from a

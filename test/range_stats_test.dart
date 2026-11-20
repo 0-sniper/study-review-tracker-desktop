@@ -15,12 +15,11 @@ void main() {
     required int lessonId,
     required DateTime at,
     int minutes = 60,
-  }) =>
-      SessionDigest(
-        lessonId: lessonId,
-        startedAt: at,
-        durationSeconds: minutes * 60,
-      );
+  }) => SessionDigest(
+    lessonId: lessonId,
+    startedAt: at,
+    durationSeconds: minutes * 60,
+  );
 
   const List<Lesson> lessons = [
     Lesson(lessonId: 1, name: 'ریاضی', createdAt: '2026-01-01T00:00:00Z'),
@@ -32,20 +31,17 @@ void main() {
     List<SessionDigest> digests, {
     StatsRange range = StatsRange.month,
     List<Lesson>? lessonList,
-  }) =>
-      RangeStats.forRange(
-        range: range,
-        digests: digests,
-        lessons: lessonList ?? lessons,
-        now: now,
-      );
+  }) => RangeStats.forRange(
+    range: range,
+    digests: digests,
+    lessons: lessonList ?? lessons,
+    now: now,
+  );
 
   group('daily series', () {
     test('is gapless and ends on today', () {
       // Only one session three days back: the series still covers every day.
-      final stats = build([
-        session(lessonId: 1, at: DateTime(2026, 8, 23, 9)),
-      ]);
+      final stats = build([session(lessonId: 1, at: DateTime(2026, 8, 23, 9))]);
 
       expect(stats.dailySeries.length, 28);
       expect(stats.dailySeries.first.date, DateTime(2026, 7, 30));
@@ -69,10 +65,9 @@ void main() {
     });
 
     test('all-time starts at the first session, not at a fixed offset', () {
-      final stats = build(
-        [session(lessonId: 1, at: DateTime(2026, 6, 10, 9))],
-        range: StatsRange.all,
-      );
+      final stats = build([
+        session(lessonId: 1, at: DateTime(2026, 6, 10, 9)),
+      ], range: StatsRange.all);
       expect(stats.dailySeries.first.date, DateTime(2026, 6, 10));
       expect(stats.dailySeries.last.date, DateTime(2026, 8, 26));
     });
@@ -121,10 +116,11 @@ void main() {
         session(lessonId: 3, at: DateTime(2026, 8, 25, 11), minutes: 60),
       ]);
 
-      expect(
-        stats.perLesson.map((lesson) => lesson.name),
-        ['فیزیک', 'شیمی', 'ریاضی'],
-      );
+      expect(stats.perLesson.map((lesson) => lesson.name), [
+        'فیزیک',
+        'شیمی',
+        'ریاضی',
+      ]);
       final sum = stats.perLesson.fold<int>(
         0,
         (total, lesson) => total + lesson.totalSeconds,
@@ -133,18 +129,17 @@ void main() {
     });
 
     test('drops lessons with no time in the window', () {
-      final stats = build(
-        [session(lessonId: 1, at: DateTime(2026, 8, 26, 9))],
-        range: StatsRange.week,
-      );
+      final stats = build([
+        session(lessonId: 1, at: DateTime(2026, 8, 26, 9)),
+      ], range: StatsRange.week);
       expect(stats.perLesson.length, 1);
       expect(stats.perLesson.first.name, 'ریاضی');
     });
 
     test('ignores digests whose lesson no longer exists', () {
-      final stats = build(
-        [session(lessonId: 99, at: DateTime(2026, 8, 26, 9))],
-      );
+      final stats = build([
+        session(lessonId: 99, at: DateTime(2026, 8, 26, 9)),
+      ]);
       expect(stats.perLesson, isEmpty);
       // The session still counts toward the window totals.
       expect(stats.totalSeconds, 3600);
@@ -225,9 +220,7 @@ void main() {
     });
 
     test('an empty previous period has no delta rather than infinity', () {
-      final stats = build([
-        session(lessonId: 1, at: DateTime(2026, 8, 26, 9)),
-      ]);
+      final stats = build([session(lessonId: 1, at: DateTime(2026, 8, 26, 9))]);
       expect(stats.thisMonth.timeDeltaPercent, isNull);
       expect(stats.thisMonth.reviewDeltaPercent, isNull);
     });
@@ -258,12 +251,57 @@ void main() {
     });
 
     test('a lesson with no data has no series and no peak hour', () {
-      final stats = build([
-        session(lessonId: 1, at: DateTime(2026, 8, 26, 9)),
-      ]);
+      final stats = build([session(lessonId: 1, at: DateTime(2026, 8, 26, 9))]);
       expect(stats.dailyMinutesFor(2), isEmpty);
       expect(stats.lessonPeakHour.containsKey(2), isFalse);
     });
+  });
+
+  group('DST calendar days', () {
+    // In a zone with US spring-forward, Mar 8 2026 is only 23 hours long.
+    // UTC CI cannot construct that gap, so these assertions run only where
+    // the local zone actually observes it (verified with
+    // TZ=America/New_York); the fix itself is also covered by
+    // calendarDaysBetween tests in time_utils_test.dart.
+    final observesDst =
+        DateTime(2026, 3, 7).timeZoneOffset !=
+        DateTime(2026, 3, 10).timeZoneOffset;
+
+    test('a spring-forward week keeps one slot per calendar day', () {
+      final stats = RangeStats.forRange(
+        range: StatsRange.week,
+        digests: [session(lessonId: 1, at: DateTime(2026, 3, 10, 9))],
+        lessons: lessons,
+        now: DateTime(2026, 3, 10, 12),
+      );
+
+      // Sat Mar 7 through Tue Mar 10 inclusive: four calendar days.
+      expect(stats.thisWeek.dailyMinutes, hasLength(4));
+      expect(stats.thisWeek.dailyMinutes, [0, 0, 0, 60]);
+      // The lesson sparkline is aligned to a 7-day series; today's minutes
+      // must land in today's slot, not on Mar 9.
+      expect(stats.dailyMinutesFor(1).last, 60);
+      expect(stats.dailyMinutesFor(1)[5], 0);
+    }, skip: observesDst ? false : 'local timezone has no spring-forward');
+
+    test('an all-time series does not drop today after spring-forward', () {
+      final stats = RangeStats.forRange(
+        range: StatsRange.all,
+        digests: [
+          session(lessonId: 1, at: DateTime(2026, 3, 1, 9)),
+          session(lessonId: 1, at: DateTime(2026, 3, 10, 9)),
+        ],
+        lessons: lessons,
+        now: DateTime(2026, 3, 10, 12),
+      );
+
+      // The all-time total must include both sessions and the series must
+      // end today; Duration.inDays under-counts the 23-hour day.
+      expect(stats.totalSeconds, 7200);
+      expect(stats.totalReviews, 2);
+      expect(stats.dailySeries, hasLength(10));
+      expect(stats.dailySeries.last.date, DateTime(2026, 3, 10));
+    }, skip: observesDst ? false : 'local timezone has no spring-forward');
   });
 
   group('empty input', () {

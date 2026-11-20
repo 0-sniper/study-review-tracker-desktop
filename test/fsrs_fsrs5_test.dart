@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+
 import 'dart:math' as math;
+
 import 'package:study_review_tracker/services/fsrs.dart';
 
 void main() {
@@ -69,32 +71,33 @@ void main() {
     });
 
     test(
-        'optimalRetention uses correct formula: 1/sqrt(1 + FACTOR/(desired*S))',
-        () {
-      // For S=10, desired=10 reviews/day, FACTOR=19/81
-      // R = 1/sqrt(1 + (19/81)/(10*10)) = 1/sqrt(1 + 0.2346/100)
-      // = 1/sqrt(1.002346) = 1/1.00117 = 0.9988
-      // Clamped to [0.7, 0.97] -> 0.97
+      'optimalRetention uses correct formula: 1/sqrt(1 + FACTOR/(desired*S))',
+      () {
+        // For S=10, desired=10 reviews/day, FACTOR=19/81
+        // R = 1/sqrt(1 + (19/81)/(10*10)) = 1/sqrt(1 + 0.2346/100)
+        // = 1/sqrt(1.002346) = 1/1.00117 = 0.9988
+        // Clamped to [0.7, 0.97] -> 0.97
 
-      const state = FSRSState(stability: 10.0);
-      final r = fsrs.optimalRetention(state, 10.0);
-      expect(r, closeTo(0.97, 1e-3)); // hits ceiling
+        const state = FSRSState(stability: 10.0);
+        final r = fsrs.optimalRetention(state, 10.0);
+        expect(r, closeTo(0.97, 1e-3)); // hits ceiling
 
-      // For S=1, desired=0.1 reviews/day (one review every 10 days)
-      // R = 1/sqrt(1 + (19/81)/(0.1*1)) = 1/sqrt(1 + 0.2346/0.1)
-      // = 1/sqrt(1 + 2.346) = 1/sqrt(3.346) = 1/1.829 = 0.546
-      // Clamped to [0.7, 0.97] -> 0.7
-      const state2 = FSRSState(stability: 1.0);
-      final r2 = fsrs.optimalRetention(state2, 0.1);
-      expect(r2, closeTo(0.7, 1e-3)); // hits floor
+        // For S=1, desired=0.1 reviews/day (one review every 10 days)
+        // R = 1/sqrt(1 + (19/81)/(0.1*1)) = 1/sqrt(1 + 0.2346/0.1)
+        // = 1/sqrt(1 + 2.346) = 1/sqrt(3.346) = 1/1.829 = 0.546
+        // Clamped to [0.7, 0.97] -> 0.7
+        const state2 = FSRSState(stability: 1.0);
+        final r2 = fsrs.optimalRetention(state2, 0.1);
+        expect(r2, closeTo(0.7, 1e-3)); // hits floor
 
-      // Middle case: S=5, desired=1
-      // R = 1/sqrt(1 + 0.2346/(1*5)) = 1/sqrt(1 + 0.0469) = 1/sqrt(1.0469)
-      // = 1/1.0232 = 0.977 -> clamped to 0.97
-      const state3 = FSRSState(stability: 5.0);
-      final r3 = fsrs.optimalRetention(state3, 1.0);
-      expect(r3, closeTo(0.97, 1e-3));
-    });
+        // Middle case: S=5, desired=1
+        // R = 1/sqrt(1 + 0.2346/(1*5)) = 1/sqrt(1 + 0.0469) = 1/sqrt(1.0469)
+        // = 1/1.0232 = 0.977 -> clamped to 0.97
+        const state3 = FSRSState(stability: 5.0);
+        final r3 = fsrs.optimalRetention(state3, 1.0);
+        expect(r3, closeTo(0.97, 1e-3));
+      },
+    );
 
     test('D0 formula clamps to [1, 10]', () {
       // Test extreme parameters
@@ -123,23 +126,25 @@ void main() {
     const FSRSParameters defaults = FSRSParameters();
     const FSRS fsrs = FSRS(defaults);
 
-    test('Stability after Good review with R~0.9 is approximately S (I(0.9)=S)',
-        () {
-      // Start fresh, first review Good -> S0 = 3.173
-      var state = fsrs.initState();
-      state = fsrs.repeat(state, FSRSGrade.good).state;
-      expect(state.stability, closeTo(3.173, 1e-3));
+    test(
+      'Stability after Good review with R~0.9 is approximately S (I(0.9)=S)',
+      () {
+        // Start fresh, first review Good -> S0 = 3.173
+        var state = fsrs.initState();
+        state = fsrs.repeat(state, FSRSGrade.good).state;
+        expect(state.stability, closeTo(3.173, 1e-3));
 
-      // Next review after interval days (I(0.9, S) == S)
-      // For S=3.173, interval = 3 days
-      state = state.copyWith(elapsedDays: 3);
-      final r = fsrs.getRetrievability(state, state.elapsedDays);
-      expect(r, closeTo(0.9, 0.02)); // Should be ~0.9
+        // Next review after interval days (I(0.9, S) == S)
+        // For S=3.173, interval = 3 days
+        state = state.copyWith(elapsedDays: 3);
+        final r = fsrs.getRetrievability(state, state.elapsedDays);
+        expect(r, closeTo(0.9, 0.02)); // Should be ~0.9
 
-      // Review Good at ~0.9 retrievability
-      state = fsrs.repeat(state, FSRSGrade.good).state;
-      // Stability should grow
-      expect(state.stability, greaterThan(3.173));
-    });
+        // Review Good at ~0.9 retrievability
+        state = fsrs.repeat(state, FSRSGrade.good).state;
+        // Stability should grow
+        expect(state.stability, greaterThan(3.173));
+      },
+    );
   });
 }

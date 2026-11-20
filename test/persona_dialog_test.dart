@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/services/smart_recommender.dart';
 import 'package:study_review_tracker/services/study_archetype_service.dart';

@@ -49,6 +49,24 @@ void main() {
       );
     });
 
+    test('calendarDaysBetween counts date boundaries, not 24-hour spans', () {
+      expect(
+        calendarDaysBetween(DateTime(2026, 8, 26), DateTime(2026, 8, 29)),
+        3,
+      );
+      expect(
+        calendarDaysBetween(
+          DateTime(2026, 8, 31, 23, 59),
+          DateTime(2026, 9, 1),
+        ),
+        1,
+      );
+      expect(
+        calendarDaysBetween(DateTime(2026, 9, 1), DateTime(2026, 8, 29)),
+        -3,
+      );
+    });
+
     test('addLocalDays crosses month and year boundaries', () {
       expect(addLocalDays(DateTime(2026, 8, 31), 1), DateTime(2026, 9, 1));
       expect(addLocalDays(DateTime(2026, 1, 1), -1), DateTime(2025, 12, 31));

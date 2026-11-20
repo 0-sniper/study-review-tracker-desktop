@@ -116,18 +116,10 @@ class InsightGenerator {
         weekComparison,
       ),
     );
-    return WeeklyReport._(
-      weekStart,
-      [
-        focus,
-        ..._riskAndActionLines(
-          insights,
-          now,
-          weekStart,
-          shownAnomalyMessages,
-        ),
-      ],
-    );
+    return WeeklyReport._(weekStart, [
+      focus,
+      ..._riskAndActionLines(insights, now, weekStart, shownAnomalyMessages),
+    ]);
   }
 
   /// The focus line: where the week's attention went, against the habit the
@@ -142,9 +134,7 @@ class InsightGenerator {
     int dailyGoalMinutes,
     PeriodComparison? weekComparison,
   ) {
-    final parts = <String>[
-      'جمع هفته: ${faNum(weekMinutes)} دقیقه',
-    ];
+    final parts = <String>['جمع هفته: ${faNum(weekMinutes)} دقیقه'];
     final hour = insights.peakStudyHour;
     if (hour != null) {
       parts.add(
@@ -221,10 +211,10 @@ class InsightGenerator {
     // speaks, with its own Persian explanation.
     final actionText =
         burnoutSpeaking && burnout.recommendedAction.trim().isNotEmpty
-            ? burnout.recommendedAction.trim()
-            : insights.smartRecommendations.isEmpty
-                ? null
-                : insights.smartRecommendations.first.explanation;
+        ? burnout.recommendedAction.trim()
+        : insights.smartRecommendations.isEmpty
+        ? null
+        : insights.smartRecommendations.first.explanation;
     if (actionText != null && actionText.isNotEmpty) {
       lines.add(
         WeeklyReportLine(
@@ -267,9 +257,6 @@ class InsightGenerator {
       BurnoutRiskLevel.medium => 'متوسط',
       BurnoutRiskLevel.low => 'کم',
     };
-    return faDotJoin([
-      'ریسک فرسودگی $level',
-      faPercent(burnout.score * 100),
-    ]);
+    return faDotJoin(['ریسک فرسودگی $level', faPercent(burnout.score * 100)]);
   }
 }

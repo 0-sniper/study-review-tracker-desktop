@@ -8,6 +8,17 @@ shipped in a release build.
 
 ### Added
 
+- **A target duration for every review session** - the timer now counts
+  toward a goal the user picks (15 / 25 / 50 minutes or a custom value),
+  persisted locally so the next session reuses it (default 25). The main
+  readout shows percent complete, remaining time and a goal-reached state
+  that keeps the session running until «پایان و ثبت», and the floating
+  overlay carries the same percentage and remaining-time meter with its
+  controls intact. The shared `SessionGoalProgress` calculation floors the
+  percentage, so 24:59 of a 25-minute goal reads 99% rather than a
+  premature 100%; the goal can be changed before or during a session
+  without starting, pausing, or ending it.
+
 - **Queue order by forgetting risk** - a calibrated memory model now orders the review queue inside each due class by how close each lesson is to being forgotten (`queue_risk_order.dart`, fed by the ranking's own `forgettingRiskByLesson`). The overdue class still comes first - that policy is unchanged - and within one lesson the older debt still wins. The reorder speaks only when the calibration is this user's own and at least five items are due; otherwise the plan's `dueAt` order is served untouched. No FSRS formula, parameter, or recommendation weight changed.
 
 - **Predicted completion date per lesson** - the lesson detail sheet now answers "when does this lesson's review plan finish": the Kaplan-Meier medians of the steps up to the configured round count are summed as calendar days and shown as «تاریخ تقریبی اتمام» beside the existing round timing. A step the pool cannot answer silences the whole date instead of summing the parts it happens to have, and a lesson already at its configured round shows nothing.
@@ -138,7 +149,95 @@ A week with zero flagged study time renders nothing instead of framing emptiness
   `test/stats_dashboard_test.dart`; AGENTS.md's test/build/commit facts and
   its UI-issue list were refreshed in the same pass.
 
+### Changed
+
+- **The dependencies now sit on the current stable major lines** -
+  `firebase_core` 3 -> 5, `firebase_auth` 5 -> 7, `cloud_firestore` 5 -> 7
+  and `permission_handler` 11 -> 13, the versions those packages support on
+  Flutter 3.50. The startup `FirebaseOptions`, the sync service's auth and
+  Firestore calls, and the storage permission
+  (`Permission.manageExternalStorage`) needed no call-site changes.
+  `flutter_lints` 5 -> 6 adds `unnecessary_underscores`, so two   `(_, __)` builders now use the wildcard `_`.
+
+- **`window_manager` 0.5.2 -> 0.7.0, off the deprecated compatibility layer**
+  - 0.6 replaced the per-platform plugin code with the `nativeapi` C core and
+  moved the old `windowManager`/`WindowListener`/`WindowOptions` API to
+  `legacy.dart`, where every symbol is `@Deprecated` and slated for removal.
+  Both window call sites now use the native API instead of that bridge: the
+  main window sets its title, minimum size, restored size/position and shows
+  itself through `WindowManager.instance.getCurrent()`, persists geometry
+  from the synchronous `window.size`/`window.position` getters, and answers a
+  close by cancelling the `WindowCloseRequestedEvent` request while
+  `WindowCloseGuard` asks - the confirmed close then goes through because the
+  service's own request is flagged. The overlay sets its frameless,
+  always-on-top, taskbar-less 380x100 frame through the same `Window`, and
+  `Alignment.bottomRight` became the pure
+  `bottomRightPosition(windowSize:, workArea:)` helper in
+  `core/platform/window_placement.dart`, measured against the working area of
+  the display under the cursor (tested in `test/window_placement_test.dart`).
+  `screen_retriever` and five other packages that 0.5.x pulled in are gone
+  from the lock file. The native build hook means `flutter test` now needs
+  GTK 3, X11 and Xi development headers on Linux, so CI installs them before
+  `flutter pub get`; no Linux desktop build is produced.
+
+- **The Dart floor matches the new native dependency** - `cnativeapi` requires
+  Dart 3.14, so the package constraint moves from `>=3.13.0` to `>=3.14.0`
+  (Flutter 3.50), and the README's prerequisites say so.
+
+- **The tree is formatted by the Dart 3.14 formatter** - `dart format
+  --output=none .`, the command CI gates on, had drifted from 119 files
+  because the formatter's output has changed since they were last written.
+  The reformat is whitespace-only; no behaviour changed.
+
+- **The review timer now reads as an instrument, not a floating clock** -
+  the running session gets the page's unboxed section-rule treatment: a
+  short lesson-accent rule, a live lamp and state («در حال مرور» /
+  «زمان‌سنج متوقف است»), the start time and session target as marginalia,
+  and a larger Persian tabular figure on a soft accent wash. The target is
+  measured by a 32-tick ruler rather than a generic loading bar: ticks fill
+  from the reading edge (right in Persian), every fourth tick is taller, a
+  cursor marks the live edge, and the 100% state switches to the positive
+  tone without stopping the session. The running column is wider than the
+  start form so the readout has room to breathe; pause, finish and cancel
+  stay inline on every layout, so a hidden or failed overlay window is no
+  longer the only way to control a session. `faStopwatch` renders Persian
+  digits like every other figure; Vazirmatn's `tnum` keeps them fixed-width.
+  The overlay pill promotes its clock to the title style in the ink colour.
+
 ### Fixed
+
+- **A saved session can no longer come back as a recovery prompt** - `stop()`
+  removed the autosave draft fire-and-forget and cleared the timer first, so
+  an immediate window close could leave the draft on disk. The next launch
+  then offered to recover an already-recorded session; accepting it and
+  stopping again would record the same study time twice. The save path now
+  awaits the draft removal before the session leaves the screen, keeping the
+  timer visible (and the close warning armed) until the recovery data is
+  gone. Pinned by a delayed draft store in
+  `test/active_review_view_model_test.dart`.
+
+- **The statistics dashboard no longer loses a day when the clocks spring
+  forward** - `RangeStats` positioned days with
+  `localMidnight(...).difference(...).inDays`, which measures 24-hour spans.
+  In a DST zone the 23-hour spring-forward day made the current week's
+  mini-bars report 3 slots instead of 4, shifted a lesson's today minutes
+  onto yesterday's sparkline slot, and made the all-time series stop at
+  yesterday - reproducing on 10 Mar 2026 in `America/New_York` dropped a
+  60-minute session from a 7200-second total. Calendar positions now use
+  `calendarDaysBetween`, which compares local date components in UTC; the
+  day count, per-lesson sparkline alignment, and week/month comparison all
+  share it. The ordinary (non-DST) results are unchanged.
+
+- **Closing the window can no longer silently discard a review** - the native
+  X button and Alt+F4 bypass `PopScope`, so the main window now uses
+  `window_manager.setPreventClose(true)` and a close listener. With a review
+  running or paused, a Persian confirmation offers «بازگشت به مرور» (the
+  timer keeps its exact elapsed time) or «بستن بدون ثبت» (stop the timer,
+  clear its recovery draft, and exit); closing with no session keeps the old
+  immediate behaviour. The decision lives in a pure `WindowCloseGuard`
+  (immediate/ask/decline/confirm/re-entrant cases, tested), a minimized window
+  is restored before asking, and a confirmed close still persists window
+  geometry.
 
 - **Marginal calibrations are no longer announced as wins** - a fit can
   clear the optimizer's acceptance floor yet sit within noise on the

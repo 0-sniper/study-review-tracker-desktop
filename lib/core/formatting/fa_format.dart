@@ -48,6 +48,18 @@ String toPersianDigits(String value) {
   return buffer.toString();
 }
 
+/// Latin digits for a value a Persian (or Latin) keyboard typed into a field:
+/// `۳۷` → `37`, `1۲` → `12`. Every other character is left untouched, so the
+/// result is only as numeric as the input was.
+String toWesternDigits(String value) {
+  final buffer = StringBuffer();
+  for (final char in value.split('')) {
+    final index = _eastern.indexOf(char);
+    buffer.write(index < 0 ? char : _western[index]);
+  }
+  return buffer.toString();
+}
+
 /// Persian-Indic numerals with an Arabic thousands separator:
 /// `1234` → `۱٬۲۳۴`, `23.5` → `۲۳٫۵`.
 String faNum(num value, {int fractionDigits = 0}) {
@@ -102,9 +114,8 @@ List<int> largestRemainderPercents(List<int> values) {
   var leftover = 100 - floors.fold<int>(0, (sum, floor) => sum + floor);
   final byFraction = List<int>.generate(values.length, (index) => index)
     ..sort(
-      (a, b) => ((values[b] * 100) % total).compareTo(
-        (values[a] * 100) % total,
-      ),
+      (a, b) =>
+          ((values[b] * 100) % total).compareTo((values[a] * 100) % total),
     );
   for (var k = 0; k < leftover && k < byFraction.length; k++) {
     floors[byFraction[k]]++;
@@ -174,14 +185,18 @@ String faTimeRange(DateTime start, DateTime end) {
   return ltr('${local(start)} – ${local(end)}');
 }
 
-/// `۰۱:۲۳:۴۵` for the live timer, LTR-pinned with Latin digits so the
-/// tabular-figures font feature keeps the readout from jittering.
+/// `۰۱:۲۳:۴۵` for the live timer, Persian digits in an LTR-pinned run.
+///
+/// The readout used to keep Latin digits, but the calendar, the clocks and
+/// every other figure in the interface are Persian. Vazirmatn's Persian
+/// digits are 0.6587em wide under `tnum` (measured on the shipped font), so
+/// the caller's tabular-figures setting still keeps the readout stable.
 String faStopwatch(Duration duration) {
   String pad(int value) => value.toString().padLeft(2, '0');
   final hours = duration.inHours;
   final minutes = duration.inMinutes % 60;
   final seconds = duration.inSeconds % 60;
-  return '${pad(hours)}:${pad(minutes)}:${pad(seconds)}';
+  return ltr(toPersianDigits('${pad(hours)}:${pad(minutes)}:${pad(seconds)}'));
 }
 
 /// Compact Persian duration for stat cards and tooltips: `۴۵ث`, `۲د ۵ث`,

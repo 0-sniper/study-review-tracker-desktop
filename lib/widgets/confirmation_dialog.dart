@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shared confirmation dialog used for all irreversible and sensitive actions.
 Future<bool> showConfirmationDialog(
@@ -16,8 +16,9 @@ Future<bool> showConfirmationDialog(
         isDestructive
             ? Icons.warning_amber_rounded
             : Icons.help_outline_rounded,
-        color:
-            isDestructive ? theme.colorScheme.error : theme.colorScheme.primary,
+        color: isDestructive
+            ? theme.colorScheme.error
+            : theme.colorScheme.primary,
       ),
       title: Text(title),
       content: Text(message),

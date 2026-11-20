@@ -33,12 +33,12 @@ const List<String> _headers = [
 /// IDs, not a ladder - 3 is «سخت», which sits between forgot and normal on
 /// the grade axis.
 String _qualityLabel(int? quality) => switch (quality) {
-      0 => 'فراموش شد',
-      1 => 'عادی',
-      2 => 'آسان',
-      3 => 'سخت',
-      _ => '—',
-    };
+  0 => 'فراموش شد',
+  1 => 'عادی',
+  2 => 'آسان',
+  3 => 'سخت',
+  _ => '—',
+};
 
 /// One export row, already formatted. Only primitives cross the isolate
 /// boundary, so the heavy CSV/XLSX assembly can run off the UI thread.
@@ -66,16 +66,16 @@ class _ExportRow {
   final int? round;
 
   List<String> get cells => [
-        lessonName,
-        date,
-        startTime,
-        endTime,
-        minutes.toStringAsFixed(1),
-        notes,
-        inQueue ? 'بله' : 'خیر',
-        _qualityLabel(quality),
-        round?.toString() ?? '—',
-      ];
+    lessonName,
+    date,
+    startTime,
+    endTime,
+    minutes.toStringAsFixed(1),
+    notes,
+    inQueue ? 'بله' : 'خیر',
+    _qualityLabel(quality),
+    round?.toString() ?? '—',
+  ];
 }
 
 List<_ExportRow> _toExportRows(List<ReviewSession> sessions) {
@@ -183,8 +183,9 @@ Uint8List _buildExcelBytes(List<_ExportRow> rows) {
   final headerStyle = xls.CellStyle(bold: true);
   for (var col = 0; col < _headers.length; col++) {
     sheet
-        .cell(xls.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: 0))
-        .cellStyle = headerStyle;
+            .cell(xls.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: 0))
+            .cellStyle =
+        headerStyle;
   }
 
   for (final row in rows) {

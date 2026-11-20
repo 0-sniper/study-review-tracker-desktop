@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
 import 'package:study_review_tracker/models/session_digest.dart';
@@ -202,8 +202,9 @@ void main() {
   });
 
   group('HUD vocabulary', () {
-    testWidgets('the level is voiced as a likelihood, not a verdict',
-        (tester) async {
+    testWidgets('the level is voiced as a likelihood, not a verdict', (
+      tester,
+    ) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1366, 900);
       addTearDown(tester.view.reset);

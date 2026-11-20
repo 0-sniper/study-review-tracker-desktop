@@ -144,8 +144,8 @@ void main() {
       'excludes only soft-deleted sessions from statistics activity',
       () async {
         final lessonId = await createLesson();
-        final start =
-            localMidnight(DateTime.now()).add(const Duration(hours: 9));
+        final start = localMidnight(DateTime.now())
+            .add(const Duration(hours: 9));
 
         final counted = await reviews.create(
           lessonId,
@@ -280,10 +280,9 @@ void main() {
         notes: 'مرور فصل اول',
       );
 
-      await reviews.setCountsAsReview(
-        [session.sessionId!],
-        countsAsReview: false,
-      );
+      await reviews.setCountsAsReview([
+        session.sessionId!,
+      ], countsAsReview: false);
 
       final stored = await reviews.getAll();
       expect(stored, hasLength(1));
@@ -329,8 +328,8 @@ void main() {
         // (ReviewRepository._activeSessions) that checks both tables.
         final keptLessonId = await createLesson('باقی‌مانده');
         final deletedLessonId = await createLesson('حذف‌شده');
-        final start =
-            localMidnight(DateTime.now()).add(const Duration(hours: 9));
+        final start = localMidnight(DateTime.now())
+            .add(const Duration(hours: 9));
 
         await reviews.create(
           keptLessonId,
@@ -422,13 +421,10 @@ void main() {
           start.add(const Duration(hours: 2, minutes: 10)),
         );
 
-        final updated = await reviews.setCountsAsReview(
-          [
-            a.sessionId!,
-            b.sessionId!,
-          ],
-          countsAsReview: true,
-        );
+        final updated = await reviews.setCountsAsReview([
+          a.sessionId!,
+          b.sessionId!,
+        ], countsAsReview: true);
         expect(updated, 2);
 
         final flagged = await reviews.getFlaggedSessions();
@@ -454,12 +450,9 @@ void main() {
 
         expect(await reviews.setCountsAsReview([], countsAsReview: true), 0);
 
-        final updated = await reviews.setCountsAsReview(
-          [
-            created.sessionId!,
-          ],
-          countsAsReview: false,
-        );
+        final updated = await reviews.setCountsAsReview([
+          created.sessionId!,
+        ], countsAsReview: false);
         expect(updated, 1);
         expect(await reviews.getFlaggedSessions(), isEmpty);
       },
@@ -475,12 +468,9 @@ void main() {
       );
       await reviews.delete(created.sessionId!);
 
-      final updated = await reviews.setCountsAsReview(
-        [
-          created.sessionId!,
-        ],
-        countsAsReview: true,
-      );
+      final updated = await reviews.setCountsAsReview([
+        created.sessionId!,
+      ], countsAsReview: true);
       expect(updated, 0);
       expect(await reviews.getFlaggedSessions(), isEmpty);
     });
@@ -519,8 +509,7 @@ void main() {
   });
 
   group('getSessionDigests', () {
-    test(
-        'carries lesson id, local start time, and duration for the '
+    test('carries lesson id, local start time, and duration for the '
         'analytics pass', () async {
       final lessonId = await createLesson();
       final start = DateTime.now().subtract(const Duration(hours: 2));
@@ -538,8 +527,7 @@ void main() {
       expect(digests.single.startedAt.isUtc, isFalse);
     });
 
-    test(
-        'excludes soft-deleted sessions and lessons, same as every other '
+    test('excludes soft-deleted sessions and lessons, same as every other '
         'read path', () async {
       final activeLesson = await createLesson('فعال');
       final deletedLesson = await createLesson('حذف‌شده');
@@ -604,40 +592,42 @@ void main() {
     // A stale queue object (double tap, or a row already settled by the
     // timed session) must not fork the chain: the second completion throws
     // and rolls its insert back instead of recording a duplicate link.
-    test('a second completion of the same source throws and adds nothing',
-        () async {
-      final lessonId = await createLesson();
-      final start = DateTime.now().subtract(const Duration(days: 8));
-      final source = await reviews.create(
-        lessonId,
-        start,
-        start.add(const Duration(minutes: 20)),
-        countsAsReview: true,
-      );
-      final end = DateTime.now().toUtc();
+    test(
+      'a second completion of the same source throws and adds nothing',
+      () async {
+        final lessonId = await createLesson();
+        final start = DateTime.now().subtract(const Duration(days: 8));
+        final source = await reviews.create(
+          lessonId,
+          start,
+          start.add(const Duration(minutes: 20)),
+          countsAsReview: true,
+        );
+        final end = DateTime.now().toUtc();
 
-      await reviews.recordCompletion(
-        lessonId: lessonId,
-        startTime: end.subtract(const Duration(minutes: 15)),
-        endTime: end,
-        durationSeconds: 15 * 60,
-        nextRound: 2,
-        sourceSessionId: source.sessionId!,
-      );
-
-      expect(
-        () => reviews.recordCompletion(
+        await reviews.recordCompletion(
           lessonId: lessonId,
           startTime: end.subtract(const Duration(minutes: 15)),
           endTime: end,
           durationSeconds: 15 * 60,
           nextRound: 2,
           sourceSessionId: source.sessionId!,
-        ),
-        throwsA(isA<ValidationException>()),
-      );
-      expect(await reviews.countSessions(), 2);
-    });
+        );
+
+        expect(
+          () => reviews.recordCompletion(
+            lessonId: lessonId,
+            startTime: end.subtract(const Duration(minutes: 15)),
+            endTime: end,
+            durationSeconds: 15 * 60,
+            nextRound: 2,
+            sourceSessionId: source.sessionId!,
+          ),
+          throwsA(isA<ValidationException>()),
+        );
+        expect(await reviews.countSessions(), 2);
+      },
+    );
 
     test('create rejects out-of-range quality and round', () async {
       final lessonId = await createLesson();

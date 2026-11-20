@@ -137,26 +137,26 @@ class FSRSState {
   }
 
   Map<String, dynamic> toMap() => {
-        'stability': stability,
-        'difficulty': difficulty,
-        'elapsedDays': elapsedDays,
-        'scheduledDays': scheduledDays,
-        'reps': reps,
-        'lapses': lapses,
-        'lastReview': lastReview?.toIso8601String(),
-      };
+    'stability': stability,
+    'difficulty': difficulty,
+    'elapsedDays': elapsedDays,
+    'scheduledDays': scheduledDays,
+    'reps': reps,
+    'lapses': lapses,
+    'lastReview': lastReview?.toIso8601String(),
+  };
 
   factory FSRSState.fromMap(Map<String, dynamic> map) => FSRSState(
-        stability: (map['stability'] as num?)?.toDouble() ?? 0.0,
-        difficulty: (map['difficulty'] as num?)?.toDouble() ?? 0.0,
-        elapsedDays: map['elapsedDays'] as int? ?? 0,
-        scheduledDays: map['scheduledDays'] as int? ?? 0,
-        reps: map['reps'] as int? ?? 0,
-        lapses: map['lapses'] as int? ?? 0,
-        lastReview: map['lastReview'] != null
-            ? DateTime.parse(map['lastReview'] as String)
-            : null,
-      );
+    stability: (map['stability'] as num?)?.toDouble() ?? 0.0,
+    difficulty: (map['difficulty'] as num?)?.toDouble() ?? 0.0,
+    elapsedDays: map['elapsedDays'] as int? ?? 0,
+    scheduledDays: map['scheduledDays'] as int? ?? 0,
+    reps: map['reps'] as int? ?? 0,
+    lapses: map['lapses'] as int? ?? 0,
+    lastReview: map['lastReview'] != null
+        ? DateTime.parse(map['lastReview'] as String)
+        : null,
+  );
 }
 
 /// Result of scheduling a review.
@@ -185,14 +185,14 @@ class FSRS {
 
   /// Initialize a new card with default state.
   FSRSState initState({DateTime? now}) => FSRSState(
-        stability: 0,
-        difficulty: 0,
-        elapsedDays: 0,
-        scheduledDays: 0,
-        reps: 0,
-        lapses: 0,
-        lastReview: now,
-      );
+    stability: 0,
+    difficulty: 0,
+    elapsedDays: 0,
+    scheduledDays: 0,
+    reps: 0,
+    lapses: 0,
+    lastReview: now,
+  );
 
   /// Compute retrievability at given elapsed days.
   double getRetrievability(FSRSState state, int elapsedDays) {
@@ -207,8 +207,8 @@ class FSRS {
   int getInterval(FSRSState state, {double targetRetention = 0.9}) {
     if (state.stability <= 0) return 1;
     final r = targetRetention.clamp(0.01, 0.99);
-    final interval =
-        (state.stability / _factor * (math.pow(r, 1 / _decay) - 1)).round();
+    final interval = (state.stability / _factor * (math.pow(r, 1 / _decay) - 1))
+        .round();
     return math.max(1, math.min(_maxIntervalDays, interval));
   }
 
@@ -239,7 +239,8 @@ class FSRS {
       if (state.elapsedDays <= 0) {
         stability = state.stability * math.exp(w[17] * (g - 3 + w[18]));
       } else if (grade == FSRSGrade.again) {
-        double s = w[11] *
+        double s =
+            w[11] *
             math.pow(state.difficulty, -w[12]).toDouble() *
             (math.pow(state.stability + 1, w[13]).toDouble() - 1) *
             math.exp(w[14] * (1 - r));
@@ -251,7 +252,8 @@ class FSRS {
       } else {
         final hardPenalty = grade == FSRSGrade.hard ? w[15] : 1.0;
         final easyBonus = grade == FSRSGrade.easy ? w[16] : 1.0;
-        stability = state.stability *
+        stability =
+            state.stability *
             (math.exp(w[8]) *
                     (11 - state.difficulty) *
                     math.pow(state.stability, -w[9]).toDouble() *

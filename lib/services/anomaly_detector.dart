@@ -47,16 +47,17 @@ class StudyAnomaly {
   /// diagnosis already carries the day's figures, and a second sentence
   /// restating them would read as a second explanation instead of advice.
   String get suggestion => switch (kind) {
-        StudyAnomalyKind.unusuallyLong =>
-          'دفعهٔ بعد حجم مطالعه را پله‌ای بالا ببر و بین جلسه‌ها استراحت بگذار.',
-        StudyAnomalyKind.oddHour =>
-          'جلسه‌های بامداد را به ساعت همیشگی مطالعه منتقل کن.',
-        StudyAnomalyKind.suddenDrop =>
-          'یک جلسهٔ کوتاه امروز کافی است تا رشتهٔ مطالعه دوباره راه بیفتد.',
-      };
+    StudyAnomalyKind.unusuallyLong =>
+      'دفعهٔ بعد حجم مطالعه را پله‌ای بالا ببر و بین جلسه‌ها استراحت بگذار.',
+    StudyAnomalyKind.oddHour =>
+      'جلسه‌های بامداد را به ساعت همیشگی مطالعه منتقل کن.',
+    StudyAnomalyKind.suddenDrop =>
+      'یک جلسهٔ کوتاه امروز کافی است تا رشتهٔ مطالعه دوباره راه بیفتد.',
+  };
 
   @override
-  String toString() => 'StudyAnomaly($kind, ${date.toIso8601String()}, '
+  String toString() =>
+      'StudyAnomaly($kind, ${date.toIso8601String()}, '
       'score=${score.toStringAsFixed(3)})';
 }
 
@@ -107,8 +108,9 @@ class _IsolationForest {
     final width = points.first.length;
     final rng = math.Random(seed);
     final psi = math.min(subsampleSize, n);
-    final heightLimit =
-        psi <= 1 ? 1 : (math.log(psi) / math.ln2).ceil().clamp(1, 64);
+    final heightLimit = psi <= 1
+        ? 1
+        : (math.log(psi) / math.ln2).ceil().clamp(1, 64);
     final paths = List<double>.filled(n, 0);
     for (var t = 0; t < treeCount; t++) {
       final indices = List<int>.generate(n, (i) => i)..shuffle(rng);
@@ -202,12 +204,12 @@ class _DayFeatures {
   final int? nightSessionHour;
 
   List<double> get vector => [
-        minutes,
-        reviewCount.toDouble(),
-        sessionCount.toDouble(),
-        avgSessionMinutes,
-        hourEntropy,
-      ];
+    minutes,
+    reviewCount.toDouble(),
+    sessionCount.toDouble(),
+    avgSessionMinutes,
+    hourEntropy,
+  ];
 }
 
 /// Flags days whose study pattern broke from the user's own baseline.
@@ -367,11 +369,7 @@ class StudyAnomalyDetector {
   /// the mean over the active days inside the preceding
   /// [baselineWindowDays]; a long day needs [baselineMinActiveDays] of them,
   /// a drop needs a full week of activity behind it.
-  StudyAnomaly? _classify(
-    List<_DayFeatures> features,
-    int i,
-    double score,
-  ) {
+  StudyAnomaly? _classify(List<_DayFeatures> features, int i, double score) {
     final day = features[i];
     final from = math.max(0, i - baselineWindowDays);
     final previous = features.sublist(from, i);
@@ -387,7 +385,8 @@ class StudyAnomalyDetector {
         date: day.date,
         kind: StudyAnomalyKind.unusuallyLong,
         score: score,
-        message: 'مطالعهٔ غیرمعمول طولانی: ${faNum(day.minutes.round())} دقیقه '
+        message:
+            'مطالعهٔ غیرمعمول طولانی: ${faNum(day.minutes.round())} دقیقه '
             'در برابر میانگین ${faNum(baselineMean.round())} دقیقه در '
             '${faNum(active.length)} روز پیشین',
       );

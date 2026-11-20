@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/formatting/fa_format.dart';
 import '../core/formatting/jalali.dart';
@@ -96,9 +96,7 @@ class FanChartData {
     required this.horizonDays,
     int dailyGoalMinutes = 0,
   }) {
-    dailyMinutes = [
-      for (final day in days) day.totalSeconds / 60.0,
-    ];
+    dailyMinutes = [for (final day in days) day.totalSeconds / 60.0];
     // The window total, for the header's "adds over the horizon" figure and
     // the share labels - never for the y axis.
     total = dailyMinutes.fold<double>(0, (sum, minutes) => sum + minutes);
@@ -120,7 +118,7 @@ class FanChartData {
     now = completed.isEmpty
         ? 0.0
         : completed.fold<double>(0, (sum, minutes) => sum + minutes) /
-            completed.length;
+              completed.length;
 
     final best = completed.isEmpty ? 0.0 : completed.reduce(math.max);
     // The cautious pace reads over active days only: a missed day is not a
@@ -265,10 +263,7 @@ class FanChartGeometry {
   /// Quadratic control point for a scenario's projection curve.
   Offset controlPoint(FanScenario scenario) {
     final ty = y(scenario.level);
-    return Offset(
-      nowX + (endX - nowX) * 0.5,
-      nowY + (ty - nowY) * 0.15,
-    );
+    return Offset(nowX + (endX - nowX) * 0.5, nowY + (ty - nowY) * 0.15);
   }
 
   /// Point on a scenario's curve at t (0 = now, 1 = horizon).
@@ -285,12 +280,12 @@ class FanChartGeometry {
   List<double> get gridValues {
     final span = data.yMax;
     // pow returns num (an int for whole results) - toDouble, never cast.
-    final mag =
-        math.pow(10, (math.log(span / 3.2) / math.ln10).floor()).toDouble();
-    final step = [1, 2, 2.5, 5, 10].map((m) => m * mag).firstWhere(
-          (s) => span / s <= 4.2,
-          orElse: () => 10 * mag,
-        );
+    final mag = math
+        .pow(10, (math.log(span / 3.2) / math.ln10).floor())
+        .toDouble();
+    final step = [1, 2, 2.5, 5, 10]
+        .map((m) => m * mag)
+        .firstWhere((s) => span / s <= 4.2, orElse: () => 10 * mag);
     final out = <double>[];
     for (var v = step; v <= data.yMax; v += step) {
       out.add(v);
@@ -511,10 +506,7 @@ class _FanPainter extends CustomPainter {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: minutes > 0
-                  ? [
-                      historyColor,
-                      historyColor.withValues(alpha: 0.55),
-                    ]
+                  ? [historyColor, historyColor.withValues(alpha: 0.55)]
                   : [
                       gridColor.withValues(alpha: 0.5),
                       gridColor.withValues(alpha: 0.5),
@@ -566,11 +558,7 @@ class _FanPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1,
       );
-      canvas.drawCircle(
-        Offset(x, pointY),
-        4,
-        Paint()..color = historyColor,
-      );
+      canvas.drawCircle(Offset(x, pointY), 4, Paint()..color = historyColor);
       canvas.drawCircle(
         Offset(x, pointY),
         4,
@@ -622,11 +610,7 @@ class _FanPainter extends CustomPainter {
         );
       }
       final end = Offset(geo.endX, geo.y(scenario.level));
-      canvas.drawCircle(
-        end,
-        on ? 4.5 : 3.2,
-        Paint()..color = surfaceColor,
-      );
+      canvas.drawCircle(end, on ? 4.5 : 3.2, Paint()..color = surfaceColor);
       canvas.drawCircle(
         end,
         on ? 4.5 : 3.2,
@@ -843,8 +827,9 @@ class _ForecastFanChartState extends State<ForecastFanChart>
       dailyGoalMinutes: widget.dailyGoalMinutes,
     );
 
-    final shown =
-        _hotIndex == null ? data.scenarios[1] : data.scenarios[_hotIndex!];
+    final shown = _hotIndex == null
+        ? data.scenarios[1]
+        : data.scenarios[_hotIndex!];
     // What the scenario ADDS over the horizon: the daily rate times the days.
     // Stated as a total because that is the actionable figure ("۱۲۲ دقیقه in
     // 3 days"), while the axis itself stays in minutes per day.
@@ -855,12 +840,12 @@ class _ForecastFanChartState extends State<ForecastFanChart>
         // Say the paces come from *completed* days - the whole point of
         // excluding today is that a half-finished day is not a pace.
         : 'ساعت‌های مطالعهٔ روزانهٔ ${faNum(data.dailyMinutes.length)} روز اخیر '
-            '(مجموع ${faNum(data.total.round())} دقیقه). ریتم هر روز در '
-            '${faNum(widget.horizonDays)} روز آینده، بر پایهٔ '
-            '${faNum(data.completedMinutes.length)} روز کامل‌شده: خوش‌بینانه '
-            '${faNum(data.scenarios[0].level.round())}، موردانتظار '
-            '${faNum(data.scenarios[1].level.round())}، محتاطانه '
-            '${faNum(data.scenarios[2].level.round())} دقیقه';
+              '(مجموع ${faNum(data.total.round())} دقیقه). ریتم هر روز در '
+              '${faNum(widget.horizonDays)} روز آینده، بر پایهٔ '
+              '${faNum(data.completedMinutes.length)} روز کامل‌شده: خوش‌بینانه '
+              '${faNum(data.scenarios[0].level.round())}، موردانتظار '
+              '${faNum(data.scenarios[1].level.round())}، محتاطانه '
+              '${faNum(data.scenarios[2].level.round())} دقیقه';
 
     return Semantics(
       label: summary,
@@ -869,10 +854,7 @@ class _ForecastFanChartState extends State<ForecastFanChart>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'پیش‌بینی روند مطالعه',
-              style: StatsType.chartTitle(context),
-            ),
+            Text('پیش‌بینی روند مطالعه', style: StatsType.chartTitle(context)),
             const SizedBox(height: 2),
             Text(
               'هر ستون دقیقهٔ همان روز $kMiddleDot خط‌چین‌ها ریتم '
@@ -923,9 +905,7 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(
-                        0xFFDE8A2E,
-                      ).withValues(alpha: 0.14),
+                      color: const Color(0xFFDE8A2E).withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
@@ -958,10 +938,12 @@ class _ForecastFanChartState extends State<ForecastFanChart>
                           child: AnimatedBuilder(
                             animation: _entrance,
                             builder: (context, _) {
-                              final historyProgress =
-                                  reduce ? 1.0 : _historyProgress.value;
-                              final fanProgress =
-                                  reduce ? 1.0 : _fanProgress.value;
+                              final historyProgress = reduce
+                                  ? 1.0
+                                  : _historyProgress.value;
+                              final fanProgress = reduce
+                                  ? 1.0
+                                  : _fanProgress.value;
                               return MouseRegion(
                                 onHover: (event) => _onHover(
                                   event.localPosition,

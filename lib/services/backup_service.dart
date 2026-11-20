@@ -111,8 +111,7 @@ class BackupService {
   Future<BackupApplyResult> previewBackup(
     DatabaseExecutor db,
     BackupContents contents,
-  ) async =>
-      _planBackup(db, contents, apply: false);
+  ) async => _planBackup(db, contents, apply: false);
 
   /// Merges the backup in one transaction: inserts missing rows, updates
   /// stored rows only when the incoming `updated_at` is newer (lexicographic
@@ -138,39 +137,37 @@ class BackupService {
   static Map<String, Object?> reviewBackupMapForTest(
     ReviewSession session,
     String? lessonSyncId,
-  ) =>
-      _reviewBackupMap(session, lessonSyncId);
+  ) => _reviewBackupMap(session, lessonSyncId);
 }
 
 Map<String, Object?> _lessonBackupMap(Lesson lesson) => {
-      'syncId': lesson.syncId,
-      'name': lesson.name,
-      'category': lesson.category,
-      'description': lesson.description,
-      'isArchived': lesson.isArchived,
-      'createdAt': lesson.createdAt,
-      'updatedAt': lesson.updatedAt ?? lesson.createdAt,
-      'deletedAt': lesson.deletedAt,
-    };
+  'syncId': lesson.syncId,
+  'name': lesson.name,
+  'category': lesson.category,
+  'description': lesson.description,
+  'isArchived': lesson.isArchived,
+  'createdAt': lesson.createdAt,
+  'updatedAt': lesson.updatedAt ?? lesson.createdAt,
+  'deletedAt': lesson.deletedAt,
+};
 
 Map<String, Object?> _reviewBackupMap(
   ReviewSession session,
   String? lessonSyncId,
-) =>
-    {
-      'syncId': session.syncId,
-      'lessonSyncId': lessonSyncId,
-      'startTime': session.startTime,
-      'endTime': session.endTime,
-      'durationSeconds': session.durationSeconds,
-      'countsAsReview': session.countsAsReview,
-      'quality': session.quality,
-      'reviewRound': session.reviewRound,
-      'title': session.notes,
-      'createdAt': session.createdAt,
-      'updatedAt': session.updatedAt ?? session.createdAt,
-      'deletedAt': session.deletedAt,
-    };
+) => {
+  'syncId': session.syncId,
+  'lessonSyncId': lessonSyncId,
+  'startTime': session.startTime,
+  'endTime': session.endTime,
+  'durationSeconds': session.durationSeconds,
+  'countsAsReview': session.countsAsReview,
+  'quality': session.quality,
+  'reviewRound': session.reviewRound,
+  'title': session.notes,
+  'createdAt': session.createdAt,
+  'updatedAt': session.updatedAt ?? session.createdAt,
+  'deletedAt': session.deletedAt,
+};
 
 class _BackupEncodeInput {
   const _BackupEncodeInput({required this.lessons, required this.reviews});
@@ -204,9 +201,7 @@ BackupContents _decodeBackup(String text) {
     throw const ValidationException('این فایل، پشتیبان این نرم‌افزار نیست.');
   }
   if (decoded['version'] != backupFormatVersion) {
-    throw const ValidationException(
-      'نسخهٔ این پشتیبان پشتیبانی نمی‌شود.',
-    );
+    throw const ValidationException('نسخهٔ این پشتیبان پشتیبانی نمی‌شود.');
   }
   var skipped = 0;
   List<Map<String, Object?>> entries(Object? list) {
@@ -304,8 +299,9 @@ Future<BackupApplyResult> _planBackup(
         'sync_id': syncId,
         'name': name,
         'category': lesson['category'] is String ? lesson['category'] : null,
-        'description':
-            lesson['description'] is String ? lesson['description'] : null,
+        'description': lesson['description'] is String
+            ? lesson['description']
+            : null,
         'is_archived': lesson['isArchived'] == true ? 1 : 0,
         'created_at': lesson['createdAt'] is String
             ? lesson['createdAt']
@@ -313,18 +309,12 @@ Future<BackupApplyResult> _planBackup(
         'updated_at': lesson['updatedAt'] is String
             ? lesson['updatedAt']
             : DateTime.now().toUtc().toIso8601String(),
-        'deleted_at':
-            lesson['deletedAt'] is String ? lesson['deletedAt'] : null,
+        'deleted_at': lesson['deletedAt'] is String
+            ? lesson['deletedAt']
+            : null,
       };
       lessonsAdded++;
-      await write(
-        'lessons',
-        values,
-        'sync_id = ?',
-        [syncId],
-        false,
-        false,
-      );
+      await write('lessons', values, 'sync_id = ?', [syncId], false, false);
     } else {
       final newer = _incomingIsNewer(
         lesson['updatedAt'],
@@ -337,14 +327,17 @@ Future<BackupApplyResult> _planBackup(
           {
             'sync_id': syncId,
             'name': name,
-            'category':
-                lesson['category'] is String ? lesson['category'] : null,
-            'description':
-                lesson['description'] is String ? lesson['description'] : null,
+            'category': lesson['category'] is String
+                ? lesson['category']
+                : null,
+            'description': lesson['description'] is String
+                ? lesson['description']
+                : null,
             'is_archived': lesson['isArchived'] == true ? 1 : 0,
             'updated_at': lesson['updatedAt'],
-            'deleted_at':
-                lesson['deletedAt'] is String ? lesson['deletedAt'] : null,
+            'deleted_at': lesson['deletedAt'] is String
+                ? lesson['deletedAt']
+                : null,
           },
           'sync_id = ?',
           [syncId],
@@ -357,10 +350,7 @@ Future<BackupApplyResult> _planBackup(
 
   final lessonRows = await db.query(
     'lessons',
-    columns: [
-      'lesson_id',
-      'sync_id',
-    ],
+    columns: ['lesson_id', 'sync_id'],
   );
   final lessonIdBySyncId = <String, int>{
     for (final row in lessonRows)
@@ -376,7 +366,7 @@ Future<BackupApplyResult> _planBackup(
     // is built after the lesson writes).
     final lessonId = lessonSyncId is String
         ? lessonIdBySyncId[lessonSyncId] ??
-            (pendingLessonSyncIds.contains(lessonSyncId) ? -1 : null)
+              (pendingLessonSyncIds.contains(lessonSyncId) ? -1 : null)
         : null;
     if (lessonId == null) {
       skipped++;

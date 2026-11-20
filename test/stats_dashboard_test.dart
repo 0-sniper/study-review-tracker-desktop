@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
@@ -109,13 +109,13 @@ void main() {
 
   /// Sessions placed relative to whatever "today" the widget is given.
   List<SessionDigest> digestsAt(DateTime reference) => [
-        for (var i = 0; i < 5; i++)
-          SessionDigest(
-            lessonId: i.isEven ? 1 : 2,
-            startedAt: reference.subtract(Duration(days: i, hours: 3)),
-            durationSeconds: 1800 + (i * 300),
-          ),
-      ];
+    for (var i = 0; i < 5; i++)
+      SessionDigest(
+        lessonId: i.isEven ? 1 : 2,
+        startedAt: reference.subtract(Duration(days: i, hours: 3)),
+        durationSeconds: 1800 + (i * 300),
+      ),
+  ];
 
   /// The page's fixture. Only the two fields the status fact reads are
   /// parameters - the risk count, and the assessment carrying its action - so
@@ -126,23 +126,22 @@ void main() {
     StudyArchetype? archetype,
     List<StudyAnomaly> anomalies = const [],
     List<SmartRecommendation> smart = const [],
-  }) =>
-      AnalyticsInsights(
-        learningVelocity: 0.2,
-        consistencyScore: 84,
-        peakStudyHour: 9,
-        forgettingRiskLessons: forgettingRiskLessons,
-        efficiencyTrend: EfficiencyTrend.improving,
-        averageSessionMinutes: 24,
-        studyStreakDays: 12,
-        longestStreakDays: 19,
-        weekOverWeekReviewChangePercent: 12,
-        recommendations: const [],
-        burnoutRisk: burnoutRisk,
-        smartRecommendations: smart,
-        studyArchetype: archetype,
-        studyAnomalies: anomalies,
-      );
+  }) => AnalyticsInsights(
+    learningVelocity: 0.2,
+    consistencyScore: 84,
+    peakStudyHour: 9,
+    forgettingRiskLessons: forgettingRiskLessons,
+    efficiencyTrend: EfficiencyTrend.improving,
+    averageSessionMinutes: 24,
+    studyStreakDays: 12,
+    longestStreakDays: 19,
+    weekOverWeekReviewChangePercent: 12,
+    recommendations: const [],
+    burnoutRisk: burnoutRisk,
+    smartRecommendations: smart,
+    studyArchetype: archetype,
+    studyAnomalies: anomalies,
+  );
 
   final insights = insightsWith();
 
@@ -248,9 +247,7 @@ void main() {
       expect(find.textContaining('آستانهٔ فراموشی'), findsNothing);
     });
 
-    testWidgets('an empty window still renders the whole page', (
-      tester,
-    ) async {
+    testWidgets('an empty window still renders the whole page', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -324,32 +321,32 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the lead number follows readable surface text in both themes',
-        (
-      tester,
-    ) async {
-      for (final brightness in [Brightness.light, Brightness.dark]) {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeData(brightness: brightness),
-            home: const Scaffold(
-              body: StatTile(
-                role: StatRole.total,
-                label: 'کل زمان مطالعه',
-                value: '۱۲س ۳۰د',
-                lead: true,
+    testWidgets(
+      'the lead number follows readable surface text in both themes',
+      (tester) async {
+        for (final brightness in [Brightness.light, Brightness.dark]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(brightness: brightness),
+              home: const Scaffold(
+                body: StatTile(
+                  role: StatRole.total,
+                  label: 'کل زمان مطالعه',
+                  value: '۱۲س ۳۰د',
+                  lead: true,
+                ),
               ),
             ),
-          ),
-        );
+          );
 
-        final number = tester.widget<CountUpText>(find.byType(CountUpText));
-        final colors = Theme.of(tester.element(find.byType(StatTile)));
-        expect(number.style.fontSize, StatsType.sizeHero);
-        expect(number.style.color, colors.colorScheme.onSurface);
-        expect(tester.takeException(), isNull);
-      }
-    });
+          final number = tester.widget<CountUpText>(find.byType(CountUpText));
+          final colors = Theme.of(tester.element(find.byType(StatTile)));
+          expect(number.style.fontSize, StatsType.sizeHero);
+          expect(number.style.color, colors.colorScheme.onSurface);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
 
     testWidgets('the window total is the page hero, set in surface ink', (
       tester,
@@ -367,10 +364,7 @@ void main() {
       );
       final total = tester.widget<StatTile>(tileFinder);
       final number = tester.widget<CountUpText>(
-        find.descendant(
-          of: tileFinder,
-          matching: find.byType(CountUpText),
-        ),
+        find.descendant(of: tileFinder, matching: find.byType(CountUpText)),
       );
 
       expect(total.lead, isTrue);
@@ -403,33 +397,35 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a stat tile takes an explicit role colour, not a label match',
-        (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 260,
-                child: StatTile(
-                  role: StatRole.risk,
-                  label: 'کل زمان مطالعه',
-                  value: '۱٬۲۰۰ دقیقه',
+    testWidgets(
+      'a stat tile takes an explicit role colour, not a label match',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 260,
+                  child: StatTile(
+                    role: StatRole.risk,
+                    label: 'کل زمان مطالعه',
+                    value: '۱٬۲۰۰ دقیقه',
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
+        );
+        await tester.pump();
 
-      // The label says "time" but the role says risk: the colour follows
-      // the data, which is the whole point of the enum.
-      expect(find.text('کل زمان مطالعه'), findsOneWidget);
-      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.schedule_outlined), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+        // The label says "time" but the role says risk: the colour follows
+        // the data, which is the whole point of the enum.
+        expect(find.text('کل زمان مطالعه'), findsOneWidget);
+        expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.schedule_outlined), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('range selector', () {
@@ -462,10 +458,7 @@ void main() {
       // scrollUntilVisible stops at the first visible pixel, which can leave
       // the pill straddling the viewport edge where a tap misses. One more
       // nudge centers it.
-      await tester.drag(
-        find.byType(Scrollable).first,
-        const Offset(0, -200),
-      );
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
       await tester.pump();
       // The band header states the window, so a change is observable. Count
       // the occurrences rather than matching one: the same phrase appears in
@@ -553,8 +546,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the ring hugs its sentence instead of floating at the far end',
-        (
+    testWidgets('the ring hugs its sentence instead of floating at the far end', (
       tester,
     ) async {
       // 1600 wide: the sentence fits without truncation here, so the selection
@@ -573,7 +565,8 @@ void main() {
           extentOffset: sentence.text.toPlainText().length,
         ),
       );
-      final inkLeft = tester.getRect(sentenceFinder).left +
+      final inkLeft =
+          tester.getRect(sentenceFinder).left +
           inkBoxes.map((box) => box.left).reduce((a, b) => a < b ? a : b);
 
       final ring = find.descendant(
@@ -720,30 +713,30 @@ void main() {
     // has to answer to the scaler. 200% is the top of Windows' own range.
     for (final scale in [1.5, 2.0]) {
       testWidgets(
-          'everything lays out at ${(scale * 100).round()}% text scaling', (
-        tester,
-      ) async {
-        tester.platformDispatcher.textScaleFactorTestValue = scale;
-        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        'everything lays out at ${(scale * 100).round()}% text scaling',
+        (tester) async {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-        await pumpTab(tester, size: const Size(1400, 900));
-        await tester.pump(const Duration(milliseconds: 600));
+          await pumpTab(tester, size: const Size(1400, 900));
+          await tester.pump(const Duration(milliseconds: 600));
 
-        // Same page-wide walk as the display-scaling group: an unbuilt
-        // sliver cannot overflow, so every band has to be visited.
-        for (var step = 0; step < 16; step++) {
-          await tester.drag(
-            find.byType(Scrollable).first,
-            const Offset(0, -300),
-          );
-          await tester.pump();
-          expect(
-            tester.takeException(),
-            isNull,
-            reason: 'step $step at ${(scale * 100).round()}% text scaling',
-          );
-        }
-      });
+          // Same page-wide walk as the display-scaling group: an unbuilt
+          // sliver cannot overflow, so every band has to be visited.
+          for (var step = 0; step < 16; step++) {
+            await tester.drag(
+              find.byType(Scrollable).first,
+              const Offset(0, -300),
+            );
+            await tester.pump();
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'step $step at ${(scale * 100).round()}% text scaling',
+            );
+          }
+        },
+      );
     }
 
     // The pair's height is measured, not guessed - so the measurement has to
@@ -869,10 +862,7 @@ void main() {
       // 52 was measured for 1.0 type; the fact's two lines do not fit in it
       // once the scaler doubles them.
       expect(find.byType(HudBar), findsOneWidget);
-      expect(
-        tester.getSize(find.byType(HudBar)).height,
-        greaterThan(52.0),
-      );
+      expect(tester.getSize(find.byType(HudBar)).height, greaterThan(52.0));
       expect(tester.takeException(), isNull);
     });
   });
@@ -898,11 +888,7 @@ void main() {
             const Offset(0, -400),
           );
           await tester.pump();
-          expect(
-            tester.takeException(),
-            isNull,
-            reason: 'step $step at $size',
-          );
+          expect(tester.takeException(), isNull, reason: 'step $step at $size');
         }
       });
     }
@@ -1091,13 +1077,12 @@ void main() {
       expect(numbers, greaterThan(rhythm), reason: 'اعداد sits below ریتم');
 
       // Now walk down until the radar exists and confirm it is the last band.
-      for (var step = 0;
-          step < 40 && topOf(LessonRadarChart).isInfinite;
-          step++) {
-        await tester.drag(
-          find.byType(Scrollable).first,
-          const Offset(0, -200),
-        );
+      for (
+        var step = 0;
+        step < 40 && topOf(LessonRadarChart).isInfinite;
+        step++
+      ) {
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
         await tester.pump();
       }
       expect(
@@ -1252,11 +1237,7 @@ void main() {
     testWidgets('a window with no lesson time imposes no height', (
       tester,
     ) async {
-      await pumpPage(
-        tester,
-        overallStats: emptyStats,
-        digests: const [],
-      );
+      await pumpPage(tester, overallStats: emptyStats, digests: const []);
       await scrollToPair(tester);
 
       expect(find.byKey(const Key('stats-radar-card')), findsOneWidget);
@@ -1329,9 +1310,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the total caption states the window outright', (
-      tester,
-    ) async {
+    testWidgets('the total caption states the window outright', (tester) async {
       await pumpTab(tester);
 
       await tester.scrollUntilVisible(
@@ -1366,25 +1345,27 @@ void main() {
     });
 
     testWidgets(
-        'status icons sit in a tinted dot, not as bare full-strength icons', (
-      tester,
-    ) async {
-      await pumpTab(tester);
+      'status icons sit in a tinted dot, not as bare full-strength icons',
+      (tester) async {
+        await pumpTab(tester);
 
-      // The streak fact keeps its meaning but stops competing with the teal
-      // data and the amber "now": the icon wears the colour in a soft
-      // circle while the words stay neutral. The status fact's own dot is
-      // pinned in ai_render_test, where an assessment exists to raise it.
-      final streakIcon = find.byIcon(Icons.local_fire_department_outlined);
-      expect(streakIcon, findsOneWidget);
-      final shapes = tester
-          .widgetList<Container>(
-            find.ancestor(of: streakIcon, matching: find.byType(Container)),
-          )
-          .map((container) => (container.decoration as BoxDecoration?)?.shape);
-      expect(shapes, contains(BoxShape.circle));
-      expect(tester.takeException(), isNull);
-    });
+        // The streak fact keeps its meaning but stops competing with the teal
+        // data and the amber "now": the icon wears the colour in a soft
+        // circle while the words stay neutral. The status fact's own dot is
+        // pinned in ai_render_test, where an assessment exists to raise it.
+        final streakIcon = find.byIcon(Icons.local_fire_department_outlined);
+        expect(streakIcon, findsOneWidget);
+        final shapes = tester
+            .widgetList<Container>(
+              find.ancestor(of: streakIcon, matching: find.byType(Container)),
+            )
+            .map(
+              (container) => (container.decoration as BoxDecoration?)?.shape,
+            );
+        expect(shapes, contains(BoxShape.circle));
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('window total placement', () {
@@ -1412,10 +1393,7 @@ void main() {
       // content moves with the drag. The hourly card stands in for the page
       // content here.
       final before = tester.getTopLeft(find.byType(HourlyBarsChart)).dy;
-      await tester.drag(
-        find.byType(Scrollable).first,
-        const Offset(0, -400),
-      );
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
       await tester.pump();
 
       final hudTop = tester.getTopLeft(find.byType(HudBar)).dy;
@@ -1471,10 +1449,7 @@ void main() {
       // have been built, then check their screen tops put the total between
       // the month chart and the radar.
       for (var step = 0; step < 40; step++) {
-        await tester.drag(
-          find.byType(Scrollable).first,
-          const Offset(0, -200),
-        );
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
         await tester.pump();
         if (!topOf(LessonRadarChart).isInfinite &&
             !topOf(StatTile).isInfinite &&
@@ -1717,11 +1692,11 @@ void main() {
     );
 
     StudyAnomaly anomaly(DateTime date, String message) => StudyAnomaly(
-          date: date,
-          kind: StudyAnomalyKind.unusuallyLong,
-          score: 0.75,
-          message: message,
-        );
+      date: date,
+      kind: StudyAnomalyKind.unusuallyLong,
+      score: 0.75,
+      message: message,
+    );
 
     testWidgets('shows the archetype title, share and description', (
       tester,
@@ -1761,9 +1736,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('both halves together render without overflow', (
-      tester,
-    ) async {
+    testWidgets('both halves together render without overflow', (tester) async {
       await pumpTab(
         tester,
         insightData: insightsWith(

@@ -9,7 +9,7 @@
 // `anomaly_detector.dart`), so a panel row can display `message` as-is
 // without ever reporting a day that only the forest scored.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../models/range_stats.dart';
@@ -31,8 +31,9 @@ List<StudyAnomaly> filterAnomaliesInRange({
   required DateTime now,
 }) {
   final today = localMidnight(now);
-  final start =
-      range.days == null ? null : addLocalDays(today, -(range.days! - 1));
+  final start = range.days == null
+      ? null
+      : addLocalDays(today, -(range.days! - 1));
   return [
     for (final anomaly in anomalies)
       if (!localMidnight(anomaly.date).isAfter(today) &&

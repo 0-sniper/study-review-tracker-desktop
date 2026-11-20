@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../core/formatting/jalali.dart';
@@ -102,10 +102,7 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
             // box is measured against the scaler - a fixed 132 clipped the
             // tallest column to «۱۰ ساع…»'s line box at 200%.
             SizedBox(
-              height: math.max(
-                132,
-                _valueLineHeight(theme, context) + 4 + 106,
-              ),
+              height: math.max(132, _valueLineHeight(theme, context) + 4 + 106),
               child: Center(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -140,8 +137,9 @@ class _WeeklyBarsChartState extends State<WeeklyBarsChart> {
                           Jalali.weekDayNames[i][0],
                           style: theme.textTheme.labelSmall?.copyWith(
                             fontSize: 11,
-                            fontWeight:
-                                i == values.length - 1 ? FontWeight.w800 : null,
+                            fontWeight: i == values.length - 1
+                                ? FontWeight.w800
+                                : null,
                             color: i == values.length - 1
                                 ? ChartColors.amber
                                 : colors.onSurfaceVariant,
@@ -224,10 +222,7 @@ class _WeekSlot extends StatelessWidget {
           );
 
     return Tooltip(
-      message: faDotJoin([
-        weekday,
-        faMinutes((minutes * 60).round()),
-      ]),
+      message: faDotJoin([weekday, faMinutes((minutes * 60).round())]),
       waitDuration: const Duration(milliseconds: 250),
       child: MouseRegion(
         onEnter: (_) => onEnter(),
@@ -252,8 +247,9 @@ class _WeekSlot extends StatelessWidget {
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color:
-                        isToday ? ChartColors.amber : colors.onSurfaceVariant,
+                    color: isToday
+                        ? ChartColors.amber
+                        : colors.onSurfaceVariant,
                   ),
                 ),
               ),

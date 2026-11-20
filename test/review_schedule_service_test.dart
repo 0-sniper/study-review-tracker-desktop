@@ -104,90 +104,89 @@ void main() {
     expect(plan[1].title, 'قانون کولن');
   });
 
-  test(
-    'REGRESSION: an old overdue debt survives newer reviews '
-    '(session 553 stays until it is checked off)',
-    () {
-      final now = DateTime.utc(2026, 9, 27, 12);
-      final biology = lesson(
-        id: 2,
-        name: 'زیست',
-        createdAt: now.subtract(const Duration(days: 60)),
-      );
-      final old = session(
-        id: 553,
-        lessonId: 2,
-        completedAt: now.subtract(const Duration(days: 16)),
-        title: 'اول-رنا نوکلوتید',
-        reviewRound: 1,
-      );
-      final recent = session(
-        id: 592,
-        lessonId: 2,
-        completedAt: now.subtract(const Duration(days: 1)),
-        title: 'مرور تازه',
-        reviewRound: 2,
-      );
-
-      final plan = service.buildSchedule(
-        lessons: [biology],
-        sessions: [old, recent],
-        intervalsDays: [7, 14, 45],
-      );
-
-      expect(plan, hasLength(2));
-      final stale = plan.firstWhere((item) => item.sessionId == 553);
-      expect(stale.dueAt.isBefore(now), isTrue, reason: 'still overdue');
-      expect(
-        plan.any((item) => item.sessionId == 592),
-        isTrue,
-        reason: 'the new item coexists, it does not replace',
-      );
-    },
-  );
-
-  test('round-less synced rows continue the chain instead of queuing at null',
-      () {
-    final now = DateTime.utc(2026, 8, 28, 12);
-    final topic = lesson(
-      id: 1,
-      name: 'شیمی',
+  test('REGRESSION: an old overdue debt survives newer reviews '
+      '(session 553 stays until it is checked off)', () {
+    final now = DateTime.utc(2026, 9, 27, 12);
+    final biology = lesson(
+      id: 2,
+      name: 'زیست',
       createdAt: now.subtract(const Duration(days: 60)),
     );
-    final sessions = [
-      session(
-        id: 1,
-        lessonId: 1,
-        completedAt: now.subtract(const Duration(days: 30)),
-        reviewRound: 1,
-      ),
-      session(
-        id: 2,
-        lessonId: 1,
-        completedAt: now.subtract(const Duration(days: 20)),
-        reviewRound: 2,
-      ),
-      // Synced from an older client: no round of its own.
-      session(
-        id: 3,
-        lessonId: 1,
-        completedAt: now.subtract(const Duration(days: 2)),
-      ),
-    ];
+    final old = session(
+      id: 553,
+      lessonId: 2,
+      completedAt: now.subtract(const Duration(days: 16)),
+      title: 'اول-رنا نوکلوتید',
+      reviewRound: 1,
+    );
+    final recent = session(
+      id: 592,
+      lessonId: 2,
+      completedAt: now.subtract(const Duration(days: 1)),
+      title: 'مرور تازه',
+      reviewRound: 2,
+    );
 
     final plan = service.buildSchedule(
-      lessons: [topic],
-      sessions: sessions,
+      lessons: [biology],
+      sessions: [old, recent],
       intervalsDays: [7, 14, 45],
     );
 
-    expect(plan, hasLength(3));
-    expect(plan.last.sessionId, 3);
-    expect(plan.last.reviewCount, 3);
-    // Round 3 -> seed 45, shifted by the implied ease of the real gaps.
-    expect(plan.last.intervalSource, AdaptiveIntervalSource.implied);
-    expect(plan.last.intervalDays, greaterThan(40));
+    expect(plan, hasLength(2));
+    final stale = plan.firstWhere((item) => item.sessionId == 553);
+    expect(stale.dueAt.isBefore(now), isTrue, reason: 'still overdue');
+    expect(
+      plan.any((item) => item.sessionId == 592),
+      isTrue,
+      reason: 'the new item coexists, it does not replace',
+    );
   });
+
+  test(
+    'round-less synced rows continue the chain instead of queuing at null',
+    () {
+      final now = DateTime.utc(2026, 8, 28, 12);
+      final topic = lesson(
+        id: 1,
+        name: 'شیمی',
+        createdAt: now.subtract(const Duration(days: 60)),
+      );
+      final sessions = [
+        session(
+          id: 1,
+          lessonId: 1,
+          completedAt: now.subtract(const Duration(days: 30)),
+          reviewRound: 1,
+        ),
+        session(
+          id: 2,
+          lessonId: 1,
+          completedAt: now.subtract(const Duration(days: 20)),
+          reviewRound: 2,
+        ),
+        // Synced from an older client: no round of its own.
+        session(
+          id: 3,
+          lessonId: 1,
+          completedAt: now.subtract(const Duration(days: 2)),
+        ),
+      ];
+
+      final plan = service.buildSchedule(
+        lessons: [topic],
+        sessions: sessions,
+        intervalsDays: [7, 14, 45],
+      );
+
+      expect(plan, hasLength(3));
+      expect(plan.last.sessionId, 3);
+      expect(plan.last.reviewCount, 3);
+      // Round 3 -> seed 45, shifted by the implied ease of the real gaps.
+      expect(plan.last.intervalSource, AdaptiveIntervalSource.implied);
+      expect(plan.last.intervalDays, greaterThan(40));
+    },
+  );
 
   test('keeps future next-review items in the plan and skips unchecked', () {
     final now = DateTime.utc(2026, 8, 28, 12);

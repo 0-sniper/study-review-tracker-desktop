@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/formatting/fa_format.dart';
 import '../theme/app_theme.dart';
@@ -75,8 +75,8 @@ class _DesktopNavTabState extends State<_DesktopNavTab> {
     final foreground = widget.selected
         ? colors.onPrimary
         : _hovered
-            ? colors.onSurface
-            : colors.onSurfaceVariant;
+        ? colors.onSurface
+        : colors.onSurfaceVariant;
     final indexLabel = toPersianDigits('${widget.index + 1}'.padLeft(2, '0'));
 
     return MouseRegion(
@@ -106,8 +106,8 @@ class _DesktopNavTabState extends State<_DesktopNavTab> {
                   color: widget.selected
                       ? colors.primary
                       : _hovered
-                          ? colors.primary.withValues(alpha: 0.06)
-                          : Colors.transparent,
+                      ? colors.primary.withValues(alpha: 0.06)
+                      : Colors.transparent,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,

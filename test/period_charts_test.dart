@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/range_stats.dart';
@@ -10,9 +10,7 @@ Widget _card(Widget child, {Brightness brightness = Brightness.light}) =>
     MaterialApp(
       theme: ThemeData(brightness: brightness),
       home: Scaffold(
-        body: Center(
-          child: SizedBox(width: 400, child: child),
-        ),
+        body: Center(child: SizedBox(width: 400, child: child)),
       ),
     );
 
@@ -82,10 +80,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       _card(
-        const WeeklyBarsChart(
-          dailyMinutes: [30, 30],
-          comparison: comparison,
-        ),
+        const WeeklyBarsChart(dailyMinutes: [30, 30], comparison: comparison),
       ),
     );
     await tester.pumpAndSettle();
@@ -124,12 +119,7 @@ void main() {
       dailyMinutes: [15],
     );
     await tester.pumpWidget(
-      _card(
-        const MonthlyBarsChart(
-          dailyMinutes: [15],
-          comparison: comparison,
-        ),
-      ),
+      _card(const MonthlyBarsChart(dailyMinutes: [15], comparison: comparison)),
     );
     await tester.pumpAndSettle();
 

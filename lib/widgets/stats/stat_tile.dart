@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../theme/app_theme.dart';
@@ -24,26 +24,26 @@ extension StatRoleStyle on StatRole {
   /// unrelated hues and none of them meant anything; roles that only differ
   /// in *kind* share the neutral so the eye reads them as a group.
   Color get accent => switch (this) {
-        StatRole.total => ChartColors.teal,
-        StatRole.time => ChartColors.teal,
-        StatRole.reviews => ChartColors.teal,
-        StatRole.lesson => ChartColors.teal,
-        StatRole.rhythm => ChartColors.interactive,
-        StatRole.goal => ChartColors.interactive,
-        StatRole.risk => ChartColors.negative,
-        StatRole.neutral => AppText.mutedLight,
-      };
+    StatRole.total => ChartColors.teal,
+    StatRole.time => ChartColors.teal,
+    StatRole.reviews => ChartColors.teal,
+    StatRole.lesson => ChartColors.teal,
+    StatRole.rhythm => ChartColors.interactive,
+    StatRole.goal => ChartColors.interactive,
+    StatRole.risk => ChartColors.negative,
+    StatRole.neutral => AppText.mutedLight,
+  };
 
   IconData get icon => switch (this) {
-        StatRole.total => Icons.insights_outlined,
-        StatRole.time => Icons.schedule_outlined,
-        StatRole.reviews => Icons.fact_check_outlined,
-        StatRole.lesson => Icons.auto_stories_outlined,
-        StatRole.rhythm => Icons.local_fire_department_outlined,
-        StatRole.goal => Icons.emoji_events_outlined,
-        StatRole.risk => Icons.warning_amber_rounded,
-        StatRole.neutral => Icons.equalizer_outlined,
-      };
+    StatRole.total => Icons.insights_outlined,
+    StatRole.time => Icons.schedule_outlined,
+    StatRole.reviews => Icons.fact_check_outlined,
+    StatRole.lesson => Icons.auto_stories_outlined,
+    StatRole.rhythm => Icons.local_fire_department_outlined,
+    StatRole.goal => Icons.emoji_events_outlined,
+    StatRole.risk => Icons.warning_amber_rounded,
+    StatRole.neutral => Icons.equalizer_outlined,
+  };
 }
 
 /// A compact statistics tile: role-tinted icon, big number, a label, and an
@@ -144,10 +144,11 @@ class StatTile extends StatelessWidget {
             // because counting up to "۱س ۲۳د" would only show nonsense on
             // the way there.
             format: (shown) => numericValue == null ? value : faNum(shown),
-            style: (lead
-                    ? StatsType.heroNumber(context, colors.onSurface)
-                    : StatsType.tileNumber(context, colors.onSurface))
-                .copyWith(letterSpacing: -0.4),
+            style:
+                (lead
+                        ? StatsType.heroNumber(context, colors.onSurface)
+                        : StatsType.tileNumber(context, colors.onSurface))
+                    .copyWith(letterSpacing: -0.4),
           ),
           if (caption != null && caption!.isNotEmpty) ...[
             const SizedBox(height: 3),
@@ -185,9 +186,7 @@ class StatTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.6),
-        ),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(

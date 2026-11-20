@@ -365,9 +365,7 @@ class _Standardizer {
     ];
     zRows = [
       for (final vector in raw)
-        [
-          for (var d = 0; d < dimensions; d++) (vector[d] - mean[d]) / std[d],
-        ],
+        [for (var d = 0; d < dimensions; d++) (vector[d] - mean[d]) / std[d]],
     ];
   }
 

@@ -9,10 +9,7 @@ import 'package:study_review_tracker/services/review_schedule_service.dart';
 void main() {
   const service = AdaptiveMemoryService();
 
-  ReviewSession rated({
-    required String endTime,
-    int? quality,
-  }) {
+  ReviewSession rated({required String endTime, int? quality}) {
     final end = DateTime.parse(endTime);
     final start = end.subtract(const Duration(minutes: 30));
     return ReviewSession(
@@ -113,22 +110,24 @@ void main() {
       expect(result.easeFactor, closeTo(0.7, 0.001));
     });
 
-    test('a single rating is too noisy and leaves the interval at the seed',
-        () {
-      final sessions = [
-        rated(endTime: '2026-08-01T12:00:00', quality: 2),
-        rated(endTime: '2026-08-08T12:00:00', quality: null),
-      ];
+    test(
+      'a single rating is too noisy and leaves the interval at the seed',
+      () {
+        final sessions = [
+          rated(endTime: '2026-08-01T12:00:00', quality: 2),
+          rated(endTime: '2026-08-08T12:00:00', quality: null),
+        ];
 
-      final result = service.nextInterval(
-        flaggedSessions: sessions,
-        baseIntervalsDays: [7, 14, 45],
-        nextIndex: 2,
-      );
+        final result = service.nextInterval(
+          flaggedSessions: sessions,
+          baseIntervalsDays: [7, 14, 45],
+          nextIndex: 2,
+        );
 
-      // Falls back to the implied signal instead.
-      expect(result.source, AdaptiveIntervalSource.implied);
-    });
+        // Falls back to the implied signal instead.
+        expect(result.source, AdaptiveIntervalSource.implied);
+      },
+    );
 
     test('recent ratings dominate older ones via the window', () {
       final oldEasy = [
@@ -279,20 +278,22 @@ void main() {
     // comfortably large interval that is not pinned to the base scaling's
     // floor, which is what makes the owned curve's difference visible.
     List<ReviewSession> easyHistory(int lessonId) => [
-          for (var r = 0; r < 2; r++)
-            ReviewSession(
-              sessionId: r + 1,
-              lessonId: lessonId,
-              startTime: DateTime(2026, 10, 1 + r * 12).toIso8601String(),
-              endTime: DateTime(2026, 10, 1 + r * 12)
-                  .add(const Duration(hours: 1))
-                  .toIso8601String(),
-              durationSeconds: 3600,
-              countsAsReview: true,
-              quality: 2,
-              createdAt: DateTime(2026, 10, 1 + r * 12).toIso8601String(),
-            ),
-        ];
+      for (var r = 0; r < 2; r++)
+        ReviewSession(
+          sessionId: r + 1,
+          lessonId: lessonId,
+          startTime: DateTime(2026, 10, 1 + r * 12).toIso8601String(),
+          endTime: DateTime(
+            2026,
+            10,
+            1 + r * 12,
+          ).add(const Duration(hours: 1)).toIso8601String(),
+          durationSeconds: 3600,
+          countsAsReview: true,
+          quality: 2,
+          createdAt: DateTime(2026, 10, 1 + r * 12).toIso8601String(),
+        ),
+    ];
 
     /// Lesson 7 owns a curve whose easy-stability is a tenth of the
     /// published one, so its next interval must sit below the default
@@ -358,24 +359,17 @@ void main() {
         fsrs: const FSRS(),
         fsrsByLesson: {7: FSRS(FSRSParameters(w: slowEasy))},
       );
-      Lesson lesson(int id, String base) => Lesson(
-            lessonId: id,
-            name: base,
-            createdAt: '2026-10-01T00:00:00',
-          );
+      Lesson lesson(int id, String base) =>
+          Lesson(lessonId: id, name: base, createdAt: '2026-10-01T00:00:00');
       final lessons = [lesson(7, 'درس هفت'), lesson(8, 'درس هشت')];
-      final sessions = [
-        ...easyHistory(7),
-        ...easyHistory(8),
-      ];
+      final sessions = [...easyHistory(7), ...easyHistory(8)];
 
-      final plan = ReviewScheduleService(
-        adaptiveMemoryService: service,
-      ).buildSchedule(
-        lessons: lessons,
-        sessions: sessions,
-        intervalsDays: const [30],
-      );
+      final plan = ReviewScheduleService(adaptiveMemoryService: service)
+          .buildSchedule(
+            lessons: lessons,
+            sessions: sessions,
+            intervalsDays: const [30],
+          );
 
       final byLesson = {
         for (final item in plan) item.lesson.lessonId: item.intervalDays,
@@ -393,20 +387,22 @@ void main() {
     /// with gaps short enough that the interval sits far from the base
     /// scaling's bounds, so a projection error cannot hide inside a clamp.
     List<ReviewSession> goodHistoryOneDayApart() => [
-          for (var r = 0; r < 2; r++)
-            ReviewSession(
-              sessionId: r + 1,
-              lessonId: 1,
-              startTime: DateTime(2026, 10, 1 + r).toIso8601String(),
-              endTime: DateTime(2026, 10, 1 + r)
-                  .add(const Duration(hours: 1))
-                  .toIso8601String(),
-              durationSeconds: 3600,
-              countsAsReview: true,
-              quality: 1,
-              createdAt: DateTime(2026, 10, 1 + r).toIso8601String(),
-            ),
-        ];
+      for (var r = 0; r < 2; r++)
+        ReviewSession(
+          sessionId: r + 1,
+          lessonId: 1,
+          startTime: DateTime(2026, 10, 1 + r).toIso8601String(),
+          endTime: DateTime(
+            2026,
+            10,
+            1 + r,
+          ).add(const Duration(hours: 1)).toIso8601String(),
+          durationSeconds: 3600,
+          countsAsReview: true,
+          quality: 1,
+          createdAt: DateTime(2026, 10, 1 + r).toIso8601String(),
+        ),
+    ];
 
     /// The replay the service runs, read directly: the state the graded
     /// history leaves behind, on the one elapsed-time contract.
@@ -421,8 +417,9 @@ void main() {
             elapsedDays: fsrsGapDays(previousEnd: last, nextEnd: end),
           );
         }
-        state =
-            fsrs.repeat(state, FSRSGrade.fromQuality(session.quality)!).state;
+        state = fsrs
+            .repeat(state, FSRSGrade.fromQuality(session.quality)!)
+            .state;
         prevEnd = end;
       }
       return state;

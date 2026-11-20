@@ -10,21 +10,15 @@ import 'package:study_review_tracker/services/queue_risk_order.dart';
 void main() {
   final now = DateTime(2026, 10, 23, 12);
 
-  Lesson lesson(int id) => Lesson(
-        lessonId: id,
-        name: 'درس $id',
-        createdAt: '2026-01-01T00:00:00Z',
-      );
+  Lesson lesson(int id) =>
+      Lesson(lessonId: id, name: 'درس $id', createdAt: '2026-01-01T00:00:00Z');
 
-  DueReview item(int lessonId, DateTime dueAt, {int round = 1}) => DueReview(
-        lesson: lesson(lessonId),
-        dueAt: dueAt,
-        reviewCount: round,
-      );
+  DueReview item(int lessonId, DateTime dueAt, {int round = 1}) =>
+      DueReview(lesson: lesson(lessonId), dueAt: dueAt, reviewCount: round);
 
   List<int> lessonIdsOf(List<DueReview> reviews) => [
-        for (final review in reviews) review.lesson.lessonId!,
-      ];
+    for (final review in reviews) review.lesson.lessonId!,
+  ];
 
   group('riskOrderSchedule', () {
     test('orders by forgetting risk inside each due class', () {
@@ -51,27 +45,29 @@ void main() {
       expect(lessonIdsOf(ordered!), [2, 5, 3, 4, 1, 6, 7]);
     });
 
-    test('a low-risk overdue item still outranks anything merely due today',
-        () {
-      final schedule = [
-        item(1, DateTime(2026, 10, 20)), // overdue, nearly secure
-        item(2, DateTime(2026, 10, 23, 9)), // due today, about to fade
-        item(3, DateTime(2026, 10, 21)), // overdue
-        item(4, DateTime(2026, 10, 23, 10)), // due today
-        item(5, DateTime(2026, 10, 22)), // overdue
-      ];
+    test(
+      'a low-risk overdue item still outranks anything merely due today',
+      () {
+        final schedule = [
+          item(1, DateTime(2026, 10, 20)), // overdue, nearly secure
+          item(2, DateTime(2026, 10, 23, 9)), // due today, about to fade
+          item(3, DateTime(2026, 10, 21)), // overdue
+          item(4, DateTime(2026, 10, 23, 10)), // due today
+          item(5, DateTime(2026, 10, 22)), // overdue
+        ];
 
-      final ordered = riskOrderSchedule(
-        schedule: schedule,
-        forgettingRiskByLesson: {1: 0.02, 2: 0.98, 3: 0.4, 4: 0.5, 5: 0.6},
-        calibrated: true,
-        now: now,
-      );
+        final ordered = riskOrderSchedule(
+          schedule: schedule,
+          forgettingRiskByLesson: {1: 0.02, 2: 0.98, 3: 0.4, 4: 0.5, 5: 0.6},
+          calibrated: true,
+          now: now,
+        );
 
-      // The overdue class owns the front, risk only ordering within it; the
-      // today class follows, however urgent its first item is.
-      expect(lessonIdsOf(ordered!), [5, 3, 1, 2, 4]);
-    });
+        // The overdue class owns the front, risk only ordering within it; the
+        // today class follows, however urgent its first item is.
+        expect(lessonIdsOf(ordered!), [5, 3, 1, 2, 4]);
+      },
+    );
 
     test('within one lesson the older debt comes first', () {
       // Same lesson id means the same score; dueAt breaks the tie, so the
@@ -191,9 +187,7 @@ void main() {
 
     test('equal scores and equal due dates keep the input order', () {
       final sameMoment = DateTime(2026, 10, 23, 9);
-      final schedule = [
-        for (var i = 1; i <= 5; i++) item(i, sameMoment),
-      ];
+      final schedule = [for (var i = 1; i <= 5; i++) item(i, sameMoment)];
 
       final ordered = riskOrderSchedule(
         schedule: schedule,

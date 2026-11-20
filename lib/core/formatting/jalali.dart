@@ -69,7 +69,8 @@ _JalaliCalendar _calendar(int jy) {
 
 /// Julian Day Number for a Gregorian date.
 int _gregorianToJdn(int gy, int gm, int gd) {
-  var d = _div((gy + _div(gm - 8, 6) + 100100) * 1461, 4) +
+  var d =
+      _div((gy + _div(gm - 8, 6) + 100100) * 1461, 4) +
       _div(153 * _mod(gm + 9, 12) + 2, 5) +
       gd -
       34840408;

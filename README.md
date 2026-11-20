@@ -18,11 +18,16 @@ should surface quickly either way.
 
 ## Prerequisites
 
-1. **Flutter SDK** (3.44 or later) - https://docs.flutter.dev/get-started/install
+1. **Flutter SDK** (3.50 or later; window_manager 0.7 and its nativeapi build
+   hook need Dart 3.14) - https://docs.flutter.dev/get-started/install
 2. **Visual Studio 2022** with the "Desktop development with C++" workload
    (required to build the Windows desktop target, separate from the Flutter
    SDK itself)
 3. Run `flutter doctor` and confirm the Windows toolchain shows a checkmark
+4. **Linux only** (for `flutter test`, which builds window_manager's native
+   core through its build hook): the GTK 3, X11 and Xi development headers -
+   `sudo apt-get install libgtk-3-dev libx11-dev libxi-dev`. CI installs them
+   in `.github/workflows/ci.yml`; a Windows build needs nothing extra.
 
 ## Setup
 
@@ -31,6 +36,24 @@ flutter pub get
 flutter config --enable-windows-desktop   # one-time, if not already enabled
 flutter run -d windows
 ```
+
+### Web visual preview (not a shipping target)
+
+The shipping application remains the desktop app. A separate entry point exists
+only so the real review page can be rendered in a browser for visual review:
+it uses the same `ReviewTab`, `ActiveReviewViewModel`, theme, Persian locale and
+font, but replaces the SQLite repository with an in-memory stub. It does not
+open or write the desktop database and `lib/main.dart` is untouched.
+
+```bash
+flutter build web --release -t lib/main_web.dart
+python3 -m http.server 8080 --directory build/web
+# open http://localhost:8080
+```
+
+For a running timer without waiting, the harness starts a representative
+six-minute session when you press «شروع مرور»; the data is disposable. Do not
+rely on this target for persistence, sync, files or desktop window behaviour.
 
 ## Building a release .exe
 
@@ -122,30 +145,30 @@ android/app/google-services.json`, and if it shows up, rotate the key's
 restrictions in the Google Cloud Console and confirm `firestore.rules` above
 is actually deployed - the rules, not the key, are what protects the data.
 
-## Known limitation: window-close warning
+## Window-close protection
 
-The original spec's "warn before closing during an active review" was
-implemented in the Python/WPF-style version via a window close-event
-handler. Flutter's `PopScope` widget, which is the obvious-looking tool for
-this, only intercepts *navigation* pops (the Android back button, in-app
-back gestures) - it does **not** intercept the OS window's X button on
-desktop. Doing this properly needs the `window_manager` package to
-intercept the native close event.
+Flutter's `PopScope` only intercepts *navigation* pops (the Android back
+button, in-app back gestures); it does **not** intercept the OS window's X
+button on desktop. `WindowService` therefore calls
+`windowManager.setPreventClose(true)` and owns an `onWindowClose` listener.
+When a review is running or paused, the close becomes a Persian confirmation:
+«بازگشت به مرور» leaves the timer exactly where it was, while «بستن بدون
+ثبت» discards the session and closes the app. Closing with no session keeps
+the old immediate behaviour, and window geometry is still persisted on the
+confirmed close.
 
-`window_manager` is now a dependency in active use -
-`lib/core/platform/window_service.dart` uses it for the main window's
-minimum size and remembered geometry, not just the review overlay - so the
-remaining work is wiring `setPreventClose(true)` plus an `onWindowClose`
-listener that checks `ActiveReviewViewModel.isRunning` before allowing the
-close to proceed. Not implemented in this pass; still listed below.
+`lib/core/platform/window_close_guard.dart` holds the policy as pure Dart
+(immediate close, ask, decline, confirm, re-entrant requests) so it is tested
+without a window plugin; the dialog is tested separately. A confirmed
+«بستن بدون ثبت» stops the autosave, waits for the recovery draft to be
+removed, and only then destroys the window - so the next launch cannot offer
+to recover the session the user just discarded. A minimized window is
+restored before the question is shown.
 
 ## Future enhancements
 
 - **Reminders** - local notifications via `flutter_local_notifications` for
   daily review reminders.
-- **Window-close confirmation** - now that `window_manager` drives the main
-  window (see above), add `setPreventClose(true)` and an `onWindowClose`
-  handler that warns when a review is in progress.
 - **System tray and menu bar** - no tray icon or native menu bar exists yet;
   `window_manager`'s tray APIs would cover the former, `PlatformMenuBar`
   the latter.

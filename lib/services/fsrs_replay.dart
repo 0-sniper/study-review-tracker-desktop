@@ -40,19 +40,13 @@ const int fsrsMaxElapsedDays = 36500;
 
 /// Whole days between the completion of one review and the completion of the
 /// next - the wait the schedule's own chain advances by.
-int fsrsGapDays({
-  required DateTime previousEnd,
-  required DateTime nextEnd,
-}) =>
+int fsrsGapDays({required DateTime previousEnd, required DateTime nextEnd}) =>
     _wholeDays(nextEnd.difference(previousEnd));
 
 /// Whole days from the completion of the last review to [now], on the same
 /// completion axis as [fsrsGapDays] - so "how long ago was the last review"
 /// cannot disagree with "how long passed between reviews".
-int fsrsDaysSinceReview({
-  required DateTime endedAt,
-  required DateTime now,
-}) =>
+int fsrsDaysSinceReview({required DateTime endedAt, required DateTime now}) =>
     _wholeDays(now.difference(endedAt));
 
 /// Clamped to FSRS's own range: a negative gap means clock skew, not the past.

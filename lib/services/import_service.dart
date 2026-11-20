@@ -175,7 +175,9 @@ class ImportService {
         continue;
       }
 
-      sessionsByLessonId.putIfAbsent(lessonId, () => []).add(
+      sessionsByLessonId
+          .putIfAbsent(lessonId, () => [])
+          .add(
             RemoteSession(
               startTime: startTime,
               durationMinutes: durationMinutes,

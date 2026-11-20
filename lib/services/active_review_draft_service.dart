@@ -39,16 +39,16 @@ class ActiveReviewDraft {
   }
 
   Map<String, dynamic> toMap() => {
-        'lessonId': lessonId,
-        'title': title,
-        'countsAsReview': countsAsReview,
-        'sourceSessionId': sourceSessionId,
-        'sessionStartedAt': sessionStartedAt.toIso8601String(),
-        'accumulatedSeconds': accumulatedSeconds,
-        'isPaused': isPaused,
-        'activeSegmentStartedAt': activeSegmentStartedAt?.toIso8601String(),
-        'draftSavedAt': draftSavedAt.toIso8601String(),
-      };
+    'lessonId': lessonId,
+    'title': title,
+    'countsAsReview': countsAsReview,
+    'sourceSessionId': sourceSessionId,
+    'sessionStartedAt': sessionStartedAt.toIso8601String(),
+    'accumulatedSeconds': accumulatedSeconds,
+    'isPaused': isPaused,
+    'activeSegmentStartedAt': activeSegmentStartedAt?.toIso8601String(),
+    'draftSavedAt': draftSavedAt.toIso8601String(),
+  };
 
   static ActiveReviewDraft? fromMap(Map<String, dynamic> map) {
     try {

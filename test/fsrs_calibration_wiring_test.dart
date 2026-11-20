@@ -72,8 +72,7 @@ void main() {
         'درس $lesson',
         null,
         null,
-      ))
-          .lessonId!;
+      )).lessonId!;
       var memory = fsrs.initState();
       var moment = DateTime(2026, 1, 1).add(Duration(days: lesson * 2));
       for (var r = 0; r < 18; r++) {
@@ -114,7 +113,8 @@ void main() {
     expect(
       calibration!.personalized,
       isTrue,
-      reason: 'a lapse-rich history from a curve unlike the published one '
+      reason:
+          'a lapse-rich history from a curve unlike the published one '
           'must personalize',
     );
     expect(
@@ -131,19 +131,20 @@ void main() {
     final lessonModels = await fitMemoryModelOffThread(
       await viewModel.reviewRepository.getFlaggedSessions(),
     );
-    final withFitted = ReviewScheduleService(
-      adaptiveMemoryService: AdaptiveMemoryService(
-        fsrs: FSRS(lessonModels.global.parameters),
-        fsrsByLesson: {
-          for (final entry in lessonModels.ownedByLesson.entries)
-            entry.key: FSRS(entry.value),
-        },
-      ),
-    ).buildSchedule(
-      lessons: viewModel.lessons,
-      sessions: await viewModel.reviewRepository.getFlaggedSessions(),
-      intervalsDays: viewModel.reviewIntervalsDays,
-    );
+    final withFitted =
+        ReviewScheduleService(
+          adaptiveMemoryService: AdaptiveMemoryService(
+            fsrs: FSRS(lessonModels.global.parameters),
+            fsrsByLesson: {
+              for (final entry in lessonModels.ownedByLesson.entries)
+                entry.key: FSRS(entry.value),
+            },
+          ),
+        ).buildSchedule(
+          lessons: viewModel.lessons,
+          sessions: await viewModel.reviewRepository.getFlaggedSessions(),
+          intervalsDays: viewModel.reviewIntervalsDays,
+        );
     expect(viewModel.scheduledReviews, hasLength(withFitted.length));
     // Compared per session, not per position: the personalized model turns
     // the queue's in-class risk order on, so the view model's list is no
@@ -157,13 +158,14 @@ void main() {
     }
 
     final withPublished = {
-      for (final item in const ReviewScheduleService(
-        adaptiveMemoryService: AdaptiveMemoryService(fsrs: FSRS()),
-      ).buildSchedule(
-        lessons: viewModel.lessons,
-        sessions: await viewModel.reviewRepository.getFlaggedSessions(),
-        intervalsDays: viewModel.reviewIntervalsDays,
-      ))
+      for (final item
+          in const ReviewScheduleService(
+            adaptiveMemoryService: AdaptiveMemoryService(fsrs: FSRS()),
+          ).buildSchedule(
+            lessons: viewModel.lessons,
+            sessions: await viewModel.reviewRepository.getFlaggedSessions(),
+            intervalsDays: viewModel.reviewIntervalsDays,
+          ))
         item.sessionId!: item.intervalDays!,
     };
     // The fit has to actually move the queue. Direction is not guaranteed
@@ -182,7 +184,8 @@ void main() {
     expect(
       changed,
       greaterThan(0),
-      reason: 'the personalized fit must schedule at least one review '
+      reason:
+          'the personalized fit must schedule at least one review '
           'differently from the published curve',
     );
     expect(
@@ -206,7 +209,8 @@ void main() {
     expect(
       identical(viewModel.memoryCalibration, first),
       isTrue,
-      reason: 'the fit depends only on the graded history, so an unchanged '
+      reason:
+          'the fit depends only on the graded history, so an unchanged '
           'history must not pay for another search',
     );
 
@@ -260,8 +264,7 @@ void main() {
       'ریاضی',
       null,
       null,
-    ))
-        .lessonId!;
+    )).lessonId!;
     for (var i = 0; i < 40; i++) {
       final start = DateTime(2026, 1, 1).add(Duration(days: i * 4));
       await viewModel.reviewRepository.create(

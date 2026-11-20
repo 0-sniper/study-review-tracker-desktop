@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../models/range_stats.dart';
@@ -45,8 +45,10 @@ class _CountUpTextState extends State<CountUpText>
   void initState() {
     super.initState();
     _controller = AnimationController(vsync: this, duration: widget.duration);
-    _progress =
-        CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
+    _progress = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    );
   }
 
   @override
@@ -233,10 +235,7 @@ class LessonDetailSheet extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          Text(
-                            'در این بازه',
-                            style: StatsType.micro(context),
-                          ),
+                          Text('در این بازه', style: StatsType.micro(context)),
                         ],
                       ),
                     ),
@@ -273,18 +272,14 @@ class LessonDetailSheet extends StatelessWidget {
                   style: StatsType.micro(context),
                 ),
                 const SizedBox(height: 10),
-                StatSparkline(
-                  values: dailyMinutes,
-                  color: accent,
-                  height: 72,
-                ),
+                StatSparkline(values: dailyMinutes, color: accent, height: 72),
                 const SizedBox(height: 22),
                 _Fact(
                   icon: Icons.schedule_outlined,
                   text: peakHour == null
                       ? 'ساعت اوج مشخص نیست'
                       : 'بیشترین مطالعه ساعت '
-                          '${toPersianDigits(peakHour.toString().padLeft(2, '0'))}:۰۰',
+                            '${toPersianDigits(peakHour.toString().padLeft(2, '0'))}:۰۰',
                 ),
                 _Fact(
                   icon: Icons.event_outlined,
@@ -294,7 +289,8 @@ class LessonDetailSheet extends StatelessWidget {
                 ),
                 _Fact(
                   icon: Icons.timelapse_outlined,
-                  text: 'مجموع ${faNum(totalMinutes.round())} دقیقه در '
+                  text:
+                      'مجموع ${faNum(totalMinutes.round())} دقیقه در '
                       '${faNum(dailyMinutes.length)} روز',
                 ),
                 if (currentRound != null) ...[

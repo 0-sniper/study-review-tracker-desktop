@@ -16,19 +16,18 @@ void main() {
     bool countsAsReview = false,
     int? quality,
     int? reviewRound,
-  }) =>
-      ReviewSession(
-        lessonId: 1,
-        startTime: '2026-08-20T09:00:00.000Z',
-        endTime: '2026-08-20T09:30:00.000Z',
-        durationSeconds: durationSeconds,
-        countsAsReview: countsAsReview,
-        quality: quality,
-        reviewRound: reviewRound,
-        notes: notes,
-        createdAt: '2026-08-20T09:30:00.000Z',
-        lessonName: lessonName,
-      );
+  }) => ReviewSession(
+    lessonId: 1,
+    startTime: '2026-08-20T09:00:00.000Z',
+    endTime: '2026-08-20T09:30:00.000Z',
+    durationSeconds: durationSeconds,
+    countsAsReview: countsAsReview,
+    quality: quality,
+    reviewRound: reviewRound,
+    notes: notes,
+    createdAt: '2026-08-20T09:30:00.000Z',
+    lessonName: lessonName,
+  );
 
   test('CSV output starts with a BOM and one row per session', () async {
     final bytes = await service.buildCsvBytesForTest([
@@ -40,8 +39,10 @@ void main() {
     expect(bytes.take(3), [0xEF, 0xBB, 0xBF]);
 
     final text = utf8.decode(bytes.skip(3).toList());
-    final lines =
-        text.split(RegExp(r'\r?\n')).where((l) => l.isNotEmpty).toList();
+    final lines = text
+        .split(RegExp(r'\r?\n'))
+        .where((l) => l.isNotEmpty)
+        .toList();
     expect(lines, hasLength(3)); // header + 2 rows
     expect(lines.first, contains('درس'));
     expect(lines[1], contains('زیست‌شناسی'));
@@ -75,29 +76,35 @@ void main() {
         ),
       ]);
       final text = utf8.decode(bytes.skip(3).toList());
-      final lines =
-          text.split(RegExp(r'\r?\n')).where((l) => l.isNotEmpty).toList();
+      final lines = text
+          .split(RegExp(r'\r?\n'))
+          .where((l) => l.isNotEmpty)
+          .toList();
 
       expect(lines, hasLength(2)); // header + the one valid row
       expect(text, isNot(contains('خراب')));
     },
   );
 
-  test('CSV carries queue state, rating, and round in trailing columns',
-      () async {
-    final bytes = await service.buildCsvBytesForTest([
-      session(countsAsReview: true, quality: 2, reviewRound: 3),
-      session(),
-    ]);
-    final text = utf8.decode(bytes.skip(3).toList());
-    final lines =
-        text.split(RegExp(r'\r?\n')).where((l) => l.isNotEmpty).toList();
+  test(
+    'CSV carries queue state, rating, and round in trailing columns',
+    () async {
+      final bytes = await service.buildCsvBytesForTest([
+        session(countsAsReview: true, quality: 2, reviewRound: 3),
+        session(),
+      ]);
+      final text = utf8.decode(bytes.skip(3).toList());
+      final lines = text
+          .split(RegExp(r'\r?\n'))
+          .where((l) => l.isNotEmpty)
+          .toList();
 
-    expect(lines.first, contains('در صف مرور'));
-    expect(lines[1], contains('بله'));
-    expect(lines[1], contains('آسان'));
-    expect(lines[2], contains('خیر'));
-  });
+      expect(lines.first, contains('در صف مرور'));
+      expect(lines[1], contains('بله'));
+      expect(lines[1], contains('آسان'));
+      expect(lines[2], contains('خیر'));
+    },
+  );
 
   test('Excel output is a non-empty ZIP container', () async {
     final bytes = await service.buildExcelBytesForTest([session()]);
@@ -110,8 +117,10 @@ void main() {
   test('an empty history still produces a header-only CSV', () async {
     final bytes = await service.buildCsvBytesForTest(const []);
     final text = utf8.decode(bytes.skip(3).toList());
-    final lines =
-        text.split(RegExp(r'\r?\n')).where((l) => l.isNotEmpty).toList();
+    final lines = text
+        .split(RegExp(r'\r?\n'))
+        .where((l) => l.isNotEmpty)
+        .toList();
 
     expect(lines, hasLength(1));
   });

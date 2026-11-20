@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../controllers/data_actions_controller.dart';
@@ -8,6 +8,7 @@ import '../controllers/review_overlay_controller.dart';
 import '../core/formatting/fa_format.dart';
 import '../core/formatting/jalali.dart';
 import '../core/logging/app_logger.dart';
+import '../core/platform/window_service.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
 import '../models/due_review.dart';
@@ -28,6 +29,7 @@ import '../widgets/manual_review_dialog.dart';
 import '../core/layout/app_breakpoints.dart';
 import '../widgets/persona_dialog.dart';
 import '../widgets/quality_rating_dialog.dart';
+import '../widgets/review_close_dialog.dart';
 import '../widgets/review_tab.dart';
 import '../widgets/stats/statistics_tab.dart';
 import '../widgets/sync_center_dialog.dart';
@@ -137,6 +139,14 @@ class _HomeScreenState extends State<HomeScreen>
       onError: _showInfo,
       onSessionRated: _maybeAskQuality,
     );
+    // A native X / Alt+F4 cannot be caught by PopScope; the window service
+    // asks this screen before discarding a running or paused review.
+    WindowService.instance.setReviewCloseGuard(
+      isReviewActive: () => _activeReviewViewModel.isRunning,
+      confirmClose: _confirmReviewWindowClose,
+      discardReview: _discardReviewForClose,
+    );
+    unawaited(_activeReviewViewModel.loadSessionGoal());
     unawaited(_appViewModel.refresh().then((_) => _maybeRecoverDraft()));
     unawaited(_overlayController.attach());
 
@@ -150,12 +160,29 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    WindowService.instance.clearReviewCloseGuard();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_overlayController.detach());
     _appViewModel.dispose();
     _activeReviewViewModel.dispose();
     _tabController.dispose();
     super.dispose();
+  }
+
+  Future<bool> _confirmReviewWindowClose() {
+    // During teardown there is no UI to ask with and no session left worth
+    // blocking the window for; let the close proceed.
+    if (!mounted) return Future.value(true);
+    return confirmReviewWindowClose(context);
+  }
+
+  /// A confirmed close discards the session; stop the autosave first, then
+  /// wait for the recovery draft to actually disappear. The default cancel()
+  /// clears it best-effort, which can lose the race against window destroy and
+  /// make the next launch offer a session the user just chose to discard.
+  Future<void> _discardReviewForClose() async {
+    _activeReviewViewModel.cancel();
+    await const ActiveReviewDraftService().clear();
   }
 
   @override
@@ -170,27 +197,23 @@ class _HomeScreenState extends State<HomeScreen>
   // --- Keyboard ---------------------------------------------------------
 
   Map<ShortcutActivator, VoidCallback> get _shortcuts => {
-        const SingleActivator(LogicalKeyboardKey.enter, control: true):
-            _toggleSession,
-        const SingleActivator(LogicalKeyboardKey.keyP, control: true):
-            _togglePause,
-        const SingleActivator(LogicalKeyboardKey.keyN, control: true):
-            _addLesson,
-        const SingleActivator(LogicalKeyboardKey.keyM, control: true):
-            _manualEntry,
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-            _focusSearch,
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () =>
-            unawaited(_dataActions.exportCsv()),
-        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
-            _selectTab(0),
-        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
-            _selectTab(1),
-        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
-            _selectTab(2),
-        const SingleActivator(LogicalKeyboardKey.f5): () =>
-            unawaited(_appViewModel.refresh()),
-      };
+    const SingleActivator(LogicalKeyboardKey.enter, control: true):
+        _toggleSession,
+    const SingleActivator(LogicalKeyboardKey.keyP, control: true): _togglePause,
+    const SingleActivator(LogicalKeyboardKey.keyN, control: true): _addLesson,
+    const SingleActivator(LogicalKeyboardKey.keyM, control: true): _manualEntry,
+    const SingleActivator(LogicalKeyboardKey.keyF, control: true): _focusSearch,
+    const SingleActivator(LogicalKeyboardKey.keyS, control: true): () =>
+        unawaited(_dataActions.exportCsv()),
+    const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
+        _selectTab(0),
+    const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
+        _selectTab(1),
+    const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
+        _selectTab(2),
+    const SingleActivator(LogicalKeyboardKey.f5): () =>
+        unawaited(_appViewModel.refresh()),
+  };
 
   void _toggleSession() {
     if (_activeReviewViewModel.isRunning) {
@@ -364,9 +387,7 @@ class _HomeScreenState extends State<HomeScreen>
                   Expanded(child: Text(row.$2)),
                   Text(
                     row.$1,
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelLarge
+                    style: Theme.of(context).textTheme.labelLarge
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ],
@@ -395,7 +416,8 @@ class _HomeScreenState extends State<HomeScreen>
     final confirmed = await showConfirmationDialog(
       context,
       title: 'بایگانی درس',
-      message: 'درس «${lesson.name}» بایگانی شود؟ از فهرست فعال پنهان می‌شود، '
+      message:
+          'درس «${lesson.name}» بایگانی شود؟ از فهرست فعال پنهان می‌شود، '
           'اما سابقهٔ مرور آن حفظ خواهد شد.',
       confirmLabel: 'بایگانی',
     );
@@ -417,7 +439,8 @@ class _HomeScreenState extends State<HomeScreen>
       // so nothing is actually erased. Now that the period and heatmap queries
       // join `lessons`, the promise below is finally true of every figure in
       // the app rather than only the all-time totals.
-      message: 'درس «${lesson.name}» و ${faNum(count)} مرور آن از فهرست‌ها و '
+      message:
+          'درس «${lesson.name}» و ${faNum(count)} مرور آن از فهرست‌ها و '
           'آمار حذف می‌شوند. این کار از داخل برنامه قابل بازگشت نیست.',
       confirmLabel: 'حذف',
       isDestructive: true,
@@ -1072,19 +1095,19 @@ class _HomeScreenState extends State<HomeScreen>
                     child: isInitialLoad
                         ? const SkeletonList(count: 5, itemHeight: 96)
                         : _appViewModel.loadError != null
-                            // Used to be a bare centred Text with no way
-                            // forward except restarting the app.
-                            ? ErrorStateView(
-                                message: _appViewModel.loadError!,
-                                onRetry: _appViewModel.refresh,
-                              )
-                            : isNarrow
-                                ? _buildTabs()
-                                : _buildDesktopContent(
-                                    context: context,
-                                    hasSelection: hasSelection,
-                                    compact: isCompactDesktop,
-                                  ),
+                        // Used to be a bare centred Text with no way
+                        // forward except restarting the app.
+                        ? ErrorStateView(
+                            message: _appViewModel.loadError!,
+                            onRetry: _appViewModel.refresh,
+                          )
+                        : isNarrow
+                        ? _buildTabs()
+                        : _buildDesktopContent(
+                            context: context,
+                            hasSelection: hasSelection,
+                            compact: isCompactDesktop,
+                          ),
                   ),
                 ],
               ),

@@ -1,19 +1,19 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/formatting/fa_format.dart';
 import '../core/layout/app_breakpoints.dart';
 import 'confirmation_dialog.dart';
 import '../models/due_review.dart';
 import '../models/lesson.dart';
+import '../models/session_goal_progress.dart';
 import '../models/statistics.dart';
 import '../services/review_schedule_preferences_service.dart';
 import '../services/adaptive_memory_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
 import '../view_models/active_review_view_model.dart';
+import 'session_goal_dialog.dart';
 
 // Layout rules for this screen (keep them when editing):
 //  * At most ONE surface level: the queue panel is the only boxed thing.
@@ -56,11 +56,13 @@ class ReviewTab extends StatefulWidget {
   final ValueChanged<DueReview> onDueReviewStarted;
   final Future<({String? error, int? completedSessionId})> Function(
     DueReview review,
-  ) onReviewCompleted;
+  )
+  onReviewCompleted;
   final Future<String?> Function({
     required int completedSessionId,
     required int? sourceSessionId,
-  }) onReviewCompletionUndone;
+  })
+  onReviewCompletionUndone;
   final List<int> reviewIntervalsDays;
   final Future<String?> Function(List<int>) onReviewIntervalsChanged;
   final int dailyGoalMinutes;
@@ -79,9 +81,6 @@ class _ReviewTabState extends State<ReviewTab> {
   final _scrollController = ScrollController();
   bool _countsAsReview = false;
   bool _wasRunning = false;
-
-  bool get _usesDesktopOverlay =>
-      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
   @override
   void didUpdateWidget(covariant ReviewTab oldWidget) {
@@ -117,6 +116,22 @@ class _ReviewTabState extends State<ReviewTab> {
     _resetReviewFormState();
   }
 
+  /// Opens the target-duration picker. The goal is a preference, not a
+  /// session event: picking one while the timer runs only changes what the
+  /// progress meter measures, and never starts, pauses, or saves anything.
+  Future<void> _chooseSessionGoal(ActiveReviewViewModel viewModel) async {
+    final minutes = await showSessionGoalDialog(
+      context,
+      initialMinutes: viewModel.sessionGoal.inMinutes,
+    );
+    if (minutes == null || !mounted) return;
+    final error = await viewModel.setSessionGoalMinutes(minutes);
+    if (error != null && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
   Future<void> _stopReview(ActiveReviewViewModel viewModel) async {
     final error = await viewModel.stop();
     if (!mounted) return;
@@ -139,8 +154,9 @@ class _ReviewTabState extends State<ReviewTab> {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
-        final lesson =
-            viewModel.isRunning ? viewModel.lesson : widget.selectedLesson;
+        final lesson = viewModel.isRunning
+            ? viewModel.lesson
+            : widget.selectedLesson;
         if (lesson == null) {
           return Center(
             child: Text(
@@ -230,15 +246,15 @@ class _ReviewTabState extends State<ReviewTab> {
       lesson,
       accent,
       today,
-      timerSize: compact ? 168 : 208,
       gap: compact ? 16 : 24,
-      inlineControls: false,
     );
 
-    // While a session runs, show only the timer: no queue to distract.
+    // While a session runs, show only the timer: no queue to distract. It
+    // gets a little more room than the start form because the readout and its
+    // ruler are the whole screen at that point.
     if (viewModel.isRunning) {
       return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: const BoxConstraints(maxWidth: 520),
         child: session,
       );
     }
@@ -273,16 +289,7 @@ class _ReviewTabState extends State<ReviewTab> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sessionColumn(
-          theme,
-          viewModel,
-          lesson,
-          accent,
-          today,
-          timerSize: 184,
-          gap: 24,
-          inlineControls: !_usesDesktopOverlay,
-        ),
+        _sessionColumn(theme, viewModel, lesson, accent, today, gap: 24),
         if (!viewModel.isRunning) ...[
           const SizedBox(height: 28),
           _reviewPlan(lesson, accent),
@@ -313,16 +320,14 @@ class _ReviewTabState extends State<ReviewTab> {
     Lesson lesson,
     Color accent,
     PeriodSummary? today, {
-    required double timerSize,
     required double gap,
-    required bool inlineControls,
   }) {
     final running = viewModel.isRunning;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _LessonHeader(lesson: lesson, accent: accent, running: running),
+        _LessonHeader(lesson: lesson, accent: accent),
         if (running && viewModel.sessionTitle.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
@@ -337,18 +342,17 @@ class _ReviewTabState extends State<ReviewTab> {
           ),
         ],
         SizedBox(height: gap),
-        Center(
-          child: _TimerDisplay(
-            elapsed: viewModel.elapsedListenable,
-            accent: accent,
-            running: running,
-            paused: viewModel.isPaused,
-            size: timerSize,
-          ),
+        _TimerPanel(
+          elapsed: viewModel.elapsedListenable,
+          startedAt: viewModel.sessionStartedAt,
+          accent: accent,
+          running: running,
+          paused: viewModel.isPaused,
+          sessionGoal: viewModel.sessionGoal,
         ),
         SizedBox(height: gap),
         if (running)
-          ..._runningControls(theme, viewModel, inlineControls: inlineControls)
+          ..._runningControls(theme, viewModel, accent)
         else
           ..._startControls(theme, viewModel, accent, today, gap: gap),
       ],
@@ -366,8 +370,8 @@ class _ReviewTabState extends State<ReviewTab> {
     // White on the lighter lesson colours measured as low as 3.85:1.
     final onAccent =
         ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
-            ? Colors.white
-            : Colors.black87;
+        ? Colors.white
+        : Colors.black87;
 
     return [
       TextField(
@@ -412,7 +416,12 @@ class _ReviewTabState extends State<ReviewTab> {
           ),
         ),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
+      _SessionGoalControl(
+        minutes: viewModel.sessionGoal.inMinutes,
+        onPressed: () => _chooseSessionGoal(viewModel),
+      ),
+      const SizedBox(height: 8),
       FilledButton.icon(
         style: FilledButton.styleFrom(
           minimumSize: const Size.fromHeight(52),
@@ -446,68 +455,62 @@ class _ReviewTabState extends State<ReviewTab> {
 
   List<Widget> _runningControls(
     ThemeData theme,
-    ActiveReviewViewModel viewModel, {
-    required bool inlineControls,
-  }) {
+    ActiveReviewViewModel viewModel,
+    Color accent,
+  ) {
     final colors = theme.colorScheme;
+    final quiet = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
     return [
-      if (inlineControls)
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed:
-                    viewModel.isPaused ? viewModel.resume : viewModel.pause,
-                icon: Icon(
-                  viewModel.isPaused
-                      ? Icons.play_arrow_rounded
-                      : Icons.pause_rounded,
-                ),
-                label: Text(viewModel.isPaused ? 'ادامه' : 'توقف موقت'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.error,
-                  foregroundColor: colors.onError,
-                ),
-                onPressed: () => _stopReview(viewModel),
-                icon: const Icon(Icons.stop_rounded),
-                label: const Text('پایان'),
-              ),
-            ),
-          ],
-        )
-      else
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
+      _SessionGoalControl(
+        minutes: viewModel.sessionGoal.inMinutes,
+        onPressed: () => _chooseSessionGoal(viewModel),
+      ),
+      const SizedBox(height: 8),
+      // Inline in every layout. The overlay window is a convenience, not the
+      // only way to control a session: when it is behind another window or a
+      // second engine fails to boot, the page must still pause and finish.
+      // OverflowBar keeps the two actions in one row when they fit and stacks
+      // them when a large text scale says otherwise.
+      OverflowBar(
+        alignment: MainAxisAlignment.center,
+        spacing: 10,
+        overflowSpacing: 10,
+        children: [
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+            onPressed: viewModel.isPaused ? viewModel.resume : viewModel.pause,
+            icon: Icon(
               viewModel.isPaused
-                  ? Icons.pause_circle_outline_rounded
-                  : Icons.timer_outlined,
-              size: 18,
-              color: viewModel.isPaused
-                  ? colors.tertiary
-                  : colors.onSurfaceVariant,
+                  ? Icons.play_arrow_rounded
+                  : Icons.pause_rounded,
             ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                viewModel.isPaused
-                    ? 'مرور متوقف است؛ از کنترل شناور ادامه دهید.'
-                    : 'مرور در حال اجراست؛ کنترل‌ها پایینِ سمت راست هستند.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
+            label: Text(viewModel.isPaused ? 'ادامه' : 'توقف موقت'),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              backgroundColor: accent,
+              foregroundColor: onLessonColor(accent),
             ),
-          ],
-        ),
-      const SizedBox(height: 12),
+            onPressed: () => _stopReview(viewModel),
+            icon: const Icon(Icons.stop_rounded),
+            label: const Text('پایان و ثبت'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 16,
+        runSpacing: 4,
+        children: [
+          Text(rtl('توقف/ادامه: Ctrl + P'), style: quiet),
+          Text(rtl('پایان و ثبت: Ctrl + Enter'), style: quiet),
+        ],
+      ),
+      const SizedBox(height: 2),
       Center(
         child: TextButton.icon(
           onPressed: () {
@@ -523,24 +526,21 @@ class _ReviewTabState extends State<ReviewTab> {
 }
 
 OutlineInputBorder _outline(Color color, double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      borderSide: BorderSide(color: color, width: width),
-    );
+  borderRadius: BorderRadius.circular(AppRadius.sm),
+  borderSide: BorderSide(color: color, width: width),
+);
 
 // ---------------------------------------------------------------------------
 // Session column pieces
 // ---------------------------------------------------------------------------
 
+/// The lesson this session belongs to. The run/pause state lives with the
+/// timer below - one state, one home - so the header is only the identity.
 class _LessonHeader extends StatelessWidget {
-  const _LessonHeader({
-    required this.lesson,
-    required this.accent,
-    required this.running,
-  });
+  const _LessonHeader({required this.lesson, required this.accent});
 
   final Lesson lesson;
   final Color accent;
-  final bool running;
 
   @override
   Widget build(BuildContext context) {
@@ -560,41 +560,14 @@ class _LessonHeader extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         Flexible(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                lesson.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: colors.onSurface,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: running ? accent : colors.outline,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    running ? 'در حال مطالعه' : 'آمادهٔ شروع',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+          child: Text(
+            lesson.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
       ],
@@ -602,53 +575,224 @@ class _LessonHeader extends StatelessWidget {
   }
 }
 
-/// A plain ring with the readout inside. No gradient, no glow, and no play
-/// icon: it isn't a button, so it shouldn't look like one.
-class _TimerDisplay extends StatelessWidget {
-  const _TimerDisplay({
+/// The session readout: the live figure, what the timer is doing, when it
+/// started, and how far the session is toward its own target duration.
+///
+/// It is deliberately unboxed: the queue is the only surface on this page.
+/// Instead of a card, the timer is composed like the page's section rules -
+/// a short accent rule, the live state, the tabular figure on a soft wash,
+/// and a ruler that measures the session goal. The wash and the ruler give
+/// the number a visual home without adding a second surface.
+class _TimerPanel extends StatelessWidget {
+  const _TimerPanel({
     required this.elapsed,
+    required this.startedAt,
     required this.accent,
     required this.running,
     required this.paused,
-    required this.size,
+    required this.sessionGoal,
   });
 
   /// The only thing that changes per tick. Subscribing here instead of letting
   /// the view model's `notifyListeners()` drive the whole tab keeps the rest of
   /// the screen from rebuilding once a second.
   final ValueListenable<Duration> elapsed;
+  final DateTime? startedAt;
   final Color accent;
   final bool running;
   final bool paused;
-  final double size;
+  final Duration sessionGoal;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final live = paused ? colors.tertiary : accent;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: running ? live : accent.withValues(alpha: 0.30),
-          width: running ? 4 : 2,
+    final idle = !running;
+    final statusColor = idle
+        ? colors.onSurfaceVariant
+        : paused
+        ? colors.tertiary
+        : accent;
+    final status = idle
+        ? 'آمادهٔ شروع'
+        : paused
+        ? 'زمان‌سنج متوقف است'
+        : 'در حال مرور';
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _TimerRule(tone: statusColor, muted: idle),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _StatusDot(color: statusColor, hollow: idle),
+            const SizedBox(width: 8),
+            // Flexible, not a bare Text: at 200% text the Persian status line
+            // is wider than the session column on its own.
+            Flexible(
+              child: Text(
+                status,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: statusColor,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.2,
+                ),
+              ),
+            ),
+          ],
         ),
-      ),
-      child: ValueListenableBuilder<Duration>(
-        valueListenable: elapsed,
-        builder: (context, value, _) => Text(
-          faStopwatch(value),
-          textDirection: TextDirection.ltr,
-          style: theme.textTheme.displaySmall?.copyWith(
-            color: running ? live : colors.onSurfaceVariant,
-            fontWeight: FontWeight.w800,
-            // Stops the readout jittering as digit widths change.
-            fontFeatures: const [FontFeature.tabularFigures()],
+        const SizedBox(height: 2),
+        ValueListenableBuilder<Duration>(
+          valueListenable: elapsed,
+          builder: (context, value, _) {
+            final progress = SessionGoalProgress(
+              elapsed: value,
+              goal: sessionGoal,
+            );
+            final start = startedAt;
+            final goalLabel =
+                'هدف این جلسه ${faMinutes(sessionGoal.inSeconds)}';
+            final caption = idle
+                ? 'با «شروع مرور» زمان‌سنج به کار می‌افتد.'
+                : start == null
+                ? goalLabel
+                : faDotJoin(['شروع ${faTime(start)}', goalLabel]);
+            final tone = idle
+                ? colors.onSurfaceVariant
+                : paused
+                ? colors.tertiary
+                : accent;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The wash is painted behind the figure, not around it: the
+                // page stays a single sheet while the live number gets a
+                // little air. It is brightest in the running state, quiet
+                // when idle, and changes with pause/reached tone.
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      radius: 0.82,
+                      colors: [
+                        tone.withValues(alpha: idle ? 0.05 : 0.15),
+                        tone.withValues(alpha: 0),
+                      ],
+                      stops: const [0, 1],
+                    ),
+                  ),
+                  // FittedBox, not a fixed size: a doubled text scale must not
+                  // push the readout past the session column.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _StopwatchReadout(
+                      duration: value,
+                      tone: tone,
+                      style: theme.textTheme.displayMedium?.copyWith(
+                        fontSize: running ? 64 : 46,
+                        fontWeight: FontWeight.w700,
+                        color: tone,
+                        // Stops the readout jittering as digit widths change.
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        height: 1.06,
+                        // Vazirmatn's Persian zero carries wide side
+                        // bearings; a touch of negative tracking keeps the
+                        // clock from reading as a row of separate rings at
+                        // display size.
+                        letterSpacing: running ? -1.5 : -1,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  caption,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    height: 1.4,
+                  ),
+                ),
+                // A session counts toward its own target, not only toward the
+                // day: the remaining time is the number the user is watching,
+                // and it must be visible before the session ends.
+                if (running) ...[
+                  const SizedBox(height: 14),
+                  _SessionGoalProgressView(progress: progress, tone: tone),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// The page's section rule, shortened to an accent stroke at the leading
+/// edge. It gives the timer a top edge without introducing a surface.
+class _TimerRule extends StatelessWidget {
+  const _TimerRule({required this.tone, required this.muted});
+
+  final Color tone;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Container(
+          width: muted ? 32 : 52,
+          height: 2,
+          color: tone.withValues(alpha: muted ? 0.55 : 1),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Container(
+            height: 1,
+            color: colors.onSurface.withValues(alpha: 0.22),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A live indicator that reads as an instrument lamp rather than a bullet.
+class _StatusDot extends StatelessWidget {
+  const _StatusDot({required this.color, required this.hollow});
+
+  final Color color;
+  final bool hollow;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 14,
+      height: 14,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Center(
+          child: Container(
+            width: hollow ? 4.5 : 6,
+            height: hollow ? 4.5 : 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: hollow ? Colors.transparent : color,
+              border: hollow ? Border.all(color: color, width: 1.2) : null,
+            ),
           ),
         ),
       ),
@@ -656,7 +800,268 @@ class _TimerDisplay extends StatelessWidget {
   }
 }
 
-/// Goal progress as one quiet row: title, thin bar, one line of numbers.
+/// A compact, tappable statement of the session's target. The same control
+/// is shown before the session starts and while it runs, so the goal can be
+/// changed at either moment without hunting through a settings screen.
+class _SessionGoalControl extends StatelessWidget {
+  const _SessionGoalControl({required this.minutes, required this.onPressed});
+
+  final int minutes;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Tooltip(
+        message: 'تغییر هدف این جلسه',
+        child: TextButton(
+          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+          onPressed: onPressed,
+          // A hand-built Row, not TextButton.icon: the icon variant hands its
+          // label unbounded width, and at 200% text the long Persian goal
+          // overflowed the session column. The Flexible label wraps or
+          // ellipsizes instead.
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.flag_outlined, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  rtl('هدف جلسه: ${faMinutes(minutes * 60)}'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Remaining time, percent and a ruler for the session's own target.
+///
+/// Reaching the goal is a state to announce, not an action to take: nothing
+/// here stops or records the session, and the sheet says so in words so the
+/// user is never left wondering why the clock kept running.
+class _SessionGoalProgressView extends StatelessWidget {
+  const _SessionGoalProgressView({required this.progress, required this.tone});
+
+  final SessionGoalProgress progress;
+
+  /// The timer's current tone: accent while running, tertiary while paused.
+  /// The goal state overrides it with the positive tone at 100%.
+  final Color tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final reached = progress.reached;
+    final gaugeTone = reached ? ChartColors.positive : tone;
+    final quiet = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+
+    final visual = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            if (reached) ...[
+              Icon(Icons.emoji_events_outlined, size: 18, color: tone),
+              const SizedBox(width: 6),
+            ],
+            Expanded(
+              child: Text(
+                reached
+                    ? 'هدف این جلسه کامل شد'
+                    : rtl(
+                        '${faDurationPlain(progress.remainingSeconds)} مانده',
+                      ),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: reached ? gaugeTone : colors.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              faPercent(progress.percent),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: gaugeTone,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 7),
+        // A ruler, not a loading bar: the goal is a length of time, so the
+        // progress reads as measured ticks with a cursor at the live edge.
+        SizedBox(
+          height: 24,
+          child: CustomPaint(
+            painter: _GoalGaugePainter(
+              value: progress.fraction,
+              tone: gaugeTone,
+              track: theme.brightness == Brightness.dark
+                  ? colors.outlineVariant
+                  : colors.outline.withValues(alpha: 0.35),
+              rtl: Directionality.of(context) == TextDirection.rtl,
+            ),
+          ),
+        ),
+        if (reached) ...[
+          const SizedBox(height: 8),
+          Text(
+            'جلسه خودکار تمام نشد؛ هر وقت خواستید «پایان و ثبت» را بزنید.',
+            style: quiet,
+          ),
+        ],
+      ],
+    );
+
+    return Semantics(
+      container: true,
+      liveRegion: reached,
+      label: reached
+          ? 'هدف این جلسه کامل شد؛ جلسه ادامه دارد.'
+          : 'هدف این جلسه ${faPercent(progress.percent)}؛ '
+                '${faDurationPlain(progress.remainingSeconds)} مانده',
+      child: ExcludeSemantics(child: visual),
+    );
+  }
+}
+
+/// The clock's three groups, with the separators set quieter than the digits.
+/// The full `faStopwatch` string is kept as the plain text of the rich span;
+/// only its presentation is split, so Persian digits, order and copy stay
+/// intact.
+class _StopwatchReadout extends StatelessWidget {
+  const _StopwatchReadout({
+    required this.duration,
+    required this.tone,
+    required this.style,
+  });
+
+  final Duration duration;
+  final Color tone;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = style ?? const TextStyle();
+    final baseSize = base.fontSize ?? 64;
+    final parts = faStopwatch(duration).split(':');
+    if (parts.length != 3) {
+      return Text(faStopwatch(duration), style: base);
+    }
+    final colonStyle = base.copyWith(
+      fontSize: baseSize * 0.5,
+      fontWeight: FontWeight.w500,
+      letterSpacing: 0,
+      color: tone.withValues(alpha: 0.5),
+    );
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: parts[0], style: base),
+          TextSpan(text: ':', style: colonStyle),
+          TextSpan(text: parts[1], style: base),
+          TextSpan(text: ':', style: colonStyle),
+          TextSpan(text: parts[2], style: base),
+        ],
+      ),
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+      softWrap: false,
+      style: base,
+    );
+  }
+}
+
+/// Thirty-two measured ticks with a cursor at the live edge. Filled from the
+/// reading edge (right in Persian) to the current fraction, with every fourth
+/// tick slightly taller so the ruler has a rhythm. Painted, not laid out: the
+/// gauge redraws once a second and should not rebuild a row of widgets.
+class _GoalGaugePainter extends CustomPainter {
+  const _GoalGaugePainter({
+    required this.value,
+    required this.tone,
+    required this.track,
+    required this.rtl,
+  });
+
+  final double value;
+  final Color tone;
+  final Color track;
+  final bool rtl;
+
+  static const _tickCount = 32;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final fraction = value.clamp(0.0, 1.0).toDouble();
+    final gap = size.width / _tickCount;
+    final strokeWidth = (gap * 0.3).clamp(1.4, 2.4).toDouble();
+    final filled = (fraction * _tickCount).ceil();
+    final trackPaint = Paint()
+      ..color = track
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    final fillPaint = Paint()
+      ..color = tone
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    final baselineY = size.height - 1;
+
+    // The hairline the ticks stand on makes the row read as one measure
+    // rather than as a row of unrelated bars.
+    canvas.drawLine(
+      Offset(0, baselineY),
+      Offset(size.width, baselineY),
+      Paint()
+        ..color = track.withValues(alpha: 0.65)
+        ..strokeWidth = 1,
+    );
+
+    for (var i = 0; i < _tickCount; i++) {
+      final x = rtl ? size.width - gap * (i + 0.5) : gap * (i + 0.5);
+      final tall = i % 4 == 0;
+      final height = (baselineY - 2) * (tall ? 0.82 : 0.52);
+      final top = baselineY - height;
+      canvas.drawLine(
+        Offset(x, top),
+        Offset(x, baselineY),
+        i < filled ? fillPaint : trackPaint,
+      );
+    }
+
+    if (fraction > 0) {
+      final cursorX = rtl
+          ? size.width - size.width * fraction
+          : size.width * fraction;
+      final clamped = cursorX
+          .clamp(strokeWidth, size.width - strokeWidth)
+          .toDouble();
+      canvas.drawCircle(Offset(clamped, 2.2), 2.2, Paint()..color = tone);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _GoalGaugePainter oldDelegate) =>
+      oldDelegate.value != value ||
+      oldDelegate.tone != tone ||
+      oldDelegate.track != track ||
+      oldDelegate.rtl != rtl;
+}
+
+/// Goal progress as one quiet row: title, ruler, one line of numbers.
 class _DailyGoal extends StatelessWidget {
   const _DailyGoal({
     required this.today,
@@ -677,8 +1082,9 @@ class _DailyGoal extends StatelessWidget {
     final reviewCount = today?.reviewCount ?? 0;
     final studiedSeconds = today?.totalSeconds ?? 0;
     final targetSeconds = goalMinutes * 60;
-    final progress =
-        studiedSeconds >= targetSeconds ? 1.0 : studiedSeconds / targetSeconds;
+    final progress = studiedSeconds >= targetSeconds
+        ? 1.0
+        : studiedSeconds / targetSeconds;
     final remainingSeconds = (targetSeconds - studiedSeconds).clamp(
       0,
       targetSeconds,
@@ -795,9 +1201,8 @@ class _DailyGoal extends StatelessWidget {
     if (selected != null) {
       final error = await onGoalChanged(selected);
       if (error != null && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error)));
       }
     }
   }
@@ -831,11 +1236,13 @@ class _ReviewPlanPanel extends StatefulWidget {
   final ValueChanged<DueReview> onReviewStarted;
   final Future<({String? error, int? completedSessionId})> Function(
     DueReview review,
-  ) onReviewCompleted;
+  )
+  onReviewCompleted;
   final Future<String?> Function({
     required int completedSessionId,
     required int? sourceSessionId,
-  }) onReviewCompletionUndone;
+  })
+  onReviewCompletionUndone;
   final Future<String?> Function(List<int>) onReviewIntervalsChanged;
   final Future<String?> Function(int sessionId) onReviewDeleted;
 
@@ -921,10 +1328,10 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   }
 
   List<DueReview> _reviewsOf(_QueueBucket bucket) => switch (bucket) {
-        _QueueBucket.overdue => _overdue,
-        _QueueBucket.today => _dueToday,
-        _QueueBucket.upcoming => _upcoming,
-      };
+    _QueueBucket.overdue => _overdue,
+    _QueueBucket.today => _dueToday,
+    _QueueBucket.upcoming => _upcoming,
+  };
 
   _QueueBucket get _activeBucket {
     final chosen = _chosen;
@@ -936,10 +1343,10 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
   }
 
   String _emptyTextOf(_QueueBucket bucket) => switch (bucket) {
-        _QueueBucket.overdue => 'موردی عقب نیفتاده است',
-        _QueueBucket.today => 'برای امروز موردی ثبت نشده است',
-        _QueueBucket.upcoming => 'مرور آینده‌ای برنامه‌ریزی نشده است',
-      };
+    _QueueBucket.overdue => 'موردی عقب نیفتاده است',
+    _QueueBucket.today => 'برای امروز موردی ثبت نشده است',
+    _QueueBucket.upcoming => 'مرور آینده‌ای برنامه‌ریزی نشده است',
+  };
 
   /// One honest line under the list explaining where the interval came
   /// from, shown only when the active bucket has adaptive items. A single
@@ -986,9 +1393,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
     final last =
         int.tryParse(_intervalControllers.lastOrNull?.text.trim() ?? '') ?? 7;
     setState(() {
-      _intervalControllers.add(
-        TextEditingController(text: last.toString()),
-      );
+      _intervalControllers.add(TextEditingController(text: last.toString()));
       _validationMessage = null;
     });
   }
@@ -1033,11 +1438,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
       final error = await widget.onReviewIntervalsChanged(values.cast<int>());
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error ?? 'برنامهٔ مرور با موفقیت ذخیره شد.',
-          ),
-        ),
+        SnackBar(content: Text(error ?? 'برنامهٔ مرور با موفقیت ذخیره شد.')),
       );
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -1113,7 +1514,8 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                 onSave: _saveIntervals,
                 onAddStep: _addIntervalStep,
                 onRemoveStep: _removeIntervalStep,
-                canAddStep: _intervalControllers.length <
+                canAddStep:
+                    _intervalControllers.length <
                     _ReviewPlanPanelState._maxIntervalSteps,
                 canRemoveStep: _intervalControllers.length > 1,
               ),
@@ -1162,16 +1564,18 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                           review: visible[i],
                           bucket: active,
                           accent: widget.accent,
-                          onPressed: () => widget
-                              .onReviewSelected(visible[i].lesson.lessonId!),
+                          onPressed: () => widget.onReviewSelected(
+                            visible[i].lesson.lessonId!,
+                          ),
                           onStart: () => widget.onReviewStarted(visible[i]),
                           onCompleted: () =>
                               widget.onReviewCompleted(visible[i]),
                           onCompletionUndone: widget.onReviewCompletionUndone,
                           onDelete: visible[i].sessionId == null
                               ? null
-                              : () =>
-                                  widget.onReviewDeleted(visible[i].sessionId!),
+                              : () => widget.onReviewDeleted(
+                                  visible[i].sessionId!,
+                                ),
                         ),
                       ],
                     if (reviews.length > _collapsedCount)
@@ -1352,11 +1756,12 @@ class _QueueRow extends StatefulWidget {
   final VoidCallback onPressed;
   final VoidCallback onStart;
   final Future<({String? error, int? completedSessionId})> Function()
-      onCompleted;
+  onCompleted;
   final Future<String?> Function({
     required int completedSessionId,
     required int? sourceSessionId,
-  }) onCompletionUndone;
+  })
+  onCompletionUndone;
   final Future<String?> Function()? onDelete;
 
   @override
@@ -1373,16 +1778,16 @@ class _QueueRowState extends State<_QueueRow> {
     final confirmed = await showConfirmationDialog(
       context,
       title: 'خارج‌کردن از صف مرور',
-      message: 'مرور «${_review.title ?? _review.lesson.name}» از صف خارج شود؟ '
+      message:
+          'مرور «${_review.title ?? _review.lesson.name}» از صف خارج شود؟ '
           'سابقهٔ ثبت‌شدهٔ آن حفظ می‌شود.',
       confirmLabel: 'خارج کردن',
     );
     if (!confirmed || !context.mounted) return;
     final error = await widget.onDelete!();
     if (error != null && context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
     }
   }
 
@@ -1393,9 +1798,8 @@ class _QueueRowState extends State<_QueueRow> {
       final result = await widget.onCompleted();
       if (!context.mounted) return;
       if (result.error != null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(result.error!)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(result.error!)));
         return;
       }
       final completedId = result.completedSessionId;
@@ -1413,9 +1817,8 @@ class _QueueRowState extends State<_QueueRow> {
                       sourceSessionId: sourceId,
                     );
                     if (error != null && context.mounted) {
-                      ScaffoldMessenger.of(
-                        context,
-                      ).showSnackBar(SnackBar(content: Text(error)));
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(error)));
                     }
                   },
                 ),
@@ -1518,8 +1921,9 @@ class _QueueRowState extends State<_QueueRow> {
                     if (widget.bucket == _QueueBucket.overdue)
                       Builder(
                         builder: (context) {
-                          final overdueDays =
-                              DateTime.now().difference(review.dueAt).inDays;
+                          final overdueDays = DateTime.now()
+                              .difference(review.dueAt)
+                              .inDays;
                           if (overdueDays < 1) return const SizedBox.shrink();
                           return Padding(
                             padding: const EdgeInsets.only(top: 2),
@@ -1665,9 +2069,7 @@ class _ReviewIntervalSettings extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               validationMessage!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.error,
-              ),
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
             ),
           ],
           const SizedBox(height: 8),

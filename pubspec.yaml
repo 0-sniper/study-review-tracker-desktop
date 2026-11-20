@@ -4,12 +4,12 @@ publish_to: "none"
 version: 1.5.31+51
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
+  # window_manager 0.7 -> nativeapi 0.6.1 -> cnativeapi 0.6.1 is built by a
+  # build hook that requires Dart 3.14, so this package's floor moves with it.
+  sdk: ">=3.14.0 <4.0.0"
 
 dependencies:
   flutter:
-    sdk: flutter
-  flutter_localizations:      # ← اضافه شد (برای RTL)
     sdk: flutter
 
   sqflite: ^2.4.0
@@ -18,17 +18,19 @@ dependencies:
   path_provider: ^2.1.4
   excel: ^4.0.6
   file_selector: ^1.0.3
-  firebase_core: ^3.8.0
-  firebase_auth: ^5.3.3
-  cloud_firestore: ^5.5.0
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  cloud_firestore: ^7.2.0
   shared_preferences: ^2.3.2
-  permission_handler: ^11.3.1
+  permission_handler: ^13.0.2
   desktop_multi_window: ^0.3.0
-  window_manager: ^0.5.2
+  window_manager: ^0.7.0
+  nativeapi: ^0.6.1
+  material_ui: ^1.11.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^5.0.0
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
@@ -37,9 +39,9 @@ flutter:
     - assets/images/app_icon.png
 
   fonts:
-    # Vazirmatn ships its own Latin glyphs, so the stopwatch's Latin digits
-    # render from this family too - no separate Roboto needed (it was an
-    # unreferenced 100KB+ asset).
+    # Vazirmatn is the app's only family: the Persian interface, the
+    # stopwatch's tabular Persian digits and the Latin shortcut keys all
+    # render from it, so no second UI font ships.
     - family: Vazirmatn       # ← فونت فارسی
       fonts:
         - asset: fonts/Vazirmatn-Regular.ttf

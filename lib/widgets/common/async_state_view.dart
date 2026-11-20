@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The three states every async surface in the app needs, in one place.
 ///
@@ -43,11 +43,7 @@ class EmptyStateView extends StatelessWidget {
                   color: colors.primary.withValues(alpha: 0.25),
                 ),
               ),
-              child: Icon(
-                icon,
-                size: 34,
-                color: colors.onPrimaryContainer,
-              ),
+              child: Icon(icon, size: 34, color: colors.onPrimaryContainer),
             ),
             const SizedBox(height: 14),
             Text(
@@ -165,7 +161,10 @@ class _SkeletonBlockState extends State<SkeletonBlock>
     // Respecting the platform's reduced-motion setting: a pulsing placeholder
     // is decoration, not information.
     if (!WidgetsBinding
-        .instance.platformDispatcher.accessibilityFeatures.disableAnimations) {
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
       _controller.repeat(reverse: true);
     }
   }

@@ -165,6 +165,9 @@ class ReviewOverlayController {
         'lessonName': viewModel.lesson?.name ?? 'مرور',
         'sessionTitle': viewModel.sessionTitle,
         'elapsedSeconds': viewModel.elapsed.inSeconds,
+        // The target travels with every tick so the overlay's progress can
+        // never lag behind a goal the user changed in the main window.
+        'goalSeconds': viewModel.sessionGoal.inSeconds,
         'paused': viewModel.isPaused,
       });
     } on WindowChannelException catch (e) {
@@ -205,9 +208,7 @@ class ReviewOverlayController {
         hiddenAtLaunch: true,
       ),
     );
-    _readyWindowIds.retainAll(
-      overlays.map((window) => window.windowId),
-    );
+    _readyWindowIds.retainAll(overlays.map((window) => window.windowId));
 
     for (final overlay in overlays) {
       if (overlay.windowId != selected.windowId) await overlay.hide();

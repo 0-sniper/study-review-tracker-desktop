@@ -285,10 +285,7 @@ void main() {
       // Two rated rows, but one has an unparsable end: only one usable step,
       // below the thin-history floor, so the answer must equal having no
       // graded history at all (assume-good digest replay).
-      final thin = [
-        rated('2026-08-01T09:00:00'),
-        rated('not-a-date'),
-      ];
+      final thin = [rated('2026-08-01T09:00:00'), rated('not-a-date')];
       expect(dueSoonWith(thin), equals(dueSoonWith(null)));
     });
     test('burnout factor copy leaks no Latin digits', () {
@@ -335,17 +332,14 @@ void main() {
           perLesson: [],
           today: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
           thisWeek: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
-          thisMonth: PeriodSummary(
-            label: 'x',
-            reviewCount: 0,
-            totalSeconds: 0,
-          ),
+          thisMonth: PeriodSummary(label: 'x', reviewCount: 0, totalSeconds: 0),
         ),
         lessons: lessons,
         now: DateTime(2026, 10, 1),
       );
-      final chem = insights.smartRecommendations
-          .firstWhere((e) => e.lesson.lessonId == 2);
+      final chem = insights.smartRecommendations.firstWhere(
+        (e) => e.lesson.lessonId == 2,
+      );
       expect(chem.signals['retention'], 1.0);
     });
 

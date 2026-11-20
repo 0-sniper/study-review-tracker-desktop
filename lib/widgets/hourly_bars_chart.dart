@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/formatting/fa_format.dart';
 import '../core/painting/dashed_path.dart';
@@ -143,10 +143,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
     final today = localMidnight(_reference);
     return switch (page) {
       0 => HourlyBuckets.forDay(widget.digests, today),
-      1 => HourlyBuckets.forDay(
-          widget.digests,
-          addLocalDays(today, -1),
-        ),
+      1 => HourlyBuckets.forDay(widget.digests, addLocalDays(today, -1)),
       _ => HourlyBuckets.averageOver(widget.digests),
     };
   }
@@ -173,7 +170,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
     final summary = total <= 0
         ? 'ساعات مطالعه ${_labels[_page]}: هنوز داده‌ای ثبت نشده است'
         : 'ساعات مطالعه ${_labels[_page]}: مجموع ${faNum(total.round())} دقیقه، '
-            'اوج ساعت ${faNum(peak)}';
+              'اوج ساعت ${faNum(peak)}';
 
     return Semantics(
       label: summary,
@@ -226,10 +223,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                   margin: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     border: Border(
-                      right: BorderSide(
-                        color: colors.outlineVariant,
-                        width: 1,
-                      ),
+                      right: BorderSide(color: colors.outlineVariant, width: 1),
                     ),
                   ),
                 ),
@@ -265,9 +259,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                     for (var h = 1; h < 24; h++) {
                       if (values[h] > values[pagePeak]) pagePeak = h;
                     }
-                    final maxValue = values.reduce(
-                      (a, b) => a > b ? a : b,
-                    );
+                    final maxValue = values.reduce((a, b) => a > b ? a : b);
                     if (maxValue <= 0) {
                       return const Center(
                         child: Text('در این بازه جلسه‌ای ثبت نشده است'),
@@ -302,9 +294,9 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                           faNum((gridTop * step).round()),
                                           style: theme.textTheme.labelSmall
                                               ?.copyWith(
-                                            fontSize: 11,
-                                            color: colors.onSurfaceVariant,
-                                          ),
+                                                fontSize: 11,
+                                                color: colors.onSurfaceVariant,
+                                              ),
                                         ),
                                       ),
                                   ],
@@ -348,8 +340,10 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                           0,
                                           1 -
                                               2 *
-                                                  (mean / gridTop)
-                                                      .clamp(0.0, 1.0),
+                                                  (mean / gridTop).clamp(
+                                                    0.0,
+                                                    1.0,
+                                                  ),
                                         ),
                                         child: Row(
                                           children: [
@@ -376,12 +370,15 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                               child: Text(
                                                 'میانگین ${faNum(mean.round())}',
                                                 style: theme
-                                                    .textTheme.labelSmall
+                                                    .textTheme
+                                                    .labelSmall
                                                     ?.copyWith(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: ChartColors.tealBright,
-                                                ),
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: ChartColors
+                                                          .tealBright,
+                                                    ),
                                               ),
                                             ),
                                           ],
@@ -396,8 +393,8 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                                             child: Padding(
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                horizontal: 2,
-                                              ),
+                                                    horizontal: 2,
+                                                  ),
                                               child: _HourScope(
                                                 hour: h,
                                                 child: _HourBar(
@@ -425,10 +422,7 @@ class _HourlyBarsChartState extends State<HourlyBarsChart>
                         ),
                         // Grounding line: without it the bars float,
                         // especially on sparse days with two tall bars.
-                        Container(
-                          height: 1,
-                          color: colors.outlineVariant,
-                        ),
+                        Container(height: 1, color: colors.outlineVariant),
                         const SizedBox(height: 6),
                         Row(
                           children: [
@@ -544,12 +538,15 @@ class _HourBar extends StatelessWidget {
         : base.withValues(alpha: 0.25 + fraction.clamp(0.0, 1.0) * 0.6);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final height = (constraints.maxHeight * fraction.clamp(0.0, 1.0))
-            .clamp(value > 0 ? 4.0 : 0.0, constraints.maxHeight);
+        final height = (constraints.maxHeight * fraction.clamp(0.0, 1.0)).clamp(
+          value > 0 ? 4.0 : 0.0,
+          constraints.maxHeight,
+        );
         // The hover lift stays inside the plot: an unclamped +6 overflows
         // the row the moment the tallest bar is hovered.
-        final lifted =
-            hot ? (height + 6).clamp(0.0, constraints.maxHeight) : height;
+        final lifted = hot
+            ? (height + 6).clamp(0.0, constraints.maxHeight)
+            : height;
         return Tooltip(
           message:
               'ساعت ${faNum(_hourOf(context))} تا ${faNum((_hourOf(context) + 1) % 24)}'

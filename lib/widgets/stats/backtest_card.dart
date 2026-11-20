@@ -8,7 +8,7 @@
 // ([FsrsCalibration.personalized]). It runs no replay of its own, so the
 // numbers here can never disagree with the scheduler about the fit.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../services/fsrs_optimizer.dart';
@@ -176,7 +176,8 @@ class BacktestCard extends StatelessWidget {
     final Color accent;
     switch (fit.verdict) {
       case CalibrationVerdict.personalizedWin:
-        message = 'مدل شخصی‌سازی‌شده خطای لگاریتمی را '
+        message =
+            'مدل شخصی‌سازی‌شده خطای لگاریتمی را '
             '${faPercent(fit.displayedLogLossGain)} و خطای مربعی را '
             '${faPercent(fit.displayedBrierGain)} کم کرد';
         icon = Icons.trending_up;

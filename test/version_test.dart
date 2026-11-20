@@ -9,8 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('pubspec, app_config, and changelog agree on the release', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    final pubspecMatch =
-        RegExp(r'^version:\s*([^\s#]+)', multiLine: true).firstMatch(pubspec);
+    final pubspecMatch = RegExp(
+      r'^version:\s*([^\s#]+)',
+      multiLine: true,
+    ).firstMatch(pubspec);
     expect(pubspecMatch, isNotNull, reason: 'pubspec must declare version:');
     final pubspecVersion = pubspecMatch!.group(1)!;
     final release = pubspecVersion.split('+').first;

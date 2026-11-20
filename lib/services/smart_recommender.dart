@@ -39,7 +39,7 @@ class RecommenderWeights {
 
   final double retentionUrgency; // From AnalyticsService (forgetting risk)
   final double
-      balanceNeglect; // From AnalyticsService (balance recommendations)
+  balanceNeglect; // From AnalyticsService (balance recommendations)
   final double dueSoon; // From AdaptiveMemoryService/FSRS (due today)
   final double streakContinuity; // Lessons that extend current streak
 
@@ -54,23 +54,23 @@ class RecommenderWeights {
   static RecommenderWeights forPersona(StudyPersona persona) =>
       switch (persona) {
         StudyPersona.consistencySeeker => const RecommenderWeights(
-            retentionUrgency: 0.30,
-            balanceNeglect: 0.15,
-            dueSoon: 0.35,
-            streakContinuity: 0.20,
-          ),
+          retentionUrgency: 0.30,
+          balanceNeglect: 0.15,
+          dueSoon: 0.35,
+          streakContinuity: 0.20,
+        ),
         StudyPersona.goalOriented => const RecommenderWeights(
-            retentionUrgency: 0.30,
-            balanceNeglect: 0.15,
-            dueSoon: 0.45,
-            streakContinuity: 0.10,
-          ),
+          retentionUrgency: 0.30,
+          balanceNeglect: 0.15,
+          dueSoon: 0.45,
+          streakContinuity: 0.10,
+        ),
         StudyPersona.catchUp => const RecommenderWeights(
-            retentionUrgency: 0.45,
-            balanceNeglect: 0.25,
-            dueSoon: 0.20,
-            streakContinuity: 0.10,
-          ),
+          retentionUrgency: 0.45,
+          balanceNeglect: 0.25,
+          dueSoon: 0.20,
+          streakContinuity: 0.10,
+        ),
         StudyPersona.balanced => const RecommenderWeights(),
       };
 
@@ -189,8 +189,12 @@ class SmartRecommender {
     }
 
     // 4. Streak continuity (lessons studied in current streak)
-    final streakSignals =
-        _buildStreakSignals(dailyActivity, lessons, sessions, reference);
+    final streakSignals = _buildStreakSignals(
+      dailyActivity,
+      lessons,
+      sessions,
+      reference,
+    );
     for (final e in streakSignals.entries) {
       lessonSignals.putIfAbsent(e.key, () => _LessonSignals()).streak = e.value;
     }
@@ -243,20 +247,20 @@ class SmartRecommender {
   /// [_computeScore] sums - so a reason read off this map is a reason the
   /// score was actually made of, unlike a raw signal threshold.
   Map<String, double> _contributions(_LessonSignals s) => {
-        'retention': s.retention * _weights.retentionUrgency,
-        'balance': s.balance * _weights.balanceNeglect,
-        'dueSoon': s.dueSoon * _weights.dueSoon,
-        'streak': s.streak * _weights.streakContinuity,
-      };
+    'retention': s.retention * _weights.retentionUrgency,
+    'balance': s.balance * _weights.balanceNeglect,
+    'dueSoon': s.dueSoon * _weights.dueSoon,
+    'streak': s.streak * _weights.streakContinuity,
+  };
 
   /// The raw, unweighted value behind a signal key (0 for an unknown one).
   double _rawSignal(_LessonSignals s, String key) => switch (key) {
-        'retention' => s.retention,
-        'balance' => s.balance,
-        'dueSoon' => s.dueSoon,
-        'streak' => s.streak,
-        _ => 0.0,
-      };
+    'retention' => s.retention,
+    'balance' => s.balance,
+    'dueSoon' => s.dueSoon,
+    'streak' => s.streak,
+    _ => 0.0,
+  };
 
   /// Why this lesson ranked where it did.
   ///
@@ -329,15 +333,15 @@ class SmartRecommender {
     _LessonSignals signals,
     ({String signal, bool decisive}) reason,
   ) {
-    final others = _contributions(signals)
-        .entries
-        .where(
-          (e) =>
-              e.key != reason.signal &&
-              _rawSignal(signals, e.key) > _strongSignal,
-        )
-        .toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+    final others =
+        _contributions(signals).entries
+            .where(
+              (e) =>
+                  e.key != reason.signal &&
+                  _rawSignal(signals, e.key) > _strongSignal,
+            )
+            .toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
     final headline = _headline(signals, reason);
     if (others.isEmpty) return headline;
     final parts = [for (final e in others) _strongLabel[e.key]!];
@@ -463,10 +467,9 @@ class SmartRecommender {
 
     for (final lesson in lessons) {
       final lessonSessions = sessionsByLesson[lesson.lessonId!] ?? [];
-      final flagged = lessonSessions
-          .where((s) => s.durationSeconds > 0)
-          .toList()
-        ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+      final flagged =
+          lessonSessions.where((s) => s.durationSeconds > 0).toList()
+            ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
 
       double dueScore = 0.0;
 
@@ -476,23 +479,21 @@ class SmartRecommender {
         // is what keeps stability high after a review the user marked
         // "forgot"; a lesson with too little graded history keeps that
         // assumption. Lower retrievability means more due.
-        final state = _buildFSRSState(
+        final state =
+            _buildFSRSState(
               _ratedSteps(ratedByLesson[lesson.lessonId!]),
               reference,
             ) ??
-            _buildFSRSState(
-              [
-                for (final s in flagged)
-                  (
-                    start: s.startedAt,
-                    // The digest's own session length, so the wait can be
-                    // measured from this review's end like every other replay.
-                    end: s.startedAt.add(Duration(seconds: s.durationSeconds)),
-                    grade: FSRSGrade.good,
-                  ),
-              ],
-              reference,
-            );
+            _buildFSRSState([
+              for (final s in flagged)
+                (
+                  start: s.startedAt,
+                  // The digest's own session length, so the wait can be
+                  // measured from this review's end like every other replay.
+                  end: s.startedAt.add(Duration(seconds: s.durationSeconds)),
+                  grade: FSRSGrade.good,
+                ),
+            ], reference);
         if (state != null) {
           final r = fsrs!.getRetrievability(state, state.elapsedDays);
           dueScore = (1 - r).clamp(0.0, 1.0).toDouble();
@@ -532,8 +533,9 @@ class SmartRecommender {
         if (flagged.isEmpty) {
           dueScore = 0.0;
         } else {
-          final lastEnd = flagged.last.startedAt
-              .add(Duration(seconds: flagged.last.durationSeconds));
+          final lastEnd = flagged.last.startedAt.add(
+            Duration(seconds: flagged.last.durationSeconds),
+          );
           dueScore =
               (reference.difference(lastEnd).inDays / interval.intervalDays)
                   .clamp(0.0, 1.0)
@@ -544,8 +546,9 @@ class SmartRecommender {
         if (flagged.isNotEmpty) {
           final last = flagged.last;
           final daysSince = reference.difference(last.startedAt).inDays;
-          final target =
-              baseIntervalsDays.isNotEmpty ? baseIntervalsDays[0] : 7;
+          final target = baseIntervalsDays.isNotEmpty
+              ? baseIntervalsDays[0]
+              : 7;
           dueScore = (daysSince / target).clamp(0.0, 1.0);
         }
       }
@@ -582,10 +585,7 @@ class SmartRecommender {
       prevEnd = step.end;
     }
     return state.copyWith(
-      elapsedDays: fsrsDaysSinceReview(
-        endedAt: steps.last.end,
-        now: reference,
-      ),
+      elapsedDays: fsrsDaysSinceReview(endedAt: steps.last.end, now: reference),
     );
   }
 
@@ -674,8 +674,9 @@ class SmartRecommender {
     // Lessons studied during current streak get bonus
     final streakDates = activeDays.take(streak).map((d) => d.date).toSet();
     for (final lesson in lessons) {
-      final lessonSessions =
-          sessions.where((s) => s.lessonId == lesson.lessonId).toList();
+      final lessonSessions = sessions
+          .where((s) => s.lessonId == lesson.lessonId)
+          .toList();
       int streakSessions = 0;
       for (final s in lessonSessions) {
         if (streakDates.contains(
@@ -684,8 +685,10 @@ class SmartRecommender {
           streakSessions++;
         }
       }
-      result[lesson.lessonId!] =
-          (streakSessions / (streak + 1)).clamp(0.0, 1.0);
+      result[lesson.lessonId!] = (streakSessions / (streak + 1)).clamp(
+        0.0,
+        1.0,
+      );
     }
 
     return result;

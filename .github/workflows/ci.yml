@@ -26,6 +26,15 @@ jobs:
           channel: stable
           cache: true
 
+      # window_manager 0.7 builds nativeapi from source through a build hook.
+      # On Linux that hook runs pkg-config for GTK 3, X11 and Xi before any
+      # test can start, so the development headers have to be present even
+      # though no Linux desktop build is produced here.
+      - name: Install native build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev
+
       - name: Install dependencies
         run: flutter pub get
 

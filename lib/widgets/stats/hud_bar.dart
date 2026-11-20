@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../models/range_stats.dart';
@@ -135,8 +135,9 @@ class HudBar extends StatelessWidget {
           // label and the streak fact gives up its seat - because a burnout
           // warning that only exists on a wide window is not a warning. The
           // calm reading keeps the old behaviour and steps aside with the rest.
-          final compactStatus =
-              !showFacts && (status?.warning ?? false) ? status : null;
+          final compactStatus = !showFacts && (status?.warning ?? false)
+              ? status
+              : null;
           return Container(
             // Opaque: a sticky strip that the content shows through is worse than
             // one that is simply there. The colour lives inside the decoration -
@@ -171,10 +172,7 @@ class HudBar extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Text(
-                      faNum(studied ~/ 60),
-                      style: _numeralStyle(theme),
-                    ),
+                    Text(faNum(studied ~/ 60), style: _numeralStyle(theme)),
                     const SizedBox(width: 8),
                     Column(
                       mainAxisSize: MainAxisSize.min,
@@ -194,11 +192,7 @@ class HudBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 14),
                 // The hairline that separates the lede from the readings.
-                Container(
-                  width: 1,
-                  height: 30,
-                  color: colors.outlineVariant,
-                ),
+                Container(width: 1, height: 30, color: colors.outlineVariant),
                 const SizedBox(width: 14),
                 // The pills live in the window-total card now, so the band
                 // keeps the active window as text: the reader can always see
@@ -226,8 +220,8 @@ class HudBar extends StatelessWidget {
                     complete
                         ? 'هدف امروز کامل شد'
                         : '${faNum(today.reviewCount)} مرور، '
-                            '${faNum(studied ~/ 60)} از '
-                            '${faNum(goalMinutes)} دقیقهٔ امروز',
+                              '${faNum(studied ~/ 60)} از '
+                              '${faNum(goalMinutes)} دقیقهٔ امروز',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -260,8 +254,8 @@ class HudBar extends StatelessWidget {
                     label: currentStreak <= 0
                         ? 'رکورد'
                         : currentStreak < longestStreak
-                            ? 'اکنون ${faNum(currentStreak)} روز'
-                            : 'بهترین رکورد',
+                        ? 'اکنون ${faNum(currentStreak)} روز'
+                        : 'بهترین رکورد',
                   ),
                   if (status != null)
                     _Fact(
@@ -299,16 +293,8 @@ class HudBar extends StatelessWidget {
 /// headline and its tone, the assessment's trend signal reads out the low
 /// level, and the hover carries the assessor's next step with the risk count
 /// when there is one.
-({
-  String value,
-  IconData icon,
-  Color accent,
-  String? tooltip,
-  bool warning,
-}) _statusView(
-  BurnoutRisk burnout,
-  int riskCount,
-) {
+({String value, IconData icon, Color accent, String? tooltip, bool warning})
+_statusView(BurnoutRisk burnout, int riskCount) {
   final String value;
   final IconData icon;
   final Color accent;
@@ -353,8 +339,8 @@ class HudBar extends StatelessWidget {
     tooltip: action.isEmpty
         ? null
         : riskCount > 0
-            ? '$action\n${faNum(riskCount)} درس در خطر'
-            : action,
+        ? '$action\n${faNum(riskCount)} درس در خطر'
+        : action,
   );
 }
 

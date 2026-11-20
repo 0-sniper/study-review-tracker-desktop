@@ -51,10 +51,7 @@ void main() {
     });
 
     test('normalizes the spike example lesson name end to end', () {
-      expect(
-        normalizeFaSearch('شیمی سازمانیک - اکسایش'),
-        'شیمیسازمانیکاکسایش',
-      );
+      expect(normalizeFaSearch('شیمی سازمانیک - اکسایش'), 'شیمیسازمانیکاکسایش');
     });
 
     test('a query of only separators collapses to nothing', () {
@@ -98,10 +95,9 @@ void main() {
         'ریاضی',
       ];
       for (final sample in samples) {
-        final rows = await db.rawQuery(
-          'SELECT ${faSearchSql('?')} AS folded',
-          [sample],
-        );
+        final rows = await db.rawQuery('SELECT ${faSearchSql('?')} AS folded', [
+          sample,
+        ]);
         expect(
           rows.single['folded'],
           normalizeFaSearch(sample),

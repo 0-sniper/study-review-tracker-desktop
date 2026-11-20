@@ -158,8 +158,9 @@ class RangeStats {
   }) {
     final reference = now ?? DateTime.now();
     final today = localMidnight(reference);
-    final start =
-        range.days == null ? null : addLocalDays(today, -(range.days! - 1));
+    final start = range.days == null
+        ? null
+        : addLocalDays(today, -(range.days! - 1));
 
     // Daily series over the window (or the whole history when unlimited).
     final byDay = <DateTime, _DayBucket>{};
@@ -171,8 +172,9 @@ class RangeStats {
     }
 
     final firstDay = start ?? (byDay.keys.isEmpty ? today : _earliest(byDay));
-    final dayCount =
-        start != null ? range.days! : today.difference(firstDay).inDays + 1;
+    final dayCount = start != null
+        ? range.days!
+        : calendarDaysBetween(firstDay, today) + 1;
     final dailySeries = <DailyActivity>[];
     for (var i = 0; i < dayCount; i++) {
       final day = addLocalDays(firstDay, i);
@@ -196,10 +198,10 @@ class RangeStats {
     final inWindow = start == null
         ? digests
         : digests
-            .where(
-              (digest) => !localMidnight(digest.startedAt).isBefore(start),
-            )
-            .toList();
+              .where(
+                (digest) => !localMidnight(digest.startedAt).isBefore(start),
+              )
+              .toList();
     final perLessonBucket = <int, _LessonBucket>{};
     for (final digest in inWindow) {
       final name = nameById[digest.lessonId];
@@ -220,7 +222,10 @@ class RangeStats {
     final lessonHours = <int, Map<int, int>>{};
     for (final digest in inWindow) {
       if (!lessonDaily.containsKey(digest.lessonId)) continue;
-      final index = localMidnight(digest.startedAt).difference(firstDay).inDays;
+      final index = calendarDaysBetween(
+        firstDay,
+        localMidnight(digest.startedAt),
+      );
       if (index >= 0 && index < dailySeries.length) {
         lessonDaily[digest.lessonId]![index] += digest.durationSeconds / 60.0;
       }
@@ -272,9 +277,7 @@ class RangeStats {
       lessonPeakHour: {
         for (final entry in lessonHours.entries)
           entry.key: entry.value.entries
-              .reduce(
-                (a, b) => a.value >= b.value ? a : b,
-              )
+              .reduce((a, b) => a.value >= b.value ? a : b)
               .key,
       },
       hourlyToday: _hoursForDay(digests, today),
@@ -288,8 +291,9 @@ class RangeStats {
       longestStreak: _longestStreak(dailySeries),
       currentStreak: _currentStreak(dailySeries, today),
       peakHour: _peakHour(inWindow),
-      averageSessionSeconds:
-          totalReviews == 0 ? 0 : (totalSeconds / totalReviews).toDouble(),
+      averageSessionSeconds: totalReviews == 0
+          ? 0
+          : (totalSeconds / totalReviews).toDouble(),
     );
   }
 
@@ -316,8 +320,11 @@ class RangeStats {
   final PeriodComparison thisMonth;
 
   /// The three hourly pages in the order the chart shows them.
-  List<List<double>> get hourlyPages =>
-      [hourlyToday, hourlyYesterday, hourlyAverage];
+  List<List<double>> get hourlyPages => [
+    hourlyToday,
+    hourlyYesterday,
+    hourlyAverage,
+  ];
 
   final int totalSeconds;
   final int totalReviews;
@@ -349,10 +356,7 @@ class RangeStats {
     return earliest;
   }
 
-  static List<double> _hoursForDay(
-    List<SessionDigest> digests,
-    DateTime day,
-  ) {
+  static List<double> _hoursForDay(List<SessionDigest> digests, DateTime day) {
     final start = localMidnight(day);
     final end = addLocalDays(start, 1);
     final hours = List<double>.filled(24, 0);
@@ -409,10 +413,7 @@ class RangeStats {
         ? startOfIranianWeek(today)
         : Jalali.fromDateTime(today).firstOfMonth.toDateTime();
     // Inclusive day count of the period so far, at least 1.
-    final length = math.max(
-      1,
-      today.difference(currentStart).inDays + 1,
-    );
+    final length = math.max(1, calendarDaysBetween(currentStart, today) + 1);
     final previousStart = addLocalDays(currentStart, -length);
 
     var currentSeconds = 0;
@@ -425,7 +426,7 @@ class RangeStats {
       if (!day.isBefore(currentStart) && !day.isAfter(today)) {
         currentSeconds += digest.durationSeconds;
         currentReviews++;
-        final index = day.difference(currentStart).inDays;
+        final index = calendarDaysBetween(currentStart, day);
         if (index >= 0 && index < dailyMinutes.length) {
           dailyMinutes[index] += digest.durationSeconds / 60.0;
         }

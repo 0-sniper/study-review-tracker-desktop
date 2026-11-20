@@ -1,12 +1,17 @@
 import 'dart:ui';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nativeapi/nativeapi.dart' show DisplayManager;
 import 'package:window_manager/window_manager.dart';
 
-import '../theme/app_theme.dart';
+import '../core/platform/window_placement.dart';
+
 import '../core/formatting/fa_format.dart';
+import '../models/session_goal_progress.dart';
+import '../services/session_goal_preference_service.dart';
 import '../services/theme_preference_service.dart';
+import '../theme/app_theme.dart';
 
 class ReviewOverlayApp extends StatefulWidget {
   const ReviewOverlayApp({super.key});
@@ -19,6 +24,7 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
   String _lessonName = 'مرور در حال اجراست';
   String _sessionTitle = '';
   Duration _elapsed = Duration.zero;
+  int _goalSeconds = SessionGoalPreferenceService.defaultMinutes * 60;
   bool _paused = false;
   bool _isHovered = false;
   bool _commandInFlight = false;
@@ -41,7 +47,6 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
   }
 
   Future<void> _initializeWindow() async {
-    await windowManager.ensureInitialized();
     final controller = await WindowController.fromCurrentEngine();
     await controller.setWindowMethodHandler((call) async {
       if (call.method == 'review_state') {
@@ -51,6 +56,7 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
             _lessonName = data['lessonName'] as String? ?? _lessonName;
             _sessionTitle = data['sessionTitle'] as String? ?? '';
             _elapsed = Duration(seconds: data['elapsedSeconds'] as int? ?? 0);
+            _goalSeconds = data['goalSeconds'] as int? ?? _goalSeconds;
             _paused = data['paused'] as bool? ?? false;
           });
         }
@@ -66,30 +72,46 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
       final mainWindow = all
           .where((window) => window.arguments != 'review-overlay')
           .firstOrNull;
-      await mainWindow?.invokeMethod(
-        'overlay_ready',
-        {'windowId': controller.windowId},
-      );
+      await mainWindow?.invokeMethod('overlay_ready', {
+        'windowId': controller.windowId,
+      });
     } catch (_) {
       // Best-effort: without the signal the main window still pushes after
       // its ready timeout, so a missed signal only costs the first ticks.
     }
-    const options = WindowOptions(
-      size: Size(380, 100),
-      minimumSize: Size(380, 100),
-      maximumSize: Size(380, 100),
-      backgroundColor: Colors.transparent,
-      skipTaskbar: true,
-      titleBarStyle: TitleBarStyle.hidden,
+    final window = WindowManager.instance.getCurrent();
+    if (window == null) return;
+    const size = Size(380, 100);
+    window.titleBarStyle = TitleBarStyle.hidden;
+    window.minimumSize = size.toNative();
+    window.maximumSize = size.toNative();
+    window.backgroundColor = const Color(0x00000000).toNative();
+    window.isVisibleInTaskbar = false;
+    window.setSize(size.toNative(), false);
+    window.setFrameless(true);
+    window.isResizable = false;
+    window.isAlwaysOnTop = true;
+    // Position relative to the active display so the always-on-top overlay
+    // remains visible across different resolutions and monitor layouts.
+    window.position = _activeDisplayPosition(size).toNative();
+  }
+
+  /// The bottom-right corner of the working area of the display under the
+  /// cursor - where `Alignment.bottomRight` used to put this window.
+  Offset _activeDisplayPosition(Size size) {
+    final displayManager = DisplayManager.instance;
+    final cursor = displayManager.getCursorPosition().toOffset();
+    final display =
+        displayManager.getAll().where((candidate) {
+          return (candidate.position.toOffset() & candidate.size.toSize())
+              .contains(cursor);
+        }).firstOrNull ??
+        displayManager.getPrimary();
+    if (display == null) return Offset.zero;
+    return bottomRightPosition(
+      windowSize: size,
+      workArea: display.workArea.toRect(),
     );
-    await windowManager.waitUntilReadyToShow(options, () async {
-      await windowManager.setAsFrameless();
-      await windowManager.setResizable(false);
-      await windowManager.setAlwaysOnTop(true);
-      // Position relative to the active display so the always-on-top overlay
-      // remains visible across different resolutions and monitor layouts.
-      await windowManager.setAlignment(Alignment.bottomRight);
-    });
   }
 
   Future<void> _sendCommand(String command) async {
@@ -130,139 +152,259 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                 borderRadius: BorderRadius.circular(26),
                 child: BackdropFilter(
                   filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                  child: Builder(
-                    builder: (context) {
-                      final theme = Theme.of(context);
-                      final colors = theme.colorScheme;
-                      final accent = _paused ? colors.tertiary : colors.primary;
-                      final isIdle = !_isHovered;
-                      final title =
-                          _sessionTitle.isEmpty ? _lessonName : _sessionTitle;
-                      final textColor = colors.onSurface.withValues(
-                        alpha: isIdle ? 0.82 : 1,
-                      );
-                      final secondaryTextColor = colors.onSurfaceVariant
-                          .withValues(alpha: isIdle ? 0.78 : 1);
-
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOut,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          // Only the surface becomes quieter at idle. Never
-                          // fade the entire Flutter window: doing so makes
-                          // desktop pixels show through the text and controls.
-                          color: colors.surfaceContainerHigh.withValues(
-                            alpha: theme.brightness == Brightness.dark
-                                ? (isIdle ? 0.42 : 0.82)
-                                : (isIdle ? 0.36 : 0.90),
-                          ),
-                          borderRadius: BorderRadius.circular(26),
-                          border: Border.all(
-                            color: Colors.white.withValues(
-                              alpha: isIdle ? 0.10 : 0.34,
-                            ),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: isIdle ? 0.07 : 0.25,
-                              ),
-                              blurRadius: isIdle ? 18 : 28,
-                              offset: const Offset(0, 12),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: accent.withValues(
-                                  alpha: isIdle ? 0.08 : 0.18,
-                                ),
-                              ),
-                              child: Icon(
-                                _paused
-                                    ? Icons.pause_rounded
-                                    : Icons.timer_outlined,
-                                color: accent.withValues(
-                                  alpha: isIdle ? 0.68 : 1,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textDirection: TextDirection.rtl,
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                      color: textColor,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    faStopwatch(_elapsed),
-                                    textDirection: TextDirection.ltr,
-                                    style:
-                                        theme.textTheme.titleMedium?.copyWith(
-                                      color: secondaryTextColor,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton.filledTonal(
-                              tooltip: _paused ? 'ادامهٔ مرور' : 'توقف موقت',
-                              onPressed: _commandInFlight
-                                  ? null
-                                  : () => _sendCommand(
-                                        _paused ? 'resume' : 'pause',
-                                      ),
-                              icon: Icon(
-                                _paused
-                                    ? Icons.play_arrow_rounded
-                                    : Icons.pause_rounded,
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                            IconButton(
-                              tooltip: 'پایان و ذخیره',
-                              onPressed: _commandInFlight
-                                  ? null
-                                  : () => _sendCommand('stop'),
-                              icon: Icon(
-                                Icons.stop_rounded,
-                                color: colors.error.withValues(
-                                  alpha: isIdle ? 0.70 : 1,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+                  child: ReviewOverlayCard(
+                    lessonName: _lessonName,
+                    sessionTitle: _sessionTitle,
+                    elapsed: _elapsed,
+                    goal: Duration(seconds: _goalSeconds),
+                    paused: _paused,
+                    hovered: _isHovered,
+                    commandInFlight: _commandInFlight,
+                    onTogglePause: () =>
+                        _sendCommand(_paused ? 'resume' : 'pause'),
+                    onStop: () => _sendCommand('stop'),
                   ),
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The content of the floating review window at its real 380x100 size.
+///
+/// Public so a widget test can render and measure the card without the
+/// desktop window plugin. The app owns hover/paused/command state; the card
+/// owns only the visual language and the goal calculation, which it shares
+/// with the main timer through [SessionGoalProgress].
+class ReviewOverlayCard extends StatelessWidget {
+  const ReviewOverlayCard({
+    super.key,
+    required this.lessonName,
+    required this.sessionTitle,
+    required this.elapsed,
+    required this.goal,
+    required this.paused,
+    required this.hovered,
+    required this.commandInFlight,
+    required this.onTogglePause,
+    required this.onStop,
+  });
+
+  final String lessonName;
+  final String sessionTitle;
+  final Duration elapsed;
+  final Duration goal;
+  final bool paused;
+  final bool hovered;
+  final bool commandInFlight;
+  final VoidCallback onTogglePause;
+  final VoidCallback onStop;
+
+  /// How far text may scale inside the fixed 100px window.
+  ///
+  /// A 380x100 always-on-top strip has no room to grow with a scaled text
+  /// setting. The card keeps its type at the base scale so the fixed window
+  /// can never clip at 200%; the main window carries the full-scale readout,
+  /// the long copy, and every control.
+  static const double maxTextScale = 1.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: maxTextScale,
+      child: Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          final colors = theme.colorScheme;
+          final accent = paused ? colors.tertiary : colors.primary;
+          final isIdle = !hovered;
+          final title = sessionTitle.isEmpty ? lessonName : sessionTitle;
+          final textColor = colors.onSurface.withValues(
+            alpha: isIdle ? 0.82 : 1,
+          );
+          final mutedText = colors.onSurfaceVariant.withValues(
+            alpha: isIdle ? 0.78 : 1,
+          );
+          final progress = SessionGoalProgress(elapsed: elapsed, goal: goal);
+          final reached = progress.reached;
+          final goalLabel = reached
+              ? rtl('${faPercent(progress.percent)} $kMiddleDot هدف کامل شد')
+              : rtl(
+                  '${faPercent(progress.percent)} $kMiddleDot '
+                  '${faDurationPlain(progress.remainingSeconds)} مانده',
+                );
+          final goalSemantics = reached
+              ? 'هدف این جلسه کامل شد؛ جلسه ادامه دارد.'
+              : 'هدف این جلسه ${faPercent(progress.percent)}؛ '
+                    '${faDurationPlain(progress.remainingSeconds)} مانده';
+
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              // Only the surface becomes quieter at idle. Never fade the
+              // entire Flutter window: doing so makes desktop pixels show
+              // through the text and controls.
+              color: colors.surfaceContainerHigh.withValues(
+                alpha: theme.brightness == Brightness.dark
+                    ? (isIdle ? 0.42 : 0.82)
+                    : (isIdle ? 0.36 : 0.90),
+              ),
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: isIdle ? 0.10 : 0.34),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isIdle ? 0.07 : 0.25),
+                  blurRadius: isIdle ? 18 : 28,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: accent.withValues(alpha: isIdle ? 0.08 : 0.18),
+                      ),
+                      child: Icon(
+                        paused ? Icons.pause_rounded : Icons.timer_outlined,
+                        color: accent.withValues(alpha: isIdle ? 0.68 : 1),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textDirection: TextDirection.rtl,
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: textColor,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              // The goal is the one reading that must stay
+                              // legible next to the title: percent complete
+                              // and the time left, or the reached state. It is
+                              // flexible so a long Persian label ellipsizes
+                              // instead of overflowing the fixed window.
+                              Flexible(
+                                flex: 3,
+                                child: Semantics(
+                                  liveRegion: reached,
+                                  label: goalSemantics,
+                                  child: ExcludeSemantics(
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (reached) ...[
+                                          const Icon(
+                                            Icons.emoji_events_outlined,
+                                            size: 13,
+                                            color: ChartColors.positive,
+                                          ),
+                                          const SizedBox(width: 3),
+                                        ],
+                                        Flexible(
+                                          child: Text(
+                                            goalLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textDirection: TextDirection.rtl,
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: reached
+                                                      ? ChartColors.positive
+                                                      : mutedText,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          // The clock is the reason this window exists, so it
+                          // outranks the title and stays in the ink colour
+                          // even while the surface dims at idle.
+                          Text(
+                            faStopwatch(elapsed),
+                            textDirection: TextDirection.ltr,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: textColor,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      tooltip: paused ? 'ادامهٔ مرور' : 'توقف موقت',
+                      onPressed: commandInFlight ? null : onTogglePause,
+                      icon: Icon(
+                        paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    IconButton(
+                      tooltip: 'پایان و ذخیره',
+                      onPressed: commandInFlight ? null : onStop,
+                      icon: Icon(
+                        Icons.stop_rounded,
+                        color: colors.error.withValues(
+                          alpha: isIdle ? 0.70 : 1,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                ExcludeSemantics(
+                  child: LinearProgressIndicator(
+                    value: progress.fraction,
+                    minHeight: 3,
+                    borderRadius: BorderRadius.circular(99),
+                    color: reached
+                        ? ChartColors.positive
+                        : accent.withValues(alpha: isIdle ? 0.55 : 1),
+                    backgroundColor: colors.onSurface.withValues(alpha: 0.10),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

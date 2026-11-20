@@ -13,8 +13,9 @@ Duration reconcileActiveDuration({
   required Duration activeDuration,
   required Duration wallClockDuration,
 }) {
-  final safeWallClock =
-      wallClockDuration.isNegative ? Duration.zero : wallClockDuration;
+  final safeWallClock = wallClockDuration.isNegative
+      ? Duration.zero
+      : wallClockDuration;
   if (activeDuration.isNegative || activeDuration > safeWallClock) {
     return safeWallClock;
   }
@@ -23,6 +24,21 @@ Duration reconcileActiveDuration({
 
 DateTime parseStoredLocalTime(String iso8601) {
   return DateTime.parse(iso8601).toLocal();
+}
+
+/// Whole calendar days between the local dates of [from] and [to].
+///
+/// `to.difference(from).inDays` measures elapsed 24-hour periods, so a
+/// spring-forward day (23 local hours) makes two adjacent midnights differ by
+/// 0 days and shifts every later date back one slot. Comparing the date
+/// components in UTC gives every calendar day the same 24 hours; the result
+/// is negative when [to] is before [from].
+int calendarDaysBetween(DateTime from, DateTime to) {
+  final localFrom = from.toLocal();
+  final localTo = to.toLocal();
+  return DateTime.utc(localTo.year, localTo.month, localTo.day)
+      .difference(DateTime.utc(localFrom.year, localFrom.month, localFrom.day))
+      .inDays;
 }
 
 /// Local midnight of the day [dt] falls on.

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/widgets/common/chart_tip_card.dart';
 
@@ -10,11 +10,11 @@ void main() {
   const chart = Size(568, 190);
 
   Offset place(double ax, double ay) => chartTipPlacement(
-        anchor: Offset(ax, ay),
-        chartSize: chart,
-        cardWidth: cardW,
-        cardHeight: cardH,
-      );
+    anchor: Offset(ax, ay),
+    chartSize: chart,
+    cardWidth: cardW,
+    cardHeight: cardH,
+  );
 
   test('left-half anchor puts the card on the right', () {
     final at = place(100, 95);

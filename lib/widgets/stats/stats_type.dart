@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
 
@@ -44,48 +44,41 @@ class StatsType {
       _style(context, sizeTile, FontWeight.w800, color);
 
   static TextStyle chartTitle(BuildContext context) => _style(
-        context,
-        sizeChart,
-        FontWeight.w800,
-        Theme.of(context).colorScheme.onSurface,
-      );
+    context,
+    sizeChart,
+    FontWeight.w800,
+    Theme.of(context).colorScheme.onSurface,
+  );
 
   /// The pinned section header - a clear step above a card title.
   static TextStyle bandTitle(BuildContext context) => _style(
-        context,
-        sizeBand,
-        FontWeight.w800,
-        Theme.of(context).colorScheme.onSurface,
-      );
+    context,
+    sizeBand,
+    FontWeight.w800,
+    Theme.of(context).colorScheme.onSurface,
+  );
 
   static TextStyle label(BuildContext context) => _style(
-        context,
-        sizeLabel,
-        FontWeight.w600,
-        Theme.of(context).colorScheme.onSurfaceVariant,
-      );
+    context,
+    sizeLabel,
+    FontWeight.w600,
+    Theme.of(context).colorScheme.onSurfaceVariant,
+  );
 
   /// Axis ticks, units and captions. `muted` is the measured 4.8:1 grey -
   /// these are the smallest words on the page and the easiest to lose.
   static TextStyle micro(BuildContext context, {bool muted = false}) => _style(
-        context,
-        sizeMicro,
-        FontWeight.w500,
-        muted
-            ? AppText.mutedLight
-            : Theme.of(context).colorScheme.onSurfaceVariant,
-      );
+    context,
+    sizeMicro,
+    FontWeight.w500,
+    muted ? AppText.mutedLight : Theme.of(context).colorScheme.onSurfaceVariant,
+  );
 
   static TextStyle _style(
     BuildContext context,
     double size,
     FontWeight weight,
     Color color,
-  ) =>
-      Theme.of(context).textTheme.bodyMedium!.copyWith(
-            fontSize: size,
-            fontWeight: weight,
-            color: color,
-            height: 1.25,
-          );
+  ) => Theme.of(context).textTheme.bodyMedium!
+      .copyWith(fontSize: size, fontWeight: weight, color: color, height: 1.25);
 }

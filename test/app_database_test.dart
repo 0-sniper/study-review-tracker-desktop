@@ -339,10 +339,7 @@ void main() {
         columns: ['review_round'],
         orderBy: 'end_time ASC',
       );
-      expect(
-        rows.map((row) => row['review_round']).toList(),
-        [1, 2, 5],
-      );
+      expect(rows.map((row) => row['review_round']).toList(), [1, 2, 5]);
     });
   });
 
@@ -372,8 +369,7 @@ void main() {
       },
     );
 
-    test(
-        'opening still succeeds when the backend cannot honor WAL '
+    test('opening still succeeds when the backend cannot honor WAL '
         '(e.g. an in-memory database)', () async {
       // _onConfigure wraps the durability PRAGMAs in try/catch specifically so
       // that a backend which cannot honor them - like sqflite_common_ffi's

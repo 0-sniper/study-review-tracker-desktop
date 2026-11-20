@@ -1,16 +1,16 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/widgets/lesson_radar_chart.dart';
 
 LessonStats _lesson(int id, String name, int minutes) => LessonStats(
-      lessonId: id,
-      name: name,
-      reviewCount: minutes ~/ 10,
-      totalSeconds: minutes * 60,
-      averageSeconds: 600,
-      lastReviewed: null,
-    );
+  lessonId: id,
+  name: name,
+  reviewCount: minutes ~/ 10,
+  totalSeconds: minutes * 60,
+  averageSeconds: 600,
+  lastReviewed: null,
+);
 
 /// One radar for all lessons: spokes are lessons, radius is time spent.
 void main() {

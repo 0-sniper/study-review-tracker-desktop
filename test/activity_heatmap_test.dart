@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/models/statistics.dart';
@@ -14,30 +14,29 @@ void main() {
   final newest = DateTime(2026, 8, 26);
 
   List<DailyActivity> daysEndingAt(DateTime end, {int count = 28}) => [
-        for (var i = count - 1; i >= 0; i--)
-          DailyActivity(
-            date: end.subtract(Duration(days: i)),
-            reviewCount: 1,
-            totalSeconds: 1800,
-          ),
-      ];
+    for (var i = count - 1; i >= 0; i--)
+      DailyActivity(
+        date: end.subtract(Duration(days: i)),
+        reviewCount: 1,
+        totalSeconds: 1800,
+      ),
+  ];
 
   Widget heatmapAt(
     List<DailyActivity> days, {
     double width = 420,
     double? height,
-  }) =>
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: width,
-              height: height,
-              child: ActivityHeatmap(days: days),
-            ),
-          ),
+  }) => MaterialApp(
+    home: Scaffold(
+      body: Center(
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: ActivityHeatmap(days: days),
         ),
-      );
+      ),
+    ),
+  );
 
   testWidgets('a column always holds the same weekday', (tester) async {
     // Only Saturday is active. In RTL the Saturday column is the first
@@ -49,8 +48,9 @@ void main() {
           date: newest.subtract(Duration(days: i)),
           // 2026-08-22, 15, 8, 1 are the Saturdays in the window.
           reviewCount: newest.subtract(Duration(days: i)).weekday == 6 ? 9 : 0,
-          totalSeconds:
-              newest.subtract(Duration(days: i)).weekday == 6 ? 36000 : 0,
+          totalSeconds: newest.subtract(Duration(days: i)).weekday == 6
+              ? 36000
+              : 0,
         ),
     ];
     await tester.pumpWidget(heatmapAt(days));
@@ -121,9 +121,7 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    await tester.pumpWidget(
-      heatmapAt(daysEndingAt(newest, count: 90)),
-    );
+    await tester.pumpWidget(heatmapAt(daysEndingAt(newest, count: 90)));
     await tester.pumpAndSettle();
 
     final label = tester.getSemantics(find.byType(ActivityHeatmap)).label;
@@ -146,10 +144,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final windowLabel = tester.getSemantics(find.byType(ActivityHeatmap)).label;
-    expect(
-      windowLabel,
-      contains('۲۸ روز اخیر: ۰ مرور، مجموع ۰ث'),
-    );
+    expect(windowLabel, contains('۲۸ روز اخیر: ۰ مرور، مجموع ۰ث'));
     expect(windowLabel, isNot(contains('۱۸۰ مرور')));
     semantics.dispose();
     expect(tester.takeException(), isNull);
@@ -317,8 +312,11 @@ void main() {
     final days = [
       for (var i = 89; i >= 0; i--)
         DailyActivity(
-          date: DateTime(end.year, end.month, end.day)
-              .subtract(Duration(days: i)),
+          date: DateTime(
+            end.year,
+            end.month,
+            end.day,
+          ).subtract(Duration(days: i)),
           reviewCount: 1,
           totalSeconds: i == 60 ? 600 * 60 : 60 * 60,
         ),
@@ -342,8 +340,11 @@ void main() {
     final days = [
       for (var i = 27; i >= 0; i--)
         DailyActivity(
-          date: DateTime(end.year, end.month, end.day)
-              .subtract(Duration(days: i)),
+          date: DateTime(
+            end.year,
+            end.month,
+            end.day,
+          ).subtract(Duration(days: i)),
           reviewCount: 1,
           totalSeconds: 1800,
         ),

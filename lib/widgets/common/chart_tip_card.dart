@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Where to float a [cardWidth]×[cardHeight] readout so it never covers
 /// its [anchor] (the hovered dot): beside the dot on the roomier side,

@@ -3,8 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'config/sync_config.dart';
 import 'core/logging/app_logger.dart';
@@ -77,19 +76,21 @@ Future<void> main() async {
 
 Future<AppDatabase> _openDatabaseWithTimeout() {
   final stopwatch = Stopwatch()..start();
-  return AppDatabase.open().then((db) {
-    AppLogger.instance.info(
-      'Startup: database opened in ${stopwatch.elapsedMilliseconds}ms',
-    );
-    return db;
-  }).timeout(
-    const Duration(seconds: 20),
-    onTimeout: () => throw TimeoutException(
-      'باز کردن پایگاه داده بیش از ۲۰ ثانیه طول کشید.\n\n'
-      'لطفاً برنامه را ببندید و دوباره اجرا کنید. اگر مشکل ادامه داشت، '
-      'فضای ذخیره‌سازی دستگاه را بررسی کنید.',
-    ),
-  );
+  return AppDatabase.open()
+      .then((db) {
+        AppLogger.instance.info(
+          'Startup: database opened in ${stopwatch.elapsedMilliseconds}ms',
+        );
+        return db;
+      })
+      .timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => throw TimeoutException(
+          'باز کردن پایگاه داده بیش از ۲۰ ثانیه طول کشید.\n\n'
+          'لطفاً برنامه را ببندید و دوباره اجرا کنید. اگر مشکل ادامه داشت، '
+          'فضای ذخیره‌سازی دستگاه را بررسی کنید.',
+        ),
+      );
 }
 
 class StudyReviewTrackerApp extends StatefulWidget {
@@ -148,11 +149,7 @@ class _StudyReviewTrackerAppState extends State<StudyReviewTrackerApp> {
       theme: buildAppTheme(brightness: Brightness.light),
       darkTheme: buildAppTheme(brightness: Brightness.dark),
       themeMode: _themeMode,
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       // Only fa_IR is offered: the interface, the calendar, and the week start
       // are all Persian. Listing en_US as "supported" implied a language
       // switcher that does not exist.

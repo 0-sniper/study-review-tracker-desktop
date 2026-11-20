@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../core/formatting/jalali.dart';
@@ -219,8 +219,7 @@ class _StatisticsTabState extends State<StatisticsTab>
       return const EmptyStateView(
         icon: Icons.insights_outlined,
         title: 'هنوز آماری برای نمایش نیست',
-        message:
-            'یک درس اضافه کنید و اولین مرور را ثبت کنید تا نمودارها ساخته شوند.',
+        message: 'یک درس اضافه کنید و اولین مرور را ثبت کنید تا نمودارها ساخته شوند.',
       );
     }
 
@@ -388,9 +387,7 @@ class _StatisticsTabState extends State<StatisticsTab>
                         children: [
                           _PlateHead(_zoneNo(4), ruled: false, tight: true),
                           _Card(
-                            child: ActivityHeatmap(
-                              days: widget.dailyActivity,
-                            ),
+                            child: ActivityHeatmap(days: widget.dailyActivity),
                           ),
                         ],
                       ),
@@ -627,11 +624,7 @@ class _StatisticsTabState extends State<StatisticsTab>
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
-              children: [
-                sections[0],
-                const SizedBox(height: 24),
-                sections[1],
-              ],
+              children: [sections[0], const SizedBox(height: 24), sections[1]],
             );
           }
           return IntrinsicHeight(
@@ -643,9 +636,7 @@ class _StatisticsTabState extends State<StatisticsTab>
                   width: 48,
                   indent: 4,
                   endIndent: 4,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .outlineVariant
+                  color: Theme.of(context).colorScheme.outlineVariant
                       .withValues(alpha: 0.5),
                 ),
                 Expanded(child: sections[1]),
@@ -659,10 +650,7 @@ class _StatisticsTabState extends State<StatisticsTab>
 
   /// The fan reads a trailing week regardless of the page window: a
   /// 90-day ridge would compress the recent shape into a straight line.
-  static List<DailyActivity> _trailing(
-    List<DailyActivity> series,
-    int days,
-  ) {
+  static List<DailyActivity> _trailing(List<DailyActivity> series, int days) {
     if (series.length <= days) return series;
     return series.sublist(series.length - days);
   }
@@ -670,16 +658,16 @@ class _StatisticsTabState extends State<StatisticsTab>
   /// The radar needs [LessonStats]; [RangeStats] carries the windowed
   /// numbers, so they are adapted here rather than duplicated in the model.
   static List<LessonStats> _radarLessons(RangeStats stats) => [
-        for (final lesson in stats.perLesson)
-          LessonStats(
-            lessonId: lesson.lessonId,
-            name: lesson.name,
-            reviewCount: lesson.reviewCount,
-            totalSeconds: lesson.totalSeconds,
-            averageSeconds: lesson.averageSeconds.toDouble(),
-            lastReviewed: lesson.lastReviewed?.toIso8601String(),
-          ),
-      ];
+    for (final lesson in stats.perLesson)
+      LessonStats(
+        lessonId: lesson.lessonId,
+        name: lesson.name,
+        reviewCount: lesson.reviewCount,
+        totalSeconds: lesson.totalSeconds,
+        averageSeconds: lesson.averageSeconds.toDouble(),
+        lastReviewed: lesson.lastReviewed?.toIso8601String(),
+      ),
+  ];
 }
 
 /// A fixed-extent pinned sliver for the control bar.
@@ -703,8 +691,7 @@ class _HudDelegate extends SliverPersistentHeaderDelegate {
     BuildContext context,
     double shrinkOffset,
     bool overlapsContent,
-  ) =>
-      child;
+  ) => child;
 
   @override
   bool shouldRebuild(covariant _HudDelegate oldDelegate) =>
@@ -853,15 +840,15 @@ class _Advice extends StatelessWidget {
     );
 
     Widget recsBlock(List<LessonRecommendation> rows) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) const SizedBox(height: 10),
-              _AdviceRow(recommendation: rows[i]),
-            ],
-          ],
-        );
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _AdviceRow(recommendation: rows[i]),
+        ],
+      ],
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -945,10 +932,7 @@ class _AdviceRow extends StatelessWidget {
           width: 8,
           height: 8,
           margin: const EdgeInsets.only(top: 5),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: accent,
-          ),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: accent),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -1022,7 +1006,11 @@ class _ChartPair extends StatelessWidget {
         if (!sideBySide) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [left, const SizedBox(height: _gap), right],
+            children: [
+              left,
+              const SizedBox(height: _gap),
+              right,
+            ],
           );
         }
         final height = fixedHeightOf?.call(constraints.maxWidth);
@@ -1212,8 +1200,8 @@ class _LessonTable extends StatelessWidget {
 
   /// One row's cells, zipped from [texts] and the one flex list.
   static List<(int, String)> _cells(List<String> texts) => [
-        for (var i = 0; i < texts.length; i++) (_flexes[i], texts[i]),
-      ];
+    for (var i = 0; i < texts.length; i++) (_flexes[i], texts[i]),
+  ];
 
   /// The height of one row at the live [TextScaler] and [maxWidth]: the
   /// tallest cell among the rows, measured at the width its column really
@@ -1287,16 +1275,16 @@ class _LessonTable extends StatelessWidget {
   /// prints: a count or duration wider than a stand-in sample folds onto a
   /// line here exactly as it does in the card.
   static List<String> _totalTexts(List<LessonRangeStats> lessons) {
-    final totalSeconds =
-        lessons.fold<int>(0, (sum, lesson) => sum + lesson.totalSeconds);
+    final totalSeconds = lessons.fold<int>(
+      0,
+      (sum, lesson) => sum + lesson.totalSeconds,
+    );
     return [
       'مجموع',
       faNum(lessons.fold<int>(0, (sum, lesson) => sum + lesson.reviewCount)),
       // The sum of the rows as printed, not of their raw seconds: the reader
       // must be able to add the column up.
-      faDurationTotal([
-        for (final lesson in lessons) lesson.totalSeconds,
-      ]),
+      faDurationTotal([for (final lesson in lessons) lesson.totalSeconds]),
       // The checksum: the column above adds up to exactly 100 because every
       // share comes from [largestRemainderPercents].
       totalSeconds > 0 ? faPercent(100) : '',
@@ -1415,7 +1403,7 @@ class _LessonTable extends StatelessWidget {
               child: ListView.separated(
                 padding: EdgeInsets.zero,
                 itemCount: lessons.length,
-                separatorBuilder: (_, __) => Divider(
+                separatorBuilder: (_, _) => Divider(
                   height: 1,
                   color: colors.outlineVariant.withValues(alpha: 0.5),
                 ),

@@ -38,26 +38,29 @@ void main(List<String> args) {
         createdAt: '2026-01-01T00:00:00.000Z',
       ),
   ];
-  final sessions = <ReviewSession>[
-    for (final s in data['sessions'] as List)
-      ReviewSession(
-        lessonId: (s as Map)['lessonId'] as int,
-        startTime: s['start'] as String,
-        endTime: s['end'] as String,
-        durationSeconds: s['durationSeconds'] as int,
-        countsAsReview: true,
-        quality: s['quality'] as int?,
-        createdAt: s['start'] as String,
-      ),
-  ]..sort(
-      (a, b) =>
-          DateTime.parse(a.startTime).compareTo(DateTime.parse(b.startTime)),
-    );
+  final sessions =
+      <ReviewSession>[
+        for (final s in data['sessions'] as List)
+          ReviewSession(
+            lessonId: (s as Map)['lessonId'] as int,
+            startTime: s['start'] as String,
+            endTime: s['end'] as String,
+            durationSeconds: s['durationSeconds'] as int,
+            countsAsReview: true,
+            quality: s['quality'] as int?,
+            createdAt: s['start'] as String,
+          ),
+      ]..sort(
+        (a, b) =>
+            DateTime.parse(a.startTime).compareTo(DateTime.parse(b.startTime)),
+      );
   final graded = sessions.where(_graded).toList(growable: false);
 
   stdout.writeln('history: $path');
-  stdout.writeln('lessons: ${lessons.length}  flagged: ${sessions.length}  '
-      'graded: ${graded.length}');
+  stdout.writeln(
+    'lessons: ${lessons.length}  flagged: ${sessions.length}  '
+    'graded: ${graded.length}',
+  );
   stdout.writeln('');
 
   // The app's own call: no injected clock. `clock()` in AppViewModel is
@@ -97,8 +100,10 @@ void _report(
   AnalyticsInsights now,
 ) {
   stdout.writeln('== $title ==');
-  stdout.writeln('lesson | flagged | graded | days since last graded | '
-      'dueSoon OLD -> NOW | score OLD -> NOW | reason OLD -> NOW');
+  stdout.writeln(
+    'lesson | flagged | graded | days since last graded | '
+    'dueSoon OLD -> NOW | score OLD -> NOW | reason OLD -> NOW',
+  );
   final blindBy = {
     for (final r in blind.smartRecommendations) r.lesson.lessonId: r,
   };
@@ -110,20 +115,25 @@ void _report(
         .where((s) => s.lessonId == lesson.lessonId)
         .toList(growable: false);
     final g = mine.where(_graded).toList(growable: false);
-    final lastGraded =
-        g.isEmpty ? null : DateTime.parse(g.last.startTime).toLocal();
+    final lastGraded = g.isEmpty
+        ? null
+        : DateTime.parse(g.last.startTime).toLocal();
     final idle = lastGraded == null
         ? 'n/a'
         : '${DateTime.now().difference(lastGraded).inDays}';
     final b = blindBy[lesson.lessonId];
     final n = nowBy[lesson.lessonId];
-    stdout.writeln('${lesson.name} | ${mine.length} | ${g.length} | $idle | '
-        '${_due(b)} -> ${_due(n)} | ${_score(b)} -> ${_score(n)} | '
-        '${b?.primaryReason ?? '-'} -> ${n?.primaryReason ?? '-'}');
+    stdout.writeln(
+      '${lesson.name} | ${mine.length} | ${g.length} | $idle | '
+      '${_due(b)} -> ${_due(n)} | ${_score(b)} -> ${_score(n)} | '
+      '${b?.primaryReason ?? '-'} -> ${n?.primaryReason ?? '-'}',
+    );
   }
   stdout.writeln('');
-  stdout.writeln('the sentence the stats card renders (_NextRead shows the '
-      'first entry verbatim):');
+  stdout.writeln(
+    'the sentence the stats card renders (_NextRead shows the '
+    'first entry verbatim):',
+  );
   for (final lesson in lessons) {
     final b = blindBy[lesson.lessonId];
     final n = nowBy[lesson.lessonId];
@@ -131,11 +141,14 @@ void _report(
     stdout.writeln('    OLD  "${b?.explanation ?? '(not recommended)'}"');
     stdout.writeln('    NOW  "${n?.explanation ?? '(not recommended)'}"');
   }
-  final top =
-      now.smartRecommendations.isEmpty ? null : now.smartRecommendations.first;
+  final top = now.smartRecommendations.isEmpty
+      ? null
+      : now.smartRecommendations.first;
   stdout.writeln('');
-  stdout.writeln('top card NOW: ${top?.lesson.name ?? '(none)'} -> '
-      '"${top?.explanation ?? ''}"');
+  stdout.writeln(
+    'top card NOW: ${top?.lesson.name ?? '(none)'} -> '
+    '"${top?.explanation ?? ''}"',
+  );
   stdout.writeln('');
 }
 
@@ -176,8 +189,11 @@ bool _graded(ReviewSession s) =>
     s.quality != null && s.quality! >= 0 && s.quality! <= 2;
 
 List<DailyActivity> _daily(List<ReviewSession> sessions, DateTime now) {
-  final base =
-      DateTime(now.year, now.month, now.day).subtract(const Duration(days: 89));
+  final base = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).subtract(const Duration(days: 89));
   final out = <DailyActivity>[];
   for (var i = 0; i < 90; i++) {
     final day = base.add(Duration(days: i));

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatting/fa_format.dart';
 import '../../core/formatting/jalali.dart';
@@ -51,16 +51,16 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
   late Jalali _visibleMonth;
 
   DateTime get _firstDay => DateTime(
-        widget.firstDate.year,
-        widget.firstDate.month,
-        widget.firstDate.day,
-      );
+    widget.firstDate.year,
+    widget.firstDate.month,
+    widget.firstDate.day,
+  );
 
   DateTime get _lastDay => DateTime(
-        widget.lastDate.year,
-        widget.lastDate.month,
-        widget.lastDate.day,
-      );
+    widget.lastDate.year,
+    widget.lastDate.month,
+    widget.lastDate.day,
+  );
 
   @override
   void initState() {
@@ -160,8 +160,8 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
                   color: isSelected
                       ? colors.primary
                       : isToday
-                          ? colors.primaryContainer.withValues(alpha: 0.5)
-                          : Colors.transparent,
+                      ? colors.primaryContainer.withValues(alpha: 0.5)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
@@ -175,11 +175,11 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
                           color: isSelected
                               ? colors.onPrimary
                               : selectable
-                                  ? colors.onSurface
-                                  : colors.onSurfaceVariant
-                                      .withValues(alpha: 0.38),
-                          fontWeight:
-                              isSelected ? FontWeight.w800 : FontWeight.w500,
+                              ? colors.onSurface
+                              : colors.onSurfaceVariant.withValues(alpha: 0.38),
+                          fontWeight: isSelected
+                              ? FontWeight.w800
+                              : FontWeight.w500,
                         ),
                       ),
                     ),

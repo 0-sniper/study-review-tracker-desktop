@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/models/statistics.dart';
 import 'package:study_review_tracker/theme/app_theme.dart';
@@ -28,15 +28,14 @@ void main() {
     List<DailyActivity>? days,
     int horizonDays = 3,
     int dailyGoalMinutes = 0,
-  }) =>
-      FanChartGeometry(
-        data: FanChartData(
-          days: days ?? sampleDays(),
-          horizonDays: horizonDays,
-          dailyGoalMinutes: dailyGoalMinutes,
-        ),
-        size: size,
-      );
+  }) => FanChartGeometry(
+    data: FanChartData(
+      days: days ?? sampleDays(),
+      horizonDays: horizonDays,
+      dailyGoalMinutes: dailyGoalMinutes,
+    ),
+    size: size,
+  );
 
   Future<void> pumpChart(
     WidgetTester tester, [
@@ -116,9 +115,7 @@ void main() {
     );
   });
 
-  testWidgets('header shows the added minutes, not the total', (
-    tester,
-  ) async {
+  testWidgets('header shows the added minutes, not the total', (tester) async {
     await pumpChart(tester);
 
     // Today (the last day, 35 minutes) is still in progress, so it is not a
@@ -305,11 +302,7 @@ void main() {
     // this uses a window whose last day is the busy one.
     final base = DateTime(2026, 8, 24);
     final days = [
-      DailyActivity(
-        date: base,
-        reviewCount: 1,
-        totalSeconds: 120 * 60,
-      ),
+      DailyActivity(date: base, reviewCount: 1, totalSeconds: 120 * 60),
       DailyActivity(
         date: base.add(const Duration(days: 1)),
         reviewCount: 1,
@@ -330,10 +323,7 @@ void main() {
     expect(geo.barTop(1), lessThan(geo.barTop(0)));
     // Linear: the ratio of drawn heights is the ratio of minutes, both
     // measured against the same ceiling.
-    expect(
-      geo.barHeight(0) / geo.barHeight(1),
-      closeTo(120 / 241, 0.02),
-    );
+    expect(geo.barHeight(0) / geo.barHeight(1), closeTo(120 / 241, 0.02));
   });
 
   test('future slots share the history pitch, and today sits on its bar', () {

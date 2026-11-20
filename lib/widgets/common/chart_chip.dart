@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The pill used to switch a chart's readout (fan scenarios, radar
 /// lessons, hourly pages). Selected state tints with [activeColor]; an
