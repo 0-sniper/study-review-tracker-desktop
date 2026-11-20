@@ -206,6 +206,8 @@ A week with zero flagged study time renders nothing instead of framing emptiness
 
 ### Fixed
 
+- **Starting a review no longer crashes the Windows app in the floating overlay** - removed the desktop-sampling `BackdropFilter` from the transparent, separate-engine overlay. The first overlay draw was crashing `flutter_windows.dll` with an access violation; the card now uses a near-opaque surface instead. A widget test pins that the overlay shell contains no backdrop filter.
+
 - **A saved session can no longer come back as a recovery prompt** - `stop()`
   removed the autosave draft fire-and-forget and cleared the timer first, so
   an immediate window close could leave the draft on disk. The next launch

@@ -106,6 +106,20 @@ void main() {
     expect(stopped, isTrue);
   });
 
+  testWidgets('the window shell draws no backdrop filter over the desktop', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(ReviewOverlayBody(child: card())));
+
+    // A blur inside this second, always-on-top engine samples the desktop
+    // through the engine's shader path, which crashed the release build with
+    // an access violation in flutter_windows.dll. The card carries an opaque
+    // enough surface instead; see ReviewOverlayBody.
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(ReviewOverlayCard), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('stays intact inside 380x100 at 200% text scale', (tester) async {
     await tester.pumpWidget(
       host(card(), textScaler: const TextScaler.linear(2)),

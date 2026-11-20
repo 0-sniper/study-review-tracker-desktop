@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nativeapi/nativeapi.dart' show DisplayManager;
@@ -140,34 +138,55 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
       theme: buildAppTheme(brightness: Brightness.light),
       darkTheme: buildAppTheme(brightness: Brightness.dark),
       themeMode: _themeMode,
-      home: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Center(
-          child: MouseRegion(
-            onEnter: (_) => setState(() => _isHovered = true),
-            onExit: (_) => setState(() => _isHovered = false),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(26),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                  child: ReviewOverlayCard(
-                    lessonName: _lessonName,
-                    sessionTitle: _sessionTitle,
-                    elapsed: _elapsed,
-                    goal: Duration(seconds: _goalSeconds),
-                    paused: _paused,
-                    hovered: _isHovered,
-                    commandInFlight: _commandInFlight,
-                    onTogglePause: () =>
-                        _sendCommand(_paused ? 'resume' : 'pause'),
-                    onStop: () => _sendCommand('stop'),
-                  ),
-                ),
-              ),
-            ),
-          ),
+      home: ReviewOverlayBody(
+        onHoverChanged: (hovered) => setState(() => _isHovered = hovered),
+        child: ReviewOverlayCard(
+          lessonName: _lessonName,
+          sessionTitle: _sessionTitle,
+          elapsed: _elapsed,
+          goal: Duration(seconds: _goalSeconds),
+          paused: _paused,
+          hovered: _isHovered,
+          commandInFlight: _commandInFlight,
+          onTogglePause: () => _sendCommand(_paused ? 'resume' : 'pause'),
+          onStop: () => _sendCommand('stop'),
+        ),
+      ),
+    );
+  }
+}
+
+/// The window shell of the floating strip: a transparent [Scaffold] that lets
+/// the card's rounded corners show through, wrapped in the hover region the
+/// card reads its idle/focused state from.
+///
+/// This deliberately contains **no [BackdropFilter]**. The strip is a
+/// separate, frameless, always-on-top engine over a transparent window, and a
+/// backdrop blur drawn there samples the desktop through the engine's shader
+/// path; that first draw took the whole app down with an access violation in
+/// `flutter_windows.dll` (`StateManager11::applyTexturesForSRVs`) once the
+/// Windows SDK moved past 3.47.9. The card is opaque enough to stay readable
+/// on its own, so the blur bought looks at the price of a crash.
+/// `test/review_overlay_test.dart` pins its absence.
+class ReviewOverlayBody extends StatelessWidget {
+  const ReviewOverlayBody({
+    super.key,
+    required this.child,
+    this.onHoverChanged,
+  });
+
+  final Widget child;
+  final ValueChanged<bool>? onHoverChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Center(
+        child: MouseRegion(
+          onEnter: (_) => onHoverChanged?.call(true),
+          onExit: (_) => onHoverChanged?.call(false),
+          child: Padding(padding: const EdgeInsets.all(4), child: child),
         ),
       ),
     );
@@ -250,10 +269,15 @@ class ReviewOverlayCard extends StatelessWidget {
               // Only the surface becomes quieter at idle. Never fade the
               // entire Flutter window: doing so makes desktop pixels show
               // through the text and controls.
+              //
+              // The alphas are near-opaque because the strip has no backdrop
+              // blur behind it any more (see [ReviewOverlayBody]): anything
+              // the desktop shows through now lands directly under the text
+              // instead of under a frosted pane.
               color: colors.surfaceContainerHigh.withValues(
                 alpha: theme.brightness == Brightness.dark
-                    ? (isIdle ? 0.42 : 0.82)
-                    : (isIdle ? 0.36 : 0.90),
+                    ? (isIdle ? 0.88 : 0.97)
+                    : (isIdle ? 0.90 : 0.98),
               ),
               borderRadius: BorderRadius.circular(26),
               border: Border.all(
