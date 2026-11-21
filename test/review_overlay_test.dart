@@ -5,7 +5,14 @@ import 'package:study_review_tracker/theme/app_theme.dart';
 import 'package:study_review_tracker/windows/review_overlay.dart';
 
 void main() {
-  Widget host(Widget child, {TextScaler textScaler = TextScaler.noScaling}) {
+  Widget host(
+    Widget child, {
+    TextScaler textScaler = TextScaler.noScaling,
+    // ReviewOverlayBody owns the window's 4px inset, so a shell under test
+    // must not add a second one. Two insets leave 84px instead of the real
+    // 92px and report a RenderFlex overflow the shipped window never has.
+    bool inset = true,
+  }) {
     return MaterialApp(
       theme: buildAppTheme(),
       builder: (context, child) => MediaQuery(
@@ -18,7 +25,9 @@ void main() {
           child: SizedBox(
             width: 380,
             height: 100,
-            child: Padding(padding: const EdgeInsets.all(4), child: child),
+            child: inset
+                ? Padding(padding: const EdgeInsets.all(4), child: child)
+                : child,
           ),
         ),
       ),
@@ -109,7 +118,11 @@ void main() {
   testWidgets('the window shell draws no backdrop filter over the desktop', (
     tester,
   ) async {
-    await tester.pumpWidget(host(ReviewOverlayBody(child: card())));
+    // Pumped straight into the 380x100 window: the body itself provides the
+    // window's 4px inset.
+    await tester.pumpWidget(
+      host(ReviewOverlayBody(child: card()), inset: false),
+    );
 
     // A blur inside this second, always-on-top engine samples the desktop
     // through the engine's shader path, which crashed the release build with
@@ -118,6 +131,11 @@ void main() {
     expect(find.byType(BackdropFilter), findsNothing);
     expect(find.byType(ReviewOverlayCard), findsOneWidget);
     expect(tester.takeException(), isNull);
+    // The card must fit the 92px the real window leaves after its own inset.
+    expect(
+      tester.getSize(find.byType(ReviewOverlayCard)).height,
+      lessThanOrEqualTo(92),
+    );
   });
 
   testWidgets('stays intact inside 380x100 at 200% text scale', (tester) async {
