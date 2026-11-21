@@ -240,7 +240,9 @@ class _ReviewTabState extends State<ReviewTab> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Align(
-                        alignment: Alignment.centerLeft,
+                        // Start, not left: the page is RTL, so the
+                        // lesson block belongs at the right edge.
+                        alignment: AlignmentDirectional.centerStart,
                         child: _LessonHeader(
                           lesson: lesson,
                           accent: accent,
