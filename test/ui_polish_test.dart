@@ -131,15 +131,24 @@ void main() {
       scale: 2.0,
     );
 
-    final text = find.text('00:00:00');
+    // The readout is a rich Text so the colons can sit smaller than the
+    // digits; findRichText looks through the spans for the plain clock.
+    final text = find.text('00:00:00', findRichText: true);
     expect(text, findsOneWidget);
     final paragraph = tester.renderObject<RenderParagraph>(text);
     final boxes = paragraph.getBoxesForSelection(
       const TextSelection(baseOffset: 0, extentOffset: 8),
     );
     expect(boxes, isNotEmpty);
+    // The colons sit smaller than the digits, so their boxes need not
+    // share a top; overlapping the first box vertically still means one
+    // line, while a wrapped box would start below it.
     expect(
-      boxes.every((box) => box.top == boxes.first.top),
+      boxes.every(
+        (box) =>
+            box.top < boxes.first.bottom &&
+            box.bottom > boxes.first.top,
+      ),
       isTrue,
       reason: 'the readout must not break "00:00:00" across two lines',
     );
