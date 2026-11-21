@@ -56,6 +56,14 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 
+# firebase_auth 5.x's Windows plugin builds with /WX. MSVC 14.4x now flags
+# C4238 (class rvalue used as lvalue) inside firebase_auth_plugin.cpp, and the
+# plugin's own /WX turns that third-party warning into a build failure. Silence
+# just that warning until the plugin moves to the Firebase 5 SDK line.
+if(MSVC)
+  add_compile_options(/wd4238)
+endif()
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
