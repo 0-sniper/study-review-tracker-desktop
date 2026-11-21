@@ -23,7 +23,6 @@ import '../widgets/confirmation_dialog.dart';
 import '../widgets/desktop_glass_navigation_pill.dart';
 import '../widgets/history_tab.dart';
 import '../widgets/lesson_dialog.dart';
-import '../widgets/lesson_sidebar.dart';
 import '../widgets/liquid_glass_nav_bar.dart';
 import '../widgets/nav_pill.dart';
 import '../widgets/manual_review_dialog.dart';
@@ -141,6 +140,7 @@ class _HomeScreenState extends State<HomeScreen>
       onError: _showInfo,
       onSessionRated: _maybeAskQuality,
     );
+    unawaited(_activeReviewViewModel.loadSessionGoal());
     unawaited(_appViewModel.refresh().then((_) => _maybeRecoverDraft()));
     unawaited(_overlayController.attach());
   }
@@ -730,35 +730,6 @@ class _HomeScreenState extends State<HomeScreen>
 
   // --- Layout -----------------------------------------------------------
 
-  /// [inDrawer] controls whether picking a lesson (or tapping "add") should
-  /// also close the enclosing Drawer - only relevant on narrow screens.
-  Widget _buildSidebar(BuildContext sidebarContext, {required bool inDrawer}) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: _activeReviewViewModel.interactionLocked,
-      // The highlight follows the tab: the selection scopes the review tab
-      // only, so it is shown there and nowhere else. Listening to the tab
-      // controller keeps the sidebar honest while the tab animates.
-      builder: (context, locked, _) => ListenableBuilder(
-        listenable: _tabController,
-        builder: (context, _) => LessonSidebar(
-          lessons: _appViewModel.lessons,
-          statsByLessonId: _appViewModel.statsByLessonId,
-          selectedLessonId: _appViewModel.selectedLessonId,
-          selectionActive: _tabController.index == 0,
-          enabled: !locked,
-          onSelect: (id) {
-            _appViewModel.selectLesson(id);
-            if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
-          },
-          onAdd: () {
-            if (inDrawer) Scaffold.of(sidebarContext).closeDrawer();
-            _addLesson();
-          },
-        ),
-      ),
-    );
-  }
-
   void _selectTab(int index) {
     if (_tabController.index == index) return;
     _tabController.animateTo(
@@ -776,6 +747,10 @@ class _HomeScreenState extends State<HomeScreen>
         ReviewTab(
           viewModel: _activeReviewViewModel,
           selectedLesson: _appViewModel.selectedLesson,
+          lessons: _appViewModel.lessons,
+          statsByLessonId: _appViewModel.statsByLessonId,
+          onLessonSelected: _appViewModel.selectLesson,
+          onAddLesson: _addLesson,
           scheduledReviews: _appViewModel.scheduledReviews,
           dailyPlan: _appViewModel.dailyPlan,
           now: widget.now,
@@ -1049,31 +1024,10 @@ class _HomeScreenState extends State<HomeScreen>
     required bool hasSelection,
     required bool compact,
   }) {
-    final colors = Theme.of(context).colorScheme;
     return Column(
       children: [
         _buildDesktopHeader(hasSelection: hasSelection, compact: compact),
-        Expanded(
-          child: Row(
-            children: [
-              SizedBox(
-                width: compact ? 264 : 304,
-                child: DecoratedBox(
-                  // The lesson column is part of the paper, not a panel on
-                  // it: same surface, separated by the single end hairline.
-                  decoration: BoxDecoration(
-                    border: BorderDirectional(
-                      end: BorderSide(color: colors.outlineVariant),
-                    ),
-                  ),
-                  child: _buildSidebar(context, inDrawer: false),
-                ),
-              ),
-              VerticalDivider(width: 1, color: colors.outlineVariant),
-              Expanded(child: _buildTabs()),
-            ],
-          ),
-        ),
+        Expanded(child: _buildTabs()),
       ],
     );
   }
@@ -1129,18 +1083,6 @@ class _HomeScreenState extends State<HomeScreen>
                   ? AppBar(
                       title: const Text('ردیاب مرور مطالعه'),
                       actions: _narrowActions(hasSelection),
-                    )
-                  : null,
-              // Scaffold auto-adds the AppBar's hamburger icon whenever a
-              // drawer is supplied, and omits it when this is null.
-              drawer: isNarrow
-                  ? Drawer(
-                      child: SafeArea(
-                        child: Builder(
-                          builder: (drawerContext) =>
-                              _buildSidebar(drawerContext, inDrawer: true),
-                        ),
-                      ),
                     )
                   : null,
               // The paper itself: one flat surface. The old radial glow

@@ -39,11 +39,24 @@ String ltr(String text) => '$_lre$text$_pdf';
 /// mix digits and unit letters, such as `۱۸س ۲۶د`.
 String rtl(String text) => '$_rle$text$_pdf';
 
+/// Joins two facts into one RTL sentence: `faDotJoin(['الف', 'ب'])` -> «الف، ب».
+String faDotJoin(List<String> parts) => rtl(parts.join(' $kInlineSeparator '));
+
 String toPersianDigits(String value) {
   final buffer = StringBuffer();
   for (final char in value.split('')) {
     final index = _western.indexOf(char);
     buffer.write(index < 0 ? char : _eastern[index]);
+  }
+  return buffer.toString();
+}
+
+/// Latin digits for text the user typed: `۱۲۳` -> `123`.
+String toWesternDigits(String value) {
+  final buffer = StringBuffer();
+  for (final char in value.split('')) {
+    final index = _eastern.indexOf(char);
+    buffer.write(index < 0 ? char : _western[index]);
   }
   return buffer.toString();
 }
