@@ -999,21 +999,26 @@ class _HomeScreenState extends State<HomeScreen>
         Expanded(
           child: Row(
             children: [
+              Expanded(child: _buildTabs()),
+              VerticalDivider(width: 1, color: colors.outlineVariant),
+              // The lesson menu sits at the left edge of the sheet, so the
+              // review page opens to its right and the queue reads first.
+              // It is last in the row because the RTL layout lays children
+              // out from the right; last means leftmost.
               SizedBox(
                 width: compact ? 264 : 304,
                 child: DecoratedBox(
                   // The lesson column is part of the paper, not a panel on
-                  // it: same surface, separated by the single end hairline.
+                  // it: same surface, separated by the single start hairline
+                  // facing the content.
                   decoration: BoxDecoration(
                     border: BorderDirectional(
-                      end: BorderSide(color: colors.outlineVariant),
+                      start: BorderSide(color: colors.outlineVariant),
                     ),
                   ),
                   child: _buildSidebar(context, inDrawer: false),
                 ),
               ),
-              VerticalDivider(width: 1, color: colors.outlineVariant),
-              Expanded(child: _buildTabs()),
             ],
           ),
         ),

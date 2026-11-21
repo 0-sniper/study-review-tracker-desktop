@@ -38,13 +38,44 @@ class LessonSidebar extends StatefulWidget {
   State<LessonSidebar> createState() => _LessonSidebarState();
 }
 
-class _LessonSidebarState extends State<LessonSidebar> {
+class _LessonSidebarState extends State<LessonSidebar>
+    with SingleTickerProviderStateMixin {
   final _scrollController = ScrollController();
+
+  /// The menu opens once, when it first appears, by sliding in from its own
+  /// edge while the lessons arrive one after another - a short, quiet reveal
+  /// instead of a list that snaps into place. Nothing replays on rebuilds;
+  /// switching layouts recreates the widget and runs it again.
+  late final AnimationController _entranceController;
+
+  @override
+  void initState() {
+    super.initState();
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 460),
+    )..forward();
+  }
 
   @override
   void dispose() {
+    _entranceController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  /// One row's slice of the entrance: a small stagger so a long list reads as
+  /// a cascade rather than a block, capped so the last row still lands early.
+  Animation<double> _entranceOf(int index) {
+    final start = (index * 0.05).clamp(0.0, 0.4);
+    return CurvedAnimation(
+      parent: _entranceController,
+      curve: Interval(
+        start,
+        (start + 0.5).clamp(0.0, 1.0),
+        curve: Curves.easeOutCubic,
+      ),
+    );
   }
 
   @override
@@ -57,49 +88,59 @@ class _LessonSidebarState extends State<LessonSidebar> {
     final enabled = widget.enabled;
     final onSelect = widget.onSelect;
     final onAdd = widget.onAdd;
+    final headerEntrance = CurvedAnimation(
+      parent: _entranceController,
+      curve: const Interval(0, 0.45, curve: Curves.easeOutCubic),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                'درس‌ها',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              if (lessons.isNotEmpty) ...[
-                const SizedBox(width: 8),
+        FadeTransition(
+          opacity: headerEntrance,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
                 Text(
-                  faNum(lessons.length),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  'درس‌ها',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
+                if (lessons.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    faNum(lessons.length),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                IconButton.filledTonal(
+                  onPressed: enabled ? onAdd : null,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  tooltip: 'افزودن درس',
+                  visualDensity: VisualDensity.compact,
+                ),
               ],
-              const Spacer(),
-              IconButton.filledTonal(
-                onPressed: enabled ? onAdd : null,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                tooltip: 'افزودن درس',
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
+            ),
           ),
         ),
         // The sidebar selection picks which lesson the *review* tab works on.
         // The statistics page is deliberately account-wide, and this line is
         // how a reader learns that instead of wondering why the highlighted
         // lesson's figures do not match the page beside it.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-          child: Text(
-            'انتخاب درس فقط روی صفحهٔ مرور اثر دارد؛ آمار برای همهٔ درس‌هاست.',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+        FadeTransition(
+          opacity: headerEntrance,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+            child: Text(
+              'انتخاب درس فقط روی صفحهٔ مرور اثر دارد؛ آمار برای همهٔ درس‌هاست.',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ),
@@ -145,9 +186,12 @@ class _LessonSidebarState extends State<LessonSidebar> {
                   thumbVisibility: true,
                   child: ListView.builder(
                     controller: _scrollController,
+                    // Eight pixels of gutter and two between rows: the rows
+                    // themselves carry the touch target, so no extra frame or
+                    // margin is spent around them.
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
+                      horizontal: 12,
+                      vertical: 2,
                     ),
                     itemCount: lessons.length,
                     itemBuilder: (context, index) {
@@ -157,63 +201,105 @@ class _LessonSidebarState extends State<LessonSidebar> {
                           selectionActive &&
                           lesson.lessonId == selectedLessonId;
                       final color = lessonColor(lesson.lessonId);
+                      final summary = faStudySummary(
+                        totalSeconds: stats?.totalSeconds ?? 0,
+                        reviewCount: stats?.reviewCount ?? 0,
+                      );
+                      final entrance = _entranceOf(index);
+                      final slide = Tween<Offset>(
+                        begin: const Offset(-0.06, 0),
+                        end: Offset.zero,
+                      ).animate(entrance);
 
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 170),
-                        curve: Curves.easeOut,
-                        margin: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? color.withValues(alpha: 0.15)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          border: BorderDirectional(
-                            start: BorderSide(
-                              color: isSelected ? color : Colors.transparent,
-                              width: 4,
-                            ),
-                          ),
-                        ),
-                        // The row's tint is painted by the box above, which
-                        // would swallow the tile's own ink: a transparent
-                        // Material puts the splash back on top without
-                        // changing the layout.
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: ListTile(
-                            selected: false,
-                            enabled: enabled,
-                            leading: CircleAvatar(
-                              backgroundColor: color,
-                              foregroundColor: onLessonColor(color),
-                              child: Text(
-                                lessonInitial(lesson.name),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                      return FadeTransition(
+                        opacity: entrance,
+                        child: SlideTransition(
+                          position: slide,
+                          child: Semantics(
+                            button: true,
+                            selected: isSelected,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              curve: Curves.easeOutCubic,
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? color.withValues(alpha: 0.12)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              // The row tint lives on the box above, which
+                              // would swallow the tile's own ink: a transparent
+                              // Material puts the splash back on top without
+                              // adding a second surface.
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: InkWell(
+                                  onTap: enabled
+                                      ? () => onSelect(lesson.lessonId!)
+                                      : null,
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 7,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        // The lesson's colour is its identity;
+                                        // one dot says as much as a large
+                                        // avatar did, without the height.
+                                        ExcludeSemantics(
+                                          child: Container(
+                                            width: 9,
+                                            height: 9,
+                                            decoration: BoxDecoration(
+                                              color: color,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 9),
+                                        Expanded(
+                                          child: Text(
+                                            lesson.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color: isSelected
+                                                      ? color
+                                                      : null,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        // Only what a reader needs to choose:
+                                        // how much has been reviewed and for
+                                        // how long. Everything else about the
+                                        // lesson belongs in its dialog.
+                                        Flexible(
+                                          child: Text(
+                                            summary,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.end,
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: isSelected
+                                                      ? color
+                                                      : theme
+                                                            .colorScheme
+                                                            .onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                            title: Text(
-                              lesson.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: isSelected ? color : null,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            subtitle: Text(
-                              faStudySummary(
-                                totalSeconds: stats?.totalSeconds ?? 0,
-                                reviewCount: stats?.reviewCount ?? 0,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onTap: () => onSelect(lesson.lessonId!),
                           ),
                         ),
                       );

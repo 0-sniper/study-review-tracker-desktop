@@ -36,8 +36,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The decorated box behind a row - the thing that carries the tint and the
-  /// 4px start border.
+  /// The decorated box behind a row - the thing that carries the tint. The
+  /// rows are deliberately frameless: no border, no margin.
   AnimatedContainer rowOf(WidgetTester tester, String name) {
     return tester.widget<AnimatedContainer>(
       find
@@ -49,9 +49,6 @@ void main() {
     );
   }
 
-  BorderDirectional borderOf(AnimatedContainer row) =>
-      (row.decoration! as BoxDecoration).border! as BorderDirectional;
-
   testWidgets('an active selection tints the picked row and colours its name', (
     tester,
   ) async {
@@ -60,9 +57,9 @@ void main() {
     final accent = lessonColor(1);
     final row = rowOf(tester, 'زیست‌شناسی');
     final decoration = row.decoration! as BoxDecoration;
-    expect(decoration.color, accent.withValues(alpha: 0.15));
-    expect(borderOf(row).start.color, accent);
-    expect(borderOf(row).start.width, 4);
+    expect(decoration.color, accent.withValues(alpha: 0.12));
+    // A row is a line of type, not a card: the old 4px frame is gone.
+    expect(decoration.border, isNull);
     // The picked name wears its lesson colour; a plain row keeps the theme's
     // own text colour (a concrete value from the text theme, not null).
     final plain = tester.widget<Text>(find.text('ریاضی')).style?.color;
@@ -72,7 +69,7 @@ void main() {
     // The row that is not picked says nothing.
     final other = rowOf(tester, 'ریاضی');
     expect((other.decoration! as BoxDecoration).color, Colors.transparent);
-    expect(borderOf(other).start.color, Colors.transparent);
+    expect((other.decoration! as BoxDecoration).border, isNull);
   });
 
   testWidgets('an inactive selection leaves every row neutral', (tester) async {
@@ -88,7 +85,7 @@ void main() {
         Colors.transparent,
         reason: name,
       );
-      expect(borderOf(row).start.color, Colors.transparent, reason: name);
+      expect((row.decoration! as BoxDecoration).border, isNull, reason: name);
       // Both names look alike: the picked one keeps no accent of its own.
       expect(
         tester.widget<Text>(find.text(name)).style?.color,

@@ -151,6 +151,17 @@ A week with zero flagged study time renders nothing instead of framing emptiness
 
 ### Changed
 
+- **The lesson list moved to the left edge and became one line per lesson**
+  - the menu was asking for more room than it earned. It now sits at the far
+  left of the RTL shell (the last child of the row, with the divider on its
+  content side, so the review page keeps the reading start), and every row is
+  a single line instead of a framed card: the lesson's colour dot, its name,
+  and «count · time» (`faStudySummary`). No border, no margin, no card - the
+  old tile plus its frame cost about twice the height per lesson, and the
+  tint now marks only the active pick. The list fades and slides in once,
+  staggered row by row, when the menu first appears; a rebuild never replays
+  it, and the same widget renders in the narrow layout's drawer.
+
 - **The dependencies now sit on the current stable major lines** -
   `firebase_core` 3 -> 5, `firebase_auth` 5 -> 7, `cloud_firestore` 5 -> 7
   and `permission_handler` 11 -> 13, the versions those packages support on
