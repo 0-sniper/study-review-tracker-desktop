@@ -8,17 +8,6 @@ shipped in a release build.
 
 ### Added
 
-- **A target duration for every review session** - the timer now counts
-  toward a goal the user picks (15 / 25 / 50 minutes or a custom value),
-  persisted locally so the next session reuses it (default 25). The main
-  readout shows percent complete, remaining time and a goal-reached state
-  that keeps the session running until «پایان و ثبت», and the floating
-  overlay carries the same percentage and remaining-time meter with its
-  controls intact. The shared `SessionGoalProgress` calculation floors the
-  percentage, so 24:59 of a 25-minute goal reads 99% rather than a
-  premature 100%; the goal can be changed before or during a session
-  without starting, pausing, or ending it.
-
 - **Queue order by forgetting risk** - a calibrated memory model now orders the review queue inside each due class by how close each lesson is to being forgotten (`queue_risk_order.dart`, fed by the ranking's own `forgettingRiskByLesson`). The overdue class still comes first - that policy is unchanged - and within one lesson the older debt still wins. The reorder speaks only when the calibration is this user's own and at least five items are due; otherwise the plan's `dueAt` order is served untouched. No FSRS formula, parameter, or recommendation weight changed.
 
 - **Predicted completion date per lesson** - the lesson detail sheet now answers "when does this lesson's review plan finish": the Kaplan-Meier medians of the steps up to the configured round count are summed as calendar days and shown as «تاریخ تقریبی اتمام» beside the existing round timing. A step the pool cannot answer silences the whole date instead of summing the parts it happens to have, and a lesson already at its configured round shows nothing.
@@ -151,16 +140,16 @@ A week with zero flagged study time renders nothing instead of framing emptiness
 
 ### Changed
 
-- **The lesson list moved to the left edge and became one line per lesson**
-  - the menu was asking for more room than it earned. It now sits at the far
-  left of the RTL shell (the last child of the row, with the divider on its
-  content side, so the review page keeps the reading start), and every row is
-  a single line instead of a framed card: the lesson's colour dot, its name,
-  and «count · time» (`faStudySummary`). No border, no margin, no card - the
-  old tile plus its frame cost about twice the height per lesson, and the
-  tint now marks only the active pick. The list fades and slides in once,
-  staggered row by row, when the menu first appears; a rebuild never replays
-  it, and the same widget renders in the narrow layout's drawer.
+- **The review page is one sheet, and the lesson menu is its header** - the
+  lesson column is gone: the queue runs to the left edge and the lesson
+  identity sits at the reading start of the session column, where its avatar
+  opens a compact menu of names and colour marks only (no counts, no fixed
+  panel width, so there is no dead space). A session no longer carries a
+  target duration: the goal chip, its ruler, the picker and the overlay's
+  percentage meter are removed. The timer is a chronograph now - a dial with
+  a tick per second and one dot that travels it once a minute - and its
+  readout is `MM:SS` for the first hour, `H:MM:SS` after, instead of eight
+  padded zeroes at idle.
 
 - **The dependencies now sit on the current stable major lines** -
   `firebase_core` 3 -> 5, `firebase_auth` 5 -> 7, `cloud_firestore` 5 -> 7

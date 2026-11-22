@@ -146,7 +146,6 @@ class _HomeScreenState extends State<HomeScreen>
       confirmClose: _confirmReviewWindowClose,
       discardReview: _discardReviewForClose,
     );
-    unawaited(_activeReviewViewModel.loadSessionGoal());
     unawaited(_appViewModel.refresh().then((_) => _maybeRecoverDraft()));
     unawaited(_overlayController.attach());
 
@@ -769,6 +768,8 @@ class _HomeScreenState extends State<HomeScreen>
         ReviewTab(
           viewModel: _activeReviewViewModel,
           selectedLesson: _appViewModel.selectedLesson,
+          lessons: _appViewModel.lessons,
+          onLessonSelected: _appViewModel.selectLesson,
           scheduledReviews: _appViewModel.scheduledReviews,
           onDueReviewSelected: _appViewModel.selectLesson,
           onDueReviewStarted: _startQueuedReview,
@@ -992,36 +993,12 @@ class _HomeScreenState extends State<HomeScreen>
     required bool hasSelection,
     required bool compact,
   }) {
-    final colors = Theme.of(context).colorScheme;
     return Column(
       children: [
         _buildDesktopHeader(hasSelection: hasSelection, compact: compact),
-        Expanded(
-          child: Row(
-            children: [
-              Expanded(child: _buildTabs()),
-              VerticalDivider(width: 1, color: colors.outlineVariant),
-              // The lesson menu sits at the left edge of the sheet, so the
-              // review page opens to its right and the queue reads first.
-              // It is last in the row because the RTL layout lays children
-              // out from the right; last means leftmost.
-              SizedBox(
-                width: compact ? 264 : 304,
-                child: DecoratedBox(
-                  // The lesson column is part of the paper, not a panel on
-                  // it: same surface, separated by the single start hairline
-                  // facing the content.
-                  decoration: BoxDecoration(
-                    border: BorderDirectional(
-                      start: BorderSide(color: colors.outlineVariant),
-                    ),
-                  ),
-                  child: _buildSidebar(context, inDrawer: false),
-                ),
-              ),
-            ],
-          ),
-        ),
+        // The lesson switcher lives in the review header now: the sheet is
+        // one page wide, and no lesson column takes room from the queue.
+        Expanded(child: _buildTabs()),
       ],
     );
   }

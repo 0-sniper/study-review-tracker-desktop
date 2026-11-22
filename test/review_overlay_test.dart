@@ -27,7 +27,6 @@ void main() {
 
   Widget card({
     Duration elapsed = const Duration(minutes: 10),
-    Duration goal = const Duration(minutes: 25),
     bool paused = false,
     bool commandInFlight = false,
     VoidCallback? onTogglePause,
@@ -37,7 +36,6 @@ void main() {
       lessonName: 'ریاضی',
       sessionTitle: '',
       elapsed: elapsed,
-      goal: goal,
       paused: paused,
       hovered: true,
       commandInFlight: commandInFlight,
@@ -46,47 +44,17 @@ void main() {
     );
   }
 
-  testWidgets('shows percent, remaining time and a matching meter', (
-    tester,
-  ) async {
+  testWidgets('shows the elapsed clock and both controls', (tester) async {
     await tester.pumpWidget(host(card()));
 
     expect(find.text(faStopwatch(const Duration(minutes: 10))), findsOneWidget);
-    expect(
-      find.text(
-        rtl(
-          '${faPercent(40)} $kMiddleDot '
-          '${faDurationPlain(15 * 60)} مانده',
-        ),
-      ),
-      findsOneWidget,
-    );
-    final bar = tester.widget<LinearProgressIndicator>(
-      find.byType(LinearProgressIndicator),
-    );
-    expect(bar.value, closeTo(0.4, 0.0001));
     expect(find.byTooltip('توقف موقت'), findsOneWidget);
     expect(find.byTooltip('پایان و ذخیره'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('shows the reached state and keeps both controls', (
-    tester,
-  ) async {
-    await tester.pumpWidget(host(card(elapsed: const Duration(minutes: 25))));
-
     expect(
-      find.text(rtl('${faPercent(100)} $kMiddleDot هدف کامل شد')),
-      findsOneWidget,
-    );
-    final bar = tester.widget<LinearProgressIndicator>(
       find.byType(LinearProgressIndicator),
+      findsNothing,
+      reason: 'there is no target left to meter',
     );
-    expect(bar.value, 1);
-    // Reaching the goal is not a stop: the overlay must still offer pause and
-    // an explicit save so the session is never ended by the goal itself.
-    expect(find.byTooltip('توقف موقت'), findsOneWidget);
-    expect(find.byTooltip('پایان و ذخیره'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -112,15 +80,6 @@ void main() {
     );
 
     expect(find.text(faStopwatch(const Duration(minutes: 10))), findsOneWidget);
-    expect(
-      find.text(
-        rtl(
-          '${faPercent(40)} $kMiddleDot '
-          '${faDurationPlain(15 * 60)} مانده',
-        ),
-      ),
-      findsOneWidget,
-    );
     expect(tester.takeException(), isNull);
   });
 }
