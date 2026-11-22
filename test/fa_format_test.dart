@@ -145,6 +145,27 @@ void main() {
     });
   });
 
+  group('faStopwatchCompact', () {
+    test('under an hour the hours disappear', () {
+      expect(
+        faStopwatchCompact(const Duration(minutes: 2, seconds: 3)),
+        ltr('۰۲:۰۳'),
+      );
+      expect(faStopwatchCompact(Duration.zero), ltr('۰۰:۰۰'));
+    });
+
+    test('past an hour it reads H:MM:SS without padding the hours', () {
+      expect(
+        faStopwatchCompact(const Duration(hours: 1, minutes: 2, seconds: 3)),
+        ltr('۱:۰۲:۰۳'),
+      );
+      expect(
+        faStopwatchCompact(const Duration(hours: 12, minutes: 0, seconds: 9)),
+        ltr('۱۲:۰۰:۰۹'),
+      );
+    });
+  });
+
   group('Jalali date formatting', () {
     // 2026-09-15 -> Jalali 1405/06/24, a Tuesday - see jalali_test.dart for
     // the calendar-conversion anchors this relies on.

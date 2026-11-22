@@ -113,10 +113,6 @@ class _ReviewWebPreviewAppState extends State<ReviewWebPreviewApp> {
       reviewRepository: _MemoryReviewRepository(),
       clock: _clock.call,
     );
-    // The goal is a preference; the default 25 minutes is fine for a visual
-    // harness, but reading it keeps the browser preview honest about the
-    // real control if one is chosen.
-    unawaited(_viewModel.loadSessionGoal());
   }
 
   @override
@@ -272,10 +268,10 @@ class _PreviewShell extends StatelessWidget {
 }
 
 /// The real timer uses wall-clock time, so a browser screenshot taken one
-/// second after start would show an almost empty goal ruler. This preview
-/// clock makes the first read (the session start) six minutes old; every
-/// later reading is the real current time. The running page therefore shows
-/// a representative 06:00 of a 25-minute goal without faking the widget.
+/// second after start would show an almost empty clock. This preview clock
+/// makes the first read (the session start) six minutes old; every later
+/// reading is the real current time, so the page shows a representative
+/// 06:00 without faking the widget.
 class _PreviewClock {
   bool _started = false;
 

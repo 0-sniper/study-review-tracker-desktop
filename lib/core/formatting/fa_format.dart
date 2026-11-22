@@ -199,6 +199,20 @@ String faStopwatch(Duration duration) {
   return ltr(toPersianDigits('${pad(hours)}:${pad(minutes)}:${pad(seconds)}'));
 }
 
+/// Elapsed time the way a stopwatch reads it: `MM:SS` while under an hour,
+/// `H:MM:SS` once it is longer. The hours are not padded, so an idle timer
+/// reads `۰۰:۰۰` instead of eight zeroes.
+String faStopwatchCompact(Duration duration) {
+  String pad(int value) => value.toString().padLeft(2, '0');
+  final hours = duration.inHours;
+  final minutes = duration.inMinutes % 60;
+  final seconds = duration.inSeconds % 60;
+  final text = hours > 0
+      ? '$hours:${pad(minutes)}:${pad(seconds)}'
+      : '${pad(minutes)}:${pad(seconds)}';
+  return ltr(toPersianDigits(text));
+}
+
 /// Compact Persian duration for stat cards and tooltips: `۴۵ث`, `۲د ۵ث`,
 /// `۱س ۲۲د`. Pinned RTL because it mixes digits and Persian unit letters.
 String faDuration(num seconds) => rtl(faDurationPlain(seconds));

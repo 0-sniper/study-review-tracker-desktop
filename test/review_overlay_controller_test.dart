@@ -155,8 +155,6 @@ void main() {
   test('once the overlay signals ready, the state push is delivered', () async {
     failInvokes = false;
     final viewModel = await newViewModel();
-    // A changed goal must travel with the state, not wait for a restart.
-    expect(await viewModel.setSessionGoalMinutes(50), isNull);
     final controller = ReviewOverlayController(
       viewModel: viewModel,
       onSessionSaved: () async {},
@@ -193,7 +191,6 @@ void main() {
     final args = Map<String, dynamic>.from(pushes.first['arguments'] as Map);
     expect(args['lessonName'], 'شیمی');
     expect(args['elapsedSeconds'], isA<int>());
-    expect(args['goalSeconds'], 50 * 60);
     await finishSession(viewModel);
   });
 }

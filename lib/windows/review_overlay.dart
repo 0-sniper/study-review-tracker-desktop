@@ -8,8 +8,6 @@ import 'package:window_manager/window_manager.dart';
 import '../core/platform/window_placement.dart';
 
 import '../core/formatting/fa_format.dart';
-import '../models/session_goal_progress.dart';
-import '../services/session_goal_preference_service.dart';
 import '../services/theme_preference_service.dart';
 import '../theme/app_theme.dart';
 
@@ -24,7 +22,6 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
   String _lessonName = 'مرور در حال اجراست';
   String _sessionTitle = '';
   Duration _elapsed = Duration.zero;
-  int _goalSeconds = SessionGoalPreferenceService.defaultMinutes * 60;
   bool _paused = false;
   bool _isHovered = false;
   bool _commandInFlight = false;
@@ -56,7 +53,6 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
             _lessonName = data['lessonName'] as String? ?? _lessonName;
             _sessionTitle = data['sessionTitle'] as String? ?? '';
             _elapsed = Duration(seconds: data['elapsedSeconds'] as int? ?? 0);
-            _goalSeconds = data['goalSeconds'] as int? ?? _goalSeconds;
             _paused = data['paused'] as bool? ?? false;
           });
         }
@@ -156,7 +152,6 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
                     lessonName: _lessonName,
                     sessionTitle: _sessionTitle,
                     elapsed: _elapsed,
-                    goal: Duration(seconds: _goalSeconds),
                     paused: _paused,
                     hovered: _isHovered,
                     commandInFlight: _commandInFlight,
@@ -178,15 +173,13 @@ class _ReviewOverlayAppState extends State<ReviewOverlayApp> {
 ///
 /// Public so a widget test can render and measure the card without the
 /// desktop window plugin. The app owns hover/paused/command state; the card
-/// owns only the visual language and the goal calculation, which it shares
-/// with the main timer through [SessionGoalProgress].
+/// owns only the visual language of the strip.
 class ReviewOverlayCard extends StatelessWidget {
   const ReviewOverlayCard({
     super.key,
     required this.lessonName,
     required this.sessionTitle,
     required this.elapsed,
-    required this.goal,
     required this.paused,
     required this.hovered,
     required this.commandInFlight,
@@ -197,7 +190,6 @@ class ReviewOverlayCard extends StatelessWidget {
   final String lessonName;
   final String sessionTitle;
   final Duration elapsed;
-  final Duration goal;
   final bool paused;
   final bool hovered;
   final bool commandInFlight;
@@ -226,21 +218,6 @@ class ReviewOverlayCard extends StatelessWidget {
           final textColor = colors.onSurface.withValues(
             alpha: isIdle ? 0.82 : 1,
           );
-          final mutedText = colors.onSurfaceVariant.withValues(
-            alpha: isIdle ? 0.78 : 1,
-          );
-          final progress = SessionGoalProgress(elapsed: elapsed, goal: goal);
-          final reached = progress.reached;
-          final goalLabel = reached
-              ? rtl('${faPercent(progress.percent)} $kMiddleDot هدف کامل شد')
-              : rtl(
-                  '${faPercent(progress.percent)} $kMiddleDot '
-                  '${faDurationPlain(progress.remainingSeconds)} مانده',
-                );
-          final goalSemantics = reached
-              ? 'هدف این جلسه کامل شد؛ جلسه ادامه دارد.'
-              : 'هدف این جلسه ${faPercent(progress.percent)}؛ '
-                    '${faDurationPlain(progress.remainingSeconds)} مانده';
 
           return AnimatedContainer(
             duration: const Duration(milliseconds: 220),
@@ -306,49 +283,6 @@ class ReviewOverlayCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
-                              // The goal is the one reading that must stay
-                              // legible next to the title: percent complete
-                              // and the time left, or the reached state. It is
-                              // flexible so a long Persian label ellipsizes
-                              // instead of overflowing the fixed window.
-                              Flexible(
-                                flex: 3,
-                                child: Semantics(
-                                  liveRegion: reached,
-                                  label: goalSemantics,
-                                  child: ExcludeSemantics(
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (reached) ...[
-                                          const Icon(
-                                            Icons.emoji_events_outlined,
-                                            size: 13,
-                                            color: ChartColors.positive,
-                                          ),
-                                          const SizedBox(width: 3),
-                                        ],
-                                        Flexible(
-                                          child: Text(
-                                            goalLabel,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            textDirection: TextDirection.rtl,
-                                            style: theme.textTheme.labelSmall
-                                                ?.copyWith(
-                                                  color: reached
-                                                      ? ChartColors.positive
-                                                      : mutedText,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                           const SizedBox(height: 2),
@@ -388,18 +322,6 @@ class ReviewOverlayCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 4),
-                ExcludeSemantics(
-                  child: LinearProgressIndicator(
-                    value: progress.fraction,
-                    minHeight: 3,
-                    borderRadius: BorderRadius.circular(99),
-                    color: reached
-                        ? ChartColors.positive
-                        : accent.withValues(alpha: isIdle ? 0.55 : 1),
-                    backgroundColor: colors.onSurface.withValues(alpha: 0.10),
-                  ),
                 ),
               ],
             ),

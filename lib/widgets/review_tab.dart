@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
@@ -6,14 +8,12 @@ import '../core/layout/app_breakpoints.dart';
 import 'confirmation_dialog.dart';
 import '../models/due_review.dart';
 import '../models/lesson.dart';
-import '../models/session_goal_progress.dart';
 import '../models/statistics.dart';
 import '../services/review_schedule_preferences_service.dart';
 import '../services/adaptive_memory_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
 import '../view_models/active_review_view_model.dart';
-import 'session_goal_dialog.dart';
 
 // Layout rules for this screen (keep them when editing):
 //  * At most ONE surface level: the queue panel is the only boxed thing.
@@ -34,6 +34,8 @@ class ReviewTab extends StatefulWidget {
     super.key,
     required this.viewModel,
     required this.selectedLesson,
+    this.lessons = const [],
+    this.onLessonSelected,
     required this.scheduledReviews,
     required this.onDueReviewSelected,
     required this.onDueReviewStarted,
@@ -51,6 +53,11 @@ class ReviewTab extends StatefulWidget {
 
   final ActiveReviewViewModel viewModel;
   final Lesson? selectedLesson;
+
+  /// Every lesson, for the header's switcher. Optional so widget tests can
+  /// render the tab without a lesson list.
+  final List<Lesson> lessons;
+  final ValueChanged<int>? onLessonSelected;
   final List<DueReview> scheduledReviews;
   final ValueChanged<int> onDueReviewSelected;
   final ValueChanged<DueReview> onDueReviewStarted;
@@ -114,22 +121,6 @@ class _ReviewTabState extends State<ReviewTab> {
       countsAsReview: _countsAsReview,
     );
     _resetReviewFormState();
-  }
-
-  /// Opens the target-duration picker. The goal is a preference, not a
-  /// session event: picking one while the timer runs only changes what the
-  /// progress meter measures, and never starts, pauses, or saves anything.
-  Future<void> _chooseSessionGoal(ActiveReviewViewModel viewModel) async {
-    final minutes = await showSessionGoalDialog(
-      context,
-      initialMinutes: viewModel.sessionGoal.inMinutes,
-    );
-    if (minutes == null || !mounted) return;
-    final error = await viewModel.setSessionGoalMinutes(minutes);
-    if (error != null && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
-    }
   }
 
   Future<void> _stopReview(ActiveReviewViewModel viewModel) async {
@@ -327,7 +318,13 @@ class _ReviewTabState extends State<ReviewTab> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _LessonHeader(lesson: lesson, accent: accent),
+        _LessonHeader(
+          lesson: lesson,
+          accent: accent,
+          lessons: widget.lessons,
+          enabled: !running,
+          onSelected: widget.onLessonSelected,
+        ),
         if (running && viewModel.sessionTitle.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
@@ -348,7 +345,6 @@ class _ReviewTabState extends State<ReviewTab> {
           accent: accent,
           running: running,
           paused: viewModel.isPaused,
-          sessionGoal: viewModel.sessionGoal,
         ),
         SizedBox(height: gap),
         if (running)
@@ -417,11 +413,6 @@ class _ReviewTabState extends State<ReviewTab> {
         ),
       ),
       const SizedBox(height: 8),
-      _SessionGoalControl(
-        minutes: viewModel.sessionGoal.inMinutes,
-        onPressed: () => _chooseSessionGoal(viewModel),
-      ),
-      const SizedBox(height: 8),
       FilledButton.icon(
         style: FilledButton.styleFrom(
           minimumSize: const Size.fromHeight(52),
@@ -463,11 +454,6 @@ class _ReviewTabState extends State<ReviewTab> {
       color: colors.onSurfaceVariant,
     );
     return [
-      _SessionGoalControl(
-        minutes: viewModel.sessionGoal.inMinutes,
-        onPressed: () => _chooseSessionGoal(viewModel),
-      ),
-      const SizedBox(height: 8),
       // Inline in every layout. The overlay window is a convenience, not the
       // only way to control a session: when it is behind another window or a
       // second engine fails to boot, the page must still pause and finish.
@@ -534,55 +520,160 @@ OutlineInputBorder _outline(Color color, double width) => OutlineInputBorder(
 // Session column pieces
 // ---------------------------------------------------------------------------
 
-/// The lesson this session belongs to. The run/pause state lives with the
-/// timer below - one state, one home - so the header is only the identity.
+/// The lesson this session belongs to, and the only place it can be changed.
+///
+/// The avatar is the control: it opens a menu whose rows are just the lesson's
+/// own colour mark and its name - no counts, no second column. The menu is
+/// sized by its widest row instead of a fixed panel width, so a short list is
+/// a short menu with no dead space beside the names.
 class _LessonHeader extends StatelessWidget {
-  const _LessonHeader({required this.lesson, required this.accent});
+  const _LessonHeader({
+    required this.lesson,
+    required this.accent,
+    required this.lessons,
+    required this.enabled,
+    required this.onSelected,
+  });
 
   final Lesson lesson;
   final Color accent;
+  final List<Lesson> lessons;
+  final bool enabled;
+  final ValueChanged<int>? onSelected;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        CircleAvatar(
-          radius: 22,
-          backgroundColor: accent,
-          foregroundColor: onLessonColor(accent),
-          child: Text(
-            lessonInitial(lesson.name),
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
+    final canSwitch = enabled && onSelected != null && lessons.length > 1;
+
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: MenuAnchor(
+        style: const MenuStyle(
+          alignment: AlignmentDirectional.topStart,
+          minimumSize: WidgetStatePropertyAll(Size.zero),
+          padding: WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
+          surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
         ),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            lesson.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: colors.onSurface,
-              fontWeight: FontWeight.w800,
+        menuChildren: [
+          for (final item in lessons)
+            MenuItemButton(
+              style: MenuItemButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () {
+                final id = item.lessonId;
+                if (id != null) onSelected?.call(id);
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _LessonMark(lesson: item, radius: 13),
+                  const SizedBox(width: 10),
+                  Text(
+                    item.name,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: item.lessonId == lesson.lessonId
+                          ? FontWeight.w800
+                          : FontWeight.w500,
+                      color: item.lessonId == lesson.lessonId
+                          ? accent
+                          : colors.onSurface,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
-      ],
+        ],
+        builder: (context, controller, _) {
+          return Semantics(
+            button: true,
+            enabled: canSwitch,
+            label: 'درس جاری: ${lesson.name}',
+            hint: canSwitch ? 'تغییر درس' : null,
+            child: Tooltip(
+              message: canSwitch ? 'تغییر درس' : 'درس جاری',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: canSwitch
+                    ? () => controller.isOpen
+                          ? controller.close()
+                          : controller.open()
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _LessonMark(lesson: lesson, radius: 22),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: Text(
+                          lesson.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: colors.onSurface,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      if (canSwitch) ...[
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.expand_more_rounded,
+                          size: 18,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
 
-/// The session readout: the live figure, what the timer is doing, when it
-/// started, and how far the session is toward its own target duration.
+/// One lesson's identity: its palette colour and its initial.
+class _LessonMark extends StatelessWidget {
+  const _LessonMark({required this.lesson, required this.radius});
+
+  final Lesson lesson;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = lessonColor(lesson.lessonId);
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: color,
+      foregroundColor: onLessonColor(color),
+      child: Text(
+        lessonInitial(lesson.name),
+        style: TextStyle(fontSize: radius * 0.8, fontWeight: FontWeight.w800),
+      ),
+    );
+  }
+}
+
+/// The session readout: the live figure inside a chronograph face, the state
+/// the session is in, and when it started.
 ///
-/// It is deliberately unboxed: the queue is the only surface on this page.
-/// Instead of a card, the timer is composed like the page's section rules -
-/// a short accent rule, the live state, the tabular figure on a soft wash,
-/// and a ruler that measures the session goal. The wash and the ruler give
-/// the number a visual home without adding a second surface.
+/// The dial is not a progress meter - there is no target to fill. Its sixty
+/// ticks are a second hand: one dot travels the ring once a minute, so a
+/// running session reads as alive without inventing a finish line. The number
+/// inside is `MM:SS` for the first hour and `H:MM:SS` after it, so an idle
+/// timer reads "۰۰:۰۰", not eight zeroes.
 class _TimerPanel extends StatelessWidget {
   const _TimerPanel({
     required this.elapsed,
@@ -590,7 +681,6 @@ class _TimerPanel extends StatelessWidget {
     required this.accent,
     required this.running,
     required this.paused,
-    required this.sessionGoal,
   });
 
   /// The only thing that changes per tick. Subscribing here instead of letting
@@ -601,7 +691,6 @@ class _TimerPanel extends StatelessWidget {
   final Color accent;
   final bool running;
   final bool paused;
-  final Duration sessionGoal;
 
   @override
   Widget build(BuildContext context) {
@@ -618,6 +707,7 @@ class _TimerPanel extends StatelessWidget {
         : paused
         ? 'زمان‌سنج متوقف است'
         : 'در حال مرور';
+    final start = startedAt;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -647,94 +737,138 @@ class _TimerPanel extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 2),
-        ValueListenableBuilder<Duration>(
-          valueListenable: elapsed,
-          builder: (context, value, _) {
-            final progress = SessionGoalProgress(
-              elapsed: value,
-              goal: sessionGoal,
-            );
-            final start = startedAt;
-            final goalLabel =
-                'هدف این جلسه ${faMinutes(sessionGoal.inSeconds)}';
-            final caption = idle
-                ? 'با «شروع مرور» زمان‌سنج به کار می‌افتد.'
-                : start == null
-                ? goalLabel
-                : faDotJoin(['شروع ${faTime(start)}', goalLabel]);
-            final tone = idle
-                ? colors.onSurfaceVariant
-                : paused
-                ? colors.tertiary
-                : accent;
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // The wash is painted behind the figure, not around it: the
-                // page stays a single sheet while the live number gets a
-                // little air. It is brightest in the running state, quiet
-                // when idle, and changes with pause/reached tone.
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      radius: 0.82,
-                      colors: [
-                        tone.withValues(alpha: idle ? 0.05 : 0.15),
-                        tone.withValues(alpha: 0),
-                      ],
-                      stops: const [0, 1],
-                    ),
-                  ),
-                  // FittedBox, not a fixed size: a doubled text scale must not
-                  // push the readout past the session column.
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _StopwatchReadout(
-                      duration: value,
-                      tone: tone,
-                      style: theme.textTheme.displayMedium?.copyWith(
-                        fontSize: running ? 64 : 46,
-                        fontWeight: FontWeight.w700,
-                        color: tone,
-                        // Stops the readout jittering as digit widths change.
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        height: 1.06,
-                        // Vazirmatn's Persian zero carries wide side
-                        // bearings; a touch of negative tracking keeps the
-                        // clock from reading as a row of separate rings at
-                        // display size.
-                        letterSpacing: running ? -1.5 : -1,
+        const SizedBox(height: 8),
+        Center(
+          child: SizedBox(
+            width: 168,
+            height: 168,
+            child: ValueListenableBuilder<Duration>(
+              valueListenable: elapsed,
+              builder: (context, value, _) {
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CustomPaint(
+                      painter: _DialPainter(
+                        seconds: value.inSeconds % 60,
+                        tone: statusColor,
+                        track: colors.onSurface.withValues(alpha: 0.22),
+                        live: running && !paused,
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  caption,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    height: 1.4,
-                  ),
-                ),
-                // A session counts toward its own target, not only toward the
-                // day: the remaining time is the number the user is watching,
-                // and it must be visible before the session ends.
-                if (running) ...[
-                  const SizedBox(height: 14),
-                  _SessionGoalProgressView(progress: progress, tone: tone),
-                ],
-              ],
-            );
-          },
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(36),
+                        // FittedBox, not a fixed size: a doubled text scale
+                        // must not push the readout past the dial.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _StopwatchReadout(
+                            duration: value,
+                            tone: idle ? colors.onSurface : statusColor,
+                            style: theme.textTheme.displaySmall?.copyWith(
+                              fontSize: 34,
+                              fontWeight: FontWeight.w700,
+                              color: idle ? colors.onSurface : statusColor,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              height: 1.1,
+                              letterSpacing: -0.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          idle
+              ? 'با «شروع مرور» زمان‌سنج به کار می‌افتد.'
+              : start == null
+              ? 'زمان‌سنج در حال کار است.'
+              : rtl('شروع ${faTime(start)}'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+            height: 1.4,
+          ),
         ),
       ],
     );
   }
+}
+
+/// The chronograph face: a hairline track, a tick per second (longer every
+/// five) and one dot that travels the ring once a minute. Painted, not laid
+/// out - the face repaints once a second and should not rebuild widgets.
+class _DialPainter extends CustomPainter {
+  const _DialPainter({
+    required this.seconds,
+    required this.tone,
+    required this.track,
+    required this.live,
+  });
+
+  final int seconds;
+  final Color tone;
+  final Color track;
+  final bool live;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.shortestSide <= 0) return;
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2 - 1;
+    final tick = Paint()..strokeCap = StrokeCap.round;
+
+    for (var i = 0; i < 60; i++) {
+      final angle = i * math.pi / 30 - math.pi / 2;
+      final major = i % 5 == 0;
+      final active = live && i == seconds;
+      tick
+        ..color = active ? tone : track.withValues(alpha: major ? 0.55 : 0.30)
+        ..strokeWidth = active ? 2 : (major ? 1.4 : 1);
+      final direction = Offset(math.cos(angle), math.sin(angle));
+      final length = major ? 7.0 : 3.5;
+      canvas.drawLine(
+        center + direction * (radius - length),
+        center + direction * radius,
+        tick,
+      );
+    }
+
+    // A quiet inner ring separates the face from the figure it frames.
+    canvas.drawCircle(
+      center,
+      radius - 16,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = track.withValues(alpha: 0.18),
+    );
+
+    if (live) {
+      final angle = seconds * math.pi / 30 - math.pi / 2;
+      canvas.drawCircle(
+        center + Offset(math.cos(angle), math.sin(angle)) * (radius - 11),
+        3,
+        Paint()..color = tone,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DialPainter oldDelegate) =>
+      oldDelegate.seconds != seconds ||
+      oldDelegate.tone != tone ||
+      oldDelegate.track != track ||
+      oldDelegate.live != live;
 }
 
 /// The page's section rule, shortened to an accent stroke at the leading
@@ -800,147 +934,9 @@ class _StatusDot extends StatelessWidget {
   }
 }
 
-/// A compact, tappable statement of the session's target. The same control
-/// is shown before the session starts and while it runs, so the goal can be
-/// changed at either moment without hunting through a settings screen.
-class _SessionGoalControl extends StatelessWidget {
-  const _SessionGoalControl({required this.minutes, required this.onPressed});
-
-  final int minutes;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Tooltip(
-        message: 'تغییر هدف این جلسه',
-        child: TextButton(
-          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-          onPressed: onPressed,
-          // A hand-built Row, not TextButton.icon: the icon variant hands its
-          // label unbounded width, and at 200% text the long Persian goal
-          // overflowed the session column. The Flexible label wraps or
-          // ellipsizes instead.
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.flag_outlined, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  rtl('هدف جلسه: ${faMinutes(minutes * 60)}'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Remaining time, percent and a ruler for the session's own target.
-///
-/// Reaching the goal is a state to announce, not an action to take: nothing
-/// here stops or records the session, and the sheet says so in words so the
-/// user is never left wondering why the clock kept running.
-class _SessionGoalProgressView extends StatelessWidget {
-  const _SessionGoalProgressView({required this.progress, required this.tone});
-
-  final SessionGoalProgress progress;
-
-  /// The timer's current tone: accent while running, tertiary while paused.
-  /// The goal state overrides it with the positive tone at 100%.
-  final Color tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final reached = progress.reached;
-    final gaugeTone = reached ? ChartColors.positive : tone;
-    final quiet = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onSurfaceVariant,
-    );
-
-    final visual = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            if (reached) ...[
-              Icon(Icons.emoji_events_outlined, size: 18, color: tone),
-              const SizedBox(width: 6),
-            ],
-            Expanded(
-              child: Text(
-                reached
-                    ? 'هدف این جلسه کامل شد'
-                    : rtl(
-                        '${faDurationPlain(progress.remainingSeconds)} مانده',
-                      ),
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: reached ? gaugeTone : colors.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              faPercent(progress.percent),
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: gaugeTone,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 7),
-        // A ruler, not a loading bar: the goal is a length of time, so the
-        // progress reads as measured ticks with a cursor at the live edge.
-        SizedBox(
-          height: 24,
-          child: CustomPaint(
-            painter: _GoalGaugePainter(
-              value: progress.fraction,
-              tone: gaugeTone,
-              track: theme.brightness == Brightness.dark
-                  ? colors.outlineVariant
-                  : colors.outline.withValues(alpha: 0.35),
-              rtl: Directionality.of(context) == TextDirection.rtl,
-            ),
-          ),
-        ),
-        if (reached) ...[
-          const SizedBox(height: 8),
-          Text(
-            'جلسه خودکار تمام نشد؛ هر وقت خواستید «پایان و ثبت» را بزنید.',
-            style: quiet,
-          ),
-        ],
-      ],
-    );
-
-    return Semantics(
-      container: true,
-      liveRegion: reached,
-      label: reached
-          ? 'هدف این جلسه کامل شد؛ جلسه ادامه دارد.'
-          : 'هدف این جلسه ${faPercent(progress.percent)}؛ '
-                '${faDurationPlain(progress.remainingSeconds)} مانده',
-      child: ExcludeSemantics(child: visual),
-    );
-  }
-}
-
-/// The clock's three groups, with the separators set quieter than the digits.
-/// The full `faStopwatch` string is kept as the plain text of the rich span;
-/// only its presentation is split, so Persian digits, order and copy stay
-/// intact.
+/// The clock's groups, with the separators set quieter than the digits.
+/// [faStopwatchCompact] is kept as the plain text of the rich span; only its
+/// presentation is split, so Persian digits and order stay intact.
 class _StopwatchReadout extends StatelessWidget {
   const _StopwatchReadout({
     required this.duration,
@@ -956,10 +952,7 @@ class _StopwatchReadout extends StatelessWidget {
   Widget build(BuildContext context) {
     final base = style ?? const TextStyle();
     final baseSize = base.fontSize ?? 64;
-    final parts = faStopwatch(duration).split(':');
-    if (parts.length != 3) {
-      return Text(faStopwatch(duration), style: base);
-    }
+    final parts = faStopwatchCompact(duration).split(':');
     final colonStyle = base.copyWith(
       fontSize: baseSize * 0.5,
       fontWeight: FontWeight.w500,
@@ -969,11 +962,10 @@ class _StopwatchReadout extends StatelessWidget {
     return Text.rich(
       TextSpan(
         children: [
-          TextSpan(text: parts[0], style: base),
-          TextSpan(text: ':', style: colonStyle),
-          TextSpan(text: parts[1], style: base),
-          TextSpan(text: ':', style: colonStyle),
-          TextSpan(text: parts[2], style: base),
+          for (var i = 0; i < parts.length; i++) ...[
+            if (i > 0) TextSpan(text: ':', style: colonStyle),
+            TextSpan(text: parts[i], style: base),
+          ],
         ],
       ),
       textDirection: TextDirection.ltr,
@@ -982,83 +974,6 @@ class _StopwatchReadout extends StatelessWidget {
       style: base,
     );
   }
-}
-
-/// Thirty-two measured ticks with a cursor at the live edge. Filled from the
-/// reading edge (right in Persian) to the current fraction, with every fourth
-/// tick slightly taller so the ruler has a rhythm. Painted, not laid out: the
-/// gauge redraws once a second and should not rebuild a row of widgets.
-class _GoalGaugePainter extends CustomPainter {
-  const _GoalGaugePainter({
-    required this.value,
-    required this.tone,
-    required this.track,
-    required this.rtl,
-  });
-
-  final double value;
-  final Color tone;
-  final Color track;
-  final bool rtl;
-
-  static const _tickCount = 32;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= 0) return;
-    final fraction = value.clamp(0.0, 1.0).toDouble();
-    final gap = size.width / _tickCount;
-    final strokeWidth = (gap * 0.3).clamp(1.4, 2.4).toDouble();
-    final filled = (fraction * _tickCount).ceil();
-    final trackPaint = Paint()
-      ..color = track
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-    final fillPaint = Paint()
-      ..color = tone
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-    final baselineY = size.height - 1;
-
-    // The hairline the ticks stand on makes the row read as one measure
-    // rather than as a row of unrelated bars.
-    canvas.drawLine(
-      Offset(0, baselineY),
-      Offset(size.width, baselineY),
-      Paint()
-        ..color = track.withValues(alpha: 0.65)
-        ..strokeWidth = 1,
-    );
-
-    for (var i = 0; i < _tickCount; i++) {
-      final x = rtl ? size.width - gap * (i + 0.5) : gap * (i + 0.5);
-      final tall = i % 4 == 0;
-      final height = (baselineY - 2) * (tall ? 0.82 : 0.52);
-      final top = baselineY - height;
-      canvas.drawLine(
-        Offset(x, top),
-        Offset(x, baselineY),
-        i < filled ? fillPaint : trackPaint,
-      );
-    }
-
-    if (fraction > 0) {
-      final cursorX = rtl
-          ? size.width - size.width * fraction
-          : size.width * fraction;
-      final clamped = cursorX
-          .clamp(strokeWidth, size.width - strokeWidth)
-          .toDouble();
-      canvas.drawCircle(Offset(clamped, 2.2), 2.2, Paint()..color = tone);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _GoalGaugePainter oldDelegate) =>
-      oldDelegate.value != value ||
-      oldDelegate.tone != tone ||
-      oldDelegate.track != track ||
-      oldDelegate.rtl != rtl;
 }
 
 /// Goal progress as one quiet row: title, ruler, one line of numbers.

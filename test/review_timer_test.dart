@@ -8,15 +8,13 @@ import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/data/review_repository.dart';
 import 'package:study_review_tracker/models/lesson.dart';
 import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/services/session_goal_preference_service.dart';
 import 'package:study_review_tracker/theme/app_theme.dart';
 import 'package:study_review_tracker/view_models/active_review_view_model.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
 
 /// The running session is a live editorial readout, not the old ring: the
-/// readout is Persian, it names the state and start time, and it measures
-/// progress toward a session goal the user can change before or during the
-/// session. Reaching that goal is a state, never an automatic stop.
+/// readout is Persian, it names the state and the start time, and it has no
+/// target to reach - a session ends only when it is saved.
 class _FakeClock {
   _FakeClock(this.now);
 
@@ -30,11 +28,12 @@ class _FakeClock {
 }
 
 /// The readout is a styled [Text.rich] so its separators can sit quieter than
-/// the digits. Its plain text is still exactly [faStopwatch].
+/// the digits. Its plain text is still exactly [faStopwatchCompact].
 Finder findStopwatch(Duration duration) => find.byWidgetPredicate(
   (widget) =>
-      widget is RichText && widget.text.toPlainText() == faStopwatch(duration),
-  description: 'stopwatch ${faStopwatch(duration)}',
+      widget is RichText &&
+      widget.text.toPlainText() == faStopwatchCompact(duration),
+  description: 'stopwatch ${faStopwatchCompact(duration)}',
 );
 
 void main() {
@@ -102,6 +101,7 @@ void main() {
   Future<void> pumpReviewTab(
     WidgetTester tester,
     ActiveReviewViewModel viewModel, {
+    List<Lesson> lessons = const [],
     TextScaler textScaler = TextScaler.noScaling,
     Size viewSize = const Size(1366, 720),
   }) async {
@@ -123,6 +123,8 @@ void main() {
           body: ReviewTab(
             viewModel: viewModel,
             selectedLesson: lesson,
+            lessons: lessons,
+            onLessonSelected: (_) {},
             scheduledReviews: const [],
             onDueReviewSelected: (_) {},
             onDueReviewStarted: (_) {},
@@ -148,121 +150,61 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
-  testWidgets(
-    'the running timer names its state, start time and session goal',
-    (tester) async {
-      final clock = _FakeClock(DateTime(2026, 9, 7, 9, 39));
-      final viewModel = await startSession(tester, clock);
-      clock.advance(const Duration(minutes: 6));
-
-      await pumpReviewTab(tester, viewModel);
-
-      expect(
-        findStopwatch(const Duration(minutes: 6)),
-        findsOneWidget,
-        reason: 'the readout is Persian digits, not the old Latin clock',
-      );
-      expect(find.text('در حال مرور'), findsOneWidget);
-      expect(
-        find.text(
-          faDotJoin([
-            'شروع ${faTime(DateTime(2026, 9, 7, 9, 39))}',
-            'هدف این جلسه ${faMinutes(25 * 60)}',
-          ]),
-        ),
-        findsOneWidget,
-      );
-      // 6 of the default 25 minutes is 24%, with 19 minutes left.
-      expect(find.text(faPercent(24)), findsOneWidget);
-      expect(
-        find.text(rtl('${faDurationPlain(19 * 60)} مانده')),
-        findsOneWidget,
-      );
-      expect(find.text(rtl('هدف جلسه: ${faMinutes(25 * 60)}')), findsOneWidget);
-      expect(find.text('هدف این جلسه کامل شد'), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('the goal can be changed before and during a session', (
-    tester,
-  ) async {
-    final clock = _FakeClock(DateTime(2026, 9, 7, 9, 39));
-    final viewModel = newViewModel(clock);
-    await pumpReviewTab(tester, viewModel);
-
-    // Before the session: pick the 50-minute preset.
-    await tester.tap(find.text(rtl('هدف جلسه: ${faMinutes(25 * 60)}')));
-    await tester.pumpAndSettle();
-    expect(find.text('هدف این جلسه'), findsOneWidget);
-    await tester.tap(find.text(faMinutes(50 * 60)));
-    await tester.pump();
-    await tester.tap(find.text('ثبت هدف'));
-    await tester.pumpAndSettle();
-
-    expect(viewModel.sessionGoal, const Duration(minutes: 50));
-    expect(find.text(rtl('هدف جلسه: ${faMinutes(50 * 60)}')), findsOneWidget);
-
-    // Start, then change the target during the session through custom input.
-    await tester.ensureVisible(find.text('شروع مرور'));
-    await tester.tap(find.text('شروع مرور'));
-    await tester.pump();
-    expect(viewModel.isRunning, isTrue);
-
-    await tester.tap(find.text(rtl('هدف جلسه: ${faMinutes(50 * 60)}')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('دلخواه'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('session_goal_custom_field')),
-      '15',
-    );
-    await tester.tap(find.text('ثبت هدف'));
-    await tester.pumpAndSettle();
-
-    expect(viewModel.isRunning, isTrue);
-    expect(viewModel.sessionGoal, const Duration(minutes: 15));
-    clock.advance(const Duration(minutes: 6));
-    await tester.pump(const Duration(seconds: 1));
-
-    expect(find.text(faPercent(40)), findsOneWidget);
-    expect(find.text(rtl('${faDurationPlain(9 * 60)} مانده')), findsOneWidget);
-    expect(
-      await const SessionGoalPreferenceService().loadMinutes(),
-      15,
-      reason: 'the choice must be the one the next session loads',
-    );
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('99% and one second left, then reached without stopping', (
+  testWidgets('the running timer names its state and start time', (
     tester,
   ) async {
     final clock = _FakeClock(DateTime(2026, 9, 7, 9, 39));
     final viewModel = await startSession(tester, clock);
-    clock.advance(const Duration(minutes: 24, seconds: 59));
+    clock.advance(const Duration(minutes: 6));
+
     await pumpReviewTab(tester, viewModel);
 
-    expect(find.text(faPercent(99)), findsOneWidget);
-    expect(find.text(rtl('${faDurationPlain(1)} مانده')), findsOneWidget);
-    expect(find.text('هدف این جلسه کامل شد'), findsNothing);
-
-    clock.advance(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
-
-    expect(find.text(faPercent(100)), findsOneWidget);
-    expect(find.text('هدف این جلسه کامل شد'), findsOneWidget);
-    expect(find.textContaining('جلسه خودکار تمام نشد'), findsOneWidget);
-    expect(viewModel.isRunning, isTrue);
-    expect(viewModel.isPaused, isFalse);
+    expect(
+      findStopwatch(const Duration(minutes: 6)),
+      findsOneWidget,
+      reason: 'the readout is Persian digits, not the old Latin clock',
+    );
+    expect(find.text('در حال مرور'), findsOneWidget);
+    expect(
+      find.text(rtl('شروع ${faTime(DateTime(2026, 9, 7, 9, 39))}')),
+      findsOneWidget,
+    );
+    // No target to reach: the session keeps running until it is saved.
+    expect(find.textContaining('هدف'), findsNothing);
     expect(find.text('پایان و ثبت'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
-    clock.advance(const Duration(minutes: 1));
-    await tester.pump(const Duration(seconds: 1));
+  testWidgets('the lesson avatar opens a menu of names and marks only', (
+    tester,
+  ) async {
+    final clock = _FakeClock(DateTime(2026, 9, 7, 9, 39));
+    final viewModel = newViewModel(clock)..setLesson(lesson);
+    final other = await LessonRepository(appDatabase.db)
+        .create('زیست‌شناسی', null, null);
 
-    expect(findStopwatch(const Duration(minutes: 26)), findsOneWidget);
-    expect(find.text('هدف این جلسه کامل شد'), findsOneWidget);
-    expect(viewModel.isRunning, isTrue);
+    await pumpReviewTab(tester, viewModel, lessons: [lesson, other]);
+    expect(find.textContaining('هدف جلسه'), findsNothing);
+
+    await tester.tap(find.byTooltip('تغییر درس'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MenuItemButton), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.byType(MenuItemButton),
+        matching: find.textContaining('مرور'),
+      ),
+      findsNothing,
+      reason: 'the menu is names and marks, not a statistics panel',
+    );
+    expect(
+      find.descendant(
+        of: find.byType(MenuItemButton),
+        matching: find.text('زیست‌شناسی'),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -285,12 +227,10 @@ void main() {
       findsOneWidget,
       reason: 'paused time must never enter the active readout',
     );
-    expect(find.text(faPercent(24)), findsOneWidget);
-    expect(find.text(rtl('${faDurationPlain(19 * 60)} مانده')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the reached timer survives 200% text without clipping', (
+  testWidgets('the running timer survives 200% text without clipping', (
     tester,
   ) async {
     final clock = _FakeClock(DateTime(2026, 9, 7, 9, 39));
@@ -304,8 +244,6 @@ void main() {
     );
 
     expect(findStopwatch(const Duration(minutes: 25)), findsOneWidget);
-    expect(find.text(faPercent(100)), findsOneWidget);
-    expect(find.text('هدف این جلسه کامل شد'), findsOneWidget);
     expect(find.text('پایان و ثبت'), findsOneWidget);
 
     await tester.ensureVisible(find.text('توقف موقت'));
@@ -315,7 +253,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the reached timer survives 200% text in the mobile layout', (
+  testWidgets('the running timer survives 200% text in the mobile layout', (
     tester,
   ) async {
     final clock = _FakeClock(DateTime(2026, 9, 7, 9, 39));
@@ -330,7 +268,6 @@ void main() {
     );
 
     expect(findStopwatch(const Duration(minutes: 25)), findsOneWidget);
-    expect(find.text('هدف این جلسه کامل شد'), findsOneWidget);
     expect(find.text('پایان و ثبت'), findsOneWidget);
 
     await tester.ensureVisible(find.text('توقف موقت'));

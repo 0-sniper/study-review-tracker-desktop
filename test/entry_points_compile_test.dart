@@ -21,7 +21,6 @@ import 'package:study_review_tracker/services/burnout_predictor.dart';
 import 'package:study_review_tracker/services/completion_predictor.dart';
 import 'package:study_review_tracker/services/insight_generator.dart';
 import 'package:study_review_tracker/services/queue_risk_order.dart';
-import 'package:study_review_tracker/services/session_goal_preference_service.dart';
 import 'package:study_review_tracker/services/study_archetype_service.dart';
 import 'package:study_review_tracker/services/export_service.dart';
 import 'package:study_review_tracker/services/fsrs.dart';
@@ -32,7 +31,6 @@ import 'package:study_review_tracker/widgets/history_tab.dart';
 import 'package:study_review_tracker/widgets/persona_dialog.dart';
 import 'package:study_review_tracker/widgets/review_close_dialog.dart';
 import 'package:study_review_tracker/widgets/review_tab.dart';
-import 'package:study_review_tracker/widgets/session_goal_dialog.dart';
 import 'package:study_review_tracker/widgets/stats/ai_pattern_panels.dart';
 import 'package:study_review_tracker/widgets/stats/weekly_report_card.dart';
 import 'package:study_review_tracker/widgets/stats/backtest_card.dart';
@@ -124,10 +122,6 @@ void main() {
     expect(SmartRecommender, isNotNull);
     expect(StudyPersona.balanced, isNotNull);
     expect(ActiveReviewDraftService, isNotNull);
-    // The session target's preference, picker and shared progress model -
-    // same resolve-everything reasoning as above.
-    expect(SessionGoalPreferenceService.defaultMinutes, 25);
-    expect(SessionGoalDialog, isNotNull);
     expect(WeeklyBarsChart, isNotNull);
     expect(MonthlyBarsChart, isNotNull);
     // The calibration-evidence card on the statistics page - same
