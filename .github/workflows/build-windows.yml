@@ -11,6 +11,10 @@ on:
   push:
     tags:
       - 'v*'
+    # Every main commit gets its own release build: this runner is
+    # the only place the Windows host is compiled, so main always
+    # has a downloadable build to test.
+    branches: [main]
 
 permissions:
   contents: write
@@ -32,6 +36,7 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.47.9'
+          cache: true
 
       - name: Install dependencies
         run: flutter pub get
@@ -81,6 +86,23 @@ jobs:
             exit 1
           }
 
+      # A green compile is not proof the bundle is shippable: the engine,
+      # the ICU data and the asset folder are what a user unzips, so
+      # assert them before the archive is made.
+      - name: Verify the release bundle
+        shell: pwsh
+        run: |
+          $root = 'build\windows\x64\runner\Release'
+          foreach ($required in 'StudyReviewTracker.exe', 'flutter_windows.dll', 'data\icudtl.dat', 'data\flutter_assets') {
+            $path = Join-Path $root $required
+            if (!(Test-Path $path)) {
+              Write-Error "Release bundle is missing $required"
+              exit 1
+            }
+          }
+          Get-Item (Join-Path $root 'StudyReviewTracker.exe') | Select-Object Name, Length
+          Get-FileHash -Algorithm SHA256 (Join-Path $root 'StudyReviewTracker.exe') |
+            Format-List
       - name: Package executable bundle
         shell: pwsh
         run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath StudyReviewTracker-Windows-x64.zip -Force
@@ -125,6 +147,7 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.47.9'
+          cache: true
 
       - name: Install dependencies
         run: flutter pub get
