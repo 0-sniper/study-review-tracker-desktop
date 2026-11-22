@@ -41,6 +41,7 @@ void main() {
 
   late AppDatabase appDatabase;
   late Lesson lesson;
+  late Lesson otherLesson;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -49,6 +50,11 @@ void main() {
       path: inMemoryDatabasePath,
     );
     lesson = await LessonRepository(appDatabase.db).create('ریاضی', null, null);
+    // Created here, not inside a testWidgets body: the sqflite ffi worker
+    // answers on the real event loop, which a widget test's fake async zone
+    // never pumps, so an in-test create can stall the whole test.
+    otherLesson = await LessonRepository(appDatabase.db)
+        .create('زیست‌شناسی', null, null);
   });
 
   tearDown(() async {
@@ -180,10 +186,8 @@ void main() {
   ) async {
     final clock = _FakeClock(DateTime(2026, 9, 7, 9, 39));
     final viewModel = newViewModel(clock)..setLesson(lesson);
-    final other = await LessonRepository(appDatabase.db)
-        .create('زیست‌شناسی', null, null);
 
-    await pumpReviewTab(tester, viewModel, lessons: [lesson, other]);
+    await pumpReviewTab(tester, viewModel, lessons: [lesson, otherLesson]);
     expect(find.textContaining('هدف جلسه'), findsNothing);
 
     await tester.tap(find.byTooltip('تغییر درس'));
