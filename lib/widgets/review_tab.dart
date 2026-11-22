@@ -322,6 +322,11 @@ class _ReviewTabState extends State<ReviewTab> {
           lesson: lesson,
           accent: accent,
           lessons: widget.lessons,
+          stats: {
+            for (final entry
+                in widget.overallStats?.perLesson ?? const <LessonStats>[])
+              entry.lessonId: entry,
+          },
           enabled: !running,
           onSelected: widget.onLessonSelected,
         ),
@@ -522,15 +527,17 @@ OutlineInputBorder _outline(Color color, double width) => OutlineInputBorder(
 
 /// The lesson this session belongs to, and the only place it can be changed.
 ///
-/// The avatar is the control: it opens a menu whose rows are just the lesson's
-/// own colour mark and its name - no counts, no second column. The menu is
-/// sized by its widest row instead of a fixed panel width, so a short list is
-/// a short menu with no dead space beside the names.
+/// The avatar is the control: it opens a menu whose rows are the lesson's own
+/// colour mark, its name, and how much work that lesson already holds - its
+/// review count and its studied time. Rows hug their content (no fixed row
+/// height, no panel width) so a short list is a short menu with no dead space
+/// beside the names.
 class _LessonHeader extends StatelessWidget {
   const _LessonHeader({
     required this.lesson,
     required this.accent,
     required this.lessons,
+    required this.stats,
     required this.enabled,
     required this.onSelected,
   });
@@ -538,8 +545,62 @@ class _LessonHeader extends StatelessWidget {
   final Lesson lesson;
   final Color accent;
   final List<Lesson> lessons;
+
+  /// Per-lesson totals keyed by lesson id; a lesson without sessions is absent
+  /// and renders as zero.
+  final Map<int, LessonStats> stats;
   final bool enabled;
   final ValueChanged<int>? onSelected;
+
+  Widget _lessonRow(ThemeData theme, Lesson item) {
+    final colors = theme.colorScheme;
+    final selected = item.lessonId == lesson.lessonId;
+    final stat = item.lessonId == null ? null : stats[item.lessonId];
+    final count = stat?.reviewCount ?? 0;
+    final seconds = stat?.totalSeconds ?? 0;
+    final detailStyle = theme.textTheme.labelSmall?.copyWith(
+      color: selected ? accent : colors.onSurfaceVariant,
+      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+    );
+
+    return MenuItemButton(
+      // Zero minimum and a thin padding let the row be as tall as its text:
+      // the default 48px target left a band of dead space around every name.
+      style: MenuItemButton.styleFrom(
+        minimumSize: Size.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: () {
+        final id = item.lessonId;
+        if (id != null) onSelected?.call(id);
+      },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _LessonMark(lesson: item, radius: 13),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              item.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                color: selected ? accent : colors.onSurface,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Text(rtl('${faNum(count)} مرور'), style: detailStyle),
+          const SizedBox(width: 6),
+          Text(rtl('·'), style: detailStyle),
+          const SizedBox(width: 6),
+          Text(rtl(faDurationPlain(seconds)), style: detailStyle),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -553,44 +614,10 @@ class _LessonHeader extends StatelessWidget {
         style: const MenuStyle(
           alignment: AlignmentDirectional.topStart,
           minimumSize: WidgetStatePropertyAll(Size.zero),
-          padding: WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
+          padding: WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 4)),
           surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
         ),
-        menuChildren: [
-          for (final item in lessons)
-            MenuItemButton(
-              style: MenuItemButton.styleFrom(
-                minimumSize: const Size(0, 44),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: () {
-                final id = item.lessonId;
-                if (id != null) onSelected?.call(id);
-              },
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _LessonMark(lesson: item, radius: 13),
-                  const SizedBox(width: 10),
-                  Text(
-                    item.name,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: item.lessonId == lesson.lessonId
-                          ? FontWeight.w800
-                          : FontWeight.w500,
-                      color: item.lessonId == lesson.lessonId
-                          ? accent
-                          : colors.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
+        menuChildren: [for (final item in lessons) _lessonRow(theme, item)],
         builder: (context, controller, _) {
           return Semantics(
             button: true,
