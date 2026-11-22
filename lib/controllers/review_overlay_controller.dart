@@ -37,9 +37,19 @@ class ReviewOverlayController {
   /// Called with a user-presentable Persian message when a stop fails.
   final void Function(String message) onError;
 
+  /// The overlay is a second Flutter engine that configures its own native
+  /// window through window_manager/nativeapi. On Windows that pair currently
+  /// kills the process with an ACCESS_VIOLATION inside flutter_windows.dll a
+  /// moment after a review starts - no Dart error, no log line, which is why
+  /// the crash had no trace. Until that window setup is reworked on a Windows
+  /// runner, the window stays closed: starting a review then touches nothing
+  /// native and the in-page timer is the only running UI.
+  static const bool overlayWindowEnabled = false;
+
   static bool get isSupported =>
       debugForceSupported ??
-      (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+      (overlayWindowEnabled &&
+          (Platform.isWindows || Platform.isLinux || Platform.isMacOS));
 
   /// Test-only override so the channel logic runs on Linux CI too.
   @visibleForTesting

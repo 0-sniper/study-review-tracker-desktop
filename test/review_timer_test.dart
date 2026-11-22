@@ -61,12 +61,15 @@ void main() {
     await appDatabase.close();
   });
 
-  OverallStats statsWithToday(int todaySeconds) => OverallStats(
+  OverallStats statsWithToday(
+    int todaySeconds, {
+    List<LessonStats> perLesson = const [],
+  }) => OverallStats(
     totalLessons: 1,
     totalReviews: 1,
     totalSeconds: todaySeconds,
     mostReviewed: null,
-    perLesson: const [],
+    perLesson: perLesson,
     today: PeriodSummary(
       label: 'امروز',
       reviewCount: 1,
@@ -108,6 +111,7 @@ void main() {
     WidgetTester tester,
     ActiveReviewViewModel viewModel, {
     List<Lesson> lessons = const [],
+    OverallStats? stats,
     TextScaler textScaler = TextScaler.noScaling,
     Size viewSize = const Size(1366, 720),
   }) async {
@@ -144,7 +148,7 @@ void main() {
             onReviewIntervalsChanged: (_) async => null,
             dailyGoalMinutes: 30,
             onDailyGoalChanged: (_) async => null,
-            overallStats: statsWithToday(10 * 60),
+            overallStats: stats ?? statsWithToday(10 * 60),
             onStopped: () async {},
             onReviewDeleted: (_) async => null,
             onManualEntry: () {},
@@ -181,13 +185,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the lesson avatar opens a menu of names and marks only', (
+  testWidgets('the lesson menu shows each lesson\'s count and studied time', (
     tester,
   ) async {
     final clock = _FakeClock(DateTime(2026, 9, 7, 9, 39));
     final viewModel = newViewModel(clock)..setLesson(lesson);
 
-    await pumpReviewTab(tester, viewModel, lessons: [lesson, otherLesson]);
+    await pumpReviewTab(
+      tester,
+      viewModel,
+      lessons: [lesson, otherLesson],
+      stats: statsWithToday(
+        10 * 60,
+        perLesson: [
+          LessonStats(
+            lessonId: lesson.lessonId!,
+            name: lesson.name,
+            reviewCount: 4,
+            totalSeconds: 95 * 60,
+            averageSeconds: 0,
+            lastReviewed: null,
+          ),
+          LessonStats(
+            lessonId: otherLesson.lessonId!,
+            name: otherLesson.name,
+            reviewCount: 1,
+            totalSeconds: 30,
+            averageSeconds: 0,
+            lastReviewed: null,
+          ),
+        ],
+      ),
+    );
     expect(find.textContaining('هدف جلسه'), findsNothing);
 
     await tester.tap(find.byTooltip('تغییر درس'));
@@ -201,18 +230,32 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(MenuItemButton),
-        matching: find.textContaining('مرور'),
-      ),
-      findsNothing,
-      reason: 'the menu is names and marks, not a statistics panel',
-    );
-    expect(
-      find.descendant(
-        of: find.byType(MenuItemButton),
         matching: find.text('زیست‌شناسی'),
       ),
       findsOneWidget,
     );
+    // Each row carries that lesson's own review count and studied time.
+    for (final (count, seconds) in [(4, 95 * 60), (1, 30)]) {
+      final row = find.descendant(
+        of: find.byType(MenuItemButton),
+        matching: find.text(rtl('${faNum(count)} مرور')),
+      );
+      expect(row, findsOneWidget);
+      expect(
+        find.ancestor(of: row, matching: find.byType(MenuItemButton)),
+        findsOneWidget,
+      );
+      final time = find.descendant(
+        of: find.ancestor(of: row, matching: find.byType(MenuItemButton)),
+        matching: find.text(rtl(faDurationPlain(seconds))),
+      );
+      expect(time, findsOneWidget);
+    }
+    // Rows hug their text: nothing of the old 44px band is left over.
+    for (final row in find.byType(MenuItemButton).evaluate()) {
+      final height = tester.getSize(find.byWidget(row.widget)).height;
+      expect(height, lessThan(44));
+    }
     expect(tester.takeException(), isNull);
   });
 
