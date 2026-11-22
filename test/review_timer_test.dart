@@ -187,7 +187,11 @@ void main() {
     expect(find.textContaining('هدف جلسه'), findsNothing);
 
     await tester.tap(find.byTooltip('تغییر درس'));
-    await tester.pumpAndSettle();
+    // Fixed pumps, not pumpAndSettle: the menu's overlay animation never
+    // reports a settled frame in this harness, and settling would burn the
+    // test's ten-minute timeout before the rows are ever inspected.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.byType(MenuItemButton), findsNWidgets(2));
     expect(
