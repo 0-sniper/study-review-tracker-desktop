@@ -318,7 +318,6 @@ class _ReviewTabState extends State<ReviewTab> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          flex: 4,
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
@@ -328,10 +327,18 @@ class _ReviewTabState extends State<ReviewTab> {
           ),
         ),
         const SizedBox(width: 40),
-        // The queue takes the wider half: the panel used to stop short of the
-        // left edge on a desktop window, so the page read as one centred block
-        // instead of a workspace with the queue holding the left side.
-        Expanded(flex: 5, child: _reviewPlan(lesson, accent)),
+        // The queue keeps the width it always had and is pinned to the page's
+        // left edge instead; the wider canvas is there to let it travel left,
+        // not to make the panel bigger.
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.topEnd,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: _reviewPlan(lesson, accent),
+            ),
+          ),
+        ),
       ],
     );
   }
