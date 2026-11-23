@@ -133,7 +133,8 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
             'درس‌ها و مرورهای فعلی با نسخهٔ ${faDate(selected.createdAt)} '
             '(${faNum(selected.lessonCount)} درس، '
             '${faNum(selected.reviewCount)} مرور) جایگزین می‌شوند. '
-            'این کار قابل بازگشت نیست.',
+            'پیش از جایگزینی، از داده‌های فعلی یک نسخهٔ خودکار ساخته '
+            'می‌شود و از همین فهرست قابل بازگردانی است.',
           ),
           actions: [
             TextButton(
@@ -495,7 +496,8 @@ class _BackupPickerDialog extends StatelessWidget {
                       ),
                       subtitle: Text(
                         '${faNum(backup.lessonCount)} درس، '
-                        '${faNum(backup.reviewCount)} مرور',
+                        '${faNum(backup.reviewCount)} مرور'
+                        '${backup.state == 'pre-restore' ? ' · نسخهٔ خودکار پیش از بازگردانی' : ''}',
                       ),
                       onTap: () => Navigator.of(context).pop(backup),
                     );

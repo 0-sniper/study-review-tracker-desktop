@@ -441,6 +441,36 @@ void main() {
       expect(reviews.single['duration_seconds'], 1200);
     });
 
+    test('restore keeps the data it replaced, so it can be undone', () async {
+      await appDatabase.db.insert('lessons', {
+        'sync_id': 'live-lesson',
+        'name': 'درس فعلی',
+        'created_at': '2026-08-28T10:00:00.000Z',
+        'updated_at': '2026-08-28T10:00:00.000Z',
+      });
+
+      await appDatabase.db.insert('sync_backups', {
+        'backup_id': 'backup-1',
+        'created_at': '2026-08-25T10:00:00.000Z',
+        'state': 'prepared',
+        'summary': '{"lessons":0,"reviews":0}',
+        'payload': '{"lessons":[],"reviews":[]}',
+      });
+
+      await service.restoreBackup('backup-1');
+
+      final backups = await service.localBackups();
+      final safety = backups.firstWhere((b) => b.state == 'pre-restore');
+      expect(safety.lessonCount, 1);
+      expect(safety.reviewCount, 0);
+
+      // The snapshot is a real undo: restoring it brings the replaced lesson
+      // back, so the destructive restore no longer costs the current data.
+      await service.restoreBackup(safety.backupId);
+      final lessons = await appDatabase.db.query('lessons');
+      expect(lessons.single['name'], 'درس فعلی');
+    });
+
     test(
       'restoring a missing backup reports it instead of wiping data',
       () async {

@@ -952,6 +952,13 @@ class FirestoreSyncService {
     final lessons = (snapshot['lessons'] as List?) ?? const [];
     final reviews = (snapshot['reviews'] as List?) ?? const [];
 
+    // Snapshot what this restore is about to replace. The restore is
+    // destructive, and before this the window could only warn that it was
+    // irreversible; now the replaced state lands in the same list and undoing
+    // it is the same restore action. Written before the transaction, so a
+    // snapshot that cannot be saved aborts the restore with the data intact.
+    await _snapshotCurrentData();
+
     await database.transaction((txn) async {
       await txn.delete('review_sessions');
       await txn.delete('lessons');
@@ -966,6 +973,29 @@ class FirestoreSyncService {
       }
     });
     await onApplied();
+  }
+
+  /// Writes the current lessons and reviews as a local snapshot tagged
+  /// `pre-restore`, so data replaced by [restoreBackup] can be brought back
+  /// from [localBackups].
+  Future<void> _snapshotCurrentData() async {
+    final lessons = await database.query('lessons');
+    final reviews = await database.query('review_sessions');
+    final payload = await compute(_encodeBackupPayload, <String, Object?>{
+      'lessons': lessons,
+      'reviews': reviews,
+    });
+    await database.insert('sync_backups', {
+      'backup_id': newSyncId(),
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'state': 'pre-restore',
+      'summary': jsonEncode({
+        'lessons': lessons.length,
+        'reviews': reviews.length,
+      }),
+      'payload': payload,
+    });
+    await _trimLocalBackups();
   }
 
   Future<void> _trimLocalBackups() async {
