@@ -27,6 +27,21 @@ void main() {
     await appDatabase.close();
   });
 
+  test('a local-only build never touches Firebase', () async {
+    expect(service.isAvailable, isFalse);
+    expect(service.user, isNull);
+    expect(service.isSignedIn, isFalse);
+    expect(
+      await service.signIn('user@example.com', 'secret'),
+      FirestoreSyncService.unavailableMessage,
+    );
+    expect(
+      await service.register('user@example.com', 'secret'),
+      FirestoreSyncService.unavailableMessage,
+    );
+    await service.signOut();
+  });
+
   Map<String, Object?> localLesson({
     String syncId = 'lesson-1',
     String name = 'ریاضی',

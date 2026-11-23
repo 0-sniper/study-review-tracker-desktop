@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
@@ -108,10 +109,19 @@ class FirestoreSyncService {
   final Database database;
   final Future<void> Function() onApplied;
 
-  User? get user => FirebaseAuth.instance.currentUser;
+  /// Firebase is optional: with no initialized app every call here throws
+  /// «No Firebase App», which escaped as an uncaught error the first time the
+  /// sync dialog opened on a local-only build.
+  static const String unavailableMessage =
+      'همگام‌سازی در این نسخه فعال نیست؛ داده‌ها فقط روی همین دستگاه ذخیره می‌شوند.';
+
+  bool get isAvailable => Firebase.apps.isNotEmpty;
+
+  User? get user => isAvailable ? FirebaseAuth.instance.currentUser : null;
   bool get isSignedIn => user != null;
 
   Future<String?> signIn(String email, String password) async {
+    if (!isAvailable) return unavailableMessage;
     try {
       await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: email.trim(),
@@ -129,6 +139,7 @@ class FirestoreSyncService {
   }
 
   Future<String?> register(String email, String password) async {
+    if (!isAvailable) return unavailableMessage;
     try {
       final credential =
           await FirebaseAuth.instance.createUserWithEmailAndPassword(
@@ -159,7 +170,10 @@ class FirestoreSyncService {
     }
   }
 
-  Future<void> signOut() => FirebaseAuth.instance.signOut();
+  Future<void> signOut() async {
+    if (!isAvailable) return;
+    await FirebaseAuth.instance.signOut();
+  }
 
   String syncErrorMessage(Object error) {
     if (error is FirebaseAuthException) return _authMessage(error);

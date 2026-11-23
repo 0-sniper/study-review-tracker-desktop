@@ -189,11 +189,16 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
       ),
       content: SizedBox(
         width: 620,
-        child: !signedIn
-            ? _loginView(theme)
-            : preview == null
-                ? _prepareView(theme)
-                : _previewView(theme, preview),
+        child: !widget.service.isAvailable
+            ? Text(
+                FirestoreSyncService.unavailableMessage,
+                style: theme.textTheme.bodyLarge,
+              )
+            : !signedIn
+                ? _loginView(theme)
+                : preview == null
+                    ? _prepareView(theme)
+                    : _previewView(theme, preview),
       ),
       actions: [
         TextButton(
