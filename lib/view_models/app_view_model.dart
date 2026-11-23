@@ -178,6 +178,10 @@ class AppViewModel extends ChangeNotifier {
   /// the first aggregates load (or when the pass produced nothing), which is
   /// also the silent state for the reorder.
   Map<int, double> _forgettingRiskByLesson = const {};
+
+  /// The same per-lesson scores [riskOrderSchedule] sorts by, so a card can
+  /// say why it sits where it does without recomputing anything.
+  Map<int, double> get forgettingRiskByLesson => _forgettingRiskByLesson;
   List<int> reviewIntervalsDays = List<int>.from(
     ReviewSchedulePreferencesService.defaultIntervalsDays,
   );

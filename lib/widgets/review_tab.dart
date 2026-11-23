@@ -58,6 +58,7 @@ class ReviewTab extends StatefulWidget {
     this.now,
     this.fsrs,
     this.fsrsByLesson,
+    this.riskByLesson = const {},
     required this.onStopped,
     required this.onReviewDeleted,
     required this.onManualEntry,
@@ -98,6 +99,10 @@ class ReviewTab extends StatefulWidget {
   /// scheduler will actually use. Null keeps the published defaults.
   final FSRS? fsrs;
   final Map<int, FSRS>? fsrsByLesson;
+
+  /// Per-lesson forgetting scores from the last insights pass (1.0 critical,
+  /// 0.6 moderate). Read-only here: the queue order already uses them.
+  final Map<int, double> riskByLesson;
   final Future<void> Function() onStopped;
   final Future<String?> Function(int sessionId) onReviewDeleted;
   final VoidCallback onManualEntry;
@@ -385,6 +390,7 @@ class _ReviewTabState extends State<ReviewTab> {
       now: widget.now,
       fsrs: widget.fsrs,
       fsrsByLesson: widget.fsrsByLesson,
+      riskByLesson: widget.riskByLesson,
       reviewIntervalsDays: widget.reviewIntervalsDays,
       onReviewSelected: widget.onDueReviewSelected,
       onReviewStarted: widget.onDueReviewStarted,
@@ -1232,6 +1238,7 @@ class _ReviewPlanPanel extends StatefulWidget {
     this.now,
     this.fsrs,
     this.fsrsByLesson,
+    this.riskByLesson = const {},
   });
 
   final int? selectedLessonId;
@@ -1244,6 +1251,7 @@ class _ReviewPlanPanel extends StatefulWidget {
   /// The memory model the queue schedules with - see [ReviewTab.fsrs].
   final FSRS? fsrs;
   final Map<int, FSRS>? fsrsByLesson;
+  final Map<int, double> riskByLesson;
   final ValueChanged<int> onReviewSelected;
   final ValueChanged<DueReview> onReviewStarted;
   final Future<({String? error, int? completedSessionId})> Function(
@@ -1698,6 +1706,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
                           review: visible[i],
                           bucket: active,
                           accent: widget.accent,
+                          risk: widget.riskByLesson[visible[i].lesson.lessonId],
                           now: widget.now,
                           onPressed: () => widget
                               .onReviewSelected(visible[i].lesson.lessonId!),
@@ -1883,6 +1892,7 @@ class _QueueTab extends StatelessWidget {
 class _QueueRow extends StatefulWidget {
   const _QueueRow({
     required this.review,
+    this.risk,
     required this.bucket,
     required this.accent,
     required this.onPressed,
@@ -1894,6 +1904,9 @@ class _QueueRow extends StatefulWidget {
   });
 
   final DueReview review;
+
+  /// 1.0 critical, 0.6 moderate, null when the last pass had no reading.
+  final double? risk;
   final _QueueBucket bucket;
   final Color accent;
   final VoidCallback onPressed;
@@ -1997,13 +2010,21 @@ class _QueueRowState extends State<_QueueRow> {
         ? colors.error
         : colors.onSurfaceVariant;
     final subStyle = theme.textTheme.bodySmall?.copyWith(color: subColor);
+    final risk = widget.risk;
+    final criticalRisk = risk != null && risk >= 0.9;
+    final riskLabel = risk == null
+        ? null
+        : criticalRisk
+            ? 'در آستانهٔ فراموشی'
+            : 'در معرض فراموشی';
     final semanticsDue =
         '${faDate(review.dueAt)}، مرور ${faNum(review.reviewCount + 1)}'
         '${review.intervalDays == null ? '' : '، فاصلهٔ ${faNum(review.intervalDays!)} روز'}';
 
     return Semantics(
       button: true,
-      label: '${review.lesson.name}، $semanticsDue',
+      label: '${review.lesson.name}، $semanticsDue'
+          '${riskLabel == null ? '' : '، $riskLabel'}',
       child: InkWell(
         onTap: widget.onPressed,
         borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -2077,6 +2098,30 @@ class _QueueRowState extends State<_QueueRow> {
                           Text(
                             'فاصلهٔ ${faNum(review.intervalDays!)} روز',
                             style: subStyle,
+                          ),
+                        ],
+                        if (riskLabel != null) ...[
+                          Container(
+                            width: 3,
+                            height: 3,
+                            margin: const EdgeInsets.symmetric(horizontal: 7),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: subColor.withValues(alpha: 0.7),
+                            ),
+                          ),
+                          Tooltip(
+                            message: 'مدل حافظهٔ شما این درس را در خطر فراموشی '
+                                'می‌بیند؛ به همین دلیل در صف جلوتر آمده است.',
+                            child: Text(
+                              riskLabel,
+                              style: subStyle?.copyWith(
+                                color: criticalRisk
+                                    ? colors.error
+                                    : colors.tertiary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ],
                       ],

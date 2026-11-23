@@ -758,6 +758,7 @@ class _HomeScreenState extends State<HomeScreen>
           // preview projects on this learner's own forgetting curve.
           fsrs: _appViewModel.fsrs,
           fsrsByLesson: _appViewModel.fsrsByLesson,
+          riskByLesson: _appViewModel.forgettingRiskByLesson,
           onDueReviewSelected: _appViewModel.selectLesson,
           onDueReviewStarted: _startQueuedReview,
           onReviewCompleted: _appViewModel.completeQueuedReview,

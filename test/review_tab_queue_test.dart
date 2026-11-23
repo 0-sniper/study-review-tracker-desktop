@@ -76,6 +76,7 @@ void main() {
     void Function(int completedSessionId, int? sourceSessionId)? onUndone,
     DailyPlan? dailyPlan,
     List<DueReview>? scheduledReviews,
+    Map<int, double> riskByLesson = const {},
     double targetRetention = 0.90,
     Future<String?> Function(double)? onTargetRetentionChanged,
   }) async {
@@ -102,6 +103,7 @@ void main() {
               selectedLesson: lesson,
               scheduledReviews: scheduledReviews ?? plan,
               dailyPlan: dailyPlan,
+              riskByLesson: riskByLesson,
               onDueReviewSelected: (_) {},
               onDueReviewStarted: (_) {},
               onReviewCompleted: (review) async {
@@ -425,5 +427,41 @@ void main() {
     expect(find.textContaining('امروز مروری سررسید نشده'), findsOneWidget);
     expect(find.text('انتخاب درس'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a flagged lesson says why it sits in the queue', (
+    tester,
+  ) async {
+    await pumpQueue(
+      tester,
+      onCompleted: (_) {},
+      riskByLesson: {lesson.lessonId!: 1.0},
+    );
+    await tester.pump();
+
+    expect(find.text('در آستانهٔ فراموشی'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a moderate reading reads differently from a critical one', (
+    tester,
+  ) async {
+    await pumpQueue(
+      tester,
+      onCompleted: (_) {},
+      riskByLesson: {lesson.lessonId!: 0.6},
+    );
+    await tester.pump();
+
+    expect(find.text('در معرض فراموشی'), findsOneWidget);
+    expect(find.text('در آستانهٔ فراموشی'), findsNothing);
+  });
+
+  testWidgets('no model reading adds no label', (tester) async {
+    await pumpQueue(tester, onCompleted: (_) {});
+    await tester.pump();
+
+    expect(find.text('در آستانهٔ فراموشی'), findsNothing);
+    expect(find.text('در معرض فراموشی'), findsNothing);
   });
 }
