@@ -19,7 +19,6 @@ import '../services/retention_workload_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/time_utils.dart';
 import '../view_models/active_review_view_model.dart';
-import 'session_goal_dialog.dart';
 
 // Layout rules for this screen (keep them when editing):
 //  * At most ONE surface level: the queue panel is the only boxed thing.
@@ -151,22 +150,6 @@ class _ReviewTabState extends State<ReviewTab> {
     _resetReviewFormState();
   }
 
-  /// Opens the target-duration picker. The goal is a preference, not a
-  /// session event: picking one while the timer runs only changes what the
-  /// progress meter measures.
-  Future<void> _chooseSessionGoal(ActiveReviewViewModel viewModel) async {
-    final minutes = await showSessionGoalDialog(
-      context,
-      initialMinutes: viewModel.sessionGoal.inMinutes,
-    );
-    if (minutes == null || !mounted) return;
-    final error = await viewModel.setSessionGoalMinutes(minutes);
-    if (error != null && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
-    }
-  }
-
   Future<void> _stopReview(ActiveReviewViewModel viewModel) async {
     final error = await viewModel.stop();
     if (!mounted) return;
@@ -201,7 +184,6 @@ class _ReviewTabState extends State<ReviewTab> {
         }
 
         final accent = lessonColor(lesson.lessonId);
-        final today = widget.overallStats?.today;
 
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -221,66 +203,86 @@ class _ReviewTabState extends State<ReviewTab> {
             // Centred vertically when there is room, scrolls when there isn't.
             // Wrapped in an explicit Scrollbar so the thumb is draggable
             // with the mouse, not just the wheel.
-            return Scrollbar(
-              controller: _scrollController,
-              thumbVisibility: true,
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  verticalPadding,
-                  horizontalPadding,
-                  bottomPadding,
-                ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: available > 0 ? available : 0,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        // Start, not left: the page is RTL, so the
-                        // lesson block belongs at the right edge.
-                        alignment: AlignmentDirectional.centerStart,
-                        child: _LessonHeader(
-                          lesson: lesson,
-                          accent: accent,
-                          lessons: widget.lessons,
-                          statsByLessonId: widget.statsByLessonId,
-                          enabled: !viewModel.isRunning,
-                          onSelect: widget.onLessonSelected,
-                          onAdd: widget.onAddLesson,
-                        ),
+            return Stack(
+              children: [
+                Scrollbar(
+                  controller: _scrollController,
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      verticalPadding,
+                      horizontalPadding,
+                      bottomPadding,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: available > 0 ? available : 0,
                       ),
-                      const SizedBox(height: 12),
-                      Center(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: wide ? 960 : 480,
-                          ),
-                      child: wide
-                          ? _desktopBody(
-                              theme,
-                              viewModel,
-                              lesson,
-                              accent,
-                              today,
-                              compact: compact,
-                            )
-                          : _mobileBody(
-                              theme,
-                              viewModel,
-                              lesson,
-                              accent,
-                              today,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Align(
+                            // Start, not left: the page is RTL, so the
+                            // lesson block belongs at the right edge.
+                            alignment: AlignmentDirectional.centerStart,
+                            child: _LessonHeader(
+                              lesson: lesson,
+                              accent: accent,
+                              lessons: widget.lessons,
+                              statsByLessonId: widget.statsByLessonId,
+                              enabled: !viewModel.isRunning,
+                              onSelect: widget.onLessonSelected,
+                              onAdd: widget.onAddLesson,
                             ),
+                          ),
+                          const SizedBox(height: 12),
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: wide ? 1180 : 480,
+                              ),
+                              child: wide
+                                  ? _desktopBody(
+                                      theme,
+                                      viewModel,
+                                      lesson,
+                                      accent,
+                                      compact: compact,
+                                    )
+                                  : _mobileBody(
+                                      theme,
+                                      viewModel,
+                                      lesson,
+                                      accent,
+                                    ),
+                            ),
+                          ),
+                        ],
                       ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+                // The daily goal is a status line, not a form field: it hangs
+                // in the page's bottom corner instead of stretching between
+                // the title field and the start button, and it stays there
+                // however long the queue below grows.
+                if (wide && !viewModel.isRunning)
+                  PositionedDirectional(
+                    start: 24,
+                    bottom: 24,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 340),
+                      child: _DailyGoal(
+                        today: widget.overallStats?.today,
+                        goalMinutes: widget.dailyGoalMinutes,
+                        accent: accent,
+                        onGoalChanged: widget.onDailyGoalChanged,
+                      ),
+                    ),
+                  ),
+              ],
             );
           },
         );
@@ -292,8 +294,7 @@ class _ReviewTabState extends State<ReviewTab> {
     ThemeData theme,
     ActiveReviewViewModel viewModel,
     Lesson lesson,
-    Color accent,
-    PeriodSummary? today, {
+    Color accent, {
     required bool compact,
   }) {
     final session = _sessionColumn(
@@ -301,7 +302,6 @@ class _ReviewTabState extends State<ReviewTab> {
       viewModel,
       lesson,
       accent,
-      today,
       gap: compact ? 12 : 20,
       inlineControls: false,
     );
@@ -318,7 +318,7 @@ class _ReviewTabState extends State<ReviewTab> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          flex: 5,
+          flex: 4,
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
@@ -328,7 +328,10 @@ class _ReviewTabState extends State<ReviewTab> {
           ),
         ),
         const SizedBox(width: 40),
-        Expanded(flex: 4, child: _reviewPlan(lesson, accent)),
+        // The queue takes the wider half: the panel used to stop short of the
+        // left edge on a desktop window, so the page read as one centred block
+        // instead of a workspace with the queue holding the left side.
+        Expanded(flex: 5, child: _reviewPlan(lesson, accent)),
       ],
     );
   }
@@ -338,7 +341,6 @@ class _ReviewTabState extends State<ReviewTab> {
     ActiveReviewViewModel viewModel,
     Lesson lesson,
     Color accent,
-    PeriodSummary? today,
   ) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -349,11 +351,17 @@ class _ReviewTabState extends State<ReviewTab> {
           viewModel,
           lesson,
           accent,
-          today,
-              gap: 24,
+          gap: 24,
           inlineControls: !_usesDesktopOverlay,
         ),
         if (!viewModel.isRunning) ...[
+          const SizedBox(height: 24),
+          _DailyGoal(
+            today: widget.overallStats?.today,
+            goalMinutes: widget.dailyGoalMinutes,
+            accent: accent,
+            onGoalChanged: widget.onDailyGoalChanged,
+          ),
           const SizedBox(height: 28),
           _reviewPlan(lesson, accent),
         ],
@@ -388,8 +396,7 @@ class _ReviewTabState extends State<ReviewTab> {
     ThemeData theme,
     ActiveReviewViewModel viewModel,
     Lesson lesson,
-    Color accent,
-    PeriodSummary? today, {
+    Color accent, {
     required double gap,
     required bool inlineControls,
   }) {
@@ -424,7 +431,7 @@ class _ReviewTabState extends State<ReviewTab> {
         if (running)
           ..._runningControls(theme, viewModel, inlineControls: inlineControls)
         else
-          ..._startControls(theme, viewModel, accent, today, gap: gap),
+          ..._startControls(theme, viewModel, accent),
       ],
     );
   }
@@ -433,9 +440,7 @@ class _ReviewTabState extends State<ReviewTab> {
     ThemeData theme,
     ActiveReviewViewModel viewModel,
     Color accent,
-    PeriodSummary? today, {
-    required double gap,
-  }) {
+  ) {
     final colors = theme.colorScheme;
     // White on the lighter lesson colours measured as low as 3.85:1.
     final onAccent =
@@ -489,11 +494,6 @@ class _ReviewTabState extends State<ReviewTab> {
           ),
         ],
       ),
-      const SizedBox(height: 8),
-      _SessionGoalControl(
-        minutes: viewModel.sessionGoal.inMinutes,
-        onPressed: () => _chooseSessionGoal(viewModel),
-      ),
       const SizedBox(height: 12),
       FilledButton.icon(
         style: FilledButton.styleFrom(
@@ -519,15 +519,6 @@ class _ReviewTabState extends State<ReviewTab> {
           label: const Text('ثبت مرور دستی'),
         ),
       ),
-      // The goal is its own card now; a rule between them was a second
-      // separator doing the same job.
-      SizedBox(height: gap),
-      _DailyGoal(
-        today: today,
-        goalMinutes: widget.dailyGoalMinutes,
-        accent: accent,
-        onGoalChanged: widget.onDailyGoalChanged,
-      ),
     ];
   }
 
@@ -538,11 +529,6 @@ class _ReviewTabState extends State<ReviewTab> {
   }) {
     final colors = theme.colorScheme;
     return [
-      _SessionGoalControl(
-        minutes: viewModel.sessionGoal.inMinutes,
-        onPressed: () => _chooseSessionGoal(viewModel),
-      ),
-      const SizedBox(height: 10),
       if (inlineControls)
         Row(
           children: [
@@ -668,9 +654,8 @@ class _LessonHeader extends StatelessWidget {
                 : null,
             child: _LessonMenuLabel(
               lesson: item,
-              stats: item.lessonId == null
-                  ? null
-                  : statsByLessonId[item.lessonId],
+              stats:
+                  item.lessonId == null ? null : statsByLessonId[item.lessonId],
             ),
           ),
         if (onAdd != null) ...[
@@ -689,7 +674,7 @@ class _LessonHeader extends StatelessWidget {
             tooltip: 'انتخاب درس',
             onPressed: enabled
                 ? () =>
-                      controller.isOpen ? controller.close() : controller.open()
+                    controller.isOpen ? controller.close() : controller.open()
                 : null,
             style: IconButton.styleFrom(
               backgroundColor: accent,
@@ -698,9 +683,15 @@ class _LessonHeader extends StatelessWidget {
               padding: EdgeInsets.zero,
               shape: const CircleBorder(),
             ),
+            // IconButton colours its Icon through the icon theme only; a
+            // Text child keeps the page's own text colour, which painted the
+            // initial black on the dark lesson fills. Name the colour here.
             icon: Text(
               lessonInitial(lesson.name),
-              style: const TextStyle(fontWeight: FontWeight.w800),
+              style: TextStyle(
+                color: onLessonColor(accent),
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
           const SizedBox(width: 10),
@@ -746,14 +737,14 @@ class _LessonAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CircleAvatar(
-    radius: radius,
-    backgroundColor: accent,
-    foregroundColor: onLessonColor(accent),
-    child: Text(
-      lessonInitial(lesson.name),
-      style: const TextStyle(fontWeight: FontWeight.w700),
-    ),
-  );
+        radius: radius,
+        backgroundColor: accent,
+        foregroundColor: onLessonColor(accent),
+        child: Text(
+          lessonInitial(lesson.name),
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      );
 }
 
 class _LessonMenuLabel extends StatelessWidget {
@@ -829,13 +820,13 @@ class _TimerPanel extends StatelessWidget {
     final statusColor = idle
         ? colors.onSurfaceVariant
         : paused
-        ? colors.tertiary
-        : accent;
+            ? colors.tertiary
+            : accent;
     final status = idle
         ? 'آمادهٔ شروع'
         : paused
-        ? 'زمان‌سنج متوقف است'
-        : 'در حال مرور';
+            ? 'زمان‌سنج متوقف است'
+            : 'در حال مرور';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -879,13 +870,13 @@ class _TimerPanel extends StatelessWidget {
             final caption = idle
                 ? 'با «شروع مرور» زمان‌سنج به کار می‌افتد.'
                 : start == null
-                ? goalLabel
-                : faDotJoin(['شروع ${faTime(start)}', goalLabel]);
+                    ? goalLabel
+                    : faDotJoin(['شروع ${faTime(start)}', goalLabel]);
             final tone = idle
                 ? colors.onSurfaceVariant
                 : paused
-                ? colors.tertiary
-                : accent;
+                    ? colors.tertiary
+                    : accent;
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1018,48 +1009,6 @@ class _StatusDot extends StatelessWidget {
   }
 }
 
-/// A compact, tappable statement of the session's target. The same control
-/// is shown before the session starts and while it runs, so the goal can be
-/// changed at either moment without hunting through a settings screen.
-class _SessionGoalControl extends StatelessWidget {
-  const _SessionGoalControl({required this.minutes, required this.onPressed});
-
-  final int minutes;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Tooltip(
-        message: 'تغییر هدف این جلسه',
-        child: TextButton(
-          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-          onPressed: onPressed,
-          // A hand-built Row, not TextButton.icon: the icon variant hands its
-          // label unbounded width, and at 200% text the long Persian goal
-          // overflowed the session column. The Flexible label wraps or
-          // ellipsizes instead.
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.flag_outlined, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  rtl('هدف جلسه: ${faMinutes(minutes * 60)}'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Remaining time, percent and a ruler for the session's own target.
 ///
 /// Reaching the goal is a state to announce, not an action to take: nothing
@@ -1149,7 +1098,7 @@ class _SessionGoalProgressView extends StatelessWidget {
       label: reached
           ? 'هدف این جلسه کامل شد؛ جلسه ادامه دارد.'
           : 'هدف این جلسه ${faPercent(progress.percent)}؛ '
-                '${faDurationPlain(progress.remainingSeconds)} مانده',
+              '${faDurationPlain(progress.remainingSeconds)} مانده',
       child: ExcludeSemantics(child: visual),
     );
   }
@@ -1261,12 +1210,10 @@ class _GoalGaugePainter extends CustomPainter {
     }
 
     if (fraction > 0) {
-      final cursorX = rtl
-          ? size.width - size.width * fraction
-          : size.width * fraction;
-      final clamped = cursorX
-          .clamp(strokeWidth, size.width - strokeWidth)
-          .toDouble();
+      final cursorX =
+          rtl ? size.width - size.width * fraction : size.width * fraction;
+      final clamped =
+          cursorX.clamp(strokeWidth, size.width - strokeWidth).toDouble();
       canvas.drawCircle(Offset(clamped, 2.2), 2.2, Paint()..color = tone);
     }
   }
