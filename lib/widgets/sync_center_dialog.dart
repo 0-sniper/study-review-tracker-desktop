@@ -190,9 +190,23 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
       content: SizedBox(
         width: 620,
         child: !widget.service.isAvailable
-            ? Text(
-                FirestoreSyncService.unavailableMessage,
-                style: theme.textTheme.bodyLarge,
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    FirestoreSyncService.unavailableMessage,
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'پشتیبان‌های محلی همین دستگاه در دسترس‌اند و از دکمهٔ '
+                    '«بازگردانی پشتیبان» پایین همین پنجره بازگردانی می‌شوند.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               )
             : !signedIn
                 ? _loginView(theme)
@@ -205,12 +219,13 @@ class _SyncCenterDialogState extends State<SyncCenterDialog> {
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
           child: const Text('بستن'),
         ),
-        if (signedIn)
-          TextButton.icon(
-            onPressed: _busy ? null : _openRestore,
-            icon: const Icon(Icons.restore_rounded),
-            label: const Text('بازگردانی پشتیبان'),
-          ),
+        // Local device backups, not cloud data: this works with no account,
+        // which is why it must not sit behind the sign-in gate.
+        TextButton.icon(
+          onPressed: _busy ? null : _openRestore,
+          icon: const Icon(Icons.restore_rounded),
+          label: const Text('بازگردانی پشتیبان'),
+        ),
         if (signedIn && preview == null)
           FilledButton.icon(
             onPressed: _busy ? null : _prepare,

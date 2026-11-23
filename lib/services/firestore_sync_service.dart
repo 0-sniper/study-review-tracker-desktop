@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../config/sync_config.dart';
 import '../models/review_session.dart';
 import '../utils/sync_utils.dart';
 import 'sync_field_merge.dart';
@@ -115,7 +116,10 @@ class FirestoreSyncService {
   static const String unavailableMessage =
       'همگام‌سازی در این نسخه فعال نیست؛ داده‌ها فقط روی همین دستگاه ذخیره می‌شوند.';
 
-  bool get isAvailable => Firebase.apps.isNotEmpty;
+  // Short-circuit on the compile-time config: a local-only build must not
+  // reach into the Firebase plugin at all, which is the path that used to
+  // throw before the dialog painted.
+  bool get isAvailable => SyncConfig.isConfigured && Firebase.apps.isNotEmpty;
 
   User? get user => isAvailable ? FirebaseAuth.instance.currentUser : null;
   bool get isSignedIn => user != null;
