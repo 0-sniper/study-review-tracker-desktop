@@ -10,7 +10,6 @@ import 'daily_plan_sheet.dart';
 import '../models/daily_plan.dart';
 import '../models/due_review.dart';
 import '../models/lesson.dart';
-import '../models/session_goal_progress.dart';
 import '../models/statistics.dart';
 import '../services/review_schedule_preferences_service.dart';
 import '../services/adaptive_memory_service.dart';
@@ -432,7 +431,6 @@ class _ReviewTabState extends State<ReviewTab> {
           accent: accent,
           running: running,
           paused: viewModel.isPaused,
-          sessionGoal: viewModel.sessionGoal,
         ),
         SizedBox(height: gap),
         if (running)
@@ -806,7 +804,6 @@ class _TimerPanel extends StatelessWidget {
     required this.accent,
     required this.running,
     required this.paused,
-    required this.sessionGoal,
   });
 
   /// The only thing that changes per tick. Subscribing here instead of letting
@@ -817,7 +814,6 @@ class _TimerPanel extends StatelessWidget {
   final Color accent;
   final bool running;
   final bool paused;
-  final Duration sessionGoal;
 
   @override
   Widget build(BuildContext context) {
@@ -867,18 +863,14 @@ class _TimerPanel extends StatelessWidget {
         ValueListenableBuilder<Duration>(
           valueListenable: elapsed,
           builder: (context, value, _) {
-            final progress = SessionGoalProgress(
-              elapsed: value,
-              goal: sessionGoal,
-            );
             final start = startedAt;
-            final goalLabel =
-                'هدف این جلسه ${faMinutes(sessionGoal.inSeconds)}';
+            // No target: this timer only measures. The start time is the one
+            // fact worth keeping beside the digits.
             final caption = idle
                 ? 'با «شروع مرور» زمان‌سنج به کار می‌افتد.'
                 : start == null
-                    ? goalLabel
-                    : faDotJoin(['شروع ${faTime(start)}', goalLabel]);
+                    ? 'زمان‌سنج در حال اجراست.'
+                    : 'شروع ${faTime(start)}';
             final tone = idle
                 ? colors.onSurfaceVariant
                 : paused
@@ -892,7 +884,7 @@ class _TimerPanel extends StatelessWidget {
                 // The wash is painted behind the figure, not around it: the
                 // page stays a single sheet while the live number gets a
                 // little air. It is brightest in the running state, quiet
-                // when idle, and changes with pause/reached tone.
+                // when idle, and changes with the pause tone.
                 Container(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   decoration: BoxDecoration(
@@ -937,13 +929,6 @@ class _TimerPanel extends StatelessWidget {
                     height: 1.4,
                   ),
                 ),
-                // A session counts toward its own target, not only toward the
-                // day: the remaining time is the number the user is watching,
-                // and it must be visible before the session ends.
-                if (running) ...[
-                  const SizedBox(height: 14),
-                  _SessionGoalProgressView(progress: progress, tone: tone),
-                ],
               ],
             );
           },
@@ -1016,101 +1001,6 @@ class _StatusDot extends StatelessWidget {
   }
 }
 
-/// Remaining time, percent and a ruler for the session's own target.
-///
-/// Reaching the goal is a state to announce, not an action to take: nothing
-/// here stops or records the session, and the sheet says so in words so the
-/// user is never left wondering why the clock kept running.
-class _SessionGoalProgressView extends StatelessWidget {
-  const _SessionGoalProgressView({required this.progress, required this.tone});
-
-  final SessionGoalProgress progress;
-
-  /// The timer's current tone: accent while running, tertiary while paused.
-  /// The goal state overrides it with the positive tone at 100%.
-  final Color tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final reached = progress.reached;
-    final gaugeTone = reached ? ChartColors.positive : tone;
-    final quiet = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onSurfaceVariant,
-    );
-
-    final visual = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            if (reached) ...[
-              Icon(Icons.emoji_events_outlined, size: 18, color: tone),
-              const SizedBox(width: 6),
-            ],
-            Expanded(
-              child: Text(
-                reached
-                    ? 'هدف این جلسه کامل شد'
-                    : rtl(
-                        '${faDurationPlain(progress.remainingSeconds)} مانده',
-                      ),
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: reached ? gaugeTone : colors.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              faPercent(progress.percent),
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: gaugeTone,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 7),
-        // A ruler, not a loading bar: the goal is a length of time, so the
-        // progress reads as measured ticks with a cursor at the live edge.
-        SizedBox(
-          height: 24,
-          child: CustomPaint(
-            painter: _GoalGaugePainter(
-              value: progress.fraction,
-              tone: gaugeTone,
-              track: theme.brightness == Brightness.dark
-                  ? colors.outlineVariant
-                  : colors.outline.withValues(alpha: 0.35),
-              rtl: Directionality.of(context) == TextDirection.rtl,
-            ),
-          ),
-        ),
-        if (reached) ...[
-          const SizedBox(height: 8),
-          Text(
-            'جلسه خودکار تمام نشد؛ هر وقت خواستید «پایان و ثبت» را بزنید.',
-            style: quiet,
-          ),
-        ],
-      ],
-    );
-
-    return Semantics(
-      container: true,
-      liveRegion: reached,
-      label: reached
-          ? 'هدف این جلسه کامل شد؛ جلسه ادامه دارد.'
-          : 'هدف این جلسه ${faPercent(progress.percent)}؛ '
-              '${faDurationPlain(progress.remainingSeconds)} مانده',
-      child: ExcludeSemantics(child: visual),
-    );
-  }
-}
-
 /// The clock's three groups, with the separators set quieter than the digits.
 /// The full `faStopwatch` string is kept as the plain text of the rich span;
 /// only its presentation is split, so Persian digits, order and copy stay
@@ -1156,81 +1046,6 @@ class _StopwatchReadout extends StatelessWidget {
       style: base,
     );
   }
-}
-
-/// Thirty-two measured ticks with a cursor at the live edge. Filled from the
-/// reading edge (right in Persian) to the current fraction, with every fourth
-/// tick slightly taller so the ruler has a rhythm. Painted, not laid out: the
-/// gauge redraws once a second and should not rebuild a row of widgets.
-class _GoalGaugePainter extends CustomPainter {
-  const _GoalGaugePainter({
-    required this.value,
-    required this.tone,
-    required this.track,
-    required this.rtl,
-  });
-
-  final double value;
-  final Color tone;
-  final Color track;
-  final bool rtl;
-
-  static const _tickCount = 32;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= 0) return;
-    final fraction = value.clamp(0.0, 1.0).toDouble();
-    final gap = size.width / _tickCount;
-    final strokeWidth = (gap * 0.3).clamp(1.4, 2.4).toDouble();
-    final filled = (fraction * _tickCount).ceil();
-    final trackPaint = Paint()
-      ..color = track
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-    final fillPaint = Paint()
-      ..color = tone
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-    final baselineY = size.height - 1;
-
-    // The hairline the ticks stand on makes the row read as one measure
-    // rather than as a row of unrelated bars.
-    canvas.drawLine(
-      Offset(0, baselineY),
-      Offset(size.width, baselineY),
-      Paint()
-        ..color = track.withValues(alpha: 0.65)
-        ..strokeWidth = 1,
-    );
-
-    for (var i = 0; i < _tickCount; i++) {
-      final x = rtl ? size.width - gap * (i + 0.5) : gap * (i + 0.5);
-      final tall = i % 4 == 0;
-      final height = (baselineY - 2) * (tall ? 0.82 : 0.52);
-      final top = baselineY - height;
-      canvas.drawLine(
-        Offset(x, top),
-        Offset(x, baselineY),
-        i < filled ? fillPaint : trackPaint,
-      );
-    }
-
-    if (fraction > 0) {
-      final cursorX =
-          rtl ? size.width - size.width * fraction : size.width * fraction;
-      final clamped =
-          cursorX.clamp(strokeWidth, size.width - strokeWidth).toDouble();
-      canvas.drawCircle(Offset(clamped, 2.2), 2.2, Paint()..color = tone);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _GoalGaugePainter oldDelegate) =>
-      oldDelegate.value != value ||
-      oldDelegate.tone != tone ||
-      oldDelegate.track != track ||
-      oldDelegate.rtl != rtl;
 }
 
 /// Goal progress as one quiet row: title, ruler, one line of numbers.
