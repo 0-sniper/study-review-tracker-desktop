@@ -9,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 import '../config/sync_config.dart';
 import '../models/review_session.dart';
 import '../utils/sync_utils.dart';
+import 'lesson_name_uniqueness.dart';
 import 'sync_field_merge.dart';
 
 /// The name applied to a received lesson whose title is missing.
@@ -1072,7 +1073,7 @@ class FirestoreSyncService {
       limit: 1,
     );
     if (collision.isNotEmpty) {
-      values['name'] = await _uniqueLessonName(txn, name, syncId);
+      values['name'] = await uniqueLessonName(txn, name, syncId);
     }
 
     try {
@@ -1091,25 +1092,6 @@ class FirestoreSyncService {
       debugPrint('Could not apply remote lesson $syncId: $e');
       return false;
     }
-  }
-
-  Future<String> _uniqueLessonName(
-    DatabaseExecutor txn,
-    String name,
-    String syncId,
-  ) async {
-    for (var suffix = 2; suffix < 100; suffix++) {
-      final candidate = '$name ($suffix)';
-      final taken = await txn.query(
-        'lessons',
-        columns: ['lesson_id'],
-        where: 'name = ? COLLATE NOCASE AND sync_id IS NOT ?',
-        whereArgs: [candidate, syncId],
-        limit: 1,
-      );
-      if (taken.isEmpty) return candidate;
-    }
-    return '$name ($syncId)';
   }
 
   Future<bool> _applyRemoteReview(

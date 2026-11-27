@@ -92,6 +92,32 @@ void main() {
   });
 
   test(
+    'a name that differs only outside ASCII case stays a separate lesson',
+    () async {
+      // The database's rule is `name COLLATE NOCASE UNIQUE`, and SQLite's
+      // NOCASE folds the 26 ASCII letters only: it stores "Café" and "CAFÉ"
+      // as two different lessons. The import compared names with Dart's
+      // `toLowerCase()`, which folds É/é too, so it matched the second name
+      // against the first lesson and attached its sessions to the wrong one.
+      await lessons.create('Café', null, null);
+
+      final result = await importService.importCsv(
+        csv([
+          'L1,CAFÉ,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+        ]),
+      );
+
+      expect(result.lessonsCreated, 1);
+      expect(result.lessonsMatched, 0);
+      final names = (await lessons.getAll(includeArchived: true))
+          .map((lesson) => lesson.name)
+          .toList();
+      expect(names, hasLength(2));
+      expect(names, contains('CAFÉ'));
+    },
+  );
+
+  test(
     'two source ids sharing one name collapse into a single lesson',
     () async {
       final result = await importService.importCsv(

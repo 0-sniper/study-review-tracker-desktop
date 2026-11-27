@@ -126,6 +126,44 @@ void main() {
     expect(stored.single['duration_seconds'], 1200);
   });
 
+  test(
+    'a title whose suffixes are all taken still lands under a checked name',
+    () async {
+      // Every friendly suffix, and the old last resort «(بازیابی)», is held by
+      // another lesson. The helper returned that last resort without checking
+      // it, so the insert hit `lessons.name` UNIQUE and the exception rolled
+      // back the whole restore.
+      final now = DateTime.now().toUtc().toIso8601String();
+      final taken = [
+        'درس',
+        for (var suffix = 2; suffix < 100; suffix++) 'درس ($suffix)',
+        'درس (بازیابی)',
+      ];
+      for (final name in taken) {
+        await appDatabase.db.insert('lessons', {
+          'sync_id': 'held-$name',
+          'name': name,
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+
+      final result = await service.applyBackup(
+        appDatabase.db,
+        contents(lessons: [lesson(syncId: 'incoming', name: 'درس')]),
+      );
+
+      expect(result.lessonsAdded, 1);
+      final stored = await appDatabase.db.query(
+        'lessons',
+        where: 'sync_id = ?',
+        whereArgs: ['incoming'],
+      );
+      expect(stored, hasLength(1));
+      expect(stored.single['name'], 'درس (incoming)');
+    },
+  );
+
   test('re-applying the same backup changes nothing', () async {
     final data = contents(
       lessons: [lesson()],

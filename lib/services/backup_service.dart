@@ -22,6 +22,7 @@ import '../data/exceptions.dart';
 import '../models/lesson.dart';
 import '../models/review_session.dart';
 import '../utils/sync_utils.dart';
+import 'lesson_name_uniqueness.dart';
 
 const String backupFormatTag = 'study-review-tracker-backup';
 
@@ -340,7 +341,7 @@ Future<BackupApplyResult> _planBackup(
       limit: 1,
     );
     if (collision.isNotEmpty) {
-      name = await _uniqueLessonName(db, name, syncId);
+      name = await uniqueLessonName(db, name, syncId);
     }
     if (existing.isEmpty) {
       pendingLessonSyncIds.add(syncId);
@@ -496,23 +497,4 @@ Future<BackupApplyResult> _planBackup(
     sessionsUpdated: sessionsUpdated,
     skipped: skipped,
   );
-}
-
-Future<String> _uniqueLessonName(
-  DatabaseExecutor db,
-  String name,
-  String syncId,
-) async {
-  for (var suffix = 2; suffix < 100; suffix++) {
-    final candidate = '$name ($suffix)';
-    final taken = await db.query(
-      'lessons',
-      columns: ['lesson_id'],
-      where: 'name = ? COLLATE NOCASE AND sync_id IS NOT ?',
-      whereArgs: [candidate, syncId],
-      limit: 1,
-    );
-    if (taken.isEmpty) return candidate;
-  }
-  return '$name (بازیابی)';
 }
