@@ -223,6 +223,49 @@ void main() {
     );
   });
 
+  test('a rename that collides with another local lesson is suffixed too',
+      () async {
+    // The other device renamed lesson-1 to a title a different local lesson
+    // already holds. Only the insert path above learned to suffix; the update
+    // path wrote the raw title, so the UNIQUE name index threw inside the
+    // apply transaction and rolled back the whole restore.
+    await appDatabase.db.insert('lessons', {
+      'sync_id': 'lesson-1',
+      'name': 'فیزیک',
+      'created_at': '2026-08-01T10:00:00.000Z',
+      'updated_at': '2026-08-01T10:00:00.000Z',
+    });
+    await appDatabase.db.insert('lessons', {
+      'sync_id': 'local-lesson',
+      'name': 'شیمی',
+      'created_at': '2026-08-01T10:00:00.000Z',
+      'updated_at': '2026-08-01T10:00:00.000Z',
+    });
+
+    final result = await service.applyBackup(
+      appDatabase.db,
+      contents(
+        lessons: [
+          lesson(name: 'شیمی', updatedAt: '2026-08-25T10:00:00.000Z'),
+        ],
+        reviews: [review(updatedAt: '2026-08-25T10:00:00.000Z')],
+      ),
+    );
+
+    expect(result.lessonsUpdated, 1);
+    expect(result.sessionsAdded, 1);
+    final rows = await appDatabase.db.query(
+      'lessons',
+      columns: ['sync_id', 'name'],
+      orderBy: 'lesson_id ASC',
+    );
+    expect(
+      {for (final row in rows) row['sync_id']: row['name']},
+      {'lesson-1': 'شیمی (2)', 'local-lesson': 'شیمی'},
+    );
+    expect(await appDatabase.db.query('review_sessions'), hasLength(1));
+  });
+
   test('preview counts without writing anything', () async {
     final preview = await service.previewBackup(
       appDatabase.db,

@@ -326,19 +326,23 @@ Future<BackupApplyResult> _planBackup(
     var name = rawName is String && rawName.trim().isNotEmpty
         ? rawName.trim()
         : 'درس بدون نام';
+    // lessons.name is NOCASE UNIQUE, and a title from the backup may already
+    // belong to a different local lesson. This has to hold for an update as
+    // well: writing the raw title there made the index throw inside the apply
+    // transaction, which rolled back the entire restore. Suffix instead, so
+    // the record survives; the row's own sync id is excluded because a row
+    // keeping its title is not a collision with itself.
+    final collision = await db.query(
+      'lessons',
+      columns: ['lesson_id'],
+      where: 'name = ? COLLATE NOCASE AND sync_id IS NOT ?',
+      whereArgs: [name, syncId],
+      limit: 1,
+    );
+    if (collision.isNotEmpty) {
+      name = await _uniqueLessonName(db, name, syncId);
+    }
     if (existing.isEmpty) {
-      // lessons.name is NOCASE UNIQUE: a same-named live lesson from the
-      // other side cannot share the name; suffix instead of failing.
-      final collision = await db.query(
-        'lessons',
-        columns: ['lesson_id'],
-        where: 'name = ? COLLATE NOCASE',
-        whereArgs: [name],
-        limit: 1,
-      );
-      if (collision.isNotEmpty) {
-        name = await _uniqueLessonName(db, name);
-      }
       pendingLessonSyncIds.add(syncId);
       final values = {
         'sync_id': syncId,
@@ -494,14 +498,18 @@ Future<BackupApplyResult> _planBackup(
   );
 }
 
-Future<String> _uniqueLessonName(DatabaseExecutor db, String name) async {
+Future<String> _uniqueLessonName(
+  DatabaseExecutor db,
+  String name,
+  String syncId,
+) async {
   for (var suffix = 2; suffix < 100; suffix++) {
     final candidate = '$name ($suffix)';
     final taken = await db.query(
       'lessons',
       columns: ['lesson_id'],
-      where: 'name = ? COLLATE NOCASE',
-      whereArgs: [candidate],
+      where: 'name = ? COLLATE NOCASE AND sync_id IS NOT ?',
+      whereArgs: [candidate, syncId],
       limit: 1,
     );
     if (taken.isEmpty) return candidate;
