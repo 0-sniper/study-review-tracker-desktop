@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../config/app_config.dart';
+import '../core/version/app_version.dart';
 
 /// Opens a lightweight in-place dialog without changing the current screen.
 Future<void> showVersionInfoDialog(BuildContext context) {
@@ -41,6 +42,14 @@ class _VersionInfoDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final versionStatus = VersionComparison.compare(
+      AppConfig.releaseVersion,
+      AppConfig.latestKnownRelease,
+    );
+    final statusSentence = versionStatusSentence(
+      versionStatus,
+      latestKnown: AppConfig.latestKnownRelease,
+    );
 
     return Center(
       child: Semantics(
@@ -104,6 +113,24 @@ class _VersionInfoDialog extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    label: statusSentence,
+                    excludeSemantics: true,
+                    child: Text(
+                      statusSentence,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: switch (versionStatus) {
+                          VersionStatus.outdated => colors.error,
+                          VersionStatus.upToDate => colors.primary,
+                          VersionStatus.newer => colors.onSurfaceVariant,
+                          VersionStatus.unknown => colors.outline,
+                        },
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
