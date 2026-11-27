@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'config/app_config.dart';
 import 'config/sync_config.dart';
 import 'core/logging/app_logger.dart';
+import 'core/platform/open_with_timeout.dart';
 import 'core/platform/window_service.dart';
 import 'data/app_database.dart';
 import 'data/lesson_repository.dart';
@@ -80,19 +81,38 @@ Future<void> main() async {
 
 Future<AppDatabase> _openDatabaseWithTimeout() {
   final stopwatch = Stopwatch()..start();
-  return AppDatabase.open().then((db) {
-    AppLogger.instance.info(
-      'Startup: database opened in ${stopwatch.elapsedMilliseconds}ms',
-    );
-    return db;
-  }).timeout(
-    const Duration(seconds: 20),
-    onTimeout: () => throw TimeoutException(
+  // A plain `Future.timeout` left the late handle open, and on Windows that
+  // locks the file the failure screen asks the user to reopen. The helper
+  // releases whatever arrives after the deadline.
+  return openWithTimeout<AppDatabase>(
+    open: () => AppDatabase.open().then((db) {
+      AppLogger.instance.info(
+        'Startup: database opened in ${stopwatch.elapsedMilliseconds}ms',
+      );
+      return db;
+    }),
+    timeout: const Duration(seconds: 20),
+    release: _releaseAbandonedDatabase,
+    timeoutError: TimeoutException(
       'باز کردن پایگاه داده بیش از ۲۰ ثانیه طول کشید.\n\n'
       'لطفاً برنامه را ببندید و دوباره اجرا کنید. اگر مشکل ادامه داشت، '
       'فضای ذخیره‌سازی دستگاه را بررسی کنید.',
     ),
   );
+}
+
+/// Closes a database whose open finished only after the startup timeout gave
+/// up on it. A handle that will not close has nothing left to release; the
+/// timeout the user is looking at is the error worth reporting.
+Future<void> _releaseAbandonedDatabase(AppDatabase db) async {
+  try {
+    await db.close();
+  } catch (error) {
+    AppLogger.instance.warning(
+      'Closing a database the startup timeout abandoned failed',
+      error: error,
+    );
+  }
 }
 
 class StudyReviewTrackerApp extends StatefulWidget {
