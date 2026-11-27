@@ -497,7 +497,7 @@ class _BackupPickerDialog extends StatelessWidget {
                       subtitle: Text(
                         '${faNum(backup.lessonCount)} درس، '
                         '${faNum(backup.reviewCount)} مرور'
-                        '${backup.state == 'pre-restore' ? ' · نسخهٔ خودکار پیش از بازگردانی' : ''}',
+                        '${backup.state == 'pre-restore' ? ' (نسخهٔ خودکار پیش از بازگردانی)' : ''}',
                       ),
                       onTap: () => Navigator.of(context).pop(backup),
                     );
