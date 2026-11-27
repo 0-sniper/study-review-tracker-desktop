@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'config/app_config.dart';
 import 'config/sync_config.dart';
 import 'core/logging/app_logger.dart';
 import 'core/platform/window_service.dart';
@@ -33,7 +34,9 @@ Future<void> main() async {
 
   await AppLogger.instance.initialize();
   AppLogger.installGlobalHandlers();
-  AppLogger.instance.info('Starting up');
+  AppLogger.instance.info(
+    'Starting up: v${AppConfig.releaseVersion} (db v${AppConfig.dbVersion})',
+  );
 
   // A protected minimum size and remembered geometry. window_manager was
   // already a dependency but only the overlay used it, so the main window reset
