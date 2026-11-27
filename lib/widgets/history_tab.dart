@@ -223,14 +223,20 @@ class HistoryTabState extends State<HistoryTab> {
         isDense: true,
       ),
       hint: const Text('همهٔ درس‌ها'),
+      // Archived lessons keep their rows in this list, so the filter has to
+      // reach them as well: after a draft's lesson was archived, a filter still
+      // set on it found no matching item and the whole tab threw. The picker
+      // for new study stays active-only; this one reads history.
       items: [
         const DropdownMenuItem<int?>(value: null, child: Text('همهٔ درس‌ها')),
-        ...viewModel.lessons.map(
-          (lesson) => DropdownMenuItem<int?>(
+        for (final lesson in [
+          ...viewModel.lessons,
+          ...viewModel.archivedLessons,
+        ])
+          DropdownMenuItem<int?>(
             value: lesson.lessonId,
             child: Text(lesson.name, overflow: TextOverflow.ellipsis),
           ),
-        ),
       ],
       onChanged: viewModel.setHistoryFilter,
     );
@@ -754,11 +760,21 @@ class HistoryTabState extends State<HistoryTab> {
   }
 
   Future<void> _editSession(BuildContext context, ReviewSession session) async {
+    // The editor's lesson picker lists the active lessons, but the session
+    // being edited may belong to one archived since. A dropdown whose value
+    // has no item throws while building, so the session's own lesson is added
+    // back; every other archived lesson stays out of the picker.
+    final lessonChoices = <Lesson>[
+      ...widget.viewModel.lessons,
+      ...widget.viewModel.archivedLessons.where(
+        (lesson) => lesson.lessonId == session.lessonId,
+      ),
+    ];
     final result = await showDialog<_SessionEditResult>(
       context: context,
       builder: (dialogContext) => _SessionEditDialog(
         session: session,
-        lessons: widget.viewModel.lessons,
+        lessons: lessonChoices,
       ),
     );
     if (result == null) return;

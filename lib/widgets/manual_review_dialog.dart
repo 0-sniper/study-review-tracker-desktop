@@ -60,8 +60,16 @@ class _ManualReviewDialogState extends State<_ManualReviewDialog> {
       now.subtract(const Duration(minutes: 30)),
     );
     _endTime = TimeOfDay.fromDateTime(now);
-    _lessonId = widget.initialLessonId ??
-        (widget.lessons.isNotEmpty ? widget.lessons.first.lessonId : null);
+    // `initialLessonId` can name a lesson the user archived since - a recovered
+    // draft selects one. The picker lists active lessons only, and a dropdown
+    // value with no matching item throws while building, so an id this dialog
+    // cannot offer falls back to the first active lesson instead of taking the
+    // dialog down.
+    final initial = widget.initialLessonId;
+    final known = widget.lessons.any((lesson) => lesson.lessonId == initial);
+    _lessonId = known
+        ? initial
+        : (widget.lessons.isNotEmpty ? widget.lessons.first.lessonId : null);
   }
 
   @override
