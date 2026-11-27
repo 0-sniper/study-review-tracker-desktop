@@ -1037,16 +1037,16 @@ class FirestoreSyncService {
       whereArgs: [syncId],
       limit: 1,
     );
-    final rawName = data['name'];
-    final trimmedName =
-        (rawName is String ? rawName : kUnnamedRemoteLesson).trim();
-    // The stored name and the name the collision check below compares must
-    // be the same string. The fallback used to be substituted only inside
-    // `values`, so a blank title was checked as '' (no collision found) and
-    // then inserted as [kUnnamedRemoteLesson] - hitting the UNIQUE index
-    // against a local lesson already carrying that name and being skipped
-    // on every sync instead of suffixed.
-    final name = trimmedName.isEmpty ? kUnnamedRemoteLesson : trimmedName;
+    // The name the check below compares and the name `values` stores are the
+    // same string, produced by the one rule the editor applies (trimmed,
+    // non-empty, inside the ceiling). Substituting the fallback or cutting the
+    // title only inside `values` made the stored name differ from the name
+    // that was checked - blank titles collided with [kUnnamedRemoteLesson]
+    // already on disk, and long ones landed uneditable.
+    final name = normalizeLessonName(
+      data['name'] is String ? data['name'] as String : null,
+      kUnnamedRemoteLesson,
+    );
     final rawCategory = data['category'];
     final rawDescription = data['description'];
     final nowIso = DateTime.now().toUtc().toIso8601String();

@@ -118,6 +118,24 @@ void main() {
   );
 
   test(
+    'an imported title past the editor ceiling is stored at a title it accepts',
+    () async {
+      final longName = List.filled(250, 'ب').join();
+      final result = await importService.importCsv(
+        csv([
+          'L1,$longName,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+        ]),
+      );
+
+      expect(result.lessonsCreated, 1);
+      final row = (await appDatabase.db.query('lessons')).single;
+      final stored = row['name'] as String;
+      expect(stored.length, lessThanOrEqualTo(200));
+      await lessons.update(row['lesson_id'] as int, stored, null, null);
+    },
+  );
+
+  test(
     'two source ids sharing one name collapse into a single lesson',
     () async {
       final result = await importService.importCsv(

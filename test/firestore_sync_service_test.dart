@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
+import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/services/firestore_sync_service.dart';
 
 /// The conflict rules decide when cloud data replaces local data, so they are
@@ -534,6 +535,37 @@ void main() {
             .toList();
         expect(names, hasLength(2));
         expect(names, contains('$kUnnamedRemoteLesson (2)'));
+      },
+    );
+
+    test(
+      'a remote title past the editor ceiling is stored at a title it accepts',
+      () async {
+        // The editor refuses a title longer than 200 characters, so a remote
+        // row stored with one exists but cannot be saved again - the user sees
+        // "نام درس نباید بیشتر از ۲۰۰ نویسه باشد" on a lesson they just opened.
+        final longName = List.filled(250, 'ب').join();
+
+        final applied = await appDatabase.db.transaction((txn) async {
+          return service.applyRemoteLessonForTest(txn, {
+            'syncId': 'remote-long-name',
+            'name': longName,
+            'createdAt': '2026-08-01T10:00:00.000Z',
+            'updatedAt': '2026-08-20T10:00:00.000Z',
+          });
+        });
+
+        expect(applied, isTrue);
+        final row = (await appDatabase.db.query('lessons')).single;
+        final stored = row['name'] as String;
+        expect(stored.length, lessThanOrEqualTo(200));
+        expect(stored, stored.trim());
+        await LessonRepository(appDatabase.db).update(
+          row['lesson_id'] as int,
+          stored,
+          null,
+          null,
+        );
       },
     );
 

@@ -164,6 +164,65 @@ void main() {
     },
   );
 
+  test(
+    'a backup title past the editor ceiling is stored at a title it accepts',
+    () async {
+      final longName = List.filled(250, 'ب').join();
+      final result = await service.applyBackup(
+        appDatabase.db,
+        contents(lessons: [lesson(syncId: 'long-lesson', name: longName)]),
+      );
+
+      expect(result.lessonsAdded, 1);
+      final row = (await appDatabase.db.query('lessons')).single;
+      final stored = row['name'] as String;
+      expect(stored.length, lessThanOrEqualTo(200));
+      await LessonRepository(appDatabase.db).update(
+        row['lesson_id'] as int,
+        stored,
+        null,
+        null,
+      );
+    },
+  );
+
+  test(
+    'a colliding title at the ceiling keeps its suffix inside the ceiling',
+    () async {
+      // Shortening a long title can create a collision it did not have before,
+      // and a suffix must not push the title back over the ceiling.
+      final name = List.filled(200, 'ب').join();
+      await appDatabase.db.insert('lessons', {
+        'sync_id': 'held-lesson',
+        'name': name,
+        'created_at': '2026-08-01T10:00:00.000Z',
+        'updated_at': '2026-08-01T10:00:00.000Z',
+      });
+
+      await service.applyBackup(
+        appDatabase.db,
+        contents(lessons: [lesson(syncId: 'incoming', name: name)]),
+      );
+
+      final row = (await appDatabase.db.query(
+        'lessons',
+        where: 'sync_id = ?',
+        whereArgs: ['incoming'],
+      ))
+          .single;
+      final stored = row['name'] as String;
+      expect(stored, isNot(name));
+      expect(stored.endsWith(' (2)'), isTrue);
+      expect(stored.length, lessThanOrEqualTo(200));
+      await LessonRepository(appDatabase.db).update(
+        row['lesson_id'] as int,
+        stored,
+        null,
+        null,
+      );
+    },
+  );
+
   test('re-applying the same backup changes nothing', () async {
     final data = contents(
       lessons: [lesson()],

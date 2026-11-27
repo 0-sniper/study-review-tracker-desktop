@@ -9,6 +9,7 @@ import '../data/exceptions.dart';
 import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
 import '../utils/sync_utils.dart';
+import 'lesson_name_uniqueness.dart';
 
 /// Summary of what an import did, shown to the user afterward.
 class ImportResult {
@@ -210,9 +211,10 @@ class ImportService {
 
     final groups = lessonNamesById.entries.map((entry) {
       final csvLessonId = entry.key;
-      final rawName = entry.value.trim();
       return RemoteLessonGroup(
-        name: rawName.isEmpty ? 'درس واردشده' : rawName,
+        // Normalized once, in _mergeGroups, so the name this group is matched
+        // and stored under comes from the same rule as every other writer.
+        name: entry.value,
         notes: lessonNotesById[csvLessonId],
         sessions: sessionsByLessonId[csvLessonId] ?? const [],
       );
@@ -260,7 +262,7 @@ class ImportService {
         );
         final lessonIdByName = <String, int>{
           for (final row in existing)
-            _lessonNameKey(row['name'] as String): row['lesson_id'] as int,
+            lessonNameKey(row['name'] as String): row['lesson_id'] as int,
         };
         final deletedLessonIds = <int>{
           for (final row in existing)
@@ -269,10 +271,8 @@ class ImportService {
         final startTimesByLesson = <int, Set<String>>{};
 
         for (final group in groups) {
-          final rawName = group.name.trim();
-          final name = rawName.isEmpty ? 'درس واردشده' : rawName;
-          final safeName = name.length > 200 ? name.substring(0, 200) : name;
-          final nameKey = _lessonNameKey(safeName);
+          final name = normalizeLessonName(group.name, 'درس واردشده');
+          final nameKey = lessonNameKey(name);
           final now = DateTime.now().toUtc().toIso8601String();
 
           var lessonId = lessonIdByName[nameKey];
@@ -292,7 +292,7 @@ class ImportService {
           } else {
             lessonId = await txn.insert('lessons', {
               'sync_id': newSyncId(),
-              'name': safeName,
+              'name': name,
               'category': null,
               'description': group.notes,
               'created_at': now,
@@ -368,20 +368,6 @@ class ImportService {
       rowsSkippedInvalid: rowsSkippedInvalid,
     );
   }
-
-  /// The name rule the database itself enforces, for matching an import's lesson
-  /// names against the ones already stored.
-  ///
-  /// `lessons.name` is `COLLATE NOCASE UNIQUE`, and SQLite's NOCASE folds the 26
-  /// ASCII uppercase letters and nothing else: it happily stores "Café" and
-  /// "CAFÉ" as two different lessons. Matching with Dart's `toLowerCase()` folded
-  /// more (É/é, Greek, Cyrillic), so the import treated those two as one lesson
-  /// and attached the second group's sessions to the first. Folding exactly what
-  /// the index folds keeps the match key and the uniqueness rule identical.
-  String _lessonNameKey(String name) => String.fromCharCodes([
-        for (final unit in name.codeUnits)
-          unit >= 0x41 && unit <= 0x5A ? unit + 0x20 : unit,
-      ]);
 
   /// RFC4180-style parser over the whole document rather than line by line.
   ///

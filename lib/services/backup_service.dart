@@ -323,10 +323,10 @@ Future<BackupApplyResult> _planBackup(
       whereArgs: [syncId],
       limit: 1,
     );
-    final rawName = lesson['name'];
-    var name = rawName is String && rawName.trim().isNotEmpty
-        ? rawName.trim()
-        : 'درس بدون نام';
+    var name = normalizeLessonName(
+      lesson['name'] is String ? lesson['name'] as String : null,
+      'درس بدون نام',
+    );
     // lessons.name is NOCASE UNIQUE, and a title from the backup may already
     // belong to a different local lesson. This has to hold for an update as
     // well: writing the raw title there made the index throw inside the apply
