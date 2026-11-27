@@ -1037,13 +1037,21 @@ class FirestoreSyncService {
       limit: 1,
     );
     final rawName = data['name'];
-    final name = (rawName is String ? rawName : kUnnamedRemoteLesson).trim();
+    final trimmedName =
+        (rawName is String ? rawName : kUnnamedRemoteLesson).trim();
+    // The stored name and the name the collision check below compares must
+    // be the same string. The fallback used to be substituted only inside
+    // `values`, so a blank title was checked as '' (no collision found) and
+    // then inserted as [kUnnamedRemoteLesson] - hitting the UNIQUE index
+    // against a local lesson already carrying that name and being skipped
+    // on every sync instead of suffixed.
+    final name = trimmedName.isEmpty ? kUnnamedRemoteLesson : trimmedName;
     final rawCategory = data['category'];
     final rawDescription = data['description'];
     final nowIso = DateTime.now().toUtc().toIso8601String();
     final values = {
       'sync_id': syncId,
-      'name': name.isEmpty ? kUnnamedRemoteLesson : name,
+      'name': name,
       'category': rawCategory is String ? rawCategory : null,
       'description': rawDescription is String ? rawDescription : null,
       'is_archived': data['isArchived'] == true ? 1 : 0,

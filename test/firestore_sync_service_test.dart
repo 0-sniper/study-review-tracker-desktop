@@ -509,6 +509,34 @@ void main() {
       expect(rows.single['category'], isNull);
     });
 
+    test(
+      'a blank remote title falls back to a name that is deduplicated too',
+      () async {
+        await appDatabase.db.insert('lessons', {
+          'sync_id': 'local-lesson',
+          'name': kUnnamedRemoteLesson,
+          'created_at': '2026-08-01T10:00:00.000Z',
+          'updated_at': '2026-08-01T10:00:00.000Z',
+        });
+
+        final applied = await appDatabase.db.transaction((txn) async {
+          return service.applyRemoteLessonForTest(txn, {
+            'syncId': 'remote-blank-name',
+            'name': '   ',
+            'createdAt': '2026-08-01T10:00:00.000Z',
+            'updatedAt': '2026-08-20T10:00:00.000Z',
+          });
+        });
+
+        expect(applied, isTrue);
+        final names = (await appDatabase.db.query('lessons'))
+            .map((row) => row['name'])
+            .toList();
+        expect(names, hasLength(2));
+        expect(names, contains('$kUnnamedRemoteLesson (2)'));
+      },
+    );
+
     test('records without a usable sync id are skipped', () async {
       final lessonSkipped = await appDatabase.db.transaction((txn) async {
         return service.applyRemoteLessonForTest(txn, {
