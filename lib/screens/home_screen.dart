@@ -299,13 +299,23 @@ class _HomeScreenState extends State<HomeScreen>
       await const ActiveReviewDraftService().clear();
       return;
     }
-    final lessons = _appViewModel.lessons;
-    final matches = lessons.where((l) => l.lessonId == draft.lessonId).toList();
-    if (matches.isEmpty) {
+    // The active list hides archived lessons, but archiving keeps every one of
+    // their sessions - that is the promise the archive action makes. Looking
+    // the draft up in that list only deleted a paused session on an archived
+    // lesson without a word, so the minutes studied were simply gone. A draft
+    // is only dropped when its lesson is really gone, and that is said out
+    // loud instead of silently.
+    final lesson = await widget.lessonRepository.getById(draft.lessonId);
+    if (!mounted) return;
+    if (lesson == null || lesson.deletedAt != null) {
       await const ActiveReviewDraftService().clear();
+      if (!mounted) return;
+      _showInfo(
+        'یک سشن ناتمام (${faDuration(draft.activeSecondsAtSave)}) دور '
+        'انداخته شد، چون درس آن دیگر وجود ندارد.',
+      );
       return;
     }
-    final lesson = matches.first;
     final recover = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
