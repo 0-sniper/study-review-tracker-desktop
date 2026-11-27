@@ -204,17 +204,25 @@ class DataActionsController {
     if (!context.mounted) return;
     final confirmed = await _askBackupConfirm(context, preview);
     if (confirmed != true || !context.mounted) return;
+    final BackupApplyResult result;
     try {
-      final result = await _backupService.applyBackup(
+      result = await _backupService.applyBackup(
         reviewRepository.db,
         contents,
       );
-      await viewModel.refresh();
-      onMessage(summarizeBackup(result));
     } catch (e) {
       AppLogger.instance.warning('Backup import failed', error: e);
       onMessage('بازیابی پشتیبان ناموفق بود: $e');
+      return;
     }
+    // The merge is already committed, so a failing reload is not a failed
+    // restore: reporting one told the user to restore the same file again.
+    try {
+      await viewModel.refresh();
+    } catch (e) {
+      AppLogger.instance.warning('Reload after backup import failed', error: e);
+    }
+    onMessage(summarizeBackup(result));
   }
 
   Future<bool?> _askBackupConfirm(
