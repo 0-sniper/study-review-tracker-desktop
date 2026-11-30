@@ -48,6 +48,20 @@ shipped in a release build.
 
 ### Fixed
 
+- **The streak stopped at ninety days because the heatmap window did** - the
+  current and longest streak were counted from the 90-day `dailyActivity` list
+  the heatmap needs, so a learner active for 120 consecutive days was told the
+  run was 90 days, a run that ended yesterday was reported as 89, and a best
+  run that finished before the window disappeared entirely - while
+  `burnout_predictor` compared those two clipped numbers
+  (`longestStreakDays - studyStreakDays`). `AnalyticsService` now builds the
+  active-day set from the full session history as well as the window (day
+  indices are DST-proof), keeping the same "an empty today does not end the
+  run" rule and still breaking at a real gap. Pinned by
+  `test/streak_window_test.dart`; before the change it failed with
+  `Expected: <120> Actual: <90>`, `Expected: <100> Actual: <89>` and
+  `Expected: <60> Actual: <12>`.
+
 - **One subject can no longer become two lessons because of how it was typed** -
   `lessons.name` is `UNIQUE COLLATE NOCASE`, and SQLite's NOCASE folds the 26
   ASCII letters and nothing else, so «ریاضی» with an Arabic yeh, a keheh written

@@ -450,6 +450,9 @@ void main() {
         dailyActivity: activity,
         overallStats: stats(reviews: 12, totalSeconds: 7200),
         lessons: const [],
+        // The fixture ends on Aug 9; without a clock the run is measured
+        // against the real today instead of the day the list ends on.
+        now: start.add(const Duration(days: 8)),
       );
 
       expect(insights.studyStreakDays, 2);

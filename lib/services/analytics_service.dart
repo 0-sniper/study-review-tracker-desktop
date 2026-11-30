@@ -374,8 +374,12 @@ class AnalyticsService {
         observedWindow.isEmpty ? dailyActivity : observedWindow;
     final efficiencyTrend = _calculateEfficiencyTrend(comparisonWindow);
     final averageSessionMinutes = _calculateAverageSessionMinutes(overallStats);
-    final studyStreakDays = _calculateStreak(dailyActivity, referenceTime);
-    final longestStreakDays = _calculateLongestStreak(dailyActivity);
+    // The streak is a lifetime fact; [dailyActivity] is only the 90-day
+    // heatmap window, so the full digest list is read as well.
+    final activeDays = _activeDays(dailyActivity, sessions);
+    final studyStreakDays = _calculateStreak(activeDays, referenceTime);
+
+    final longestStreakDays = _calculateLongestStreak(activeDays);
     final weekOverWeekReviewChangePercent = _calculateWeekOverWeekChange(
       comparisonWindow,
     );
@@ -1163,47 +1167,59 @@ class AnalyticsService {
         _AnalyticsConstants.secondsPerMinute;
   }
 
-  /// Counts consecutive days with reviews from the most recent day.
+  /// Day index of a local calendar day, DST-proof: two midnights in the same
+  /// local day always produce the same index, and consecutive days differ by 1.
+  int _dayIndex(DateTime date) =>
+      DateTime.utc(date.year, date.month, date.day).millisecondsSinceEpoch ~/
+      Duration.millisecondsPerDay;
+
+  /// Every calendar day the learner actually studied.
+  ///
+  /// [dailyActivity] is the 90-day window the heatmap draws, while [sessions]
+  /// spans the whole history. Counting from the window alone capped a 120-day
+  /// run at "90", and made an older best run invisible - the HUD then reported
+  /// a streak the learner could see was wrong next to the heatmap.
+  Set<int> _activeDays(
+    List<DailyActivity> dailyActivity,
+    List<SessionDigest> sessions,
+  ) {
+    final days = <int>{
+      for (final day in dailyActivity)
+        if (day.reviewCount > 0 || day.totalSeconds > 0) _dayIndex(day.date),
+      for (final session in sessions) _dayIndex(session.startedAt),
+    };
+    return days;
+  }
+
+  /// Counts consecutive active days ending today.
   ///
   /// An empty today does not end the streak: the day has not ended yet, so
   /// counting back starts from yesterday when today is still blank. Only one
   /// day is ever skipped, and only when it is actually today - an empty
   /// yesterday still breaks the run.
-  int _calculateStreak(List<DailyActivity> dailyActivity, DateTime now) {
-    if (dailyActivity.isEmpty) return 0;
+  int _calculateStreak(Set<int> activeDays, DateTime now) {
+    if (activeDays.isEmpty) return 0;
 
-    final today = DateTime(now.year, now.month, now.day);
-    var index = dailyActivity.length - 1;
-    final last = dailyActivity[index];
-    if (last.reviewCount == 0 && _isSameDay(last.date, today)) {
-      index--;
-    }
+    var cursor = _dayIndex(now);
+    if (!activeDays.contains(cursor)) cursor--;
     var streak = 0;
-    for (var i = index; i >= 0; i--) {
-      if (dailyActivity[i].reviewCount > 0) {
-        streak++;
-      } else {
-        break;
-      }
+    while (activeDays.contains(cursor)) {
+      streak++;
+      cursor--;
     }
     return streak;
   }
 
-  bool _isSameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
-
-  /// The longest run of consecutive active days anywhere in the window -
-  /// [dailyActivity] is oldest-first, so this is a single left-to-right scan.
-  int _calculateLongestStreak(List<DailyActivity> dailyActivity) {
+  /// The longest run of consecutive active days anywhere in the history.
+  int _calculateLongestStreak(Set<int> activeDays) {
+    final days = activeDays.toList()..sort();
     var longest = 0;
     var current = 0;
-    for (final day in dailyActivity) {
-      if (day.reviewCount > 0) {
-        current++;
-        if (current > longest) longest = current;
-      } else {
-        current = 0;
-      }
+    int? previous;
+    for (final day in days) {
+      current = (previous != null && day == previous + 1) ? current + 1 : 1;
+      previous = day;
+      if (current > longest) longest = current;
     }
     return longest;
   }

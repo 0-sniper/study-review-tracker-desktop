@@ -156,6 +156,11 @@ this machine cannot produce - see the front matter.
 
 ### Recently completed (kept so the list above stays honest)
 
+- **Lifetime streaks** - current/longest streak are counted from the whole
+  session history, not the 90-day heatmap window, so runs longer than ninety
+  days (and best runs older than the window) are reported correctly and the
+  burnout estimate no longer compares two clipped numbers. See
+  `test/streak_window_test.dart`.
 - **Look-alike lesson titles** - `LessonRepository.create/update` refuse a
   title another live lesson already reads as (Arabic yeh/kaf, ZWNJ), using the
   history search's folding, so one subject cannot be stored twice with two
