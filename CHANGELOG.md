@@ -48,6 +48,22 @@ shipped in a release build.
 
 ### Fixed
 
+- **One subject can no longer become two lessons because of how it was typed** -
+  `lessons.name` is `UNIQUE COLLATE NOCASE`, and SQLite's NOCASE folds the 26
+  ASCII letters and nothing else, so «ریاضی» with an Arabic yeh, a keheh written
+  as an Arabic kaf, or a half-space between «ریا» and «ضی» passed the index as a
+  different title and the editor stored a second lesson that reads exactly like
+  the first - two histories, two queue entries and two rows in every statistic
+  for one subject, while the history search already treated those spellings as
+  one word. `LessonRepository.create` and `update` now refuse a title that
+  another live lesson already reads as, using the search's own folding, and name
+  that lesson in the message («درسی با نام مشابه «...» از قبل وجود دارد»); an
+  exact duplicate is left to the index so its message still quotes what the user
+  typed, a lesson re-saving its own title is untouched, and archived lessons
+  keep their claim. Pinned by `test/lesson_name_lookalike_test.dart` (Arabic
+  yeh, Arabic kaf, ZWNJ, archived owner, rename, and the two allowed cases);
+  five of its eight tests failed before this change.
+
 - **A restore now invalidates the merge baselines it replaced** - every
   successful sync stores one `sync_base:<entity>:<syncId>` row per record: the
   field values both devices agreed on. `restoreBackup` replaced the lessons and
