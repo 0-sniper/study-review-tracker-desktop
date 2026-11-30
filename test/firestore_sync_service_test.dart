@@ -751,4 +751,81 @@ void main() {
       );
     });
   });
+
+  group('incrementalReadCursor', () {
+    final now = DateTime.utc(2026, 9, 7, 12);
+
+    test('a database with no applied sync reads everything', () {
+      expect(
+        FirestoreSyncService.incrementalReadCursor(
+          lastAppliedAt: null,
+          now: now,
+        ),
+        isNull,
+      );
+    });
+
+    test('the last applied sync bounds the read one day earlier', () {
+      expect(
+        FirestoreSyncService.incrementalReadCursor(
+          lastAppliedAt: now.subtract(const Duration(hours: 6)),
+          now: now,
+        ),
+        now.subtract(const Duration(hours: 30)),
+      );
+    });
+
+    test('a watermark older than the cap reads everything again', () {
+      expect(
+        FirestoreSyncService.incrementalReadCursor(
+          lastAppliedAt: now.subtract(const Duration(days: 120)),
+          now: now,
+        ),
+        isNull,
+      );
+    });
+
+    test('the cap is inclusive: exactly ninety days still bounds the read', () {
+      expect(
+        FirestoreSyncService.incrementalReadCursor(
+          lastAppliedAt: now.subtract(const Duration(days: 90)),
+          now: now,
+        ),
+        now.subtract(const Duration(days: 91)),
+      );
+    });
+
+    test('a watermark in the future reads everything', () {
+      expect(
+        FirestoreSyncService.incrementalReadCursor(
+          lastAppliedAt: now.add(const Duration(hours: 2)),
+          now: now,
+        ),
+        isNull,
+      );
+    });
+
+    test('the newest applied sync wins, and prepared rows do not count',
+        () async {
+      Future<void> insert(String id, String createdAt, String state) =>
+          appDatabase.db.insert('sync_backups', {
+            'backup_id': id,
+            'created_at': createdAt,
+            'state': state,
+            'summary': '{}',
+            'payload': '[]',
+          });
+
+      expect(await service.lastAppliedSyncAtForTest(), isNull);
+
+      await insert('a', '2026-09-01T10:00:00.000Z', 'applied');
+      await insert('b', '2026-09-05T10:00:00.000Z', 'prepared');
+      await insert('c', '2026-09-03T10:00:00.000Z', 'applied');
+
+      expect(
+        await service.lastAppliedSyncAtForTest(),
+        DateTime.utc(2026, 9, 3, 10),
+      );
+    });
+  });
 }

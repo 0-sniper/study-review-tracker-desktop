@@ -153,12 +153,14 @@ this machine cannot produce - see the front matter.
 - **Feature-first reorganization** - `lib/` is still organized by technical
   layer (`widgets/`, `services/`, `view_models/`) rather than by feature.
   Not attempted in this rebuild.
-- **Incremental sync** - `prepare()` reads both remote collections in full on
-  every preview, so cost grows with history. A `where('updatedAt', '>', last)`
-  cursor would bound it.
 
 ### Recently completed (kept so the list above stays honest)
 
+- **Incremental sync** - the reviews read in `prepare()` is bounded by the last
+  *applied* sync minus one day of overlap; lessons stay a full read, and a
+  database with no applied sync, a watermark older than ninety days, or a
+  backwards clock reads everything again. The Firebase query itself is still
+  unverified end to end on this machine.
 - **Field-level merge** - done in `173ab09`: `sync_field_merge.dart`
   attributes each changed field to the side that made it against the last
   successful sync, so unrelated concurrent edits both survive; a same-field

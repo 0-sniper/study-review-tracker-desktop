@@ -48,6 +48,20 @@ shipped in a release build.
 
 ### Fixed
 
+- **A sync preview no longer downloads the whole review history every time** -
+  `prepare()` read both remote collections in full on every pass, so the cost of
+  checking for changes grew with every session ever recorded. The reviews read
+  now asks only for rows changed since the last *applied* sync, minus one day of
+  overlap so a row written while the previous sync was running cannot fall
+  behind the cursor. Lessons stay a full read - they are few, and a lesson
+  missing locally must always come back - and a database with no applied sync on
+  record, a watermark older than ninety days, or a clock that moved backwards
+  reads everything again rather than risk missing a row. Pinned by
+  `test/firestore_sync_service_test.dart` (no watermark, the overlap, the cap,
+  its inclusive edge, a future watermark, and the newest-applied-only rule).
+  The Firebase query itself is not exercised here: this machine has no project
+  credentials, so the live read stays unverified end to end.
+
 - **A refused database open no longer keeps the file locked** - the health pass
   runs after the file is open, so refusing a damaged database left the handle
   alive for the rest of the process. On Windows that keeps the file locked,

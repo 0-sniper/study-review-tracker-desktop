@@ -198,6 +198,60 @@ class FirestoreSyncService {
     return 'همگام‌سازی انجام نشد. بعداً دوباره تلاش کنید.';
   }
 
+  /// How far before the last applied sync an incremental read starts.
+  ///
+  /// A row written while the previous sync was reading can otherwise fall on
+  /// the wrong side of the cursor: it exists remotely, that sync never saw it,
+  /// and the next read would begin after it. One day of overlap removes that
+  /// race without asking the server for much.
+  static const Duration incrementalOverlap = Duration(days: 1);
+
+  /// Beyond this age the reviews are read in full again. A database that has
+  /// not synced for months has more to reconcile than a cursor should hide, and
+  /// a full read is the one path that cannot miss a row.
+  static const Duration maxIncrementalAge = Duration(days: 90);
+
+  /// The `updatedAt` bound for the review read, or null to read everything.
+  ///
+  /// Only reviews are bounded. Lessons are few, and a lesson missing locally
+  /// must always come back, so its read stays full. With no applied sync on
+  /// record - a fresh install, or a database restored from an old backup whose
+  /// sync history is gone - everything is read again.
+  @visibleForTesting
+  static DateTime? incrementalReadCursor({
+    required DateTime? lastAppliedAt,
+    required DateTime now,
+  }) {
+    if (lastAppliedAt == null) return null;
+    final applied = lastAppliedAt.toUtc();
+    final reference = now.toUtc();
+    // A watermark in the future means the clock moved backwards; a cursor
+    // derived from it would skip rows written since the real time.
+    if (applied.isAfter(reference)) return null;
+    if (reference.difference(applied) > maxIncrementalAge) return null;
+    return applied.subtract(incrementalOverlap);
+  }
+
+  /// When this database last finished a sync, or null if it never did.
+  Future<DateTime?> _lastAppliedSyncAt() async {
+    final rows = await database.query(
+      'sync_backups',
+      columns: ['created_at'],
+      where: 'state = ?',
+      whereArgs: ['applied'],
+      orderBy: 'created_at DESC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return DateTime.tryParse(rows.first['created_at'] as String? ?? '')
+        ?.toUtc();
+  }
+
+  /// [lastAppliedSyncAt] for tests: the "newest applied sync only" rule is
+  /// provable against the real table without Firebase.
+  @visibleForTesting
+  Future<DateTime?> lastAppliedSyncAtForTest() => _lastAppliedSyncAt();
+
   Future<SyncPreview> prepare() async {
     final signedInUser = user;
     if (signedInUser == null) {
@@ -231,8 +285,21 @@ class FirestoreSyncService {
 
     final root =
         FirebaseFirestore.instance.collection('users').doc(signedInUser.uid);
-    final snapshots = await Future.wait(
-      [root.collection('lessons').get(), root.collection('reviews').get()],
+    // Reviews are the collection that grows with history, so only they are
+    // bounded: `updatedAt` is an ISO-8601 UTC string everywhere this app writes
+    // it, which sorts chronologically as text, and the day of overlap above
+    // absorbs the rare same-second formatting difference.
+    final cursor = incrementalReadCursor(
+      lastAppliedAt: await _lastAppliedSyncAt(),
+      now: now,
+    );
+    final reviewsQuery = cursor == null
+        ? root.collection('reviews')
+        : root
+            .collection('reviews')
+            .where('updatedAt', isGreaterThan: cursor.toIso8601String());
+    final snapshots = await Future.wait<QuerySnapshot<Map<String, dynamic>>>(
+      [root.collection('lessons').get(), reviewsQuery.get()],
       // Without this, a failure in the second read is an unhandled async error.
       eagerError: true,
     );
