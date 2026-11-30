@@ -48,6 +48,21 @@ shipped in a release build.
 
 ### Fixed
 
+- **A page of history can no longer serve one session twice** - the paged
+  history query reads the table with `LIMIT/OFFSET`, but every sort ended on a
+  column full of ties (a shared start time, the same duration, the same lesson,
+  no note) and nothing unique after it. SQLite is free to break those ties
+  differently between two queries, so a row could appear on page one and page
+  two while another never appeared at all; measured on six sessions sharing one
+  start time, a descending start-time read returned the ids ascending
+  (`[1, 2, 3, 4, 5, 6]` where the tiebreaker asks for `[6, 5, 4, 3, 2, 1]`).
+  Every ordering now ends in `r.session_id`, following the sort's own
+  direction, and the unpaged export order carries the same tiebreaker so an
+  export of tied sessions is repeatable. Pinned by the `history paging` group in
+  `test/review_repository_test.dart` (paging every sort in both directions
+  never repeats or drops a row, the id decides inside ties, and two identical
+  page reads agree).
+
 - **A sync preview no longer downloads the whole review history every time** -
   `prepare()` read both remote collections in full on every pass, so the cost of
   checking for changes grew with every session ever recorded. The reviews read

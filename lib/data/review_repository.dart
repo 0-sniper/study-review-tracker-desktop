@@ -492,7 +492,9 @@ class ReviewRepository {
       buffer.write(' AND r.lesson_id = ?');
       args.add(lessonId);
     }
-    buffer.write(' ORDER BY r.start_time DESC');
+    // The row id breaks ties, so an export is byte-for-byte repeatable even
+    // when several sessions share a start time.
+    buffer.write(' ORDER BY r.start_time DESC, r.session_id DESC');
     if (limit != null) {
       buffer.write(' LIMIT ?');
       args.add(limit);
@@ -503,14 +505,20 @@ class ReviewRepository {
 
   String _orderBy(SessionSort sort, bool ascending) {
     final direction = ascending ? 'ASC' : 'DESC';
+    // [getPage] reads this ordering with LIMIT/OFFSET, so it must end in a key
+    // that is unique per row. Without one, two rows that tie on the sort column
+    // can swap places between two queries, and a page boundary then serves one
+    // row twice while another is never served at all. The id follows the same
+    // direction as the sort it breaks the tie for.
+    final tieBreak = 'r.session_id $direction';
     return switch (sort) {
       SessionSort.lesson =>
-        'l.name COLLATE NOCASE $direction, r.start_time DESC',
-      SessionSort.startTime => 'r.start_time $direction',
+        'l.name COLLATE NOCASE $direction, r.start_time DESC, $tieBreak',
+      SessionSort.startTime => 'r.start_time $direction, $tieBreak',
       SessionSort.duration =>
-        'r.duration_seconds $direction, r.start_time DESC',
+        'r.duration_seconds $direction, r.start_time DESC, $tieBreak',
       SessionSort.title =>
-        'r.notes COLLATE NOCASE $direction, r.start_time DESC',
+        'r.notes COLLATE NOCASE $direction, r.start_time DESC, $tieBreak',
     };
   }
 

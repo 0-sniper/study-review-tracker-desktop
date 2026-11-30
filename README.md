@@ -156,6 +156,10 @@ this machine cannot produce - see the front matter.
 
 ### Recently completed (kept so the list above stays honest)
 
+- **Stable history paging** - every `getPage` ordering ends in `r.session_id`,
+  so pages read with `LIMIT/OFFSET` cannot repeat or drop a row when sessions
+  tie on the sort column, and `getAll()` carries the same tiebreaker for
+  repeatable exports.
 - **Validated local snapshots** - every `sync_backups` payload now carries a
   format tag and a version, the untagged ones are upgraded in memory, and a
   restore that cannot be completed exactly is refused before anything is

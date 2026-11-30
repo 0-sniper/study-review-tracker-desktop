@@ -1143,4 +1143,115 @@ void main() {
       expect(otherFirst.queueReviewNo, 1);
     });
   });
+
+  group('history paging', () {
+    // Every page is read with LIMIT/OFFSET, so ties on the sort column decide
+    // the page boundary. With no unique key in the ORDER BY, SQLite may hand
+    // the tied rows back in any order between two queries, and the same row
+    // can be served on page one and page two while another is never served.
+    late int alphaId;
+    late int betaId;
+    late List<int> tiedIds;
+
+    Future<void> seedTiedHistory() async {
+      alphaId = await createLesson('الف');
+      betaId = await createLesson('ب');
+      final shared = DateTime(2026, 5, 10, 9);
+      tiedIds = [];
+      for (var i = 0; i < 6; i++) {
+        // Same start, same length and no note on purpose: every sort column
+        // ties, so only the tiebreaker can order these rows.
+        final created = await reviews.create(
+          i.isEven ? alphaId : betaId,
+          shared,
+          shared.add(const Duration(minutes: 10)),
+        );
+        tiedIds.add(created.sessionId!);
+      }
+    }
+
+    Future<List<int>> pageIds({
+      required SessionSort sort,
+      required bool ascending,
+      int limit = 2,
+    }) async {
+      final ids = <int>[];
+      for (var offset = 0; offset < 6; offset += limit) {
+        final page = await reviews.getPage(
+          limit: limit,
+          offset: offset,
+          sort: sort,
+          ascending: ascending,
+        );
+        expect(page, hasLength(limit), reason: '$sort: unexpected short page');
+        ids.addAll(page.map((session) => session.sessionId!));
+      }
+      return ids;
+    }
+
+    test('paging through tied rows never repeats or drops one', () async {
+      await seedTiedHistory();
+
+      for (final sort in SessionSort.values) {
+        for (final ascending in [true, false]) {
+          final ids = await pageIds(sort: sort, ascending: ascending);
+          expect(
+            ids,
+            hasLength(tiedIds.length),
+            reason: '$sort/$ascending served a row twice',
+          );
+          expect(
+            ids.toSet(),
+            tiedIds.toSet(),
+            reason: '$sort/$ascending lost a row',
+          );
+        }
+      }
+    });
+
+    test('the sort column is followed by the unique row id', () async {
+      await seedTiedHistory();
+
+      // Ascending start time with every value equal: the ids decide, ascending.
+      expect(
+        await pageIds(sort: SessionSort.startTime, ascending: true),
+        tiedIds,
+      );
+      // Descending asks for the opposite end of the same ties.
+      expect(
+        await pageIds(sort: SessionSort.startTime, ascending: false),
+        tiedIds.reversed.toList(),
+      );
+      expect(
+        await pageIds(sort: SessionSort.duration, ascending: false),
+        tiedIds.reversed.toList(),
+      );
+      // ``الف`` sorts before ``ب``; inside each lesson the ids still decide.
+      expect(
+        await pageIds(sort: SessionSort.lesson, ascending: true),
+        [
+          tiedIds[0],
+          tiedIds[2],
+          tiedIds[4],
+          tiedIds[1],
+          tiedIds[3],
+          tiedIds[5],
+        ],
+      );
+    });
+
+    test('two identical page reads return the same order', () async {
+      await seedTiedHistory();
+
+      for (final sort in SessionSort.values) {
+        final first = await reviews.getPage(limit: 6, sort: sort);
+        final second = await reviews.getPage(limit: 6, sort: sort);
+        expect(
+          second.map((session) => session.sessionId).toList(),
+          first.map((session) => session.sessionId).toList(),
+          reason: '$sort is not deterministic',
+        );
+      }
+    });
+  });
 }
