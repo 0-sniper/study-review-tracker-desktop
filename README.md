@@ -156,6 +156,11 @@ this machine cannot produce - see the front matter.
 
 ### Recently completed (kept so the list above stays honest)
 
+- **Validated local snapshots** - every `sync_backups` payload now carries a
+  format tag and a version, the untagged ones are upgraded in memory, and a
+  restore that cannot be completed exactly is refused before anything is
+  deleted (unknown or missing columns, duplicate ids, orphaned reviews, a
+  newer version). See `lib/services/sync_snapshot.dart`.
 - **Incremental sync** - the reviews read in `prepare()` is bounded by the last
   *applied* sync minus one day of overlap; lessons stay a full read, and a
   database with no applied sync, a watermark older than ninety days, or a

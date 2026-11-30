@@ -7,10 +7,12 @@ import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../config/sync_config.dart';
+import '../data/exceptions.dart';
 import '../models/review_session.dart';
 import '../utils/sync_utils.dart';
 import 'lesson_name_uniqueness.dart';
 import 'sync_field_merge.dart';
+import 'sync_snapshot.dart';
 
 /// The name applied to a received lesson whose title is missing.
 const String kUnnamedRemoteLesson = 'درس بدون نام';
@@ -98,7 +100,10 @@ class SyncBackup {
 /// Runs off the UI isolate: serializing a full database snapshot is otherwise
 /// long enough to drop frames on a large history.
 String _encodeBackupPayload(Map<String, Object?> snapshot) =>
-    jsonEncode(snapshot);
+    encodeSyncSnapshot(
+      lessons: (snapshot['lessons'] as List).cast<Map<String, Object?>>(),
+      reviews: (snapshot['reviews'] as List).cast<Map<String, Object?>>(),
+    );
 
 /// Explicit, user-reviewed sync for Firestore. Local SQLite remains the
 /// immediate source of truth; a complete local snapshot is saved before every
@@ -194,6 +199,7 @@ class FirestoreSyncService {
         _ => 'همگام‌سازی انجام نشد. اتصال و حساب کاربری را بررسی کنید.',
       };
     }
+    if (error is ValidationException) return error.message;
     if (error is StateError) return error.message.toString();
     return 'همگام‌سازی انجام نشد. بعداً دوباره تلاش کنید.';
   }
@@ -1010,15 +1016,13 @@ class FirestoreSyncService {
       throw StateError('این پشتیبان پیدا نشد.');
     }
 
-    final Map<String, Object?> snapshot;
-    try {
-      snapshot =
-          jsonDecode(rows.first['payload'] as String) as Map<String, Object?>;
-    } on FormatException catch (e) {
-      throw StateError('پروندهٔ پشتیبان خوانا نیست: $e');
-    }
-    final lessons = (snapshot['lessons'] as List?) ?? const [];
-    final reviews = (snapshot['reviews'] as List?) ?? const [];
+    // Validated before the first destructive step: a payload this build cannot
+    // restore exactly - corrupt, foreign, newer, naming a column it does not
+    // have, or missing a lesson a review points at - leaves the database
+    // untouched instead of half-replaced.
+    final snapshot = decodeSyncSnapshot(rows.first['payload'] as String? ?? '');
+    final lessons = snapshot.lessons;
+    final reviews = snapshot.reviews;
 
     // Snapshot what this restore is about to replace. The restore is
     // destructive, and before this the window could only warn that it was
@@ -1031,13 +1035,10 @@ class FirestoreSyncService {
       await txn.delete('review_sessions');
       await txn.delete('lessons');
       for (final lesson in lessons) {
-        await txn.insert('lessons', Map<String, Object?>.from(lesson as Map));
+        await txn.insert('lessons', Map<String, Object?>.from(lesson));
       }
       for (final review in reviews) {
-        await txn.insert(
-          'review_sessions',
-          Map<String, Object?>.from(review as Map),
-        );
+        await txn.insert('review_sessions', Map<String, Object?>.from(review));
       }
     });
     await onApplied();

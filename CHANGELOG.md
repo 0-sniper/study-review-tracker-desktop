@@ -106,6 +106,21 @@ shipped in a release build.
 
 ### Added
 
+- **A local restore can no longer replace the database with a payload it
+  cannot read back** - the snapshots in `sync_backups` were bare JSON with no
+  version and no validation, so `restoreBackup` cast the payload straight into
+  rows: a truncated payload threw a raw `TypeError`, a snapshot from another
+  build could name columns this one lacks, and a review whose lesson was absent
+  was inserted regardless. Every payload now carries a format tag and a version
+  (`sync_snapshot.dart`), the untagged version-0 payloads every existing install
+  already holds are upgraded in memory instead of being refused, and the
+  snapshot is decoded and checked *before* the first delete: unknown columns,
+  missing required columns, non-object rows, duplicate ids, orphaned reviews,
+  a foreign format and a version from a newer build all leave the current data
+  exactly as it was, with a Persian message the dialog shows as it stands.
+  Pinned by `test/sync_snapshot_test.dart`, which also pins the accepted column
+  sets to the live `PRAGMA table_info` so a migration cannot drift from them.
+
 - **The database is copied aside before a schema upgrade rewrites it** - every
   other backup in the app lives inside the database it protects, so a migration
   that drops a column would take its own rescue copy with it. The production
