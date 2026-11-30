@@ -1040,6 +1040,15 @@ class FirestoreSyncService {
       for (final review in reviews) {
         await txn.insert('review_sessions', Map<String, Object?>.from(review));
       }
+      // The merge baselines describe the rows that were just replaced. Keeping
+      // them would let the next sync read the restored values as fresh local
+      // edits and push them over the cloud without asking, on the strength of
+      // an agreement about data that no longer exists.
+      await txn.delete(
+        'sync_meta',
+        where: 'key LIKE ?',
+        whereArgs: ['$_syncBasePrefix%'],
+      );
     });
     await onApplied();
   }

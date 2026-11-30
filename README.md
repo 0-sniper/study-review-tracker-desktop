@@ -156,6 +156,10 @@ this machine cannot produce - see the front matter.
 
 ### Recently completed (kept so the list above stays honest)
 
+- **Restore invalidates merge baselines** - `restoreBackup` clears every
+  `sync_base:` row in the same transaction that replaces the data, so a restored
+  snapshot cannot be pushed over the cloud as if it were a local edit; the next
+  sync asks instead.
 - **Stable history paging** - every `getPage` ordering ends in `r.session_id`,
   so pages read with `LIMIT/OFFSET` cannot repeat or drop a row when sessions
   tie on the sort column, and `getAll()` carries the same tiebreaker for

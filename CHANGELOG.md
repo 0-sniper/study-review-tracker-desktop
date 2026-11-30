@@ -48,6 +48,20 @@ shipped in a release build.
 
 ### Fixed
 
+- **A restore now invalidates the merge baselines it replaced** - every
+  successful sync stores one `sync_base:<entity>:<syncId>` row per record: the
+  field values both devices agreed on. `restoreBackup` replaced the lessons and
+  reviews and left those baselines untouched, so the next sync compared the
+  restored rows against an agreement about data that no longer existed. The
+  comparison then saw one changed side where two sides genuinely differed and
+  uploaded the restored - possibly older - values over the cloud without asking;
+  measured on a lesson, the same two rows produce an unconfirmed change with the
+  stale baseline and a change that needs explicit approval without it. The
+  restore now deletes every `sync_base:` key inside the same transaction that
+  replaces the rows, so the next sync asks instead of assuming. Pinned by the
+  `restore and merge baselines` group in
+  `test/firestore_sync_service_test.dart`.
+
 - **A page of history can no longer serve one session twice** - the paged
   history query reads the table with `LIMIT/OFFSET`, but every sort ended on a
   column full of ties (a shared start time, the same duration, the same lesson,

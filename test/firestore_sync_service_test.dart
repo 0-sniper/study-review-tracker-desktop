@@ -3,6 +3,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/data/app_database.dart';
 import 'package:study_review_tracker/data/lesson_repository.dart';
 import 'package:study_review_tracker/services/firestore_sync_service.dart';
+import 'package:study_review_tracker/services/sync_snapshot.dart';
 
 /// The conflict rules decide when cloud data replaces local data, so they are
 /// the highest-consequence logic in the app. `compareForTest` exercises them
@@ -826,6 +827,112 @@ void main() {
         await service.lastAppliedSyncAtForTest(),
         DateTime.utc(2026, 9, 3, 10),
       );
+    });
+  });
+
+  group('restore and merge baselines', () {
+    // A successful sync writes one `sync_base:<entity>:<syncId>` row per record:
+    // the field values both devices agreed on. Those rows describe the data as
+    // it was *then*, so a restore that replaces the rows must not leave them
+    // behind - the next comparison would treat the restored values as local
+    // edits and push them over the cloud without asking.
+    Map<String, Object?> lessonRow({
+      String syncId = 'lesson-1',
+      String name = 'ریاضی',
+    }) =>
+        {
+          'lesson_id': 1,
+          'sync_id': syncId,
+          'name': name,
+          'category': null,
+          'description': null,
+          'created_at': '2026-01-01T00:00:00.000Z',
+          'updated_at': '2026-01-02T00:00:00.000Z',
+          'deleted_at': null,
+          'is_archived': 0,
+        };
+
+    Future<void> storeBackup(String payload) => appDatabase.db.insert(
+          'sync_backups',
+          {
+            'backup_id': 'backup-1',
+            'created_at': '2026-01-03T00:00:00.000Z',
+            'state': 'prepared',
+            'summary': '{}',
+            'payload': payload,
+          },
+        );
+
+    Future<void> seedSyncedLesson() async {
+      await appDatabase.db.insert('lessons', lessonRow(name: 'ریاضی'));
+      await service.saveSyncBase(SyncEntity.lesson, 'lesson-1', {
+        'name': 'ریاضی',
+        'category': null,
+        'description': null,
+        'isArchived': false,
+        'deletedAt': null,
+      });
+    }
+
+    test('a restore drops every merge baseline it invalidated', () async {
+      await seedSyncedLesson();
+      await storeBackup(
+        encodeSyncSnapshot(
+          lessons: [lessonRow(name: 'شیمی')],
+          reviews: const [],
+        ),
+      );
+
+      await service.restoreBackup('backup-1');
+
+      expect(await service.loadSyncBases(SyncEntity.lesson), isEmpty);
+      expect(await service.loadSyncBases(SyncEntity.review), isEmpty);
+      final restored = await appDatabase.db.query(
+        'lessons',
+        columns: ['name'],
+      );
+      expect(restored.single['name'], 'شیمی');
+    });
+
+    test('a stale baseline hides the question a restore should raise',
+        () async {
+      // The cloud still holds the value the last sync agreed on; the local row
+      // was replaced by an older snapshot. With the baseline of that old sync
+      // still present, only the local side looks changed, so the restored
+      // value is uploaded straight over the cloud. Without it the two sides
+      // genuinely differ and the user has to approve.
+      final staleBase = <String, Object?>{
+        'name': 'ریاضی',
+        'category': null,
+        'description': null,
+        'isArchived': false,
+        'deletedAt': null,
+      };
+      final remote = <String, dynamic>{
+        'name': 'ریاضی',
+        'category': null,
+        'description': null,
+        'isArchived': false,
+        'deletedAt': null,
+        'updatedAt': '2026-01-02T00:00:00.000Z',
+      };
+
+      final withStaleBase = service.compareForTest(
+        localRows: [lessonRow(name: 'شیمی')],
+        remoteRows: {'lesson-1': remote},
+        entity: SyncEntity.lesson,
+        baseBySyncId: {'lesson-1': staleBase},
+      );
+      final withoutBase = service.compareForTest(
+        localRows: [lessonRow(name: 'شیمی')],
+        remoteRows: {'lesson-1': remote},
+        entity: SyncEntity.lesson,
+      );
+
+      expect(withStaleBase, hasLength(1));
+      expect(withStaleBase.single.requiresExplicitApproval, isFalse);
+      expect(withoutBase, hasLength(1));
+      expect(withoutBase.single.requiresExplicitApproval, isTrue);
     });
   });
 }
