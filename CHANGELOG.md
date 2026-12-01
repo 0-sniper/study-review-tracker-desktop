@@ -8,6 +8,19 @@ shipped in a release build.
 
 ### Changed
 
+- **The history sheet now opens on its own number** - history was the last
+  screen still written as a toolbar: the page's name at title size with the
+  session count at caption size beside it, a grey-washed table header, and rows
+  that answered nothing but their 20 px checkbox. It opens like the other
+  sheets now: «تاریخچهٔ مرور» is the quiet overline, the number of sessions in
+  view is the 34 px headline (and follows the active filter), a hairline
+  closes the masthead, and the table header separates by the same hairline
+  instead of a tint. On desktop the whole row is the selection target - hover
+  tint, click cursor, and a click toggles it - so marking a run of sessions no
+  longer means hitting a small box. The page's margins line up with the
+  statistics sheet (24 px). Pinned by `test/history_masthead_test.dart`; the
+  refreshed renders are `test/goldens/history_review_badge_*`.
+
 - **The queue tabs and the daily goal joined the study screen's visual system**
   - the tab counts were 22 px, larger than the panel's own title, and selection
   was a 3 px rule under a label painted in the bucket colour, so an unselected

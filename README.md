@@ -156,6 +156,11 @@ this machine cannot produce - see the front matter.
 
 ### Recently completed (kept so the list above stays honest)
 
+- **History sheet hierarchy** - the history page opens on the number of
+  sessions in view (34 px, scoped by the active filter) with its name as the
+  overline, the table header separates by a hairline instead of a wash, and a
+  desktop row is clickable across its whole width with hover feedback. See
+  `test/history_masthead_test.dart`.
 - **CSV round trip** - the exported CSV keeps its nine human columns and now
   also carries the Study OS column names the importer reads, so an export can
   be restored on a fresh install with exact seconds, end time, queue flag,

@@ -142,23 +142,59 @@ class HistoryTabState extends State<HistoryTab> {
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // The sheet opens the way the review and statistics pages do: the
+          // page's name is a quiet overline and the headline is the number
+          // this page is about - how many sessions are in view. The old row
+          // set the name at title size and left the count at caption size, so
+          // the screen never stated its own scope.
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Icon(Icons.history_rounded, color: theme.colorScheme.primary),
-              const SizedBox(width: 10),
-              Text('تاریخچهٔ مرور', style: theme.textTheme.titleLarge),
-              const SizedBox(width: 12),
-              Text(
-                '${faNum(viewModel.historyTotal)} جلسه',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'تاریخچهٔ مرور',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          faNum(viewModel.historyTotal),
+                          key: const Key('history-session-total'),
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            fontSize: 34,
+                            height: 1.05,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 6),
+                          child: Text(
+                            'جلسه',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              const Spacer(),
               if (viewModel.hasHistoryFilters)
                 TextButton.icon(
                   onPressed: () {
@@ -171,6 +207,8 @@ class HistoryTabState extends State<HistoryTab> {
                 ),
             ],
           ),
+          const SizedBox(height: 14),
+          const Divider(height: 1),
           const SizedBox(height: 12),
           if (desktopLayout)
             Row(
@@ -273,7 +311,7 @@ class HistoryTabState extends State<HistoryTab> {
   Widget _buildSelectionBar(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      margin: const EdgeInsets.fromLTRB(24, 0, 24, 10),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: colors.primaryContainer.withValues(alpha: 0.5),
@@ -352,14 +390,19 @@ class HistoryTabState extends State<HistoryTab> {
     final colors = theme.colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
             Container(
+              key: const Key('history-table-header'),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              color: colors.surfaceContainerHighest.withValues(alpha: 0.58),
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: colors.outlineVariant),
+                ),
+              ),
               child: Row(
                 children: [
                   SizedBox(
@@ -387,7 +430,10 @@ class HistoryTabState extends State<HistoryTab> {
                     flex: _columnFlex[2],
                     child: Text(
                       'شروع تا پایان',
-                      style: theme.textTheme.labelLarge,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   _headerCell('مدت', SessionSort.duration, _columnFlex[3]),
@@ -435,9 +481,11 @@ class HistoryTabState extends State<HistoryTab> {
               Flexible(
                 child: Text(
                   label,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: isActive ? theme.colorScheme.primary : null,
-                    fontWeight: isActive ? FontWeight.w800 : null,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: isActive
+                        ? theme.colorScheme.onSurface
+                        : theme.colorScheme.onSurfaceVariant,
+                    fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -522,116 +570,127 @@ class HistoryTabState extends State<HistoryTab> {
     final sessionId = session.sessionId;
     final isSelected = sessionId != null && _selected.contains(sessionId);
 
-    return Container(
+    return Material(
       color: isSelected
           ? colors.primaryContainer.withValues(alpha: 0.28)
           : Colors.transparent,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      constraints: const BoxConstraints(minHeight: 56),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 44,
-            child: Checkbox(
-              value: isSelected,
-              onChanged:
-                  sessionId == null ? null : (_) => _toggleSelection(sessionId),
-            ),
-          ),
-          Expanded(
-            flex: _columnFlex[0],
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 15,
-                  backgroundColor: lessonColor(session.lessonId),
-                  foregroundColor: onLessonColor(lessonColor(session.lessonId)),
-                  child: Text(
-                    lessonInitial(session.lessonName ?? '?'),
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
+      // The row is the target, not just its 20px checkbox: a desktop table
+      // that answers the mouse anywhere on the line - a hover tint, a click
+      // cursor, and a tap that toggles the selection.
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        onTap: sessionId == null ? null : () => _toggleSelection(sessionId),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 44,
+                child: Checkbox(
+                  value: isSelected,
+                  onChanged: sessionId == null
+                      ? null
+                      : (_) => _toggleSelection(sessionId),
                 ),
-                const SizedBox(width: 9),
-                // Loose, not Expanded: the badge hugs the lesson name and the
-                // free space falls before the date column, so the badge never
-                // reads as part of the date cell.
-                Flexible(
-                  child: Text(
-                    session.lessonName ?? 'درس نامشخص',
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                if (session.queueReviewNo != null)
-                  _reviewTag(context, session.queueReviewNo!),
-              ],
-            ),
-          ),
-          Expanded(flex: _columnFlex[1], child: Text(faDate(start))),
-          Expanded(
-            flex: _columnFlex[2],
-            // One LTR run, so the start time always appears first. Left to the
-            // ambient RTL direction this rendered as "۰۹:۳۹–۰۸:۴۸".
-            child: Text(faTimeRange(start, end)),
-          ),
-          Expanded(
-            flex: _columnFlex[3],
-            child: Text(faDuration(session.durationSeconds)),
-          ),
-          Expanded(
-            flex: _columnFlex[4],
-            child: Row(
-              children: [
-                if (session.countsAsReview)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 6),
-                    child: Tooltip(
-                      message: 'در صف مرور',
-                      child: Icon(
-                        Icons.event_repeat_rounded,
-                        size: 16,
-                        color: colors.primary,
+              ),
+              Expanded(
+                flex: _columnFlex[0],
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 15,
+                      backgroundColor: lessonColor(session.lessonId),
+                      foregroundColor:
+                          onLessonColor(lessonColor(session.lessonId)),
+                      child: Text(
+                        lessonInitial(session.lessonName ?? '?'),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
-                  ),
-                Expanded(
-                  child: Text(
-                    hasTitle ? session.notes! : '—',
-                    overflow: TextOverflow.ellipsis,
-                    style: hasTitle
-                        ? null
-                        : TextStyle(color: colors.onSurfaceVariant),
-                  ),
+                    const SizedBox(width: 9),
+                    // Loose, not Expanded: the badge hugs the lesson name and the
+                    // free space falls before the date column, so the badge never
+                    // reads as part of the date cell.
+                    Flexible(
+                      child: Text(
+                        session.lessonName ?? 'درس نامشخص',
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (session.queueReviewNo != null)
+                      _reviewTag(context, session.queueReviewNo!),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              Expanded(flex: _columnFlex[1], child: Text(faDate(start))),
+              Expanded(
+                flex: _columnFlex[2],
+                // One LTR run, so the start time always appears first. Left to the
+                // ambient RTL direction this rendered as "۰۹:۳۹–۰۸:۴۸".
+                child: Text(faTimeRange(start, end)),
+              ),
+              Expanded(
+                flex: _columnFlex[3],
+                child: Text(faDuration(session.durationSeconds)),
+              ),
+              Expanded(
+                flex: _columnFlex[4],
+                child: Row(
+                  children: [
+                    if (session.countsAsReview)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: Tooltip(
+                          message: 'در صف مرور',
+                          child: Icon(
+                            Icons.event_repeat_rounded,
+                            size: 16,
+                            color: colors.primary,
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: Text(
+                        hasTitle ? session.notes! : '—',
+                        overflow: TextOverflow.ellipsis,
+                        style: hasTitle
+                            ? null
+                            : TextStyle(color: colors.onSurfaceVariant),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 108,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit_outlined),
+                      tooltip: 'ویرایش مرور',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: sessionId == null
+                          ? null
+                          : () => _editSession(context, session),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      tooltip: 'حذف مرور',
+                      visualDensity: VisualDensity.compact,
+                      color: colors.error,
+                      onPressed: () => _confirmDelete(context, session),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          SizedBox(
-            width: 108,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined),
-                  tooltip: 'ویرایش مرور',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: sessionId == null
-                      ? null
-                      : () => _editSession(context, session),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: 'حذف مرور',
-                  visualDensity: VisualDensity.compact,
-                  color: colors.error,
-                  onPressed: () => _confirmDelete(context, session),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -731,7 +790,7 @@ class HistoryTabState extends State<HistoryTab> {
     final theme = Theme.of(context);
     final viewModel = widget.viewModel;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
