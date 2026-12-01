@@ -941,9 +941,12 @@ class _SessionEditDialogState extends State<_SessionEditDialog> {
   }
 
   void _submit() {
-    final hours = int.tryParse(_hoursController.text.trim());
-    final minutes = int.tryParse(_minutesController.text.trim());
-    final seconds = int.tryParse(_secondsController.text.trim());
+    // The boxes accept the digits the user's keyboard produces; a value
+    // that is not a number stays null and keeps the message below rather
+    // than being read as zero.
+    final hours = parseFaInt(_hoursController.text);
+    final minutes = parseFaInt(_minutesController.text);
+    final seconds = parseFaInt(_secondsController.text);
     final valid = hours != null &&
         minutes != null &&
         seconds != null &&

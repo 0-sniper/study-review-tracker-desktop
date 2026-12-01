@@ -79,6 +79,7 @@ void main() {
     Map<int, double> riskByLesson = const {},
     double targetRetention = 0.90,
     Future<String?> Function(double)? onTargetRetentionChanged,
+    Future<String?> Function(List<int>)? onIntervalsChanged,
   }) async {
     final active = ActiveReviewViewModel(
       reviewRepository: ReviewRepository(appDatabase.db),
@@ -119,7 +120,7 @@ void main() {
                 return null;
               },
               reviewIntervalsDays: const [7, 14, 45],
-              onReviewIntervalsChanged: (_) async => null,
+              onReviewIntervalsChanged: onIntervalsChanged ?? (_) async => null,
               targetRetention: liveTargetRetention,
               onTargetRetentionChanged: (value) async {
                 final error = await (onTargetRetentionChanged ??
@@ -463,5 +464,111 @@ void main() {
 
     expect(find.text('در آستانهٔ فراموشی'), findsNothing);
     expect(find.text('در معرض فراموشی'), findsNothing);
+  });
+
+  testWidgets('the interval boxes read Persian digits', (tester) async {
+    List<int>? saved;
+    await pumpQueue(
+      tester,
+      onCompleted: (_) {},
+      onIntervalsChanged: (values) async {
+        saved = values;
+        return null;
+      },
+    );
+    await tester.ensureVisible(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.tap(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'مرور ۱'), '۱۱');
+    await tester.enterText(find.widgetWithText(TextField, 'مرور ۲'), '۲۱');
+    await tester.enterText(find.widgetWithText(TextField, 'مرور ۳'), '۳۵');
+    await tester.ensureVisible(find.text('ذخیرهٔ فاصله‌ها'));
+    await tester.tap(find.text('ذخیرهٔ فاصله‌ها'));
+    await tester.pumpAndSettle();
+
+    expect(saved, [11, 21, 35]);
+    expect(
+      find.text('هر فاصله باید عددی بین ۱ تا ۳۶۵۰ روز باشد.'),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the interval boxes read Arabic-Indic digits too',
+      (tester) async {
+    List<int>? saved;
+    await pumpQueue(
+      tester,
+      onCompleted: (_) {},
+      onIntervalsChanged: (values) async {
+        saved = values;
+        return null;
+      },
+    );
+    await tester.ensureVisible(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.tap(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'مرور ۱'), '١١');
+    await tester.enterText(find.widgetWithText(TextField, 'مرور ۲'), '٢١');
+    await tester.enterText(find.widgetWithText(TextField, 'مرور ۳'), '٣٥');
+    await tester.ensureVisible(find.text('ذخیرهٔ فاصله‌ها'));
+    await tester.tap(find.text('ذخیرهٔ فاصله‌ها'));
+    await tester.pumpAndSettle();
+
+    expect(saved, [11, 21, 35]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an unreadable interval keeps the existing message', (
+    tester,
+  ) async {
+    List<int>? saved;
+    await pumpQueue(
+      tester,
+      onCompleted: (_) {},
+      onIntervalsChanged: (values) async {
+        saved = values;
+        return null;
+      },
+    );
+    await tester.ensureVisible(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.tap(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'مرور ۱'), '۰');
+    await tester.enterText(find.widgetWithText(TextField, 'مرور ۲'), 'الف');
+    await tester.ensureVisible(find.text('ذخیرهٔ فاصله‌ها'));
+    await tester.tap(find.text('ذخیرهٔ فاصله‌ها'));
+    await tester.pumpAndSettle();
+
+    // A zero is parsed and then refused by the range rule; a letter is not a
+    // number at all. Neither may become a silent zero.
+    expect(saved, isNull);
+    expect(
+      find.text('هر فاصله باید عددی بین ۱ تا ۳۶۵۰ روز باشد.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a new step is seeded from the Persian number already typed', (
+    tester,
+  ) async {
+    await pumpQueue(tester, onCompleted: (_) {});
+    await tester.ensureVisible(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.tap(find.byTooltip('بازکردن تنظیمات مرور'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'مرور ۳'), '۶۰');
+    await tester.tap(find.byTooltip('افزودن مرحله'));
+    await tester.pump();
+
+    final added = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'مرور ۴'),
+    );
+    expect(added.controller?.text, '60');
+    expect(tester.takeException(), isNull);
   });
 }

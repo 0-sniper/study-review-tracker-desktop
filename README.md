@@ -156,6 +156,11 @@ this machine cannot produce - see the front matter.
 
 ### Recently completed (kept so the list above stays honest)
 
+- **Persian-number input** - the session editor's duration boxes and the review
+  interval steps read Persian (۰-۹) and Arabic-Indic (٠-٩) digits exactly like
+  Latin ones through `parseFaInt`/`parseFaClock` in `fa_format`; a non-number
+  is refused with the existing message instead of being read as zero. See
+  `test/fa_number_input_test.dart`.
 - **History sheet hierarchy** - the history page opens on the number of
   sessions in view (34 px, scoped by the active filter) with its name as the
   overline, the table header separates by a hairline instead of a wash, and a

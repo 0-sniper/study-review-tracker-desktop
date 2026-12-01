@@ -15,6 +15,11 @@ import 'jalali.dart';
 const String _western = '0123456789';
 const String _eastern = '۰۱۲۳۴۵۶۷۸۹';
 
+/// The Arabic-Indic digits (U+0660..U+0669). Some Persian keyboards and older
+/// spreadsheet imports produce these instead of the Persian forms; they are
+/// the same numbers and must never make a valid entry unreadable.
+const String _arabicIndic = '٠١٢٣٤٥٦٧٨٩';
+
 /// Inline separator for compact Persian summaries (`۱۸س ۲۶د، ۹۴ مرور`).
 ///
 /// A real comma, not a decorative middle dot: the accessibility rules for
@@ -51,14 +56,44 @@ String toPersianDigits(String value) {
   return buffer.toString();
 }
 
-/// Latin digits for text the user typed: `۱۲۳` -> `123`.
+/// Latin digits for text the user typed, in either Persian or Arabic-Indic
+/// form: `۱۲۳` and `١٢٣` both -> `123`.
 String toWesternDigits(String value) {
   final buffer = StringBuffer();
   for (final char in value.split('')) {
-    final index = _eastern.indexOf(char);
-    buffer.write(index < 0 ? char : _western[index]);
+    final eastern = _eastern.indexOf(char);
+    final arabic = _arabicIndic.indexOf(char);
+    buffer.write(
+      eastern >= 0
+          ? _western[eastern]
+          : (arabic >= 0 ? _western[arabic] : char),
+    );
   }
   return buffer.toString();
+}
+
+/// A whole number the user typed: «۱۲» -> 12, «١٢» -> 12, «12» -> 12.
+///
+/// Returns null for anything that is not one integer - a clock, a decimal or
+/// a stray letter - so a field can refuse the value with its own message
+/// instead of showing a silent zero. Range rules stay with the caller: «۷۵»
+/// parses here and a 0..59 minute field is what refuses it.
+int? parseFaInt(String value) => int.tryParse(toWesternDigits(value).trim());
+
+/// A clock reading in either digit set: «۱۲:۳۴» -> hour 12, minute 34.
+///
+/// The hour and minute must name a real time of day (0..23, 0..59), so
+/// «۲۵:۰۰» and «۱۲:۶۰» are not clocks. This is the one reader for the `HH:mm`
+/// columns the CSV importer restores and for any time field that reads typed
+/// text, so the two can never disagree about what a clock is.
+(int, int)? parseFaClock(String value) {
+  final parts = toWesternDigits(value).split(':');
+  if (parts.length != 2) return null;
+  final hour = int.tryParse(parts[0].trim());
+  final minute = int.tryParse(parts[1].trim());
+  if (hour == null || minute == null) return null;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return (hour, minute);
 }
 
 /// Persian-Indic numerals with an Arabic thousands separator:

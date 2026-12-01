@@ -1416,8 +1416,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
 
   void _addIntervalStep() {
     if (_intervalControllers.length >= _maxIntervalSteps) return;
-    final last =
-        int.tryParse(_intervalControllers.lastOrNull?.text.trim() ?? '') ?? 7;
+    final last = parseFaInt(_intervalControllers.lastOrNull?.text ?? '') ?? 7;
     setState(() {
       _intervalControllers.add(
         TextEditingController(text: last.toString()),
@@ -1444,7 +1443,7 @@ class _ReviewPlanPanelState extends State<_ReviewPlanPanel> {
 
   Future<void> _saveIntervals() async {
     final values = _intervalControllers
-        .map((controller) => int.tryParse(controller.text.trim()))
+        .map((controller) => parseFaInt(controller.text))
         .toList();
     if (values.any(
       (value) =>

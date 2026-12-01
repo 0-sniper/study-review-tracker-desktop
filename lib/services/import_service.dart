@@ -322,14 +322,14 @@ class ImportService {
 
       final name = cell(nameIdx);
       final day = _legacyDate(cell(dateIdx));
-      final start = _legacyClock(cell(startIdx));
+      final start = parseFaClock(cell(startIdx) ?? '');
       if (name == null || day == null || start == null) {
         invalid++;
         continue;
       }
       final startTime = Jalali(day.year, day.month, day.day)
           .toDateTime(hour: start.$1, minute: start.$2);
-      final end = _legacyClock(cell(endIdx));
+      final end = parseFaClock(cell(endIdx) ?? '');
       final minutes = double.tryParse(toWesternDigits(cell(minutesIdx) ?? ''));
       var endTime = end == null
           ? null
@@ -365,7 +365,7 @@ class ImportService {
                 _ => null,
               },
               quality: quality,
-              reviewRound: int.tryParse(toWesternDigits(cell(roundIdx) ?? '')),
+              reviewRound: parseFaInt(cell(roundIdx) ?? ''),
             ),
           );
     }
@@ -391,18 +391,6 @@ class ImportService {
     if (year == null || month == null || day == null) return null;
     if (month < 1 || month > 12 || day < 1 || day > 31) return null;
     return Jalali(year, month, day);
-  }
-
-  /// `۱۲:۳۰` in either digit set.
-  (int, int)? _legacyClock(String? value) {
-    if (value == null) return null;
-    final parts = toWesternDigits(value).split(':');
-    if (parts.length != 2) return null;
-    final hour = int.tryParse(parts[0]);
-    final minute = int.tryParse(parts[1]);
-    if (hour == null || minute == null) return null;
-    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
-    return (hour, minute);
   }
 
   /// Merges already-fetched Firestore data (see FirestoreSyncService) using the

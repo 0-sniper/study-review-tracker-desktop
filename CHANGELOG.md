@@ -61,6 +61,22 @@ shipped in a release build.
 
 ### Fixed
 
+- **Persian and Arabic-Indic digits were unreadable in the app's number
+  fields** - the session editor's hour/minute/second boxes and the review
+  interval steps ran `int.tryParse` on the raw text, so a learner typing on a
+  Persian keyboard was told «مدت باید عدد معتبر…» for a perfectly valid
+  duration, and «افزودن مرحله» silently seeded its new step with 7 because it
+  could not read the number already in the last box. The reader now lives in
+  `core/formatting/fa_format.dart`: `toWesternDigits` folds both Persian (۰-۹)
+  and Arabic-Indic (٠-٩) digits, `parseFaInt` answers a whole number and null
+  (never zero) for anything else, and `parseFaClock` reads «۱۲:۳۴» as hour 12,
+  minute 34. The CSV importer's `HH:mm` columns use that clock reader
+  instead of their own copy, so the app and the files it restores cannot
+  disagree about what a clock is. Persian output is untouched (`faNum` still
+  prints ۱٬۲۳۴). Pinned by `test/fa_number_input_test.dart`,
+  `test/fa_format_input_test.dart` and the interval cases in
+  `test/review_tab_queue_test.dart`.
+
 - **The CSV the app wrote could not be read back by the app** - export
   emitted nine human-facing Persian columns (Jalali date, `HH:mm`, rounded
   minutes), while the importer speaks the Study OS backup format and rejected
