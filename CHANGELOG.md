@@ -48,6 +48,26 @@ shipped in a release build.
 
 ### Fixed
 
+- **The CSV the app wrote could not be read back by the app** - export
+  emitted nine human-facing Persian columns (Jalali date, `HH:mm`, rounded
+  minutes), while the importer speaks the Study OS backup format and rejected
+  the file with "این فایل شبیه پشتیبان CSV برنامهٔ Study OS نیست". So a user
+  could export their whole history and had no way to restore it on a fresh
+  install. The CSV now keeps those nine columns exactly as before for people
+  (and Excel) and appends the machine vocabulary the importer already reads -
+  `lesson_id`, `lesson_name`, `review_id`, `review_startTime/EndTime`,
+  `review_durationSeconds`, `review_durationMinutes`, `review_notes`,
+  `review_countsAsReview`, `review_quality`, `review_round`,
+  `review_queueNo` - so one file is both a readable sheet and a complete
+  backup. Every appended column is optional on the import side: Study OS files
+  (which carry none of them) behave exactly as before, and the nine-column
+  sheets written by earlier versions of this app are now parsed too (Jalali
+  date, Persian digits, `بله/خیر`, rating labels). Seconds, the real end time,
+  the queue flag, the rating, the round and the queue badge all survive the
+  round trip; re-importing the same export only reports duplicates. Pinned by
+  `test/csv_round_trip_test.dart`, which failed before this change with the
+  format error above and now restores every field.
+
 - **The streak stopped at ninety days because the heatmap window did** - the
   current and longest streak were counted from the 90-day `dailyActivity` list
   the heatmap needs, so a learner active for 120 consecutive days was told the

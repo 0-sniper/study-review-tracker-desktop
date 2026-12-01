@@ -10,6 +10,9 @@ import '../data/lesson_repository.dart';
 import '../data/review_repository.dart';
 import '../utils/sync_utils.dart';
 import 'lesson_name_uniqueness.dart';
+import 'chain_rounds.dart';
+import '../core/formatting/fa_format.dart';
+import '../core/formatting/jalali.dart';
 
 /// Summary of what an import did, shown to the user afterward.
 class ImportResult {
@@ -51,12 +54,32 @@ class RemoteLessonGroup {
 class RemoteSession {
   const RemoteSession({
     required this.startTime,
-    required this.durationMinutes,
+    this.durationMinutes = 0,
     this.sessionName,
+    this.durationSeconds,
+    this.endTime,
+    this.notes,
+    this.countsAsReview,
+    this.quality,
+    this.reviewRound,
+    this.queueReviewNo,
   });
 
   final DateTime startTime;
   final int durationMinutes;
+
+  /// Exact seconds when the file carries them (the app's own CSV does); a
+  /// Study OS file only has whole minutes, and [durationMinutes] * 60 is used.
+  final int? durationSeconds;
+  final DateTime? endTime;
+  final String? notes;
+
+  /// Per-row queue flag from the app's own export, which overrides the
+  /// dialog's blanket flag and restores the row exactly.
+  final bool? countsAsReview;
+  final int? quality;
+  final int? reviewRound;
+  final int? queueReviewNo;
   final String? sessionName;
 }
 
@@ -142,6 +165,16 @@ class ImportService {
     final lessonIdIdx = headers.indexOf('lesson_id');
     final lessonNameIdx = headers.indexOf('lesson_name');
     if (lessonIdIdx == -1 || lessonNameIdx == -1) {
+      // Older versions of this app exported a human-only sheet (Persian
+      // headers, Jalali dates, Persian digits). Users still have those files,
+      // so they are read here rather than rejected.
+      final legacy = _parseLegacyExport(rows, headers);
+      if (legacy != null) {
+        return _mergeGroups(
+          legacy.groups,
+          initialRowsSkippedInvalid: legacy.invalidRows,
+        );
+      }
       throw const ValidationException(
         'این فایل شبیه پشتیبان CSV برنامهٔ Study OS نیست؛ ستون‌های '
         'lesson_id/lesson_name در آن پیدا نشد.',
@@ -152,6 +185,14 @@ class ImportService {
     final reviewStartIdx = headers.indexOf('review_startTime');
     final reviewDurationIdx = headers.indexOf('review_durationMinutes');
     final reviewNameIdx = headers.indexOf('review_sessionName');
+    // Appended by this app's own CSV export; absent from Study OS files.
+    final reviewSecondsIdx = headers.indexOf('review_durationSeconds');
+    final reviewEndIdx = headers.indexOf('review_endTime');
+    final reviewNotesIdx = headers.indexOf('review_notes');
+    final reviewCountsIdx = headers.indexOf('review_countsAsReview');
+    final reviewQualityIdx = headers.indexOf('review_quality');
+    final reviewRoundIdx = headers.indexOf('review_round');
+    final reviewQueueNoIdx = headers.indexOf('review_queueNo');
 
     String? cell(List<String> cols, int idx) {
       if (idx == -1 || idx >= cols.length) return null;
@@ -189,18 +230,35 @@ class ImportService {
 
       final startTime = DateTime.tryParse(startTimeStr);
       final durationMinutes = int.tryParse(cell(cols, reviewDurationIdx) ?? '');
-      if (startTime == null ||
-          durationMinutes == null ||
-          durationMinutes <= 0) {
+      final durationSeconds = int.tryParse(cell(cols, reviewSecondsIdx) ?? '');
+      final seconds = durationSeconds ?? ((durationMinutes ?? 0) * 60);
+      if (startTime == null || seconds <= 0) {
         rowsSkippedInvalid++;
         continue;
       }
 
+      final quality = int.tryParse(cell(cols, reviewQualityIdx) ?? '');
+      final round = int.tryParse(cell(cols, reviewRoundIdx) ?? '');
+      final queueNo = int.tryParse(cell(cols, reviewQueueNoIdx) ?? '');
+
       sessionsByLessonId.putIfAbsent(lessonId, () => []).add(
             RemoteSession(
               startTime: startTime,
-              durationMinutes: durationMinutes,
+              durationMinutes: durationMinutes ?? 0,
+              durationSeconds: seconds,
+              endTime: DateTime.tryParse(cell(cols, reviewEndIdx) ?? ''),
+              // `review_notes` is this app's own column; Study OS puts the
+              // session title in `review_sessionName`.
+              notes: cell(cols, reviewNotesIdx),
               sessionName: cell(cols, reviewNameIdx),
+              countsAsReview: switch (cell(cols, reviewCountsIdx)) {
+                'true' || '1' || 'بله' => true,
+                'false' || '0' || 'خیر' => false,
+                _ => null,
+              },
+              quality: isValidQuality(quality) ? quality : null,
+              reviewRound: isValidReviewRound(round) ? round : null,
+              queueReviewNo: (queueNo != null && queueNo >= 1) ? queueNo : null,
             ),
           );
     }
@@ -225,6 +283,126 @@ class ImportService {
       initialRowsSkippedInvalid: rowsSkippedInvalid,
       countsAsReview: countsAsReview,
     );
+  }
+
+  /// Reads the CSV that earlier versions of this app wrote: nine Persian
+  /// columns, a Jalali date, `HH:mm` times and Persian digits.
+  ///
+  /// Returns null when the header is not that sheet, so an unrelated file
+  /// still gets the "not a Study OS backup" message instead of a misleading
+  /// empty import. Rows are grouped by lesson name, the only key that sheet
+  /// carried.
+  ({List<RemoteLessonGroup> groups, int invalidRows})? _parseLegacyExport(
+    List<List<String>> rows,
+    List<String> headers,
+  ) {
+    final nameIdx = headers.indexOf('درس');
+    final dateIdx = headers.indexOf('تاریخ');
+    final startIdx = headers.indexOf('زمان شروع');
+    final endIdx = headers.indexOf('زمان پایان');
+    final minutesIdx = headers.indexOf('مدت (دقیقه)');
+    if (nameIdx == -1 || dateIdx == -1 || startIdx == -1 || endIdx == -1) {
+      return null;
+    }
+    final notesIdx = headers.indexOf('یادداشت');
+    final queueIdx = headers.indexOf('در صف مرور');
+    final qualityIdx = headers.indexOf('بازخورد');
+    final roundIdx = headers.indexOf('راند');
+
+    final byName = <String, List<RemoteSession>>{};
+    var invalid = 0;
+
+    for (var i = 1; i < rows.length; i++) {
+      final cols = rows[i];
+      String? cell(int idx) {
+        if (idx == -1 || idx >= cols.length) return null;
+        final value = cols[idx].trim();
+        return value.isEmpty ? null : value;
+      }
+
+      final name = cell(nameIdx);
+      final day = _legacyDate(cell(dateIdx));
+      final start = _legacyClock(cell(startIdx));
+      if (name == null || day == null || start == null) {
+        invalid++;
+        continue;
+      }
+      final startTime = Jalali(day.year, day.month, day.day)
+          .toDateTime(hour: start.$1, minute: start.$2);
+      final end = _legacyClock(cell(endIdx));
+      final minutes = double.tryParse(toWesternDigits(cell(minutesIdx) ?? ''));
+      var endTime = end == null
+          ? null
+          : Jalali(day.year, day.month, day.day)
+              .toDateTime(hour: end.$1, minute: end.$2);
+      var seconds = minutes == null ? 0 : (minutes * 60).round();
+      if (endTime != null && endTime.isAfter(startTime)) {
+        if (seconds <= 0) seconds = endTime.difference(startTime).inSeconds;
+      } else {
+        endTime = startTime.add(Duration(seconds: seconds));
+      }
+      if (seconds <= 0) {
+        invalid++;
+        continue;
+      }
+
+      final quality = switch (cell(qualityIdx)) {
+        'فراموش شد' => 0,
+        'عادی' => 1,
+        'آسان' => 2,
+        'سخت' => 3,
+        _ => null,
+      };
+      byName.putIfAbsent(name, () => []).add(
+            RemoteSession(
+              startTime: startTime,
+              durationSeconds: seconds,
+              endTime: endTime,
+              notes: cell(notesIdx),
+              countsAsReview: switch (cell(queueIdx)) {
+                'بله' => true,
+                'خیر' => false,
+                _ => null,
+              },
+              quality: quality,
+              reviewRound: int.tryParse(toWesternDigits(cell(roundIdx) ?? '')),
+            ),
+          );
+    }
+
+    if (byName.isEmpty) return null;
+    return (
+      groups: [
+        for (final entry in byName.entries)
+          RemoteLessonGroup(name: entry.key, sessions: entry.value),
+      ],
+      invalidRows: invalid,
+    );
+  }
+
+  /// `۱۴۰۵/۰۹/۰۹` (or with dashes) in either digit set.
+  Jalali? _legacyDate(String? value) {
+    if (value == null) return null;
+    final parts = toWesternDigits(value).split(RegExp(r'[/-]'));
+    if (parts.length != 3) return null;
+    final year = int.tryParse(parts[0]);
+    final month = int.tryParse(parts[1]);
+    final day = int.tryParse(parts[2]);
+    if (year == null || month == null || day == null) return null;
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    return Jalali(year, month, day);
+  }
+
+  /// `۱۲:۳۰` in either digit set.
+  (int, int)? _legacyClock(String? value) {
+    if (value == null) return null;
+    final parts = toWesternDigits(value).split(':');
+    if (parts.length != 2) return null;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return (hour, minute);
   }
 
   /// Merges already-fetched Firestore data (see FirestoreSyncService) using the
@@ -327,22 +505,28 @@ class ImportService {
               sessionsSkippedDuplicate++;
               continue;
             }
-            final durationSeconds = session.durationMinutes * 60;
+            final durationSeconds =
+                session.durationSeconds ?? session.durationMinutes * 60;
             if (durationSeconds < AppConfig.minSessionSeconds) {
               rowsSkippedInvalid++;
               continue;
             }
-            final endTime = session.startTime.add(
-              Duration(minutes: session.durationMinutes),
-            );
+            final endTime = session.endTime ??
+                session.startTime.add(Duration(seconds: durationSeconds));
             batch.insert('review_sessions', {
               'sync_id': newSyncId(),
               'lesson_id': lessonId,
               'start_time': startKey,
               'end_time': endTime.toUtc().toIso8601String(),
               'duration_seconds': durationSeconds,
-              'counts_as_review': countsAsReview ? 1 : 0,
-              'notes': session.sessionName,
+              // A row from this app's own backup says whether it was flagged;
+              // a Study OS file leaves that to the import dialog.
+              'counts_as_review':
+                  (session.countsAsReview ?? countsAsReview) ? 1 : 0,
+              'quality': session.quality,
+              'review_round': session.reviewRound,
+              'queue_review_no': session.queueReviewNo,
+              'notes': session.notes ?? session.sessionName,
               'created_at': now,
               'updated_at': now,
             });

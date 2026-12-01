@@ -156,6 +156,11 @@ this machine cannot produce - see the front matter.
 
 ### Recently completed (kept so the list above stays honest)
 
+- **CSV round trip** - the exported CSV keeps its nine human columns and now
+  also carries the Study OS column names the importer reads, so an export can
+  be restored on a fresh install with exact seconds, end time, queue flag,
+  rating, round and queue badge. Older nine-column exports and untouched Study
+  OS backups still import. See `test/csv_round_trip_test.dart`.
 - **Lifetime streaks** - current/longest streak are counted from the whole
   session history, not the 90-day heatmap window, so runs longer than ninety
   days (and best runs older than the window) are reported correctly and the

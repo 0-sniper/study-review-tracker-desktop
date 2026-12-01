@@ -29,6 +29,32 @@ const List<String> _headers = [
   'راند',
 ];
 
+/// Columns appended to the CSV only, so the file the app writes is also a file
+/// its own importer can read back field for field.
+///
+/// The first nine columns stay what a person opens in Excel: Persian labels,
+/// Jalali dates, Persian digits. They cannot round-trip (a Jalali date and a
+/// rounded minute count are display, not data), and the importer speaks the
+/// Study OS backup format (`lesson_id`, `lesson_name`, `review_startTime`, …).
+/// Appending that same vocabulary - with the exact seconds, the real end time
+/// and the rating/round/provenance the app records - keeps one export usable
+/// both as a readable sheet and as a backup. Study OS files carry none of the
+/// extra columns, and the importer treats every one of them as optional.
+const List<String> _machineHeaders = [
+  'lesson_id',
+  'lesson_name',
+  'review_id',
+  'review_startTime',
+  'review_endTime',
+  'review_durationSeconds',
+  'review_durationMinutes',
+  'review_notes',
+  'review_countsAsReview',
+  'review_quality',
+  'review_round',
+  'review_queueNo',
+];
+
 /// Persian labels for the post-session self-rating, shared by CSV and Excel.
 /// IDs, not a ladder - 3 is «سخت», which sits between forgot and normal on
 /// the grade axis.
@@ -53,6 +79,11 @@ class _ExportRow {
     required this.inQueue,
     required this.quality,
     required this.round,
+    required this.lessonId,
+    required this.rawStart,
+    required this.rawEnd,
+    required this.durationSeconds,
+    required this.queueReviewNo,
   });
 
   final String lessonName;
@@ -65,6 +96,14 @@ class _ExportRow {
   final int? quality;
   final int? round;
 
+  /// Machine-readable halves of the same row, written after [cells]. They
+  /// survive the isolate hop as primitives, like everything above.
+  final int lessonId;
+  final String rawStart;
+  final String rawEnd;
+  final int durationSeconds;
+  final int? queueReviewNo;
+
   List<String> get cells => [
         lessonName,
         date,
@@ -75,6 +114,21 @@ class _ExportRow {
         inQueue ? 'بله' : 'خیر',
         _qualityLabel(quality),
         round?.toString() ?? '—',
+      ];
+
+  List<String> get machineCells => [
+        '$lessonId',
+        lessonName,
+        '${lessonId}_$rawStart',
+        rawStart,
+        rawEnd,
+        '$durationSeconds',
+        '${(durationSeconds / 60).round()}',
+        notes,
+        inQueue ? 'true' : 'false',
+        quality?.toString() ?? '',
+        round?.toString() ?? '',
+        queueReviewNo?.toString() ?? '',
       ];
 }
 
@@ -93,6 +147,11 @@ List<_ExportRow> _toExportRows(List<ReviewSession> sessions) {
             inQueue: s.countsAsReview,
             quality: s.quality,
             round: s.reviewRound,
+            lessonId: s.lessonId,
+            rawStart: start.toUtc().toIso8601String(),
+            rawEnd: end.toUtc().toIso8601String(),
+            durationSeconds: s.durationSeconds,
+            queueReviewNo: s.queueReviewNo,
           ),
   ];
 }
@@ -155,10 +214,11 @@ class ExportService {
 
 Uint8List _buildCsvBytes(List<_ExportRow> rows) {
   final buffer = StringBuffer();
-  buffer.writeln(_headers.map(_csvEscape).join(','));
+  buffer.writeln([..._headers, ..._machineHeaders].map(_csvEscape).join(','));
 
   for (final row in rows) {
-    buffer.writeln(row.cells.map(_csvEscape).join(','));
+    buffer
+        .writeln([...row.cells, ...row.machineCells].map(_csvEscape).join(','));
   }
 
   // UTF-8 BOM so Excel on Windows renders non-ASCII notes correctly.
