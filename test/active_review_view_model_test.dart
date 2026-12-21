@@ -331,6 +331,62 @@ void main() {
     expect(stored.single.durationSeconds, atPause.inSeconds);
   });
 
+  test('a backward clock jump during a segment keeps the measured time',
+      () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final clock = fakeClock();
+    final viewModel = ActiveReviewViewModel(
+      reviewRepository: reviews,
+      clock: clock.call,
+    );
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    viewModel.start();
+    clock.advance(const Duration(minutes: 6));
+    viewModel.pause();
+    expect(viewModel.elapsed, const Duration(minutes: 6));
+
+    viewModel.resume();
+    clock.advance(const Duration(minutes: 3));
+    // NTP correction: the wall clock moves back before the resumed segment
+    // started, so that segment's difference is negative.
+    clock.advance(const Duration(minutes: -7));
+    viewModel.pause();
+
+    // The six minutes already measured before the jump must not be eaten by
+    // the negative segment.
+    expect(viewModel.elapsed, const Duration(minutes: 6));
+  });
+
+  test('a clock jump behind the start still saves the measured time', () async {
+    final reviews = ReviewRepository(appDatabase.db);
+    final clock = fakeClock();
+    final viewModel = ActiveReviewViewModel(
+      reviewRepository: reviews,
+      clock: clock.call,
+    );
+    addTearDown(viewModel.dispose);
+
+    viewModel.setLesson(lesson);
+    viewModel.start();
+    clock.advance(const Duration(minutes: 6));
+    viewModel.pause();
+    // NTP correction: now is before the session started.
+    clock.advance(const Duration(minutes: -10));
+
+    final error = await viewModel.stop();
+
+    expect(error, isNull);
+    final stored = (await reviews.getAll()).single;
+    expect(stored.durationSeconds, 360);
+    expect(
+      DateTime.parse(stored.endTime)
+          .difference(DateTime.parse(stored.startTime)),
+      const Duration(minutes: 6),
+    );
+  });
+
   test('cancel discards the session without writing anything', () async {
     final reviews = ReviewRepository(appDatabase.db);
     final viewModel = ActiveReviewViewModel(reviewRepository: reviews);

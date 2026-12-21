@@ -194,6 +194,19 @@ shipped in a release build.
 
 ### Fixed
 
+- **A backward wall-clock jump no longer loses a running review session** -
+  `ActiveReviewViewModel` measures study time from the wall clock, so an NTP
+  correction that moved the clock back could corrupt it. A negative segment
+  was subtracted from the time already accumulated in earlier segments, and
+  `stop()` then sent the earlier `now` as the session end, which the
+  repository refuses (`زمان پایان باید بعد از زمان شروع باشد`) until the clock
+  caught up - so the measured studying could not be saved at all. A negative
+  segment now counts as zero in `pause()` and `stop()`, and when `now` is at
+  or before the session start, `stop()` keeps the measured active time and
+  derives an end from it (`start + active`), the same fallback the CSV
+  importer uses. Pinned by `test/active_review_view_model_test.dart` with the
+  fake clock (one test for the segment, one for saving behind the start).
+
 - **Out-of-range rating, round and badge read as unknown on restore and sync**
   - the CSV importer already clears an invalid `quality`, `reviewRound` or
   `queueReviewNo` to null with `isValidQuality`/`isValidReviewRound`, but the

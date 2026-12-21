@@ -231,11 +231,11 @@ class ActiveReviewViewModel extends ChangeNotifier {
   void pause() {
     final activeSegment = _activeSegmentStartedAt;
     if (_disposed || _saving || !isRunning || activeSegment == null) return;
-    // A backward wall-clock jump (NTP/sleep) makes the difference negative;
-    // accumulated study time must never shrink below zero because of it.
+    // A backward wall-clock jump (NTP/sleep) makes the difference negative.
+    // Time already accumulated before the jump was measured and must not be
+    // eaten by it, so a negative segment counts as zero.
     final segment = _now().difference(activeSegment);
-    _accumulated += segment;
-    if (_accumulated < Duration.zero) _accumulated = Duration.zero;
+    if (!segment.isNegative) _accumulated += segment;
     _activeSegmentStartedAt = null;
     _isPaused = true;
     _ticker?.cancel();
@@ -284,23 +284,31 @@ class ActiveReviewViewModel extends ChangeNotifier {
     if (!isRunning || _lesson == null || _sessionStartedAt == null) return null;
 
     final activeSegment = _activeSegmentStartedAt;
-    final endedAt = _now();
-    final wallClockDuration = endedAt.difference(_sessionStartedAt!);
-    final measuredActiveDuration = _accumulated +
-        (activeSegment == null
-            ? Duration.zero
-            : endedAt.difference(activeSegment));
-    final activeDuration = reconcileActiveDuration(
-      activeDuration: measuredActiveDuration,
-      wallClockDuration: wallClockDuration,
-    );
+    final startedAt = _sessionStartedAt!;
+    final now = _now();
+    final segment =
+        activeSegment == null ? Duration.zero : now.difference(activeSegment);
+    final measuredActiveDuration =
+        _accumulated + (segment.isNegative ? Duration.zero : segment);
+    // A backward clock jump can put `now` at or before the session start. The
+    // wall-clock range is then unusable as an upper bound, and sending `now` as
+    // the end would make the repository refuse the save ("the end must be after
+    // the start") until the clock caught up. Keep the time actually measured
+    // and derive an end from it instead.
+    final clockMovedBehindStart = !now.isAfter(startedAt);
+    final activeDuration = clockMovedBehindStart
+        ? measuredActiveDuration
+        : reconcileActiveDuration(
+            activeDuration: measuredActiveDuration,
+            wallClockDuration: now.difference(startedAt),
+          );
+    final endedAt = clockMovedBehindStart ? startedAt.add(activeDuration) : now;
     final lessonId = _lesson!.lessonId;
     if (lessonId == null) {
       return 'این درس هنوز ذخیره نشده است؛ مرور ثبت نشد.';
     }
     final sessionTitle = _sessionTitle;
     final countsAsReview = _countsAsReview;
-    final startedAt = _sessionStartedAt!;
 
     // Freeze the timer while saving so the displayed elapsed time matches
     // what is being persisted, but keep the session alive (and therefore
