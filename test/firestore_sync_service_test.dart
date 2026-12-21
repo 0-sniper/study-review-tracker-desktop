@@ -615,6 +615,56 @@ void main() {
       expect(await appDatabase.db.query('review_sessions'), isEmpty);
     });
 
+    test('a remote review whose end is not after its start is skipped',
+        () async {
+      await appDatabase.db.insert('lessons', {
+        'sync_id': 'lesson-1',
+        'name': 'ریاضی',
+        'created_at': '2026-08-01T10:00:00.000Z',
+        'updated_at': '2026-08-01T10:00:00.000Z',
+      });
+
+      Future<bool> applyWithTimes(String start, String end) =>
+          appDatabase.db.transaction((txn) async {
+            return service.applyRemoteReviewForTest(txn, {
+              'syncId': 'remote-review-times',
+              'lessonSyncId': 'lesson-1',
+              'startTime': start,
+              'endTime': end,
+              'durationSeconds': 600,
+              'createdAt': '2026-08-20T09:10:00.000Z',
+              'updatedAt': '2026-08-20T10:00:00.000Z',
+            });
+          });
+
+      expect(
+        await applyWithTimes(
+          '2026-08-20T10:00:00.000Z',
+          '2026-08-20T09:00:00.000Z',
+        ),
+        isFalse,
+      );
+      expect(
+        await applyWithTimes(
+          '2026-08-20T10:00:00.000Z',
+          '2026-08-20T10:00:00.000Z',
+        ),
+        isFalse,
+      );
+      expect(await appDatabase.db.query('review_sessions'), isEmpty);
+
+      expect(
+        await applyWithTimes(
+          '2026-08-20T10:00:00.000Z',
+          '2026-08-20T10:10:00.000Z',
+        ),
+        isTrue,
+      );
+      final stored = (await appDatabase.db.query('review_sessions')).single;
+      expect(stored['start_time'], '2026-08-20T10:00:00.000Z');
+      expect(stored['end_time'], '2026-08-20T10:10:00.000Z');
+    });
+
     test('a review with wrong-typed fields is stored with defaults', () async {
       await appDatabase.db.insert('lessons', {
         'sync_id': 'lesson-1',

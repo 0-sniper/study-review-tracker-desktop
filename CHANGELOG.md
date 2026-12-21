@@ -194,6 +194,15 @@ shipped in a release build.
 
 ### Fixed
 
+- **Sync receive path refuses a review whose end time is not after its start**
+  - the CSV importer and the JSON backup restore reject an inverted review
+  time, but `FirestoreSyncService._applyRemoteReview` still accepted one from
+  the cloud and stored it locally. A row with `endTime` before or equal to
+  `startTime` cannot be trusted because its completion timestamp feeds the FSRS
+  replay and the learning velocity. The receive path now skips such a row and
+  counts it as skipped, like an unparseable time, while a valid remote review
+  still applies. Pinned by `test/firestore_sync_service_test.dart`.
+
 - **CSV import refuses a row whose end time is not after its start** - the
   JSON backup restore already skipped a review whose `endTime` was not after
   its `startTime`, but the CSV importer stored such a row (from a hand-edited

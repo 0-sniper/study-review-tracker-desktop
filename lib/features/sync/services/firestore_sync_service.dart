@@ -1229,6 +1229,15 @@ class FirestoreSyncService {
       debugPrint('Skipping remote review $syncId: unparseable start/end time');
       return false;
     }
+    // A row whose end is not after its start (a hand-edited CSV from an older
+    // client, or a broken writer) cannot be trusted: the completion timestamp
+    // feeds the FSRS replay and the learning velocity. Skip it like the CSV
+    // importer and the backup restore do, instead of storing an inverted
+    // sitting on this device too.
+    if (!DateTime.parse(endTime).isAfter(DateTime.parse(startTime))) {
+      debugPrint('Skipping remote review $syncId: end time is not after start');
+      return false;
+    }
     final nowIso = DateTime.now().toUtc().toIso8601String();
     final values = {
       'sync_id': syncId,
