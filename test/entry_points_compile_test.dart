@@ -6,6 +6,7 @@ import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/core/formatting/jalali.dart';
 import 'package:study_review_tracker/core/logging/app_logger.dart';
 import 'package:study_review_tracker/core/platform/app_menu.dart';
+import 'package:study_review_tracker/core/platform/external_opener.dart';
 import 'package:study_review_tracker/core/platform/tray_service.dart';
 import 'package:study_review_tracker/core/platform/window_close_guard.dart';
 import 'package:study_review_tracker/core/platform/window_service.dart';
@@ -34,6 +35,11 @@ import 'package:study_review_tracker/shared/widgets/common/async_state_view.dart
 import 'package:study_review_tracker/features/history/widgets/history_tab.dart';
 import 'package:study_review_tracker/features/settings/widgets/persona_dialog.dart';
 import 'package:study_review_tracker/features/reminders/widgets/reminder_dialog.dart';
+import 'package:study_review_tracker/features/updates/models/app_release.dart';
+import 'package:study_review_tracker/features/updates/services/app_updater.dart';
+import 'package:study_review_tracker/features/updates/services/release_downloader.dart';
+import 'package:study_review_tracker/features/updates/services/update_service.dart';
+import 'package:study_review_tracker/features/updates/widgets/update_dialog.dart';
 import 'package:study_review_tracker/features/settings/widgets/recommendation_log_dialog.dart';
 import 'package:study_review_tracker/features/statistics/models/recommendation_acceptance.dart';
 import 'package:study_review_tracker/features/statistics/services/recommendation_event_service.dart';
@@ -171,6 +177,19 @@ void main() {
       recommendationAcceptanceLabel(RecommendationAcceptance.empty),
       contains('نمایش'),
     );
+    // The in-app updater: release model, check, downloader, opener and dialog.
+    expect(AppRelease.windowsZipName, 'StudyReviewTracker-Windows-x64.zip');
+    expect(AppRelease.fromGitHubJson(const {}), isNull);
+    expect(UpdateAvailability.updateAvailable, isNotNull);
+    expect(UpdateCheckResult, isNotNull);
+    expect(GitHubReleaseFeed, isNotNull);
+    expect(UpdateService, isNotNull);
+    expect(HttpReleaseDownloader, isNotNull);
+    expect(UpdateDownloadCancelled, isNotNull);
+    expect(AppUpdater, isNotNull);
+    expect(SystemExternalOpener, isNotNull);
+    expect(UpdateDialog, isNotNull);
+    expect(faVersionLabel('v1.5.31-51-f341039'), '۱.۵.۳۱ (ساخت ۵۱)');
   });
 
   test('the archived lessons dialog resolves and compiles', () {

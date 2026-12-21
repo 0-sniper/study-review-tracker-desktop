@@ -34,6 +34,8 @@ import '../../settings/widgets/persona_dialog.dart';
 import '../../review/widgets/quality_rating_dialog.dart';
 import '../../reminders/widgets/reminder_dialog.dart';
 import '../../settings/widgets/recommendation_log_dialog.dart';
+import '../../updates/services/app_updater.dart';
+import '../../updates/widgets/update_dialog.dart';
 import '../../review/widgets/review_tab.dart';
 import '../../statistics/widgets/statistics_tab.dart';
 import '../../sync/widgets/sync_center_dialog.dart';
@@ -48,6 +50,7 @@ enum _MenuAction {
   persona,
   dailyReminder,
   recommendationLog,
+  checkUpdates,
   importCsv,
   exportCsv,
   exportExcel,
@@ -95,6 +98,7 @@ class HomeScreen extends StatefulWidget {
     this.now,
     this.reminderService,
     this.trayService,
+    this.updater,
   });
 
   final LessonRepository lessonRepository;
@@ -110,6 +114,10 @@ class HomeScreen extends StatefulWidget {
   /// review overlay) mounts. Left null in widget tests that do not exercise
   /// the tray, so no native plugin is touched.
   final TrayService? trayService;
+
+  /// Left null the shell builds the real GitHub-backed updater; tests inject
+  /// one with a stub feed so no network is touched.
+  final AppUpdater? updater;
 
   /// Left null the header reads the wall clock for its Jalali dateline; a
   /// golden test pins it so the masthead does not rot with the calendar.
@@ -129,6 +137,7 @@ class _HomeScreenState extends State<HomeScreen>
   late final DataActionsController _dataActions;
   late final ReminderService _reminderService;
   TrayService? _trayService;
+  late final AppUpdater _updater;
   ReminderSettings _reminderSettings = ReminderSettings.defaults;
   final _historyTabKey = GlobalKey<HistoryTabState>();
 
@@ -162,6 +171,7 @@ class _HomeScreenState extends State<HomeScreen>
     _reminderService = widget.reminderService ?? ReminderService();
     _trayService = widget.trayService;
     if (_trayService != null) unawaited(_trayService!.start());
+    _updater = widget.updater ?? AppUpdater();
     _overlayController = ReviewOverlayController(
       viewModel: _activeReviewViewModel,
       onSessionSaved: _appViewModel.refresh,
@@ -621,6 +631,11 @@ class _HomeScreenState extends State<HomeScreen>
     _showInfo(saved ? 'ثبت پیشنهادها فعال شد.' : 'ثبت پیشنهادها خاموش شد.');
   }
 
+  /// Opens the in-app update dialog. This is the only path that contacts
+  /// GitHub, and only when the user asks for it.
+  Future<void> _checkForUpdates() =>
+      showUpdateDialog(context, updater: _updater);
+
   /// Opens the smart-recommendation persona picker. The measured archetype
   /// rides along as a hint only; the choice itself is the user's. A success
   /// snackbar names the picked persona so the change is confirmed in words,
@@ -727,6 +742,11 @@ class _HomeScreenState extends State<HomeScreen>
       label: 'ثبت پیشنهادها',
     ),
     _MenuEntry(
+      action: _MenuAction.checkUpdates,
+      icon: Icons.system_update_alt_rounded,
+      label: 'بررسی به‌روزرسانی',
+    ),
+    _MenuEntry(
       action: _MenuAction.shortcuts,
       icon: Icons.keyboard_outlined,
       label: 'میان‌برهای صفحه‌کلید',
@@ -760,6 +780,9 @@ class _HomeScreenState extends State<HomeScreen>
         break;
       case _MenuAction.recommendationLog:
         _editRecommendationLog();
+        break;
+      case _MenuAction.checkUpdates:
+        unawaited(_checkForUpdates());
         break;
       case _MenuAction.importCsv:
         _dataActions.importCsv(context);

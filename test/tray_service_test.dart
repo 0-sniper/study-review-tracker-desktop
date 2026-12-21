@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -237,7 +238,13 @@ void main() {
         'setToolTip',
         'setContextMenu',
       ]);
-      expect(methodCalls[0].arguments['iconPath'], endsWith('app_icon.png'));
+      // Windows only loads an .ico for a tray icon; Linux and macOS use the
+      // PNG. The test runs on both hosts, so it follows the same branch as
+      // the adapter instead of pinning one host's file name.
+      final expectedIcon = Platform.isWindows
+          ? TrayManagerTrayAdapter.icoIconAsset
+          : TrayManagerTrayAdapter.pngIconAsset;
+      expect(methodCalls[0].arguments['iconPath'], endsWith(expectedIcon));
       expect(methodCalls[1].arguments['toolTip'], AppConfig.appName);
       final menu = methodCalls[2].arguments['menu'] as Map<Object?, Object?>;
       final items =

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/core/config/app_config.dart';
 
 /// Guards the three places the release version lives: pubspec, the
 /// in-app display string, and the changelog header. They drifted before
@@ -21,6 +22,21 @@ void main() {
       appConfig.contains("releaseVersion = '$release'"),
       isTrue,
       reason: 'app_config releaseVersion must be $release',
+    );
+
+    final build =
+        pubspecVersion.contains('+') ? pubspecVersion.split('+').last : '';
+    expect(build, isNotEmpty, reason: 'pubspec version must carry +build');
+    expect(
+      appConfig.contains('buildNumber = $build'),
+      isTrue,
+      reason: 'app_config buildNumber must be $build',
+    );
+    expect(
+      AppConfig.installedVersion,
+      pubspecVersion,
+      reason:
+          'the updater compares AppConfig.installedVersion with release tags',
     );
 
     final changelog = File('CHANGELOG.md').readAsStringSync();

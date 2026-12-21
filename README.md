@@ -73,6 +73,7 @@ lib/
     ├── sync/                    Firebase sync, snapshots, sync centre dialog
     ├── reminders/               Daily reminder service and dialog
     ├── data_management/         CSV/Excel export, import, JSON backup
+    ├── updates/                 In-app update check, download and dialog
     └── settings/                Theme, about, shortcuts and menu helpers
 ```
 
@@ -147,6 +148,26 @@ path's window calls) and `test/close_during_review_test.dart` (the dialog's
 copy, its cancel/confirm answers, and its layout at 760x520). What is
 **not** verified: the native round trip itself needs a Windows build, which
 this machine cannot produce - see the front matter.
+
+## In-app updater
+
+«بررسی به‌روزرسانی» in the three-dot menu opens a dialog that reads the
+newest published release from the GitHub releases API
+(`AppConfig.updateRepository`, overridable with
+`--dart-define=UPDATE_REPOSITORY=owner/name`), compares its tag with the
+installed version and offers the release page. The installed version carries
+the pubspec build number (`AppConfig.installedVersion`, `1.5.31+51`), so a
+rebuild from the same pubspec version is still seen as newer. On Windows the
+dialog can also download `StudyReviewTracker-Windows-x64.zip` into the
+Downloads folder, shows progress, verifies the declared size and the
+SHA-256 digest GitHub publishes for the asset, and then opens the folder so
+the user can replace the app bundle after closing the app. It never replaces
+running files itself, and it is the only code path that contacts the network,
+only after the user opens the dialog. A 404 (private repository) or an
+offline error reads as "بررسی به‌روزرسانی ممکن نشد" with a retry and the
+releases page. Pinned by `test/app_updater_test.dart` and
+`test/update_dialog_test.dart`; real GitHub download and browser launch are
+not verified in this environment.
 
 ## Future enhancements
 

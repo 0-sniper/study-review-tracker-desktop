@@ -8,6 +8,35 @@ shipped in a release build.
 
 ### Added
 
+- **In-app updater** - «بررسی به‌روزرسانی» in the three-dot menu opens a
+  dialog that checks the newest GitHub release and compares it with the
+  installed build. `AppConfig` now carries the pubspec build number
+  (`buildNumber = 51`, `installedVersion = 1.5.31+51`), so a release tag such
+  as `v1.5.32-52-abc1234` is correctly seen as newer even when the pubspec
+  version did not change; `test/version_test.dart` fails if either number
+  drifts from `pubspec.yaml`. The dialog has checking, unavailable (with
+  retry and «صفحهٔ انتشار»), up-to-date, update-available (release notes and
+  size), downloading (progress and cancel), downloaded (saved path and
+  «باز کردن پوشه») and download-failed states. On Windows it downloads
+  `StudyReviewTracker-Windows-x64.zip` into the Downloads folder, verifies the
+  declared size and the SHA-256 digest when GitHub publishes one, and removes
+  any partial file on failure or cancel; it does not replace running files,
+  and the copy tells the user to close the app and replace the bundle. Every
+  URL is restricted to GitHub hosts over HTTPS, asset names are reduced to a
+  safe base name, and the check is the only network call, made only after the
+  user opens the dialog. The source repository defaults to
+  `0-sniper/study-review-tracker-desktop` and can be changed with
+  `--dart-define=UPDATE_REPOSITORY=owner/name`. Wired through the new
+  `lib/features/updates/` feature (`AppRelease`, `UpdateService`,
+  `GitHubReleaseFeed`, `HttpReleaseDownloader`, `AppUpdater`,
+  `UpdateDialog`), `lib/core/platform/external_opener.dart` and `HomeScreen`;
+  `crypto` is now a direct dependency (pure Dart, already resolved).
+  Pinned by `test/app_updater_test.dart` (local HTTP server, digest/size
+  checks, cancel, unsafe URLs and names, opener arguments) and
+  `test/update_dialog_test.dart` (all dialog states and the menu path). Real
+  GitHub download and browser launch were not verified in this headless
+  environment.
+
 - **Feedback-aware smart ranking** - the smart "what to study next" ranking
   now reads the local recommendation log: recent dismissals demote their
   lesson in the composite score. Each dismissal counts 1 on its day and
@@ -164,6 +193,14 @@ shipped in a release build.
   No formula, parameter, or ordering rule changed.
 
 ### Fixed
+
+- **The tray adapter test follows the host's icon file** - the Windows
+  release build failed its test step because
+  `test/tray_service_test.dart` pinned `app_icon.png` for the installed
+  icon while `TrayManagerTrayAdapter` correctly loads `app_icon.ico` on
+  Windows. The test now expects the same icon asset the adapter chooses
+  for the host (`icoIconAsset` on Windows, `pngIconAsset` elsewhere), so
+  it passes on both the Ubuntu CI runner and the Windows build runner.
 
 - **The reminder off switch no longer needs a readable time** - opening the
   daily reminder dialog, typing something the time box cannot read and then
