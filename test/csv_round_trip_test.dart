@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:study_review_tracker/features/lessons/data/lesson_repository.dar
 import 'package:study_review_tracker/features/review/data/review_repository.dart';
 import 'package:study_review_tracker/shared/models/lesson.dart';
 import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/features/data_management/services/backup_service.dart';
 import 'package:study_review_tracker/features/data_management/services/export_service.dart';
 import 'package:study_review_tracker/features/data_management/services/import_service.dart';
 
@@ -896,6 +898,82 @@ void main() {
       expect(stored.single.durationSeconds, 1800);
       expect(stored.single.notes, 'فصل ۱');
       expect(stored.single.countsAsReview, isFalse);
+    } finally {
+      await db.close();
+    }
+  });
+
+  test(
+      'a row whose end time is not after its start is rejected, like a JSON backup',
+      () async {
+    final db = await freshDatabase();
+    try {
+      final service = ImportService(
+        LessonRepository(db.db),
+        ReviewRepository(db.db),
+      );
+      final imported = await service.importCsv(
+        'lesson_id,lesson_name,review_id,review_startTime,review_endTime,'
+        'review_durationSeconds\n'
+        'L1,ریاضی,R1,2026-08-20T09:00:00.000Z,2026-08-20T09:30:00.000Z,1800\n'
+        'L1,ریاضی,R2,2026-08-20T10:00:00.000Z,2026-08-20T09:00:00.000Z,600\n'
+        'L1,ریاضی,R3,2026-08-20T11:00:00.000Z,2026-08-20T11:00:00.000Z,600\n'
+        'L1,ریاضی,R4,2026-08-20T12:00:00.000Z,,600\n',
+      );
+
+      expect(imported.sessionsImported, 2);
+      expect(imported.rowsSkippedInvalid, 2);
+      expect(
+        imported.invalidRows.map((issue) => issue.rowNumber).toList(),
+        [3, 4],
+      );
+      for (final issue in imported.invalidRows) {
+        expect(issue.reason, 'زمان پایان مرور باید بعد از زمان شروع باشد');
+      }
+      final stored = await ReviewRepository(db.db).getAll()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+      expect(stored, hasLength(2));
+      for (final session in stored) {
+        expect(
+          DateTime.parse(session.endTime)
+              .isAfter(DateTime.parse(session.startTime)),
+          isTrue,
+        );
+      }
+      // No end time in the file: the duration still supplies one.
+      expect(
+        DateTime.parse(stored.last.endTime)
+            .difference(DateTime.parse(stored.last.startTime)),
+        const Duration(minutes: 10),
+      );
+
+      // The JSON backup restore applies the same rule with the same wording.
+      final backup = await const BackupService().decodeBackupText(
+        jsonEncode({
+          'format': backupFormatTag,
+          'version': backupFormatVersion,
+          'lessons': [
+            {
+              'syncId': 'L1',
+              'name': 'فیزیک',
+              'createdAt': '2026-08-01T08:00:00.000Z',
+            },
+          ],
+          'reviews': [
+            {
+              'syncId': 'R1',
+              'lessonSyncId': 'L1',
+              'startTime': '2026-08-20T10:00:00.000Z',
+              'endTime': '2026-08-20T09:00:00.000Z',
+              'durationSeconds': 600,
+              'createdAt': '2026-08-20T10:10:00.000Z',
+            },
+          ],
+        }),
+      );
+      final preview = await const BackupService().previewBackup(db.db, backup);
+      expect(preview.sessionsAdded, 0);
+      expect(preview.issues.single.reason, imported.invalidRows.first.reason);
     } finally {
       await db.close();
     }

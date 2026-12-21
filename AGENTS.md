@@ -23,7 +23,7 @@ optional sync.
 flutter pub get
 dart format --output=none .        # what CI gates on
 flutter analyze --no-fatal-infos  # exactly what CI runs
-flutter test                       # 109 test files, 1103 tests (22 skipped)
+flutter test                       # 109 test files, 1104 tests (22 skipped)
 flutter test --coverage
 ```
 

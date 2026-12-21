@@ -194,6 +194,16 @@ shipped in a release build.
 
 ### Fixed
 
+- **CSV import refuses a row whose end time is not after its start** - the
+  JSON backup restore already skipped a review whose `endTime` was not after
+  its `startTime`, but the CSV importer stored such a row (from a hand-edited
+  sheet or a broken export) as a real session. Its completion timestamp feeds
+  the FSRS replay and the learning velocity, so the stored sitting counted as
+  if it ended before it began. The machine-format row is now skipped with the
+  same Persian reason the backup restore gives, reported by row number, while
+  a row with no end time still derives one from its duration. Pinned by
+  `test/csv_round_trip_test.dart` against both the CSV path and a JSON backup.
+
 - **The tray adapter test follows the host's icon file** - the Windows
   release build failed its test step because
   `test/tray_service_test.dart` pinned `app_icon.png` for the installed

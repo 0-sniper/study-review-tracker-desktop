@@ -347,6 +347,15 @@ class ImportService {
         invalid(i, 'تاریخ شروع مرور قابل خواندن نیست');
         continue;
       }
+      // The backup restore path already rejects an end that is not after the
+      // start; a CSV row used to skip that check and store an inverted session,
+      // whose completion timestamp feeds the FSRS replay and the learning
+      // velocity as if it happened before the sitting began.
+      final endTime = DateTime.tryParse(trimmedCell(cols, reviewEndIdx) ?? '');
+      if (endTime != null && !endTime.isAfter(startTime)) {
+        invalid(i, 'زمان پایان مرور باید بعد از زمان شروع باشد');
+        continue;
+      }
       final secondsCell = trimmedCell(cols, reviewSecondsIdx);
       final durationSeconds =
           secondsCell == null ? null : parseFaInt(secondsCell);
@@ -378,7 +387,7 @@ class ImportService {
               startTime: startTime,
               durationMinutes: durationMinutes ?? 0,
               durationSeconds: seconds,
-              endTime: DateTime.tryParse(trimmedCell(cols, reviewEndIdx) ?? ''),
+              endTime: endTime,
               // `review_notes` is this app's own column; Study OS puts the
               // session title in `review_sessionName`.
               notes: machineText(cols, reviewNotesIdx),
