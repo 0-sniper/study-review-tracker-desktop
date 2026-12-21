@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/config/app_config.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/pre_migration_backup.dart';
+import 'package:study_review_tracker/core/config/app_config.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/shared/data/pre_migration_backup.dart';
 
 /// A migration is the one moment the app rewrites the user's only copy of
 /// their data. The pre-upgrade snapshot is the net under it.

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/services/fsrs.dart';
+import 'package:study_review_tracker/features/review/services/fsrs.dart';
 
 // Expected values derived from the FSRS-6 reference (awesome-fsrs wiki,
 // "The Algorithm", and the ts-fsrs model page):

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/session_digest.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/services/study_archetype_service.dart';
+import 'package:study_review_tracker/shared/models/session_digest.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/features/statistics/services/study_archetype_service.dart';
 
 // The archetype clusterer must read patterns like a human reading the calendar:
 // weekends-only, every-day-short, every-day-long, and bursty-with-gaps each

@@ -3,10 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/core/platform/window_service.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/screens/home_screen.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/features/home/screens/home_screen.dart';
 
 import 'support/home_shell_harness.dart';
 

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:study_review_tracker/services/review_schedule_preferences_service.dart';
+import 'package:study_review_tracker/features/review/services/review_schedule_preferences_service.dart';
 
 void main() {
   const service = ReviewSchedulePreferencesService();

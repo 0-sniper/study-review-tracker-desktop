@@ -1,15 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/models/range_stats.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/models/session_digest.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/services/adaptive_memory_service.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/services/anomaly_detector.dart';
-import 'package:study_review_tracker/services/fsrs.dart';
-import 'package:study_review_tracker/services/study_archetype_service.dart';
-import 'package:study_review_tracker/services/smart_recommender.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/features/statistics/models/range_stats.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/shared/models/session_digest.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/features/review/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/statistics/services/anomaly_detector.dart';
+import 'package:study_review_tracker/features/review/services/fsrs.dart';
+import 'package:study_review_tracker/features/statistics/services/study_archetype_service.dart';
+import 'package:study_review_tracker/features/statistics/services/smart_recommender.dart';
 
 // Wiring tests: the FSRS instance must actually drive scheduling (real
 // elapsed gaps, clamped outputs), the recommender must surface FSRS

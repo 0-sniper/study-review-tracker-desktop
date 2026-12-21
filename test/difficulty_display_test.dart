@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
-import 'package:study_review_tracker/models/range_stats.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/widgets/stats/ai_pattern_panels.dart';
-import 'package:study_review_tracker/widgets/stats/lesson_detail_sheet.dart';
+import 'package:study_review_tracker/features/statistics/models/range_stats.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/statistics/widgets/ai_pattern_panels.dart';
+import 'package:study_review_tracker/features/statistics/widgets/lesson_detail_sheet.dart';
 
 /// One lesson difficulty, one reading: whatever surface prints it - the
 /// struggling card, the lesson sheet, or a caller formatting it directly - has

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/widgets/lesson_radar_chart.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/features/statistics/widgets/lesson_radar_chart.dart';
 
 LessonStats _lesson(int id, String name, int minutes) => LessonStats(
       lessonId: id,

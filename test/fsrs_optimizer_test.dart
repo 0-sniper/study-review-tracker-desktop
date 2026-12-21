@@ -1,15 +1,15 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/models/session_digest.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/services/adaptive_memory_service.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/services/fsrs.dart';
-import 'package:study_review_tracker/services/fsrs_optimizer.dart';
-import 'package:study_review_tracker/services/review_schedule_service.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/shared/models/session_digest.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/features/review/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/review/services/fsrs.dart';
+import 'package:study_review_tracker/features/review/services/fsrs_optimizer.dart';
+import 'package:study_review_tracker/features/review/services/review_schedule_service.dart';
 
 // Behavioral locks for per-user FSRS calibration. The app used to run every
 // learner on the published parameter list; these tests pin what replaced it:

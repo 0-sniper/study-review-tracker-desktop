@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
-import 'package:study_review_tracker/widgets/lesson_sidebar.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
+import 'package:study_review_tracker/features/lessons/widgets/lesson_sidebar.dart';
 
 void main() {
   const lessons = [

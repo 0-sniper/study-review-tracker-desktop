@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/platform/window_close_guard.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
 
 import 'support/test_fonts.dart';
 

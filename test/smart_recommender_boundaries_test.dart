@@ -17,13 +17,13 @@
 // Written as probes: each expect names the boundary it attacks.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/models/range_stats.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/models/session_digest.dart';
-import 'package:study_review_tracker/services/adaptive_memory_service.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/services/smart_recommender.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/features/statistics/models/range_stats.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/shared/models/session_digest.dart';
+import 'package:study_review_tracker/features/review/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/statistics/services/smart_recommender.dart';
 
 void main() {
   final base = DateTime(2026, 9, 1);

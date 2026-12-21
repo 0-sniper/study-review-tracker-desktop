@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/widgets/liquid_glass_nav_bar.dart';
-import 'package:study_review_tracker/widgets/nav_pill.dart';
+import 'package:study_review_tracker/features/home/widgets/liquid_glass_nav_bar.dart';
+import 'package:study_review_tracker/features/home/widgets/nav_pill.dart';
 
 /// The narrow-layout nav bar: Persian labels, tab selection, and the lesson
 /// action all fire their callbacks.

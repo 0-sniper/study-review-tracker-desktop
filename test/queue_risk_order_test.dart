@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/due_review.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/services/queue_risk_order.dart';
+import 'package:study_review_tracker/features/review/models/due_review.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/features/review/services/queue_risk_order.dart';
 
 // The queue's risk order only ever reorders *inside* a due class: the plan's
 // dueAt order (overdue first) is the product decision recorded in AGENTS.md,

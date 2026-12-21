@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
-import 'package:study_review_tracker/view_models/app_view_model.dart';
-import 'package:study_review_tracker/widgets/history_tab.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
+import 'package:study_review_tracker/app/app_view_model.dart';
+import 'package:study_review_tracker/features/history/widgets/history_tab.dart';
 
 /// The history sheet's hierarchy, pinned where a test can see it: the page
 /// opens on the number of sessions it holds (the screen's own datum) instead

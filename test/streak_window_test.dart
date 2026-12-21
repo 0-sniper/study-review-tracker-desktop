@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/session_digest.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
+import 'package:study_review_tracker/shared/models/session_digest.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
 
 /// The HUD's current/longest streak is a lifetime fact, but the analytics pass
 /// used to read only the 90-day [DailyActivity] window the heatmap needs. A

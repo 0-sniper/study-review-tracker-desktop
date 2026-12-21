@@ -15,7 +15,8 @@ void main() {
     final pubspecVersion = pubspecMatch!.group(1)!;
     final release = pubspecVersion.split('+').first;
 
-    final appConfig = File('lib/config/app_config.dart').readAsStringSync();
+    final appConfig =
+        File('lib/core/config/app_config.dart').readAsStringSync();
     expect(
       appConfig.contains("releaseVersion = '$release'"),
       isTrue,

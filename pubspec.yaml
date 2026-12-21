@@ -24,6 +24,9 @@ dependencies:
   shared_preferences: ^2.3.2
   desktop_multi_window: ^0.3.0
   window_manager: ^0.5.2
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.0
+  tray_manager: ^0.5.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -34,6 +37,7 @@ flutter:
 
   assets:
     - assets/images/app_icon.png
+    - assets/images/app_icon.ico
 
   fonts:
     # Vazirmatn ships its own Latin glyphs, so the stopwatch's Latin digits

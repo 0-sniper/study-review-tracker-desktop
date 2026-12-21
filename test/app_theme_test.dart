@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
 
 /// The theme builder runs for both brightnesses without throwing, exposes
 /// the surfaces the app actually uses (drawer, pickers, focus), and keeps

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
-import 'package:study_review_tracker/widgets/activity_heatmap.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
+import 'package:study_review_tracker/features/statistics/widgets/activity_heatmap.dart';
 
 /// The heatmap is a calendar now: seven weekday columns, one week per row.
 /// The old test asserted cell pixel sizes; these assert the thing that

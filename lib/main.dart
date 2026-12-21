@@ -6,19 +6,21 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'config/app_config.dart';
-import 'config/sync_config.dart';
-import 'core/logging/app_logger.dart';
-import 'core/platform/open_with_timeout.dart';
-import 'core/platform/window_service.dart';
-import 'data/app_database.dart';
-import 'data/lesson_repository.dart';
-import 'data/review_repository.dart';
-import 'screens/home_screen.dart';
-import 'services/theme_preference_service.dart';
-import 'theme/app_theme.dart';
-import 'widgets/common/async_state_view.dart';
-import 'windows/review_overlay.dart';
+import './core/config/app_config.dart';
+import './core/config/sync_config.dart';
+import './core/logging/app_logger.dart';
+import './core/platform/app_menu.dart';
+import './core/platform/open_with_timeout.dart';
+import './core/platform/tray_service.dart';
+import './core/platform/window_service.dart';
+import './shared/data/app_database.dart';
+import './features/lessons/data/lesson_repository.dart';
+import './features/review/data/review_repository.dart';
+import './features/home/screens/home_screen.dart';
+import './features/settings/services/theme_preference_service.dart';
+import './shared/theme/app_theme.dart';
+import './shared/widgets/common/async_state_view.dart';
+import './features/review/windows/review_overlay.dart';
 
 Future<void> main() async {
   final startupStopwatch = Stopwatch()..start();
@@ -76,7 +78,7 @@ Future<void> main() async {
     AppLogger.instance.info('Firebase not configured; running local-only');
   }
 
-  runApp(const StudyReviewTrackerApp());
+  runApp(StudyReviewTrackerApp(trayService: TrayService()));
 }
 
 Future<AppDatabase> _openDatabaseWithTimeout() {
@@ -116,7 +118,12 @@ Future<void> _releaseAbandonedDatabase(AppDatabase db) async {
 }
 
 class StudyReviewTrackerApp extends StatefulWidget {
-  const StudyReviewTrackerApp({super.key});
+  const StudyReviewTrackerApp({super.key, this.trayService});
+
+  /// Created in [main] and handed to the mounted shell, so the tray starts
+  /// only with the main window (not the review overlay) and can be disposed
+  /// with it. Tests leave this null unless they use a fake adapter.
+  final TrayService? trayService;
 
   @override
   State<StudyReviewTrackerApp> createState() => _StudyReviewTrackerAppState();
@@ -181,43 +188,58 @@ class _StudyReviewTrackerAppState extends State<StudyReviewTrackerApp> {
       // switcher that does not exist.
       supportedLocales: const [Locale('fa', 'IR')],
       locale: const Locale('fa', 'IR'),
-      home: FutureBuilder<AppDatabase>(
-        future: _databaseFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Scaffold(
-              body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 16),
-                    Text('در حال آماده‌سازی فضای مطالعه…'),
-                  ],
+      home: _maybeWrapWithMenuBar(
+        FutureBuilder<AppDatabase>(
+          future: _databaseFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Scaffold(
+                body: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: 16),
+                      Text('در حال آماده‌سازی فضای مطالعه…'),
+                    ],
+                  ),
                 ),
-              ),
+              );
+            }
+            if (snapshot.hasError) {
+              return Scaffold(
+                body: ErrorStateView(
+                  title: 'راه‌اندازی ردیاب مرور مطالعه انجام نشد',
+                  message: snapshot.error.toString(),
+                  onRetry: () async => _retryDatabase(),
+                ),
+              );
+            }
+            final appDatabase = snapshot.requireData;
+            _lessonRepository ??= LessonRepository(appDatabase.db);
+            _reviewRepository ??= ReviewRepository(appDatabase.db);
+            return HomeScreen(
+              lessonRepository: _lessonRepository!,
+              reviewRepository: _reviewRepository!,
+              themeMode: _themeMode,
+              onCycleThemeMode: _cycleThemeMode,
+              trayService: widget.trayService,
             );
-          }
-          if (snapshot.hasError) {
-            return Scaffold(
-              body: ErrorStateView(
-                title: 'راه‌اندازی ردیاب مرور مطالعه انجام نشد',
-                message: snapshot.error.toString(),
-                onRetry: () async => _retryDatabase(),
-              ),
-            );
-          }
-          final appDatabase = snapshot.requireData;
-          _lessonRepository ??= LessonRepository(appDatabase.db);
-          _reviewRepository ??= ReviewRepository(appDatabase.db);
-          return HomeScreen(
-            lessonRepository: _lessonRepository!,
-            reviewRepository: _reviewRepository!,
-            themeMode: _themeMode,
-            onCycleThemeMode: _cycleThemeMode,
-          );
-        },
+          },
+        ),
       ),
+    );
+  }
+
+  /// Flutter renders `PlatformMenuBar` only on macOS; on Windows/Linux the
+  /// tray's context menu provides the same show/hide/exit actions.
+  Widget _maybeWrapWithMenuBar(Widget child) {
+    if (!Platform.isMacOS) return child;
+    return buildAppMenuBar(
+      onShowWindow: () => unawaited(WindowService.instance.showMainWindow()),
+      onHideWindow: () => unawaited(WindowService.instance.hideMainWindow()),
+      onExit: () => unawaited(WindowService.instance.requestExit()),
+      child: child,
     );
   }
 }

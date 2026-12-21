@@ -6,7 +6,111 @@ shipped in a release build.
 
 ## [Unreleased]
 
+### Added
+
+- **Feedback-aware smart ranking** - the smart "what to study next" ranking
+  now reads the local recommendation log: recent dismissals demote their
+  lesson in the composite score. Each dismissal counts 1 on its day and
+  falls linearly to 0 over 30 days, sums per lesson, is clamped to 1, and
+  subtracts at most 0.25 from the score - enough to reorder nearby lessons,
+  never enough to hide one with a strong signal. Turning logging off stops
+  the ranking from reading old rows as well; turning it on restores the
+  penalties. The four-signal reasons and confidence stay unchanged, and an
+  empty log gives the exact earlier ranking. New rows carry the
+  `smart-recommender-v2` algorithm tag. Wired through
+  `RecommendationEventService.dismissalPenalties`,
+  `SmartRecommender.recommend(feedbackPenalties:)`,
+  `AnalyticsService.calculateInsights(feedbackPenalties:)` and
+  `AppViewModel` (loaded before the insights pass, refreshed on dismiss and
+  on the opt-out switch); the log dialog copy now says so. Pinned by
+  `test/recommendation_feedback_ranking_test.dart`.
+
+- **Local recommendation feedback log** - the next open item in
+  `IMPROVEMENT_BACKLOG.md` (P4) is implemented on the existing v11
+  `recommendation_events` table, with no schema change. The statistics page's
+  top smart suggestion now reports a `shown` exposure once per lesson per
+  local day; starting a review session for that lesson records `started` and
+  saving it records `completed`, while a new «رد کردن این پیشنهاد» action on
+  the pick records `dismissed` and hides that lesson for the rest of the local
+  day, including as the daily-plan fallback. The service serializes writes and
+  checks the day's rows first, so outcomes happen once and only in order
+  (`shown` before `started` or `dismissed`, `completed` only after `started`).
+  Rows hold ids, rank, a reason code, the persona name and an algorithm tag -
+  no lesson name, note or Persian explanation - never join the sync snapshot
+  or JSON backup, and are pruned after 90 days. «ثبت پیشنهادها» in the
+  three-dot menu is the opt-out switch (on by default) and shows acceptance
+  as counts and rates against the shown denominator, with no causal claim;
+  the ranking did not read the log in this item; the follow-up
+  feedback-aware ranking above does. Wired through `AppViewModel`,
+  `ActiveReviewViewModel`, `StatisticsTab`, `HomeScreen` and
+  `RecommendationLogDialog`; pinned by
+  `test/recommendation_events_test.dart` and
+  `test/recommendation_log_widget_test.dart`.
+
+- **System tray and macOS menu bar** - the next open item in README's Future
+  enhancements list is implemented. The main shell mounts a tray icon
+  (`TrayService` + `TrayManagerTrayAdapter`, wired from `main.dart` through
+  `StudyReviewTrackerApp` to `HomeScreen`) whose context menu has «باز کردن
+  پنجره»، «پنهان کردن پنجره» and «خروج از برنامه»; a left click on the icon
+  shows the window and a right click opens the menu on Windows/macOS. Exit
+  from the tray first shows the hidden window, then goes through the same
+  active-review close guard as the OS close button, and restores the guard if
+  closing fails. Install failures are logged without stopping the app, and
+  the tray is removed when the shell unmounts. On macOS a `PlatformMenuBar`
+  renders the same actions under «پنجره»; Flutter has no Windows/Linux
+  platform menu bar, so the tray menu is the native entry point there.
+  `tray_manager` 0.5.2 is used instead of 0.8+: the newer releases pull
+  `nativeapi`, whose build hook needs GTK 3/X11 development headers and
+  broke the Linux test run locally; 0.5.2 is the method-channel release and
+  supports the pinned Flutter/Dart range. An `.ico` copy of the app icon is
+  bundled for the Windows tray. Real native tray/menu behavior is not
+  verified locally (no Windows build toolchain, headless Linux); the tray
+  contract, real adapter method-channel calls, shell lifecycle and menu
+  callbacks are covered by `test/tray_service_test.dart`,
+  `test/tray_widget_test.dart` and `test/app_menu_test.dart`.
+
+- **Daily reminder notifications from the settings menu** - the next open item
+  in README's Future enhancements list is implemented. «یادآوری روزانه» in
+  the three-dot menu opens a dialog with an on/off switch and a 24-hour time
+  field that reads Persian and Arabic-Indic digits through `parseFaClock`.
+  Invalid times and scheduler failures stay visible inside the dialog with
+  the input intact; a successful save closes it and confirms the time in a
+  snackbar. Settings persist in `SharedPreferences`, corrupt or out-of-range
+  stored values fall back to 20:00 off, and validation rejects hours outside
+  0–23 and minutes outside 0–59 before touching the scheduler or preferences.
+  Windows does not repeat `zonedSchedule` calls and has no
+  `periodicallyShow`, so `ReminderService` schedules a rolling 30-day window
+  of one-shot notifications with stable ids and refreshes it at startup and
+  on each save; changing the time or disabling cancels every old slot. A
+  failed schedule restores the previous schedule and keeps the stored
+  setting; a failed cancel keeps the reminder enabled; a failed startup
+  refresh is shown in a snackbar. `flutter_local_notifications` and
+  `timezone` are now dependencies, with initialization using the Windows
+  `groupName` contract for unpackaged builds. Real Windows toast delivery is
+  not verified locally because this machine has no Windows build toolchain;
+  scheduling, rollback and the real menu/dialog path are pinned with an
+  injected scheduler by `test/reminder_service_test.dart` and
+  `test/reminder_widget_test.dart`, and both new entry points compile in
+  `test/entry_points_compile_test.dart`.
+
 ### Changed
+
+- **Feature-first `lib/` reorganization** - the next open item in README's
+  Future enhancements list is implemented. The old layer-first folders
+  (`screens`, `widgets`, `services`, `models`, `data`, `controllers`,
+  `view_models`, `windows`, `theme`, `config`, `utils`) are gone; all 110
+  Dart files moved into `lib/features/` by domain (`home`, `lessons`, `review`,
+  `history`, `statistics`, `sync`, `reminders`, `data_management`, `settings`),
+  with shared application code under `lib/shared/` (data, models, services,
+  theme, utils, widgets), foundations under `lib/core/` (config, formatting,
+  layout, logging, painting, platform, text, version), central app state under
+  `lib/app/`, and `lib/main.dart` kept as the bootstrap. Relative imports,
+  every test and tool import, source-reading test paths and
+  `test/entry_points_compile_test.dart` now point at the new locations. A new
+  `test/feature_first_layout_test.dart` guards the structure and rejects the
+  old layer folders. No feature, behavior, UI, theme, localization or
+  Persian-digit rule changed. `pubspec.lock` and plugin-generated registrant
+  files were restored after verification.
 
 - **The history sheet now opens on its own number** - history was the last
   screen still written as a toolbar: the page's name at title size with the
@@ -60,6 +164,150 @@ shipped in a release build.
   No formula, parameter, or ordering rule changed.
 
 ### Fixed
+
+- **The reminder off switch no longer needs a readable time** - opening the
+  daily reminder dialog, typing something the time box cannot read and then
+  switching the reminder off used to show the time error and keep the dialog
+  open, even though a disabled reminder does not use the time at all. Now the
+  off switch always saves with the last valid time stored, while an unreadable
+  time still blocks turning the reminder on. Pinned by
+  `test/reminder_widget_test.dart`.
+
+- **Closing the shell during tray setup no longer leaves an orphan icon** -
+  `TrayService.dispose` used to return immediately when the native install was
+  still in flight, so the install could finish after the shell was gone and
+  leave a tray icon with no owner. Dispose now waits for an in-flight install
+  and removes the icon that install created; an explicit later `start()` still
+  installs again. Pinned by `test/tray_service_test.dart`.
+
+- **README architecture map matches the feature-first layout** - the tree in
+  the Architecture section still listed the old layer folders
+  (`config/`, `models/`, `data/`, `services/`, `screens/`, `widgets/`,
+  `windows/`, `theme/`, `utils/`), which the reorganization removed. It now
+  shows `app/`, `core/`, `shared/` and the nine feature folders.
+
+- **JSON backup restore now shows every skipped row with its reason and validates row types**
+  - a backup restore used to silently treat a missing or non-list `lessons` /
+  `reviews` array as empty, coerce wrong-typed fields (`category`,
+  `isArchived`, `countsAsReview`, `quality`, `source`, dates) or crash on the
+  cast, and drop invalid rows with only a bare count. Incomplete arrays and
+  wrong array types now fail with a clear Persian `ValidationException`
+  before any write; every skipped row is returned as a `BackupIssue` with its
+  section, original 1-based array row number and Persian reason, for both
+  preview and apply. Lesson rows validate their name, metadata flags and
+  dates, review rows validate their duration, dates, flags and field types,
+  and an orphan review names its missing lesson. The confirm dialog and the
+  post-restore snackbar list the same counts and first five row reasons, so an
+  invalid row never disappears silently and re-applying the same file reports
+  the same reasons on an empty or already-filled database. A v1 backup still
+  imports, and an unknown but textual `source` stays unknown rather than
+  rejecting the row. The sync centre's separate local snapshot restore keeps
+  using `decodeSyncSnapshot` (still the single snapshot decoder), and its
+  error line now also renders in the local-only and prepare views instead of
+  being dropped. Pinned by `test/backup_service_test.dart`,
+  `test/backup_restore_widget_test.dart` (real settings menu → file picker →
+  preview dialog → snackbar, plus a newer-version error case) and
+  `test/sync_center_dialog_local_test.dart`.
+
+- **CSV import now shows its row errors on the real screen and has one entry path**
+  - a widget test (`test/csv_import_widget_test.dart`) drives the settings
+  menu's «ورود CSV» dialog with a mocked file picker on a mixed file: the two
+  valid rows are saved and the snackbar reports the error count plus
+  «ردیف ۳: …» / «ردیف ۴: …» numbered from the header as row 1. The stale
+  unused `AppViewModel.importCsvContent` auto-sync wrapper was removed, leaving
+  the menu → `DataActionsController` → `AppViewModel.importCsv` →
+  `ImportService` path as the only CSV reader; JSON backup restore stays in
+  `BackupService`. The unknown session-type rule is pinned per format: an app
+  CSV with an unrecognised `review_source` keeps the row with unknown
+  provenance, and the Study OS and old nine-column sheets (which have no
+  session-type column) keep every row with unknown provenance. Pinned also by
+  `test/import_service_test.dart` and `test/csv_round_trip_test.dart`.
+
+- **Re-importing a CSV left stale lesson details and did not say which rows failed**
+  - three import defects were fixed together. First, a restore was not fully
+  idempotent: an existing lesson ignored the file's `lesson_category`,
+  `lesson_notes` and `lesson_archived`, so a second import could leave stale
+  lesson details behind. Existing lessons now take those values from the file
+  (only when the cell is non-empty), while an empty cell - or an old Study OS
+  file without those columns - leaves the lesson's current category,
+  description and archive state untouched. Second, invalid rows disappeared
+  with only a count: wrong column count, a review row missing its id or start
+  time, an unreadable date, an unreadable duration, and a too-short legacy
+  minute cell are now returned in `ImportResult.invalidRows` with a 1-based
+  file row number (the header is row 1) and a Persian reason, while the valid
+  rows of the same file still import. Third, the post-import summary lists
+  those row numbers and reasons (first five, then the remaining count). Study
+  OS files without the new columns still import unchanged. Pinned by
+  `test/import_service_test.dart` and `test/csv_round_trip_test.dart`.
+
+- **The CSV backup dropped session provenance and lesson details on restore**
+  - the export's machine columns carried the session fields but not `source`
+  (a timed sitting vs a queue check-off), and no lesson column beyond the
+  name: restoring an export into a fresh install lost whether a row was a
+  measured session or a synthetic quick credit, and lost every lesson's
+  category, description and archived flag. The export now appends
+  `lesson_category`, `lesson_notes`, `lesson_archived` and `review_source`
+  (all optional on import, so Study OS files and older exports read as
+  before), the CSV export loads archived lessons too, and a lesson with no
+  sessions gets one lesson-only row instead of vanishing from the file.
+  Pinned by `test/csv_round_trip_test.dart`.
+
+- **Notes and lesson names that begin with a formula character came back
+  changed** - the CSV formula guard prefixes `=`, `+`, `-`, `@`, tab and CR
+  with `'`, which protects a spreadsheet reader but was not reversed on
+  import: `=1+1` returned as `'=1+1`, and a value that itself starts with an
+  apostrophe could not round-trip at all. Machine columns now use a
+  reversible guard - a value is guarded when it starts with a formula
+  character or an apostrophe, and the importer drops exactly one leading
+  apostrophe only from files that carry this version's `review_source`
+  column. Study OS files and the human columns keep their existing text.
+  Pinned by `test/csv_round_trip_test.dart`.
+
+- **Old CSV sheets dropped the review-queue choice and read impossible dates
+  as real ones** - importing an old nine-column sheet ignored the
+  «جلسات واردشده در صف مرور محاسبه شوند» switch, because the legacy path
+  never passed the dialog's flag on: a row with an empty queue column stayed
+  unflagged. It now uses the same rule as the Study OS path (the row's own
+  «بله»/«خیر» wins, an empty cell takes the dialog choice). An impossible
+  Jalali date such as «۱۴۰۵/۰۷/۳۱» or «۱۴۰۵/۱۲/۳۱» is now counted as an
+  invalid row instead of silently rolling into the next month, and a far year
+  no longer throws out of the whole import. Minute values of `Infinity`/`NaN`
+  are refused by `parseFaDouble` (and counted invalid) instead of crashing at
+  the first round. Pinned by `test/csv_round_trip_test.dart` and
+  `test/fa_format_input_test.dart`.
+
+- **The Jalali date picker spoke only day numbers** - each calendar cell was a
+  bare `InkWell` around the visible number, so the accessibility tree offered
+  «۲۹» with no month, no year and no state; a screen-reader user could not
+  tell which month was open or which day was chosen. Every day is now one
+  `Semantics` button labelled with its full date (`faDateLong`), with
+  selected and disabled state, and an explicit tap action so assistive
+  technology can still pick a day. The visible number is excluded from
+  semantics so the date is announced once. Pinned by
+  `test/jalali_date_picker_test.dart`.
+
+- **Clickable lesson rows on the statistics page were not buttons** - the
+  row's `InkWell` exposed a tap action but never the button role, so a screen
+  reader did not announce the row as openable. The row is wrapped in
+  `Semantics(button: true)` when it opens the lesson sheet; non-clickable
+  rows stay plain. Pinned by `test/stats_dashboard_test.dart`.
+
+- **A backup CSV that passed through a Persian spreadsheet lost rows** - the
+  Study OS columns (`review_durationSeconds`, `review_durationMinutes`,
+  `review_quality`, `review_round`, `review_queueNo`, the timestamps and
+  `review_countsAsReview`) were read with `int.tryParse`/`DateTime.tryParse`
+  on the raw cell, so Persian (۰-۹) or Arabic-Indic (٠-٩) digits, spaces
+  around a cell, or `TRUE` in capitals made the row invalid and skipped; the
+  legacy sheet's minute column also failed on the Persian decimal separator
+  «٫». The Study OS reader now trims those columns, reads whole numbers
+  through the shared `parseFaInt` and the legacy minutes through the new
+  `parseFaDouble` (both in `fa_format`), and folds the queue flag without
+  regard to case. A legacy sheet whose header is recognized but whose rows
+  are all invalid now reports the invalid-row count instead of the «not a
+  Study OS backup» message. The legacy sheet also drops an impossible
+  round («۰») the way the Study OS reader already does, instead of storing a
+  0-based chain link. Pinned by `test/csv_round_trip_test.dart` and
+  `test/fa_format_input_test.dart`.
 
 - **Persian and Arabic-Indic digits were unreadable in the app's number
   fields** - the session editor's hour/minute/second boxes and the review

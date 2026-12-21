@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/exceptions.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/shared/data/exceptions.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
 
 /// `lessons.name` is `UNIQUE COLLATE NOCASE`, and SQLite's NOCASE folds the 26
 /// ASCII letters and nothing else: «ریاضی» typed with an Arabic yeh, a keheh

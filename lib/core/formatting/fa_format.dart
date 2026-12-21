@@ -10,7 +10,7 @@
 /// Pure Dart, no Flutter import, so it is testable without a binding.
 library;
 
-import 'jalali.dart';
+import './jalali.dart';
 
 const String _western = '0123456789';
 const String _eastern = '۰۱۲۳۴۵۶۷۸۹';
@@ -79,6 +79,20 @@ String toWesternDigits(String value) {
 /// instead of showing a silent zero. Range rules stay with the caller: «۷۵»
 /// parses here and a 0..59 minute field is what refuses it.
 int? parseFaInt(String value) => int.tryParse(toWesternDigits(value).trim());
+
+/// A decimal number the user typed: «۳۰٫۵» -> 30.5.
+///
+/// Folds both digit sets and the Persian decimal separator (U+066B), so a
+/// value copied from the app's own Persian display is still a number. Returns
+/// null for anything that is not one real number: `Infinity` and `NaN` parse
+/// as doubles in Dart but have no value in seconds or minutes, so they are
+/// refused here instead of surfacing as a crash at the first `.round()`.
+double? parseFaDouble(String value) {
+  final parsed = double.tryParse(
+    toWesternDigits(value).trim().replaceAll('٫', '.'),
+  );
+  return parsed != null && parsed.isFinite ? parsed : null;
+}
 
 /// A clock reading in either digit set: «۱۲:۳۴» -> hour 12, minute 34.
 ///

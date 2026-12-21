@@ -5,13 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
-import 'package:study_review_tracker/view_models/app_view_model.dart';
-import 'package:study_review_tracker/widgets/history_tab.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
+import 'package:study_review_tracker/app/app_view_model.dart';
+import 'package:study_review_tracker/features/history/widgets/history_tab.dart';
 
 /// Rendered PNGs of the history rows, for judging the review badge by eye.
 ///

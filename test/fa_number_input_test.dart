@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/view_models/app_view_model.dart';
-import 'package:study_review_tracker/widgets/history_tab.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/app/app_view_model.dart';
+import 'package:study_review_tracker/features/history/widgets/history_tab.dart';
 
 /// The session editor's three duration boxes have to read what a Persian
 /// keyboard actually produces. They used to call `int.tryParse` on the raw

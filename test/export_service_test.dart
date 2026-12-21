@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/services/export_service.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/features/data_management/services/export_service.dart';
 
 /// Export builds its bytes on a background isolate, so this also proves the
 /// row objects actually survive the isolate hop.

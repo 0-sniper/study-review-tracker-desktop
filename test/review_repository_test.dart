@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/exceptions.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/utils/time_utils.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/shared/data/exceptions.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/shared/utils/time_utils.dart';
 
 /// Covers the repository behaviour that the statistics and history screens
 /// depend on. These paths had no tests, and three of the bugs exercised below

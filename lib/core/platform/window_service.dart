@@ -39,10 +39,58 @@ class WindowService with WindowListener {
   @visibleForTesting
   Future<void> Function(bool value)? setPreventClose;
 
+  /// Show/hide/focus calls used by the tray and the app menu, replaceable so
+  /// those commands are provable without a desktop build.
+  @visibleForTesting
+  Future<void> Function()? showWindow;
+
+  @visibleForTesting
+  Future<void> Function()? hideWindow;
+
+  @visibleForTesting
+  Future<void> Function()? focusWindow;
+
   Future<void> _setPreventClose(bool value) =>
       (setPreventClose ?? windowManager.setPreventClose)(value);
 
   Future<void> _closeWindow() => (closeWindow ?? windowManager.close)();
+
+  Future<void> _showWindow() => (showWindow ?? windowManager.show)();
+
+  Future<void> _hideWindow() => (hideWindow ?? windowManager.hide)();
+
+  Future<void> _focusWindow() => (focusWindow ?? windowManager.focus)();
+
+  /// Brings the main window back from the tray or the app menu.
+  Future<void> showMainWindow() async {
+    if (!isSupported) return;
+    try {
+      await _showWindow();
+      await _focusWindow();
+    } catch (e) {
+      AppLogger.instance.warning('Showing the main window failed: $e');
+    }
+  }
+
+  /// Hides the main window while the tray icon stays reachable.
+  Future<void> hideMainWindow() async {
+    if (!isSupported) return;
+    try {
+      await _hideWindow();
+    } catch (e) {
+      AppLogger.instance.warning('Hiding the main window failed: $e');
+    }
+  }
+
+  /// Exits from the tray or the app menu through the same close guard as the
+  /// OS close button: a running review gets its warning, and the window is
+  /// shown first so that warning is not hidden behind a hidden window.
+  Future<void> requestExit() async {
+    if (!isSupported) return;
+    await showMainWindow();
+    if (!await handleCloseRequest()) return;
+    await _finishClose();
+  }
 
   /// Answers "may the window close right now?". The shell assigns this while
   /// it is mounted; null means nothing wants a say and the close goes through.
@@ -65,6 +113,10 @@ class WindowService with WindowListener {
   @override
   Future<void> onWindowClose() async {
     if (!await handleCloseRequest()) return;
+    await _finishClose();
+  }
+
+  Future<void> _finishClose() async {
     try {
       // `setPreventClose(true)` is what holds the X button; it has to be
       // released before the close we just approved can go through.

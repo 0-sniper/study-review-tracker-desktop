@@ -14,13 +14,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/models/session_digest.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/services/fsrs.dart';
-import 'package:study_review_tracker/services/smart_recommender.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/shared/models/session_digest.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/review/services/fsrs.dart';
+import 'package:study_review_tracker/features/statistics/services/smart_recommender.dart';
 
 void main(List<String> args) {
   final path = args.isNotEmpty ? args.first : 'history.json';

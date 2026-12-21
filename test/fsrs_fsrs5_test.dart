@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:math' as math;
-import 'package:study_review_tracker/services/fsrs.dart';
+import 'package:study_review_tracker/features/review/services/fsrs.dart';
 
 /// The FSRS-5 vectors, replayed through the compatibility parameter set.
 ///

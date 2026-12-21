@@ -36,6 +36,27 @@ void main() {
     });
   });
 
+  group('parseFaDouble', () {
+    test('reads a decimal number in Persian, Arabic-Indic and Latin', () {
+      expect(parseFaDouble('۳۰٫۵'), 30.5);
+      expect(parseFaDouble('٣٠٫٥'), 30.5);
+      expect(parseFaDouble('30.5'), 30.5);
+      expect(parseFaDouble(' ۱۲ '), 12.0);
+    });
+
+    test('refuses what is not one number', () {
+      expect(parseFaDouble(''), isNull);
+      expect(parseFaDouble('   '), isNull);
+      expect(parseFaDouble('الف'), isNull);
+      expect(parseFaDouble('۱۲:۳۴'), isNull);
+      // Dart's parser accepts these words as doubles; they are not a number a
+      // field can use, and rounding them to seconds throws.
+      expect(parseFaDouble('Infinity'), isNull);
+      expect(parseFaDouble('-Infinity'), isNull);
+      expect(parseFaDouble('NaN'), isNull);
+    });
+  });
+
   group('parseFaClock', () {
     test('reads «۱۲:۳۴» as hour 12, minute 34 in either digit set', () {
       expect(parseFaClock('۱۲:۳۴'), (12, 34));

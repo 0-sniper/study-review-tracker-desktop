@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/widgets/archived_lessons_dialog.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/features/lessons/widgets/archived_lessons_dialog.dart';
 
 /// The archive's only way back: the list, the empty state, and the exact
 /// lesson each control hands to the view model.

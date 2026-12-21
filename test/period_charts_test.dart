@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
-import 'package:study_review_tracker/models/range_stats.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
-import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
-import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
+import 'package:study_review_tracker/features/statistics/models/range_stats.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
+import 'package:study_review_tracker/features/statistics/widgets/monthly_bars_chart.dart';
+import 'package:study_review_tracker/features/statistics/widgets/weekly_bars_chart.dart';
 
 Widget _card(Widget child, {Brightness brightness = Brightness.light}) =>
     MaterialApp(

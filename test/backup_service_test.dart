@@ -2,13 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/exceptions.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/services/backup_service.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/shared/data/exceptions.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/features/data_management/services/backup_service.dart';
 
 /// The JSON backup is the only copy that survives a lost database file, so
 /// its round-trip fidelity (flags, ratings, rounds, tombstones) and its
@@ -376,6 +376,205 @@ void main() {
     expect(preview.sessionsAdded, 1);
     expect(await appDatabase.db.query('lessons'), isEmpty);
     expect(await appDatabase.db.query('review_sessions'), isEmpty);
+  });
+
+  test('invalid rows are reported with section, 1-based row number and reason',
+      () async {
+    final payload = {
+      'format': backupFormatTag,
+      'version': backupFormatVersion,
+      'lessons': <Map<String, Object?>>[
+        lesson(),
+        {'name': 'بدون شناسه', 'createdAt': '2026-08-01T10:00:00.000Z'},
+        {...lesson(syncId: 'bad-name'), 'name': 42},
+      ],
+      'reviews': <Map<String, Object?>>[
+        review(),
+        review(syncId: 'bad-date', startTime: 'not-a-date'),
+        {...review(syncId: 'bad-duration'), 'durationSeconds': 'long'},
+      ],
+    };
+    final contents = await service.decodeBackupText(jsonEncode(payload));
+
+    final preview = await service.previewBackup(appDatabase.db, contents);
+    expect(preview.lessonsAdded, 1);
+    expect(preview.sessionsAdded, 1);
+    expect(preview.skipped, 4);
+    expect(
+      preview.issues
+          .map((issue) => '${issue.section}:${issue.rowNumber}')
+          .toList(),
+      ['درس:2', 'درس:3', 'مرور:2', 'مرور:3'],
+    );
+    expect(preview.issues[0].reason, contains('شناسه'));
+    expect(preview.issues[1].reason, contains('نام'));
+    expect(preview.issues[2].reason, contains('تاریخ شروع'));
+    expect(preview.issues[3].reason, contains('مدت'));
+    expect(preview.issueLabels.first, contains('ردیف ۲'));
+    expect(await appDatabase.db.query('review_sessions'), isEmpty);
+
+    final applied = await service.applyBackup(appDatabase.db, contents);
+    expect(applied.lessonsAdded, 1);
+    expect(applied.sessionsAdded, 1);
+    expect(applied.skipped, 4);
+    expect(
+      applied.issues.map((issue) => issue.reason).toList(),
+      preview.issues.map((issue) => issue.reason).toList(),
+    );
+    expect(await appDatabase.db.query('lessons'), hasLength(1));
+    expect(await appDatabase.db.query('review_sessions'), hasLength(1));
+
+    // Restoring the same file again restores nothing new but still reports
+    // the same broken rows instead of hiding them.
+    final again = await service.applyBackup(appDatabase.db, contents);
+    expect(again.isEmpty, isTrue);
+    expect(again.skipped, 4);
+    expect(again.issues, hasLength(4));
+  });
+
+  test('decode rejects incomplete JSON and wrong array types clearly',
+      () async {
+    await expectLater(
+      service.decodeBackupText(
+        jsonEncode({
+          'format': backupFormatTag,
+          'version': backupFormatVersion,
+          'lessons': <Object?>[],
+        }),
+      ),
+      throwsA(
+        isA<ValidationException>().having(
+          (e) => e.message,
+          'message',
+          contains('مرور'),
+        ),
+      ),
+    );
+    await expectLater(
+      service.decodeBackupText(
+        jsonEncode({
+          'format': backupFormatTag,
+          'version': backupFormatVersion,
+          'lessons': <String, Object?>{},
+          'reviews': <Object?>[],
+        }),
+      ),
+      throwsA(
+        isA<ValidationException>().having(
+          (e) => e.message,
+          'message',
+          contains('درس'),
+        ),
+      ),
+    );
+    await expectLater(
+      service.decodeBackupText(
+        jsonEncode({
+          'format': backupFormatTag,
+          'version': '2',
+          'lessons': <Object?>[],
+          'reviews': <Object?>[],
+        }),
+      ),
+      throwsA(isA<ValidationException>()),
+    );
+  });
+
+  test('wrong field types are skipped with a reason, not coerced or fatal',
+      () async {
+    final payload = {
+      'format': backupFormatTag,
+      'version': backupFormatVersion,
+      'lessons': <Map<String, Object?>>[
+        {...lesson(), 'category': 7},
+        {...lesson(syncId: 'lesson-2'), 'isArchived': 'yes'},
+      ],
+      'reviews': <Map<String, Object?>>[
+        {...review(), 'countsAsReview': 'yes'},
+        {...review(syncId: 'review-2'), 'quality': 'good'},
+        {...review(syncId: 'review-3'), 'source': 5},
+        {...review(syncId: 'review-4'), 'title': 9},
+      ],
+    };
+    final contents = await service.decodeBackupText(jsonEncode(payload));
+    final result = await service.applyBackup(appDatabase.db, contents);
+
+    expect(result.lessonsAdded, 0);
+    expect(result.sessionsAdded, 0);
+    expect(result.skipped, 6);
+    expect(result.issues, hasLength(6));
+    expect(result.issues[0].reason, contains('category'));
+    expect(result.issues[1].reason, contains('بایگانی'));
+    expect(result.issues[2].reason, contains('صف مرور'));
+    expect(result.issues[3].reason, contains('quality'));
+    expect(result.issues[4].reason, contains('نوع جلسه'));
+    expect(result.issues[5].reason, contains('عنوان'));
+    expect(await appDatabase.db.query('lessons'), isEmpty);
+    expect(await appDatabase.db.query('review_sessions'), isEmpty);
+  });
+
+  test(
+      'an unknown session source in a JSON backup stays unknown and its row is restored',
+      () async {
+    final payload = {
+      'format': backupFormatTag,
+      'version': backupFormatVersion,
+      'lessons': <Map<String, Object?>>[lesson()],
+      'reviews': <Map<String, Object?>>[
+        {...review(), 'source': 'from-an-older-client'},
+      ],
+    };
+    final contents = await service.decodeBackupText(jsonEncode(payload));
+    final result = await service.applyBackup(appDatabase.db, contents);
+
+    expect(result.sessionsAdded, 1);
+    expect(result.skipped, 0);
+    expect(result.issues, isEmpty);
+    final row = (await appDatabase.db.query('review_sessions')).single;
+    expect(row['source'], isNull);
+  });
+
+  test(
+      'the same backup restores the same fields on an empty and an already-filled database',
+      () async {
+    final payload = {
+      'format': backupFormatTag,
+      'version': backupFormatVersion,
+      'lessons': <Map<String, Object?>>[
+        {
+          ...lesson(),
+          'category': 'ریاضیات',
+          'description': 'توضیح درس',
+          'isArchived': true,
+        },
+      ],
+      'reviews': <Map<String, Object?>>[
+        {...review(), 'source': 'timed'},
+      ],
+    };
+    final text = jsonEncode(payload);
+
+    final first = await service.applyBackup(
+      appDatabase.db,
+      await service.decodeBackupText(text),
+    );
+    expect(first.lessonsAdded, 1);
+    expect(first.sessionsAdded, 1);
+    final lessonsOnce = await appDatabase.db.query('lessons');
+    final reviewsOnce = await appDatabase.db.query('review_sessions');
+    expect(lessonsOnce.single['category'], 'ریاضیات');
+    expect(lessonsOnce.single['description'], 'توضیح درس');
+    expect(lessonsOnce.single['is_archived'], 1);
+    expect(reviewsOnce.single['source'], 'timed');
+
+    final second = await service.applyBackup(
+      appDatabase.db,
+      await service.decodeBackupText(text),
+    );
+    expect(second.isEmpty, isTrue);
+    expect(second.skipped, 0);
+    expect(await appDatabase.db.query('lessons'), lessonsOnce);
+    expect(await appDatabase.db.query('review_sessions'), reviewsOnce);
   });
 
   test('decode rejects garbage, foreign files, and wrong versions', () async {

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/models/range_stats.dart';
-import 'package:study_review_tracker/models/session_digest.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/features/statistics/models/range_stats.dart';
+import 'package:study_review_tracker/shared/models/session_digest.dart';
 
 /// The range-scoped source every statistics widget reads from. The invariant
 /// that matters most: the sum of the hourly buckets for today equals the

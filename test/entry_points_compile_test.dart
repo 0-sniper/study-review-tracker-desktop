@@ -1,44 +1,51 @@
-import 'package:study_review_tracker/widgets/archived_lessons_dialog.dart';
+import 'package:study_review_tracker/features/lessons/widgets/archived_lessons_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/controllers/data_actions_controller.dart';
-import 'package:study_review_tracker/controllers/review_overlay_controller.dart';
+import 'package:study_review_tracker/app/data_actions_controller.dart';
+import 'package:study_review_tracker/features/review/controllers/review_overlay_controller.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
 import 'package:study_review_tracker/core/formatting/jalali.dart';
 import 'package:study_review_tracker/core/logging/app_logger.dart';
+import 'package:study_review_tracker/core/platform/app_menu.dart';
+import 'package:study_review_tracker/core/platform/tray_service.dart';
 import 'package:study_review_tracker/core/platform/window_close_guard.dart';
 import 'package:study_review_tracker/core/platform/window_service.dart';
 import 'package:study_review_tracker/core/text/fa_search.dart';
-import 'package:study_review_tracker/data/pre_migration_backup.dart';
+import 'package:study_review_tracker/shared/data/pre_migration_backup.dart';
 import 'package:study_review_tracker/main.dart';
-import 'package:study_review_tracker/screens/home_screen.dart';
-import 'package:study_review_tracker/models/daily_plan.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/services/active_review_draft_service.dart';
-import 'package:study_review_tracker/services/adaptive_memory_service.dart';
-import 'package:study_review_tracker/services/anomaly_detector.dart';
-import 'package:study_review_tracker/services/burnout_predictor.dart';
-import 'package:study_review_tracker/services/completion_predictor.dart';
-import 'package:study_review_tracker/services/daily_plan_service.dart';
-import 'package:study_review_tracker/services/retention_workload_service.dart';
-import 'package:study_review_tracker/services/insight_generator.dart';
-import 'package:study_review_tracker/services/queue_risk_order.dart';
-import 'package:study_review_tracker/services/study_archetype_service.dart';
-import 'package:study_review_tracker/services/export_service.dart';
-import 'package:study_review_tracker/services/fsrs.dart';
-import 'package:study_review_tracker/services/fsrs_optimizer.dart';
-import 'package:study_review_tracker/services/smart_recommender.dart';
-import 'package:study_review_tracker/widgets/common/async_state_view.dart';
-import 'package:study_review_tracker/widgets/history_tab.dart';
-import 'package:study_review_tracker/widgets/persona_dialog.dart';
-import 'package:study_review_tracker/widgets/daily_plan_sheet.dart';
-import 'package:study_review_tracker/widgets/review_tab.dart';
-import 'package:study_review_tracker/widgets/stats/ai_pattern_panels.dart';
-import 'package:study_review_tracker/widgets/stats/weekly_report_card.dart';
-import 'package:study_review_tracker/widgets/stats/backtest_card.dart';
-import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
-import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
-import 'package:study_review_tracker/widgets/sync_center_dialog.dart';
-import 'package:study_review_tracker/windows/review_overlay.dart';
+import 'package:study_review_tracker/features/home/screens/home_screen.dart';
+import 'package:study_review_tracker/features/review/models/daily_plan.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/review/services/active_review_draft_service.dart';
+import 'package:study_review_tracker/features/review/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/features/statistics/services/anomaly_detector.dart';
+import 'package:study_review_tracker/features/statistics/services/burnout_predictor.dart';
+import 'package:study_review_tracker/features/statistics/services/completion_predictor.dart';
+import 'package:study_review_tracker/features/review/services/daily_plan_service.dart';
+import 'package:study_review_tracker/features/review/services/retention_workload_service.dart';
+import 'package:study_review_tracker/features/statistics/services/insight_generator.dart';
+import 'package:study_review_tracker/features/review/services/queue_risk_order.dart';
+import 'package:study_review_tracker/features/reminders/services/reminder_service.dart';
+import 'package:study_review_tracker/features/statistics/services/study_archetype_service.dart';
+import 'package:study_review_tracker/features/data_management/services/export_service.dart';
+import 'package:study_review_tracker/features/review/services/fsrs.dart';
+import 'package:study_review_tracker/features/review/services/fsrs_optimizer.dart';
+import 'package:study_review_tracker/features/statistics/services/smart_recommender.dart';
+import 'package:study_review_tracker/shared/widgets/common/async_state_view.dart';
+import 'package:study_review_tracker/features/history/widgets/history_tab.dart';
+import 'package:study_review_tracker/features/settings/widgets/persona_dialog.dart';
+import 'package:study_review_tracker/features/reminders/widgets/reminder_dialog.dart';
+import 'package:study_review_tracker/features/settings/widgets/recommendation_log_dialog.dart';
+import 'package:study_review_tracker/features/statistics/models/recommendation_acceptance.dart';
+import 'package:study_review_tracker/features/statistics/services/recommendation_event_service.dart';
+import 'package:study_review_tracker/features/review/widgets/daily_plan_sheet.dart';
+import 'package:study_review_tracker/features/review/widgets/review_tab.dart';
+import 'package:study_review_tracker/features/statistics/widgets/ai_pattern_panels.dart';
+import 'package:study_review_tracker/features/statistics/widgets/weekly_report_card.dart';
+import 'package:study_review_tracker/features/statistics/widgets/backtest_card.dart';
+import 'package:study_review_tracker/features/statistics/widgets/monthly_bars_chart.dart';
+import 'package:study_review_tracker/features/statistics/widgets/weekly_bars_chart.dart';
+import 'package:study_review_tracker/features/sync/widgets/sync_center_dialog.dart';
+import 'package:study_review_tracker/features/review/windows/review_overlay.dart';
 
 /// `flutter analyze` does not type-check every file the way the compiler does,
 /// and the Windows toolchain is not always available to run `flutter build`.
@@ -145,6 +152,25 @@ void main() {
     // resolve-everything reasoning as above.
     expect(RetentionWorkloadService, isNotNull);
     expect(RetentionWorkload, isNotNull);
+    // The daily reminder service and dialog behind the menu entry.
+    expect(ReminderService, isNotNull);
+    expect(ReminderSettings.defaults.enabled, isFalse);
+    expect(ReminderDialog, isNotNull);
+    expect(reminderClockLabel(20, 30), '۲۰:۳۰');
+    // The system tray and the macOS app menu bar built on the same commands.
+    expect(TrayService, isNotNull);
+    expect(TrayCommand.showWindow, isNotNull);
+    expect(buildAppMenus, isNotNull);
+    expect(buildAppMenuBar, isNotNull);
+    // The local recommendation-event log, its acceptance summary and dialog.
+    expect(RecommendationEventService, isNotNull);
+    expect(RecommendationEventKind.shown.dbValue, 'shown');
+    expect(RecommendationAcceptance.empty.startRate, isNull);
+    expect(RecommendationLogDialog, isNotNull);
+    expect(
+      recommendationAcceptanceLabel(RecommendationAcceptance.empty),
+      contains('نمایش'),
+    );
   });
 
   test('the archived lessons dialog resolves and compiles', () {

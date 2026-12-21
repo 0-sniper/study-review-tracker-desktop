@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../../widgets/confirmation_dialog.dart';
+import '../../shared/widgets/confirmation_dialog.dart';
 import '../formatting/fa_format.dart';
 
 /// What the main window asks before it closes while a review is running.

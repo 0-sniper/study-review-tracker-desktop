@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/config/app_config.dart';
+import 'package:study_review_tracker/core/config/app_config.dart';
 import 'package:study_review_tracker/core/version/app_version.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
-import 'package:study_review_tracker/widgets/version_info_dialog.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
+import 'package:study_review_tracker/features/settings/widgets/version_info_dialog.dart';
 
 /// The about dialog is the one place a user can see whether the copy they
 /// installed is the newest release; the comparison itself is pinned in

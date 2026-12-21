@@ -1,11 +1,11 @@
-import 'package:study_review_tracker/data/exceptions.dart';
+import 'package:study_review_tracker/shared/data/exceptions.dart';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/services/import_service.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/features/data_management/services/import_service.dart';
 
 /// Import is the path most user data arrives through, and re-importing the
 /// same file must be a no-op. Previously untested.
@@ -175,6 +175,50 @@ void main() {
 
     expect(result.sessionsImported, 1);
     expect(result.rowsSkippedInvalid, 3);
+  });
+
+  test('invalid rows report their 1-based row number and reason', () async {
+    final result = await importService.importCsv(
+      csv([
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,',
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R2,not-a-date,30,',
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R3,2026-08-21T09:00:00.000Z,abc,',
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R4,2026-08-22T09:00:00.000Z,30,,extra',
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R5,,30,',
+        'L1,ریاضی,توضیح,2026-08-01T08:00:00.000Z',
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R6,2026-08-23T09:00:00.000Z,30,',
+      ]),
+    );
+
+    expect(result.sessionsImported, 2);
+    expect(result.rowsSkippedInvalid, 5);
+    expect(
+      result.invalidRows.map((issue) => issue.rowNumber).toList(),
+      [3, 4, 5, 6, 7],
+    );
+    expect(result.invalidRows[0].reason, contains('تاریخ'));
+    expect(result.invalidRows[1].reason, contains('مدت'));
+    expect(result.invalidRows[2].reason, contains('ستون'));
+    expect(result.invalidRows[3].reason, contains('زمان شروع'));
+    expect(result.invalidRows[4].reason, contains('ستون'));
+    expect(result.invalidRowLabels, hasLength(5));
+    expect(result.invalidRowLabels.first, contains('۳'));
+  });
+
+  test(
+      'a Study OS file has no session type; every row stays with unknown provenance',
+      () async {
+    final result = await importService.importCsv(
+      csv([
+        'L1,ریاضی,,2026-08-01T08:00:00.000Z,R1,2026-08-20T09:00:00.000Z,30,فصل ۱',
+      ]),
+    );
+
+    expect(result.sessionsImported, 1);
+    expect(result.invalidRows, isEmpty);
+    final stored = (await reviews.getAll()).single;
+    expect(stored.notes, 'فصل ۱');
+    expect(stored.source, isNull);
   });
 
   test('a lesson row with no reviews still creates the lesson', () async {

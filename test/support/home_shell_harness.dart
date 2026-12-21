@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 /// The home shell's desktop-only dependencies, in one reusable place.

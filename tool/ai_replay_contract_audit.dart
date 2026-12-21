@@ -25,17 +25,17 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/models/due_review.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/models/session_digest.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/services/adaptive_memory_service.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/services/fsrs.dart';
-import 'package:study_review_tracker/services/fsrs_optimizer.dart';
-import 'package:study_review_tracker/services/review_schedule_service.dart';
-import 'package:study_review_tracker/services/smart_recommender.dart';
+import 'package:study_review_tracker/features/review/models/due_review.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/shared/models/session_digest.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/features/review/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/review/services/fsrs.dart';
+import 'package:study_review_tracker/features/review/services/fsrs_optimizer.dart';
+import 'package:study_review_tracker/features/review/services/review_schedule_service.dart';
+import 'package:study_review_tracker/features/statistics/services/smart_recommender.dart';
 
 /// The intervals the user configured; the app's defaults, and an empty prefs
 /// key on the audited device resolves to these.

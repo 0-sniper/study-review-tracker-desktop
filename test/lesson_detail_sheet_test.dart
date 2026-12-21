@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
-import 'package:study_review_tracker/models/range_stats.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/services/completion_predictor.dart';
-import 'package:study_review_tracker/widgets/common/stat_sparkline.dart';
-import 'package:study_review_tracker/widgets/stats/lesson_detail_sheet.dart';
+import 'package:study_review_tracker/features/statistics/models/range_stats.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/statistics/services/completion_predictor.dart';
+import 'package:study_review_tracker/shared/widgets/common/stat_sparkline.dart';
+import 'package:study_review_tracker/features/statistics/widgets/lesson_detail_sheet.dart';
 
 /// The lesson drill-down and the shared micro-chart it is built on.
 void main() {

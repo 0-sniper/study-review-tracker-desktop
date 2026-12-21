@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/daily_plan.dart';
-import 'package:study_review_tracker/models/due_review.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/services/anomaly_detector.dart';
-import 'package:study_review_tracker/services/burnout_predictor.dart';
-import 'package:study_review_tracker/services/daily_plan_service.dart';
-import 'package:study_review_tracker/services/smart_recommender.dart';
+import 'package:study_review_tracker/features/review/models/daily_plan.dart';
+import 'package:study_review_tracker/features/review/models/due_review.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/statistics/services/anomaly_detector.dart';
+import 'package:study_review_tracker/features/statistics/services/burnout_predictor.dart';
+import 'package:study_review_tracker/features/review/services/daily_plan_service.dart';
+import 'package:study_review_tracker/features/statistics/services/smart_recommender.dart';
 
 void main() {
   final now = DateTime(2026, 11, 6, 12);

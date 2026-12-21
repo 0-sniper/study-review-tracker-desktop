@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/services/fsrs.dart';
-import 'package:study_review_tracker/services/fsrs_optimizer.dart';
-import 'package:study_review_tracker/widgets/stats/backtest_card.dart';
+import 'package:study_review_tracker/features/review/services/fsrs.dart';
+import 'package:study_review_tracker/features/review/services/fsrs_optimizer.dart';
+import 'package:study_review_tracker/features/statistics/widgets/backtest_card.dart';
 
 /// Every string the card renders, so the Persian-digit guarantee can be
 /// checked the way the dashboard tests check it.

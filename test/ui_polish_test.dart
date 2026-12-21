@@ -5,24 +5,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/models/due_review.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/models/range_stats.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/services/burnout_predictor.dart';
-import 'package:study_review_tracker/services/review_schedule_service.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
-import 'package:study_review_tracker/view_models/active_review_view_model.dart';
-import 'package:study_review_tracker/view_models/app_view_model.dart';
-import 'package:study_review_tracker/widgets/desktop_glass_navigation_pill.dart';
-import 'package:study_review_tracker/widgets/history_tab.dart';
-import 'package:study_review_tracker/widgets/nav_pill.dart';
-import 'package:study_review_tracker/widgets/review_tab.dart';
-import 'package:study_review_tracker/widgets/stats/hud_bar.dart';
-import 'package:study_review_tracker/widgets/stats/range_selector.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/features/review/models/due_review.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/features/statistics/models/range_stats.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/features/statistics/services/burnout_predictor.dart';
+import 'package:study_review_tracker/features/review/services/review_schedule_service.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
+import 'package:study_review_tracker/features/review/view_models/active_review_view_model.dart';
+import 'package:study_review_tracker/app/app_view_model.dart';
+import 'package:study_review_tracker/features/home/widgets/desktop_glass_navigation_pill.dart';
+import 'package:study_review_tracker/features/history/widgets/history_tab.dart';
+import 'package:study_review_tracker/features/home/widgets/nav_pill.dart';
+import 'package:study_review_tracker/features/review/widgets/review_tab.dart';
+import 'package:study_review_tracker/features/statistics/widgets/hud_bar.dart';
+import 'package:study_review_tracker/features/statistics/widgets/range_selector.dart';
 
 /// The review pass measured three things on real renders: the stopwatch wraps
 /// at 200% text scale, the queue-flag chip runs past the page edge, and the
@@ -145,9 +145,7 @@ void main() {
     // line, while a wrapped box would start below it.
     expect(
       boxes.every(
-        (box) =>
-            box.top < boxes.first.bottom &&
-            box.bottom > boxes.first.top,
+        (box) => box.top < boxes.first.bottom && box.bottom > boxes.first.top,
       ),
       isTrue,
       reason: 'the readout must not break "00:00:00" across two lines',

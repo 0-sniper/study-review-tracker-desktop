@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:study_review_tracker/services/active_review_draft_service.dart';
+import 'package:study_review_tracker/features/review/services/active_review_draft_service.dart';
 
 void main() {
   test('draft round-trips through a map', () {

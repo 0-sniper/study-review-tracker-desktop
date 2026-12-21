@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/utils/time_utils.dart';
+import 'package:study_review_tracker/shared/utils/time_utils.dart';
 
 // Formatting (formatHms, formatDuration, formatStudySummary, toPersianDigits)
 // moved to lib/core/formatting/fa_format.dart - see fa_format_test.dart.

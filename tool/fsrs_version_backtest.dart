@@ -28,8 +28,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:study_review_tracker/services/fsrs.dart';
-import 'package:study_review_tracker/services/fsrs_replay.dart';
+import 'package:study_review_tracker/features/review/services/fsrs.dart';
+import 'package:study_review_tracker/features/review/services/fsrs_replay.dart';
 
 /// One graded review: when it ran and what the user answered.
 typedef _Review = ({DateTime start, DateTime end, FSRSGrade grade});

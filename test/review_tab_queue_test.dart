@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/models/daily_plan.dart';
-import 'package:study_review_tracker/models/due_review.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/services/adaptive_memory_service.dart';
-import 'package:study_review_tracker/services/review_schedule_service.dart';
-import 'package:study_review_tracker/view_models/active_review_view_model.dart';
-import 'package:study_review_tracker/widgets/review_tab.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/features/review/models/daily_plan.dart';
+import 'package:study_review_tracker/features/review/models/due_review.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/features/review/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/features/review/services/review_schedule_service.dart';
+import 'package:study_review_tracker/features/review/view_models/active_review_view_model.dart';
+import 'package:study_review_tracker/features/review/widgets/review_tab.dart';
 
 /// The queue is the app's core loop: an overdue debt stays visible beside
 /// newer items, shows its interval and overdue age, and checking it off

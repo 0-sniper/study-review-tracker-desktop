@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/services/chain_rounds.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/features/review/services/chain_rounds.dart';
 
 /// The single round-assignment rule every chain path shares: explicit rounds
 /// stand, round-less rows continue after the highest explicit round.

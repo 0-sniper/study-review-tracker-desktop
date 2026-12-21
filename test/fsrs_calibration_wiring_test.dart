@@ -1,18 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/services/adaptive_memory_service.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/services/fsrs.dart';
-import 'package:study_review_tracker/services/fsrs_optimizer.dart';
-import 'package:study_review_tracker/services/fsrs_replay.dart';
-import 'package:study_review_tracker/services/queue_risk_order.dart';
-import 'package:study_review_tracker/services/review_schedule_service.dart';
-import 'package:study_review_tracker/services/smart_recommender.dart';
-import 'package:study_review_tracker/view_models/app_view_model.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/features/review/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/review/services/fsrs.dart';
+import 'package:study_review_tracker/features/review/services/fsrs_optimizer.dart';
+import 'package:study_review_tracker/features/review/services/fsrs_replay.dart';
+import 'package:study_review_tracker/features/review/services/queue_risk_order.dart';
+import 'package:study_review_tracker/features/review/services/review_schedule_service.dart';
+import 'package:study_review_tracker/features/statistics/services/smart_recommender.dart';
+import 'package:study_review_tracker/app/app_view_model.dart';
 
 // The calibration must reach the app, not just exist: one graded history in,
 // the scheduler and the analytics pass both running on the fitted parameters,

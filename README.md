@@ -48,32 +48,37 @@ to `study_review_tracker.exe`.
 
 ## Architecture
 
-Same layered structure as the Python version, adapted to Flutter's official
-app-architecture guide (docs.flutter.dev/app-architecture): Views and
-ViewModels in place of Views and ViewModels, Repositories in place of
-Repositories, Services for cross-cutting logic. No state-management package
-(Provider/Riverpod) is used - ViewModels are plain `ChangeNotifier`s
-consumed via Flutter's built-in `ListenableBuilder`, which is what Flutter's
-own architecture docs demonstrate for apps of this scope.
+The code keeps the Python version's separation of Views, ViewModels,
+Repositories and Services, adapted to Flutter's official app-architecture
+guide (docs.flutter.dev/app-architecture), and is organized by feature rather
+than by technical layer. No state-management package (Provider/Riverpod) is
+used - ViewModels are plain `ChangeNotifier`s consumed via Flutter's built-in
+`ListenableBuilder`, which is what Flutter's own architecture docs
+demonstrate for apps of this scope.
 
 ```
 lib/
 ├── main.dart                    Entry point: opens the DB, then runs the app
-├── config/                      Constants, Firebase config (--dart-define)
-├── models/                      Lesson, ReviewSession, statistics DTOs
-├── data/                        AppDatabase (schema/migrations), repositories
-├── services/                    Statistics, analytics, import/export, sync
-├── view_models/                 AppViewModel, ActiveReviewViewModel
-├── screens/home_screen.dart     Orchestrates sidebar + tabs + dialogs
-├── widgets/                     Sidebar, three tabs, dialogs, charts
-├── windows/review_overlay.dart  Always-on-top desktop timer window
-├── theme/app_theme.dart         Material 3 theme, teal seed color (#0E6E63)
-└── utils/time_utils.dart        Duration, local-calendar, and date helpers
+├── app/                         AppViewModel, DataActionsController
+├── core/                        Config, formatting, layout, logging, painting,
+│                                platform, text, version
+├── shared/                      Data (schema/migrations, repositories), models,
+│                                services, theme, utils, widgets
+└── features/
+    ├── home/                    Main shell, sidebar, tabs, dialogs
+    ├── lessons/                 Lesson repository, editor and archive dialogs
+    ├── review/                  Review queue, timer, overlay window, daily plan
+    ├── history/                 Session history, search and paging
+    ├── statistics/              Charts, analytics, insights, detail sheet
+    ├── sync/                    Firebase sync, snapshots, sync centre dialog
+    ├── reminders/               Daily reminder service and dialog
+    ├── data_management/         CSV/Excel export, import, JSON backup
+    └── settings/                Theme, about, shortcuts and menu helpers
 ```
 
 Database: SQLite via `sqflite_common_ffi` on Windows/Linux/macOS (the
 `sqflite` plugin alone only covers iOS/Android), stored in
-`getApplicationSupportDirectory()`. Schema version 7; migrations are additive
+`getApplicationSupportDirectory()`. Schema version 11; migrations are additive
 and idempotent, and a downgrade handler keeps an older build from failing to
 open a newer file. See `CHANGELOG.md` for what each migration changed.
 
@@ -82,7 +87,7 @@ open a newer file. See `CHANGELOG.md` for what each migration changed.
 Every timestamp is stored as UTC ISO-8601. Anything the user sees - the
 activity heatmap, the trend chart, the "today / this week / this month" cards,
 the peak-study-hour insight - is bucketed in **local** time, and the week
-starts on Saturday to match the Iranian calendar. `lib/utils/time_utils.dart`
+starts on Saturday to match the Iranian calendar. `lib/shared/utils/time_utils.dart`
 holds the calendar helpers (`localMidnight`, `addLocalDays`,
 `startOfIranianWeek`); prefer them over `DateTime.add(Duration(days:))`, which
 drifts across a DST transition.
@@ -105,7 +110,7 @@ transaction. Snapshots are restorable from the sync dialog
 (`FirestoreSyncService.restoreBackup`).
 
 Firebase values come from `--dart-define` only - see
-`lib/config/sync_config.dart` - with **no default values**; a build that
+`lib/core/config/sync_config.dart` - with **no default values**; a build that
 doesn't supply them runs local-only rather than silently joining whichever
 project used to be hardcoded there. **The security model depends on
 Firestore rules restricting `users/{uid}/**` to its owner**; those rules are
@@ -145,17 +150,119 @@ this machine cannot produce - see the front matter.
 
 ## Future enhancements
 
-- **Reminders** - local notifications via `flutter_local_notifications` for
-  daily review reminders; the package is not a dependency yet.
-- **System tray and menu bar** - no tray icon or native menu bar exists yet;
-  `window_manager`'s tray APIs would cover the former, `PlatformMenuBar`
-  the latter.
-- **Feature-first reorganization** - `lib/` is still organized by technical
-  layer (`widgets/`, `services/`, `view_models/`) rather than by feature.
-  Not attempted in this rebuild.
+No unblocked items remain in this list. Remaining research- or decision-gated
+notes are listed in `AI.md`; schema/data-model work that needs a v11 migration
+ruling stays on hold until the user decides.
 
 ### Recently completed (kept so the list above stays honest)
 
+- **Feedback-aware smart ranking** - the smart "what to study next" ranking
+  now reads the local recommendation log. Each recent dismissal of a lesson
+  counts with a linear 30-day decay, sums per lesson, is clamped to 1, and
+  subtracts at most 0.25 from that lesson's composite score: enough to
+  reorder nearby lessons, too small to hide a lesson with a strong signal.
+  The opt-out switch also stops the ranking from reading old rows, the
+  four-signal explanations and confidence do not change, and an empty log
+  gives the exact earlier order. Dismissing the current top pick updates the
+  ranking at once. New log rows carry the `smart-recommender-v2` tag; the
+  «ثبت پیشنهادها» dialog explains the effect. Pinned by
+  `test/recommendation_feedback_ranking_test.dart`.
+
+- **Local recommendation feedback log** - the statistics page's top smart
+  suggestion («بعدی بخوان») now records a local shown → started → completed or
+  shown → dismissed lifecycle in the existing v11 `recommendation_events`
+  table. A shown exposure is logged once per lesson per local day when the
+  pick renders, starting and saving a review session for that lesson moves it
+  to started and completed, and the pick's new «رد کردن این پیشنهاد» action
+  dismisses it for the rest of the local day (it also skips the daily-plan
+  fallback). Rows carry only ids, rank, reason code, persona and an algorithm
+  tag - no lesson name, note or explanation - stay on the device, are not part
+  of the sync snapshot or JSON backup, and are pruned after 90 days.
+  «ثبت پیشنهادها» in the three-dot menu is the opt-out switch (on by default)
+  and shows acceptance as counts against shown exposures, with no causal
+  claim. The feedback-aware ranking above reads the decayed dismissals. Pinned by
+  `test/recommendation_events_test.dart` and
+  `test/recommendation_log_widget_test.dart`.
+
+- **Feature-first reorganization** - `lib/` is now split by feature instead of
+  by technical layer: `lib/features/home`, `lessons`, `review`, `history`,
+  `statistics`, `sync`, `reminders`, `data_management` and `settings`, with
+  cross-feature code in `lib/core/` (config, formatting, layout, logging,
+  painting, platform, text, version) and `lib/shared/` (data, models, services,
+  theme, utils, widgets), app state in `lib/app/`, and `lib/main.dart` still as
+  the bootstrap. All 110 files moved with their imports updated, the old
+  layer-first folders removed, and test imports, tool scripts, source-reading
+  tests and `entry_points_compile_test.dart` pointed at the new locations. No
+  behavior, UI, theming, localization or Persian-digit rule changed.
+  `test/feature_first_layout_test.dart` guards the layout and rejects the old
+  layer folders.
+
+- **System tray and menu bar** - a system tray icon starts with the main
+  shell (not the review overlay) and stays reachable while the window is
+  hidden. Left-clicking the icon shows the window; its context menu has
+  «باز کردن پنجره»، «پنهان کردن پنجره» and «خروج از برنامه». Exit first shows
+  the window so the active-review close guard is never hidden behind a hidden
+  window, then passes through the same guard as the OS close button and
+  restores the guard if closing fails. Tray install failures are logged and
+  leave the main window working; the tray is removed when the shell unmounts.
+  On macOS the native app menu bar (`PlatformMenuBar`, guarded to macOS)
+  offers the same show/hide/exit entries under «پنجره». Flutter's
+  `PlatformMenuBar` has no Windows or Linux renderer, so on Windows the tray
+  context menu is the native entry point. Added `tray_manager` 0.5.2 (its
+  0.8+ releases pull `nativeapi`, whose build hook fails on a Linux test
+  host without GTK/X11 development headers) and an `.ico` tray icon asset
+  for Windows. The native window/tray round trip is not verified locally
+  (no Windows build toolchain and a headless Linux host); the tray contract,
+  real method-channel adapter calls, shell lifecycle and menu callbacks are
+  pinned by `test/tray_service_test.dart`, `test/tray_widget_test.dart` and
+  `test/app_menu_test.dart`.
+
+- **Daily reminder notifications** - the settings menu now has
+  «یادآوری روزانه»: turn it on, enter a 24-hour time (Persian/Arabic-Indic
+  digits accepted, validated with `parseFaClock`) and save. The preference is
+  stored locally and the dialog stays open on invalid input or a scheduler
+  error, showing the reason next to the field; success closes the dialog and
+  confirms the time in a snackbar. Because Windows does not repeat
+  `zonedSchedule` calls and has no `periodicallyShow`, the scheduler writes a
+  rolling 30-day window of one-shot notifications with stable ids and
+  refreshes that window at startup and on each save; disabling or changing
+  the time cancels every old slot, and a failed schedule restores the
+  previous one without changing the saved preference. A failing startup
+  refresh is shown in a snackbar instead of being dropped. Added
+  `flutter_local_notifications` and `timezone` as dependencies. The real
+  Windows toast delivery is not verified locally (no Windows build
+  toolchain); the scheduling rules, rollback and UI paths are pinned by
+  `test/reminder_service_test.dart` and `test/reminder_widget_test.dart`
+  with an injected scheduler.
+- **JSON backup restore summary and validation** - restoring a saved JSON
+  backup validates the file structure before writing (missing or non-list
+  `lessons`/`reviews`, unknown/wrong versions and wrong field types now fail
+  or skip with a clear Persian reason instead of being coerced), and lists
+  every skipped row as a `BackupIssue` with its section, 1-based array row
+  number and reason in both the confirm dialog and the result snackbar. The
+  valid rows still restore, re-applying the same file is idempotent and
+  reports the same skipped rows on an empty or already-filled database, and a
+  v1 backup or unknown textual `source` keeps its unknown provenance. The
+  separate local snapshot restore in the sync centre still decodes through
+  `decodeSyncSnapshot`, and its error line is now visible in the local-only
+  and prepare views. A widget test drives the real settings menu, file
+  picker and confirm dialog on a mixed file and on a newer-version file. See
+  `test/backup_restore_widget_test.dart`, `test/backup_service_test.dart` and
+  `test/sync_center_dialog_local_test.dart`.
+- **Screen-reader labels for picked dates and lesson rows** - Jalali calendar
+  days now expose their full date as one labelled button with selected and
+  disabled state, and a clickable lesson row on the statistics page is marked
+  as a button beside its tap action. See `test/jalali_date_picker_test.dart`
+  and `test/stats_dashboard_test.dart`.
+- **Spreadsheet-safe CSV import** - the Study OS machine columns are trimmed
+  and read through `parseFaInt` (Persian and Arabic-Indic digits), the queue
+  flag ignores case, and the legacy minute column accepts the Persian decimal
+  separator «٫» through the new `parseFaDouble` (which refuses `Infinity` and
+  `NaN`). A recognized legacy sheet whose rows are all invalid reports the
+  skipped-row count instead of the "not a Study OS backup" message. Old
+  nine-column sheets now honor the import dialog's review-queue switch and
+  skip impossible Jalali dates instead of rolling them over. See
+  `test/csv_round_trip_test.dart` and `test/fa_format_input_test.dart`.
 - **Persian-number input** - the session editor's duration boxes and the review
   interval steps read Persian (۰-۹) and Arabic-Indic (٠-٩) digits exactly like
   Latin ones through `parseFaInt`/`parseFaClock` in `fa_format`; a non-number
@@ -169,8 +276,22 @@ this machine cannot produce - see the front matter.
 - **CSV round trip** - the exported CSV keeps its nine human columns and now
   also carries the Study OS column names the importer reads, so an export can
   be restored on a fresh install with exact seconds, end time, queue flag,
-  rating, round and queue badge. Older nine-column exports and untouched Study
-  OS backups still import. See `test/csv_round_trip_test.dart`.
+  rating, round, queue badge, session source, and the lesson's category,
+  description and archived flag (`lesson_category`, `lesson_notes`,
+  `lesson_archived`, `review_source`). A lesson with no sessions travels as a
+  lesson-only row, and notes or lesson names that start with a formula
+  character come back exactly as typed. Re-importing the same file changes
+  nothing: existing lessons refresh category, description and archive state
+  from non-empty cells (empty cells and old Study OS files leave them alone),
+  and every invalid row is reported in `ImportResult.invalidRows` with a
+  1-based row number and a Persian reason that the post-import summary shows,
+  while valid rows still import. Older nine-column exports and untouched
+  Study OS backups still import. An app CSV with an unrecognised
+  `review_source` keeps the row with unknown provenance, as do the Study OS
+  and legacy sheets that carry no session-type column. A widget test drives
+  the real menu dialog and file picker on a mixed file and checks the shown
+  summary plus the saved rows. See `test/csv_import_widget_test.dart`,
+  `test/csv_round_trip_test.dart` and `test/import_service_test.dart`.
 - **Lifetime streaks** - current/longest streak are counted from the whole
   session history, not the 90-day heatmap window, so runs longer than ninety
   days (and best runs older than the window) are reported correctly and the
@@ -192,7 +313,7 @@ this machine cannot produce - see the front matter.
   format tag and a version, the untagged ones are upgraded in memory, and a
   restore that cannot be completed exactly is refused before anything is
   deleted (unknown or missing columns, duplicate ids, orphaned reviews, a
-  newer version). See `lib/services/sync_snapshot.dart`.
+  newer version). See `lib/features/sync/services/sync_snapshot.dart`.
 - **Incremental sync** - the reviews read in `prepare()` is bounded by the last
   *applied* sync minus one day of overlap; lessons stay a full read, and a
   database with no applied sync, a watermark older than ninety days, or a

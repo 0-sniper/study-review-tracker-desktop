@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:study_review_tracker/services/daily_goal_service.dart';
+import 'package:study_review_tracker/features/review/services/daily_goal_service.dart';
 
 void main() {
   const service = DailyGoalService();

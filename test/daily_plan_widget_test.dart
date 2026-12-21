@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/daily_plan.dart';
-import 'package:study_review_tracker/models/due_review.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/widgets/daily_plan_sheet.dart';
+import 'package:study_review_tracker/features/review/models/daily_plan.dart';
+import 'package:study_review_tracker/features/review/models/due_review.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/features/review/widgets/daily_plan_sheet.dart';
 
 void main() {
   final now = DateTime(2026, 11, 6, 12);

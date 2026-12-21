@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/models/range_stats.dart';
-import 'package:study_review_tracker/models/session_digest.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/services/burnout_predictor.dart';
-import 'package:study_review_tracker/services/smart_recommender.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
-import 'package:study_review_tracker/widgets/stats/hud_bar.dart';
-import 'package:study_review_tracker/widgets/stats/statistics_tab.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/features/statistics/models/range_stats.dart';
+import 'package:study_review_tracker/shared/models/session_digest.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/statistics/services/burnout_predictor.dart';
+import 'package:study_review_tracker/features/statistics/services/smart_recommender.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
+import 'package:study_review_tracker/features/statistics/widgets/hud_bar.dart';
+import 'package:study_review_tracker/features/statistics/widgets/statistics_tab.dart';
 
 // The AI outputs must surface in the UI: the burnout assessment feeds the
 // sticky HUD's study-status fact (with the risk count riding in its

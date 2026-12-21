@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/services/firestore_sync_service.dart';
-import 'package:study_review_tracker/services/sync_field_merge.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/sync/services/firestore_sync_service.dart';
+import 'package:study_review_tracker/features/sync/services/sync_field_merge.dart';
 
 /// Two devices editing the same lesson used to mean one edit died: the whole
 /// record was replaced. These tests hold the app to the README's promise that

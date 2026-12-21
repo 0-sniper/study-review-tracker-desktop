@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/services/firestore_sync_service.dart';
-import 'package:study_review_tracker/services/sync_snapshot.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/sync/services/firestore_sync_service.dart';
+import 'package:study_review_tracker/features/sync/services/sync_snapshot.dart';
 
 /// The conflict rules decide when cloud data replaces local data, so they are
 /// the highest-consequence logic in the app. `compareForTest` exercises them

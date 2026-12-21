@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/services/completion_predictor.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/features/statistics/services/completion_predictor.dart';
 
 // The completion predictor turns review chains into a survival curve per
 // step: how long does the gap from round r to round r+1 last, across every

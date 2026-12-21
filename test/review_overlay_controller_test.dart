@@ -2,11 +2,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/controllers/review_overlay_controller.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/view_models/active_review_view_model.dart';
+import 'package:study_review_tracker/features/review/controllers/review_overlay_controller.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/features/review/view_models/active_review_view_model.dart';
 
 /// Regression tests for the month-long `CHANNEL_UNREGISTERED` spam in
 /// `app.log`: every incident is a fresh overlay channel UUID failing ~1s

@@ -2,9 +2,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
-import 'package:study_review_tracker/widgets/forecast_fan_chart.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
+import 'package:study_review_tracker/features/statistics/widgets/forecast_fan_chart.dart';
 
 /// The forecast fan: per-day columns, a Persian header, scenario chips that
 /// own the readout, and a screen-reader summary of history + projections.

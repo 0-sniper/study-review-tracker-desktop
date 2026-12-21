@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/services/smart_recommender.dart';
-import 'package:study_review_tracker/services/study_archetype_service.dart';
-import 'package:study_review_tracker/widgets/persona_dialog.dart';
+import 'package:study_review_tracker/features/statistics/services/smart_recommender.dart';
+import 'package:study_review_tracker/features/statistics/services/study_archetype_service.dart';
+import 'package:study_review_tracker/features/settings/widgets/persona_dialog.dart';
 
 /// The persona picker: four honestly-labeled preferences, the current choice
 /// preselected, the measured archetype riding along as a hint that never

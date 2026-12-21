@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/services/statistics_service.dart';
-import 'package:study_review_tracker/utils/time_utils.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/features/statistics/services/statistics_service.dart';
+import 'package:study_review_tracker/shared/utils/time_utils.dart';
 
 /// The period boundaries here are what the "today / this week / this month"
 /// cards report, and the week previously started on Monday in a Persian UI.

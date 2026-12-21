@@ -3,8 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
-import 'package:study_review_tracker/models/session_digest.dart';
-import 'package:study_review_tracker/widgets/hourly_bars_chart.dart';
+import 'package:study_review_tracker/shared/models/session_digest.dart';
+import 'package:study_review_tracker/features/statistics/widgets/hourly_bars_chart.dart';
 
 /// One axis tick: the value it stands for, and where it landed on screen.
 class _Tick {

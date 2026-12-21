@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/exceptions.dart';
-import 'package:study_review_tracker/services/firestore_sync_service.dart';
-import 'package:study_review_tracker/services/sync_snapshot.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/shared/data/exceptions.dart';
+import 'package:study_review_tracker/features/sync/services/firestore_sync_service.dart';
+import 'package:study_review_tracker/features/sync/services/sync_snapshot.dart';
 
 /// The restore list is the only way back from a replaced database, so a
 /// payload that cannot be restored completely has to be refused before

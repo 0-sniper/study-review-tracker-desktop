@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:study_review_tracker/services/theme_preference_service.dart';
+import 'package:study_review_tracker/features/settings/services/theme_preference_service.dart';
 
 void main() {
   const service = ThemePreferenceService();

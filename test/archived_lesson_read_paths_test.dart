@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:study_review_tracker/data/app_database.dart';
-import 'package:study_review_tracker/data/lesson_repository.dart';
-import 'package:study_review_tracker/data/review_repository.dart';
-import 'package:study_review_tracker/view_models/app_view_model.dart';
-import 'package:study_review_tracker/widgets/history_tab.dart';
-import 'package:study_review_tracker/widgets/manual_review_dialog.dart';
+import 'package:study_review_tracker/shared/data/app_database.dart';
+import 'package:study_review_tracker/features/lessons/data/lesson_repository.dart';
+import 'package:study_review_tracker/features/review/data/review_repository.dart';
+import 'package:study_review_tracker/app/app_view_model.dart';
+import 'package:study_review_tracker/features/history/widgets/history_tab.dart';
+import 'package:study_review_tracker/features/review/widgets/manual_review_dialog.dart';
 
 /// Archiving hides a lesson from the pickers, never from what its sessions
 /// already mean.

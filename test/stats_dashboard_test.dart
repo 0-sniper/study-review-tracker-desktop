@@ -1,28 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
-import 'package:study_review_tracker/models/lesson.dart';
-import 'package:study_review_tracker/models/range_stats.dart';
-import 'package:study_review_tracker/models/session_digest.dart';
-import 'package:study_review_tracker/models/statistics.dart';
-import 'package:study_review_tracker/services/analytics_service.dart';
-import 'package:study_review_tracker/services/anomaly_detector.dart';
-import 'package:study_review_tracker/services/smart_recommender.dart';
-import 'package:study_review_tracker/services/burnout_predictor.dart';
-import 'package:study_review_tracker/services/study_archetype_service.dart';
-import 'package:study_review_tracker/widgets/activity_heatmap.dart';
-import 'package:study_review_tracker/widgets/common/async_state_view.dart';
-import 'package:study_review_tracker/widgets/hourly_bars_chart.dart';
-import 'package:study_review_tracker/widgets/lesson_radar_chart.dart';
-import 'package:study_review_tracker/widgets/stats/hud_bar.dart';
-import 'package:study_review_tracker/widgets/stats/lesson_detail_sheet.dart';
-import 'package:study_review_tracker/widgets/stats/monthly_bars_chart.dart';
-import 'package:study_review_tracker/widgets/stats/range_selector.dart';
-import 'package:study_review_tracker/widgets/stats/stat_tile.dart';
-import 'package:study_review_tracker/widgets/stats/statistics_tab.dart';
-import 'package:study_review_tracker/widgets/stats/stats_type.dart';
-import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
+import 'package:study_review_tracker/shared/models/lesson.dart';
+import 'package:study_review_tracker/features/statistics/models/range_stats.dart';
+import 'package:study_review_tracker/shared/models/session_digest.dart';
+import 'package:study_review_tracker/shared/models/statistics.dart';
+import 'package:study_review_tracker/features/statistics/services/analytics_service.dart';
+import 'package:study_review_tracker/features/statistics/services/anomaly_detector.dart';
+import 'package:study_review_tracker/features/statistics/services/smart_recommender.dart';
+import 'package:study_review_tracker/features/statistics/services/burnout_predictor.dart';
+import 'package:study_review_tracker/features/statistics/services/study_archetype_service.dart';
+import 'package:study_review_tracker/features/statistics/widgets/activity_heatmap.dart';
+import 'package:study_review_tracker/shared/widgets/common/async_state_view.dart';
+import 'package:study_review_tracker/features/statistics/widgets/hourly_bars_chart.dart';
+import 'package:study_review_tracker/features/statistics/widgets/lesson_radar_chart.dart';
+import 'package:study_review_tracker/features/statistics/widgets/hud_bar.dart';
+import 'package:study_review_tracker/features/statistics/widgets/lesson_detail_sheet.dart';
+import 'package:study_review_tracker/features/statistics/widgets/monthly_bars_chart.dart';
+import 'package:study_review_tracker/features/statistics/widgets/range_selector.dart';
+import 'package:study_review_tracker/features/statistics/widgets/stat_tile.dart';
+import 'package:study_review_tracker/features/statistics/widgets/statistics_tab.dart';
+import 'package:study_review_tracker/features/statistics/widgets/stats_type.dart';
+import 'package:study_review_tracker/features/statistics/widgets/weekly_bars_chart.dart';
 
 /// The rebuilt dashboard: one range-scoped source, a pinned HUD, and a bento
 /// band instead of a uniform card wall.
@@ -985,6 +986,32 @@ void main() {
       // total row prints it. Per-row .round() once handed out 101 here.
       expect(find.text('۱۰۰٪'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a clickable lesson row is a button to assistive tech',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpTab(tester);
+      await tester.scrollUntilVisible(
+        find.text('جزئیات درس‌ها'),
+        500,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+
+      // The radar's chips print the same names above the table, so the last
+      // «ریاضی» is the row's own cell. Before the semantics wrapper the row
+      // offered a tap action but never said it was a button.
+      final row = find.text('ریاضی').last;
+      final node = tester.getSemantics(row);
+      expect(node.flagsCollection.isButton, isTrue);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.byType(LessonDetailSheet), findsOneWidget);
+
+      semantics.dispose();
     });
 
     testWidgets('the three sums say what the columns show', (tester) async {

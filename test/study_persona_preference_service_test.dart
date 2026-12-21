@@ -2,8 +2,8 @@
 // corrupted stored value must do (fall back, never crash the refresh).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:study_review_tracker/services/smart_recommender.dart';
-import 'package:study_review_tracker/services/study_persona_preference_service.dart';
+import 'package:study_review_tracker/features/statistics/services/smart_recommender.dart';
+import 'package:study_review_tracker/features/settings/services/study_persona_preference_service.dart';
 
 void main() {
   setUp(() {

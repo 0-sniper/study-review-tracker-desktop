@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/widgets/common/chart_tip_card.dart';
+import 'package:study_review_tracker/shared/widgets/common/chart_tip_card.dart';
 
 /// The floating readout must sit BESIDE its anchor dot, never on top of
 /// it: beside on the roomier side, clamped inside the chart.

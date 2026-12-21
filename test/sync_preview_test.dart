@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/services/firestore_sync_service.dart';
+import 'package:study_review_tracker/features/sync/services/firestore_sync_service.dart';
 
 void main() {
   test('summarizes received, uploaded, and conflict changes independently', () {

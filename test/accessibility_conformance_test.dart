@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/formatting/fa_format.dart';
-import 'package:study_review_tracker/models/daily_plan.dart';
-import 'package:study_review_tracker/theme/app_theme.dart';
-import 'package:study_review_tracker/widgets/common/chart_chip.dart';
-import 'package:study_review_tracker/widgets/stats/stats_type.dart';
-import 'package:study_review_tracker/widgets/stats/weekly_bars_chart.dart';
+import 'package:study_review_tracker/features/review/models/daily_plan.dart';
+import 'package:study_review_tracker/shared/theme/app_theme.dart';
+import 'package:study_review_tracker/shared/widgets/common/chart_chip.dart';
+import 'package:study_review_tracker/features/statistics/widgets/stats_type.dart';
+import 'package:study_review_tracker/features/statistics/widgets/weekly_bars_chart.dart';
 
 /// The accessibility acceptance criteria for this UI, asserted where a test
 /// can see them: the text floors, the ban on decorative separators, a visible
@@ -45,7 +45,8 @@ void main() {
 
     test('the forecast painter draws its labels at the 12sp floor', () {
       final source =
-          File('lib/widgets/forecast_fan_chart.dart').readAsStringSync();
+          File('lib/features/statistics/widgets/forecast_fan_chart.dart')
+              .readAsStringSync();
       // The chart paints into a canvas, so its sizes are `size:` arguments to
       // the text helper rather than TextStyle.fontSize.
       expect(
@@ -205,12 +206,18 @@ void main() {
 
     test('every chart exposes a numeric semantics summary', () {
       const charts = {
-        'lib/widgets/lesson_radar_chart.dart': 'label: summary',
-        'lib/widgets/stats/weekly_bars_chart.dart': 'label: summary',
-        'lib/widgets/stats/monthly_bars_chart.dart': 'label: summary',
-        'lib/widgets/hourly_bars_chart.dart': 'label: summary',
-        'lib/widgets/forecast_fan_chart.dart': 'label: summary',
-        'lib/widgets/activity_heatmap.dart': "label: 'فعالیت",
+        'lib/features/statistics/widgets/lesson_radar_chart.dart':
+            'label: summary',
+        'lib/features/statistics/widgets/weekly_bars_chart.dart':
+            'label: summary',
+        'lib/features/statistics/widgets/monthly_bars_chart.dart':
+            'label: summary',
+        'lib/features/statistics/widgets/hourly_bars_chart.dart':
+            'label: summary',
+        'lib/features/statistics/widgets/forecast_fan_chart.dart':
+            'label: summary',
+        'lib/features/statistics/widgets/activity_heatmap.dart':
+            "label: 'فعالیت",
       };
       for (final entry in charts.entries) {
         final source = File(entry.key).readAsStringSync();

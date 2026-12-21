@@ -23,7 +23,7 @@ optional sync.
 flutter pub get
 dart format --output=none .        # what CI gates on
 flutter analyze --no-fatal-infos  # exactly what CI runs
-flutter test                       # 63 test files, 665 tests
+flutter test                       # 107 test files, 1075 tests (22 skipped)
 flutter test --coverage
 ```
 
@@ -80,7 +80,7 @@ produces `StudyReviewTracker-Windows-x64.zip`. Latest successful build: run `389
   that hash with `Get-FileHash -LiteralPath $exe -Algorithm SHA256`.
 - The user's live database:
   `C:\Users\Administrator\AppData\Roaming\Study Review Tracker\Study Review Tracker\study_tracker.db`
-  (file name and schema version come from `AppConfig`: `study_tracker.db`, `dbVersion = 9`; the
+  (file name and schema version come from `AppConfig`: `study_tracker.db`, `dbVersion = 11`; the
   path comes from `getAppDatabasePath`, not from beside the exe).
 - The window title is set from Dart (`main.dart:136` → «ردیاب مرور مطالعه») and overrides
   `L"Study Review Tracker"` in `main.cpp`. When searching for the window, search by the Persian
@@ -115,7 +115,7 @@ produces `StudyReviewTracker-Windows-x64.zip`. Latest successful build: run `389
 8. **Every schema change needs a migration and a bump of `AppConfig.dbVersion`.**
 9. Timer: the database stores **wall-clock** time (not Stopwatch). This is an open product
    decision.
-10. The timer overlay window (`lib/windows/review_overlay.dart`) is a **separate frameless
+10. The timer overlay window (`lib/features/review/windows/review_overlay.dart`) is a **separate frameless
     window** that appears only during an active review flow; normally the app has one window.
 11. `core.autocrlf=true` and the files are **mixed** (some CRLF, some LF).
     **Preserve each file's line endings exactly as they are.** Every commit must have an English
@@ -335,7 +335,7 @@ goal chip outside the forecast chart, the dashed average line, and the percentag
 - **The review queue keeps favoring overdue items in running mode** (2026-10-23):
   the behavior in `review_tab.dart` is the product decision; do not re-rank it toward a
   FIFO/insertion order because a test or report finds it surprising. It is overdue-debt
-  by design. The calibrated risk order (`lib/services/queue_risk_order.dart`) does not
+  by design. The calibrated risk order (`lib/features/review/services/queue_risk_order.dart`) does not
   weaken this: the due class is its first key and risk only breaks ties inside it, so an
   overdue item still precedes anything due today, however close it is to forgetting.
 - **Path A (true semantic search) is closed** (2026-10-23): the stats report in AI.md §2.2

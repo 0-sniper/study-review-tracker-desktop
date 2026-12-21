@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:study_review_tracker/models/review_session.dart';
-import 'package:study_review_tracker/services/adaptive_memory_service.dart';
-import 'package:study_review_tracker/services/chain_rounds.dart';
-import 'package:study_review_tracker/services/fsrs.dart';
+import 'package:study_review_tracker/shared/models/review_session.dart';
+import 'package:study_review_tracker/features/review/services/adaptive_memory_service.dart';
+import 'package:study_review_tracker/features/review/services/chain_rounds.dart';
+import 'package:study_review_tracker/features/review/services/fsrs.dart';
 
 /// The schedule used to ask for one interval at a time, and every call replayed
 /// the lesson's whole rated history - quadratic in the lesson's length. The
