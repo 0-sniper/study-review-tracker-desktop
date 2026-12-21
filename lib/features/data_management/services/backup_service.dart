@@ -24,6 +24,7 @@ import '../../../shared/models/lesson.dart';
 import '../../../shared/models/review_session.dart';
 import '../../../shared/utils/sync_utils.dart';
 import '../../lessons/services/lesson_name_uniqueness.dart';
+import '../../review/services/chain_rounds.dart';
 
 const String backupFormatTag = 'study-review-tracker-backup';
 
@@ -637,6 +638,13 @@ Future<BackupApplyResult> _planBackup(
       whereArgs: [syncId],
       limit: 1,
     );
+    // Optional controls are read with the same boundaries the editor and the
+    // CSV importer enforce: an out-of-range rating, round or badge becomes
+    // "unknown" instead of entering the replay and the history badge as a
+    // corrupt link. The session itself is still restored.
+    final rawQuality = (review['quality'] as num?)?.toInt();
+    final rawReviewRound = (review['reviewRound'] as num?)?.toInt();
+    final rawQueueReviewNo = (review['queueReviewNo'] as num?)?.toInt();
     final values = {
       'sync_id': syncId,
       'lesson_id': lessonId,
@@ -644,9 +652,12 @@ Future<BackupApplyResult> _planBackup(
       'end_time': endTime,
       'duration_seconds': (review['durationSeconds'] as num).toInt(),
       'counts_as_review': review['countsAsReview'] == true ? 1 : 0,
-      'quality': (review['quality'] as num?)?.toInt(),
-      'review_round': (review['reviewRound'] as num?)?.toInt(),
-      'queue_review_no': (review['queueReviewNo'] as num?)?.toInt(),
+      'quality': isValidQuality(rawQuality) ? rawQuality : null,
+      'review_round':
+          isValidReviewRound(rawReviewRound) ? rawReviewRound : null,
+      'queue_review_no': rawQueueReviewNo != null && rawQueueReviewNo >= 1
+          ? rawQueueReviewNo
+          : null,
       // A v1 backup has no `source`; the session's provenance is then simply
       // unknown, which `SessionSource.fromDb(null)` returns as null.
       'source': SessionSource.fromDb(review['source'] as String?)?.dbValue,

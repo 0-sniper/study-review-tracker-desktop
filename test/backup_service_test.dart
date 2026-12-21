@@ -126,6 +126,49 @@ void main() {
     expect(stored.single['duration_seconds'], 1200);
   });
 
+  test('an out-of-range rating, round and badge restore as unknown', () async {
+    final result = await service.applyBackup(
+      appDatabase.db,
+      contents(
+        lessons: [lesson()],
+        reviews: [
+          {
+            ...review(syncId: 'review-bad'),
+            'quality': 9,
+            'reviewRound': 0,
+            'queueReviewNo': -4,
+          },
+          {
+            ...review(
+              syncId: 'review-good',
+              startTime: '2026-08-21T09:00:00.000Z',
+              endTime: '2026-08-21T09:20:00.000Z',
+            ),
+            'quality': 3,
+            'reviewRound': 1,
+            'queueReviewNo': 1,
+          },
+        ],
+      ),
+    );
+
+    expect(result.sessionsAdded, 2);
+    expect(result.issues, isEmpty);
+    final stored = await appDatabase.db.query(
+      'review_sessions',
+      orderBy: 'sync_id ASC',
+    );
+    expect(stored, hasLength(2));
+    final bad = stored.singleWhere((row) => row['sync_id'] == 'review-bad');
+    expect(bad['quality'], isNull);
+    expect(bad['review_round'], isNull);
+    expect(bad['queue_review_no'], isNull);
+    final good = stored.singleWhere((row) => row['sync_id'] == 'review-good');
+    expect(good['quality'], 3);
+    expect(good['review_round'], 1);
+    expect(good['queue_review_no'], 1);
+  });
+
   test(
     'a title whose suffixes are all taken still lands under a checked name',
     () async {

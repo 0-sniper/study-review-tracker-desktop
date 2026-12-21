@@ -194,6 +194,17 @@ shipped in a release build.
 
 ### Fixed
 
+- **Out-of-range rating, round and badge read as unknown on restore and sync**
+  - the CSV importer already clears an invalid `quality`, `reviewRound` or
+  `queueReviewNo` to null with `isValidQuality`/`isValidReviewRound`, but the
+  JSON backup restore and the Firestore receive path stored whatever number
+  the file or the other device carried. A rating outside 0–3, a round of 0 or
+  a badge below 1 could then enter the FSRS replay and the history badge as a
+  real link. Both paths now normalize those three optional controls to null
+  the same way the importer does, while the session itself is still restored
+  or received and valid values are kept. Pinned by `test/backup_service_test.dart`
+  and `test/firestore_sync_service_test.dart`.
+
 - **Sync receive path refuses a review whose end time is not after its start**
   - the CSV importer and the JSON backup restore reject an inverted review
   time, but `FirestoreSyncService._applyRemoteReview` still accepted one from

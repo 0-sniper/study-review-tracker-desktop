@@ -665,6 +665,72 @@ void main() {
       expect(stored['end_time'], '2026-08-20T10:10:00.000Z');
     });
 
+    test('an out-of-range remote rating, round and badge are stored as unknown',
+        () async {
+      await appDatabase.db.insert('lessons', {
+        'sync_id': 'lesson-1',
+        'name': 'ریاضی',
+        'created_at': '2026-08-01T10:00:00.000Z',
+        'updated_at': '2026-08-01T10:00:00.000Z',
+      });
+
+      Future<bool> applyWith({
+        required String syncId,
+        required String startTime,
+        required int quality,
+        required int round,
+        required int badge,
+      }) =>
+          appDatabase.db.transaction((txn) async {
+            return service.applyRemoteReviewForTest(txn, {
+              'syncId': syncId,
+              'lessonSyncId': 'lesson-1',
+              'startTime': startTime,
+              'endTime': DateTime.parse(startTime)
+                  .add(const Duration(minutes: 10))
+                  .toIso8601String(),
+              'durationSeconds': 600,
+              'quality': quality,
+              'reviewRound': round,
+              'queueReviewNo': badge,
+              'createdAt': startTime,
+              'updatedAt': startTime,
+            });
+          });
+
+      expect(
+        await applyWith(
+          syncId: 'review-bad',
+          startTime: '2026-08-20T09:00:00.000Z',
+          quality: 99,
+          round: 0,
+          badge: -2,
+        ),
+        isTrue,
+      );
+      expect(
+        await applyWith(
+          syncId: 'review-good',
+          startTime: '2026-08-21T09:00:00.000Z',
+          quality: 3,
+          round: 1,
+          badge: 1,
+        ),
+        isTrue,
+      );
+
+      final stored = await appDatabase.db.query('review_sessions');
+      expect(stored, hasLength(2));
+      final bad = stored.singleWhere((row) => row['sync_id'] == 'review-bad');
+      expect(bad['quality'], isNull);
+      expect(bad['review_round'], isNull);
+      expect(bad['queue_review_no'], isNull);
+      final good = stored.singleWhere((row) => row['sync_id'] == 'review-good');
+      expect(good['quality'], 3);
+      expect(good['review_round'], 1);
+      expect(good['queue_review_no'], 1);
+    });
+
     test('a review with wrong-typed fields is stored with defaults', () async {
       await appDatabase.db.insert('lessons', {
         'sync_id': 'lesson-1',

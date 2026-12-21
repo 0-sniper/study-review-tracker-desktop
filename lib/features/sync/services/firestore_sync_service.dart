@@ -11,6 +11,7 @@ import '../../../shared/data/exceptions.dart';
 import '../../../shared/models/review_session.dart';
 import '../../../shared/utils/sync_utils.dart';
 import '../../lessons/services/lesson_name_uniqueness.dart';
+import '../../review/services/chain_rounds.dart';
 import './sync_field_merge.dart';
 import './sync_snapshot.dart';
 
@@ -1207,7 +1208,16 @@ class FirestoreSyncService {
     // Same additive contract as the round: an older client's document has no
     // badge number, and writing that absence through would strip the number -
     // and the history badge - from a row the queue already recorded.
-    final remoteQueueReviewNo = (data['queueReviewNo'] as num?)?.toInt();
+    final rawQueueReviewNo = (data['queueReviewNo'] as num?)?.toInt();
+    final remoteQueueReviewNo =
+        rawQueueReviewNo != null && rawQueueReviewNo >= 1
+            ? rawQueueReviewNo
+            : null;
+    // A rating or round outside the range the editor accepts (another client
+    // writing a corrupt or hand-edited document) is stored as unknown, never
+    // as a link the replay and the history badge would show as real.
+    final remoteQuality = (data['quality'] as num?)?.toInt();
+    final remoteRound = (data['reviewRound'] as num?)?.toInt();
     final localQueueReviewNo =
         existing.isEmpty ? null : (existing.first['queue_review_no'] as int?);
     // Provenance follows the badge number's contract exactly: an older client
@@ -1248,10 +1258,10 @@ class FirestoreSyncService {
       'counts_as_review': data['countsAsReview'] == true ? 1 : 0,
       // Nullable and additive: rows written by older clients simply carry
       // null here, which every read path already treats as "unrated".
-      'quality': (data['quality'] as num?)?.toInt(),
+      'quality': isValidQuality(remoteQuality) ? remoteQuality : null,
       // Same additive contract: older rows have no chain link yet and get
       // one from the backfill/assign rules on read.
-      'review_round': (data['reviewRound'] as num?)?.toInt(),
+      'review_round': isValidReviewRound(remoteRound) ? remoteRound : null,
       'queue_review_no': remoteQueueReviewNo ?? localQueueReviewNo,
       'source': remoteSource ?? localSource,
       'notes': rawTitle is String
