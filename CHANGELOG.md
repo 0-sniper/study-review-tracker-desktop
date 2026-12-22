@@ -124,6 +124,23 @@ shipped in a release build.
 
 ### Changed
 
+- **Build workflow can publish releases to a public repository** - the
+  in-app updater could not work while the source repository was private:
+  GitHub refuses the releases API and release assets of a private repository
+  to an anonymous caller, and the app ships no token. The Windows and optional
+  Android jobs now honor two repository settings: Actions variable
+  `RELEASE_REPOSITORY` (`owner/name` of a public release-only repository) and
+  secret `RELEASE_TOKEN` (fine-grained token with Contents: read and write on
+  that repository). When the variable is set, the build compiles with
+  `--dart-define=UPDATE_REPOSITORY=<RELEASE_REPOSITORY>` so the updater reads
+  that repository, and the archive is published there with `gh release`
+  (re-runs upload with `--clobber`); when it is unset, the workflow keeps the
+  previous same-repository release path. README documents both setups, and
+  `test/update_publish_workflow_test.dart` pins the workflow contract.
+  Creating the public repository and storing the two settings are user-only
+  steps; no GitHub credentials exist in this environment, so the real
+  download was still not verified here.
+
 - **Feature-first `lib/` reorganization** - the next open item in README's
   Future enhancements list is implemented. The old layer-first folders
   (`screens`, `widgets`, `services`, `models`, `data`, `controllers`,

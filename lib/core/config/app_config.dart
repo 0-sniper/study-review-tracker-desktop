@@ -19,8 +19,11 @@ class AppConfig {
   static const String installedVersion = '$releaseVersion+$buildNumber';
 
   /// GitHub repository whose releases are the update source. Override at
-  /// build time with `--dart-define=UPDATE_REPOSITORY=owner/name`; the default
-  /// is the repository the build workflow publishes to.
+  /// build time with `--dart-define=UPDATE_REPOSITORY=owner/name`; the build
+  /// workflow passes the Actions variable `RELEASE_REPOSITORY` when a public
+  /// release-only repository is configured (a private repository cannot serve
+  /// releases to the app, which carries no token). The default is the
+  /// repository the build workflow publishes to.
   static const String updateRepository = String.fromEnvironment(
     'UPDATE_REPOSITORY',
     defaultValue: '0-sniper/study-review-tracker-desktop',

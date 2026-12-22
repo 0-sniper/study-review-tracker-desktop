@@ -47,8 +47,20 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      # When a public release-only repository is configured (Actions variable
+      # RELEASE_REPOSITORY), the app is built to read its updates from that
+      # repository instead of this one, which may be private. Without the
+      # variable the build keeps its built-in default repository.
       - name: Build Windows release
-        run: flutter build windows --release
+        shell: pwsh
+        env:
+          RELEASE_REPOSITORY: ${{ vars.RELEASE_REPOSITORY }}
+        run: |
+          if ($env:RELEASE_REPOSITORY) {
+            flutter build windows --release "--dart-define=UPDATE_REPOSITORY=$($env:RELEASE_REPOSITORY)"
+          } else {
+            flutter build windows --release
+          }
 
       # Enable this only after configuring Microsoft Artifact Signing and
       # GitHub OIDC. When disabled, the build remains functional but unsigned.
@@ -121,6 +133,7 @@ jobs:
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: Create kept release
+        if: ${{ vars.RELEASE_REPOSITORY == '' || vars.RELEASE_REPOSITORY == github.repository }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.build_tag.outputs.tag }}
@@ -130,6 +143,30 @@ jobs:
           files: StudyReviewTracker-Windows-x64.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The public release-only repository is a different repository, so the
+      # workflow's own token cannot write to it: it needs a fine-grained token
+      # stored as the RELEASE_TOKEN secret (Contents: read and write on that
+      # repository). The release page carries the build tag and source commit.
+      - name: Create kept release in the public releases repository
+        if: ${{ vars.RELEASE_REPOSITORY != '' && vars.RELEASE_REPOSITORY != github.repository }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          TARGET_REPOSITORY: ${{ vars.RELEASE_REPOSITORY }}
+          TAG: ${{ steps.build_tag.outputs.tag }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          if (-not $env:GH_TOKEN) {
+            Write-Error "The RELEASE_TOKEN secret is required to publish to $env:TARGET_REPOSITORY"
+            exit 1
+          }
+          gh release view $env:TAG --repo $env:TARGET_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG StudyReviewTracker-Windows-x64.zip --repo $env:TARGET_REPOSITORY --clobber
+          } else {
+            gh release create $env:TAG StudyReviewTracker-Windows-x64.zip --repo $env:TARGET_REPOSITORY --title "Study Review Tracker $env:TAG" --notes "Built from commit $env:SOURCE_SHA."
+          }
 
 
   build-android:
@@ -159,7 +196,15 @@ jobs:
         run: flutter test
 
       - name: Build lightweight Android APKs
-        run: flutter build apk --release --split-per-abi
+        env:
+          RELEASE_REPOSITORY: ${{ vars.RELEASE_REPOSITORY }}
+        run: |
+          if [ -n "$RELEASE_REPOSITORY" ]; then
+            flutter build apk --release --split-per-abi \
+              "--dart-define=UPDATE_REPOSITORY=$RELEASE_REPOSITORY"
+          else
+            flutter build apk --release --split-per-abi
+          fi
 
       - name: Prepare Android assets
         run: |
@@ -176,6 +221,7 @@ jobs:
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: Add Android assets to kept release
+        if: ${{ vars.RELEASE_REPOSITORY == '' || vars.RELEASE_REPOSITORY == github.repository }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.build_tag.outputs.tag }}
@@ -187,3 +233,17 @@ jobs:
             StudyReviewTracker-Android-armeabi-v7a.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Android assets to the public releases repository
+        if: ${{ vars.RELEASE_REPOSITORY != '' && vars.RELEASE_REPOSITORY != github.repository }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          TARGET_REPOSITORY: ${{ vars.RELEASE_REPOSITORY }}
+          TAG: ${{ steps.build_tag.outputs.tag }}
+        run: |
+          if (-not $env:GH_TOKEN) {
+            Write-Error "The RELEASE_TOKEN secret is required to publish to $env:TARGET_REPOSITORY"
+            exit 1
+          }
+          gh release upload $env:TAG StudyReviewTracker-Android-arm64-v8a.apk StudyReviewTracker-Android-armeabi-v7a.apk --repo $env:TARGET_REPOSITORY --clobber

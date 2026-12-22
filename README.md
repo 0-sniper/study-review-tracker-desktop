@@ -169,6 +169,33 @@ releases page. Pinned by `test/app_updater_test.dart` and
 `test/update_dialog_test.dart`; real GitHub download and browser launch are
 not verified in this environment.
 
+### Publishing updates
+
+GitHub serves the releases API and release assets of a private repository
+only to an authenticated caller, and the app carries no token, so the update
+check needs a public repository. Two ways to get one:
+
+- **Release-only public repository (the source can stay private).** Create a
+  public repository for releases (for example
+  `Alireza-Honarvar/study-review-tracker-releases`) with at least one commit
+  (a README is enough), then on the source repository add:
+  - Actions variable `RELEASE_REPOSITORY` = `owner/name` of that public
+    repository;
+  - Actions secret `RELEASE_TOKEN` = a fine-grained token with
+    `Contents: read and write` on that public repository.
+
+  With both set, every build compiles with
+  `--dart-define=UPDATE_REPOSITORY=<RELEASE_REPOSITORY>` and publishes
+  `StudyReviewTracker-Windows-x64.zip` (and the Android APKs when requested)
+  as a release tagged `v<version>-<sha>` in that public repository. The
+  in-app updater then reads that public release.
+- **Make the source repository public.** No variable or token is needed: the
+  built-in default `0-sniper/study-review-tracker-desktop` is the repository
+  the workflow already publishes to.
+
+Without the variable the workflow behaves as before and publishes to its own
+repository. Pinned by `test/update_publish_workflow_test.dart`.
+
 ## Future enhancements
 
 No unblocked items remain in this list. Remaining research- or decision-gated
