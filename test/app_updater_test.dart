@@ -8,6 +8,7 @@ import 'package:study_review_tracker/core/platform/external_opener.dart';
 import 'package:study_review_tracker/features/updates/models/app_release.dart';
 import 'package:study_review_tracker/features/updates/services/app_updater.dart';
 import 'package:study_review_tracker/features/updates/services/release_downloader.dart';
+import 'package:study_review_tracker/features/updates/services/update_applier.dart';
 import 'package:study_review_tracker/features/updates/services/update_service.dart';
 
 class _StubFeed implements ReleaseFeed {
@@ -534,7 +535,99 @@ void main() {
       expect(openedFolder, temp.path);
       expect(feed.calls, 1);
     });
+
+    test('applyUpdate forwards the archive and target folder to the applier',
+        () async {
+      final temp = await Directory.systemTemp.createTemp('srt_updater_test');
+      addTearDown(() async {
+        if (await temp.exists()) await temp.delete(recursive: true);
+      });
+      final archive = File('${temp.path}/update.zip')
+        ..writeAsBytesSync(<int>[1, 2, 3]);
+      final install = Directory('${temp.path}/Study')..createSync();
+      final applier = _RecordingApplier();
+      final updater = AppUpdater(
+        applier: applier,
+        isWindowsPlatform: false,
+      );
+
+      final result = await updater.applyUpdate(
+        archive,
+        installDirectory: install,
+      );
+
+      expect(applier.appliedArchives.single.path, archive.path);
+      expect(applier.appliedTargets.single.path, install.absolute.path);
+      expect(applier.deferredCalls, 0);
+      expect(result.appliedFiles, 32);
+      expect(result.deferred, isFalse);
+      expect(updater.canApply, isFalse);
+    });
+
+    test('on Windows the running folder is handed to the helper after exit',
+        () async {
+      final temp = await Directory.systemTemp.createTemp('srt_updater_test');
+      addTearDown(() async {
+        if (await temp.exists()) await temp.delete(recursive: true);
+      });
+      final archive = File('${temp.path}/update.zip')
+        ..writeAsBytesSync(<int>[1, 2, 3]);
+      final applier = _RecordingApplier();
+      final updater = AppUpdater(
+        applier: applier,
+        isWindowsPlatform: true,
+      );
+
+      final result = await updater.applyUpdate(archive);
+
+      expect(applier.deferredCalls, 1);
+      expect(applier.lastProcessId, pid);
+      expect(
+        applier.appliedTargets.single.path,
+        File(Platform.resolvedExecutable).parent.absolute.path,
+      );
+      expect(result.deferred, isTrue);
+      expect(result.appliedFiles, 32);
+      expect(updater.canApply, isTrue);
+    });
   });
+}
+
+class _RecordingApplier implements UpdateApplier {
+  final List<File> appliedArchives = [];
+  final List<Directory> appliedTargets = [];
+  int deferredCalls = 0;
+  int? lastProcessId;
+
+  @override
+  Future<UpdateApplyResult> apply(
+    File archive,
+    Directory installDirectory,
+  ) async {
+    appliedArchives.add(archive);
+    appliedTargets.add(installDirectory);
+    return UpdateApplyResult(
+      installDirectory: installDirectory,
+      appliedFiles: 32,
+    );
+  }
+
+  @override
+  Future<UpdateApplyResult> applyAfterExit(
+    File archive,
+    Directory installDirectory, {
+    required int processId,
+  }) async {
+    deferredCalls++;
+    lastProcessId = processId;
+    appliedArchives.add(archive);
+    appliedTargets.add(installDirectory);
+    return UpdateApplyResult(
+      installDirectory: installDirectory,
+      appliedFiles: 32,
+      deferred: true,
+    );
+  }
 }
 
 class _RecordingDownloader implements ReleaseDownloader {

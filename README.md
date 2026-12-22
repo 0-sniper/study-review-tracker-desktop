@@ -156,18 +156,27 @@ newest published release from the GitHub releases API
 (`AppConfig.updateRepository`, overridable with
 `--dart-define=UPDATE_REPOSITORY=owner/name`), compares its tag with the
 installed version and offers the release page. The installed version carries
-the pubspec build number (`AppConfig.installedVersion`, `1.5.32+52`), so a
+the pubspec build number (`AppConfig.installedVersion`, `1.5.33+53`), so a
 rebuild from the same pubspec version is still seen as newer. On Windows the
 dialog can also download `StudyReviewTracker-Windows-x64.zip` into the
 Downloads folder, shows progress, verifies the declared size and the
-SHA-256 digest GitHub publishes for the asset, and then opens the folder so
-the user can replace the app bundle after closing the app. It never replaces
-running files itself, and it is the only code path that contacts the network,
-only after the user opens the dialog. A 404 (private repository) or an
+SHA-256 digest GitHub publishes for the asset, and offers «نصب به‌روزرسانی».
+`ZipUpdateApplier` checks every entry first (no absolute paths, drive
+letters, `..`, symlinks or duplicates; executable, DLLs, `data/app.so` and
+`data/icudtl.dat` present; every executable and DLL carries a valid `MZ` and
+`PE\0\0` header), extracts the bundle into a staging folder beside the
+installation, swaps folders with the old copy kept as a backup, and rolls
+back plus removes every staging/backup/helper file on failure. The running
+app cannot replace its own locked files on Windows, so there the bundle is
+staged and a PowerShell helper waits for the app to exit, swaps the folders,
+restarts the new build and deletes itself. The updater is the only code path
+that contacts the network, only after the user opens the dialog. A 404 (private repository) or an
 offline error reads as "بررسی به‌روزرسانی ممکن نشد" with a retry and the
-releases page. Pinned by `test/app_updater_test.dart` and
-`test/update_dialog_test.dart`; real GitHub download and browser launch are
-not verified in this environment.
+releases page. Pinned by `test/app_updater_test.dart`,
+`test/update_dialog_test.dart` and `test/update_applier_test.dart`; the
+real download and apply were run against the public release in this
+environment, while the Windows helper launch and browser launch are not
+verified here.
 
 ### Publishing updates
 

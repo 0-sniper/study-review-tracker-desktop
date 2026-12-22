@@ -4,6 +4,27 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
+## [1.5.33+53] - 2026-12-22
+
+### Added
+
+- **In-app update application** - the updater no longer stops at saving the
+  ZIP. `ZipUpdateApplier` checks the bundle before touching the installation
+  (no absolute paths, drive letters, `..`, symlinks or duplicates; the
+  executable, DLLs, `data/app.so` and `data/icudtl.dat` must be present and
+  every executable/DLL must pass an `MZ`/`PE\0\0` header check), extracts it
+  into a staging folder beside the installation, then swaps the folders while
+  keeping the old installation as a backup; any failure rolls back to the old
+  installation and removes staging, backup and helper script. The update
+  dialog offers «نصب به‌روزرسانی» after a verified download and shows applied,
+  deferred-restart and apply-failed states; after a failure the previous copy
+  stays untouched. On Windows, where the running app locks its own files, the
+  bundle is staged and a PowerShell helper waits for the app to exit, swaps
+  the folders, restarts the new build and deletes itself; the app closes after
+  the handoff. `archive` (already in the lock through `excel`) is now a direct
+  dependency. Pinned by `test/update_applier_test.dart`,
+  `test/app_updater_test.dart` and `test/update_dialog_test.dart`.
+
 ## [1.5.32+52] - 2026-12-22
 
 ### Added

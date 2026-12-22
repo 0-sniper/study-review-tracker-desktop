@@ -38,6 +38,7 @@ import 'package:study_review_tracker/features/reminders/widgets/reminder_dialog.
 import 'package:study_review_tracker/features/updates/models/app_release.dart';
 import 'package:study_review_tracker/features/updates/services/app_updater.dart';
 import 'package:study_review_tracker/features/updates/services/release_downloader.dart';
+import 'package:study_review_tracker/features/updates/services/update_applier.dart';
 import 'package:study_review_tracker/features/updates/services/update_service.dart';
 import 'package:study_review_tracker/features/updates/widgets/update_dialog.dart';
 import 'package:study_review_tracker/features/settings/widgets/recommendation_log_dialog.dart';
@@ -186,6 +187,20 @@ void main() {
     expect(UpdateService, isNotNull);
     expect(HttpReleaseDownloader, isNotNull);
     expect(UpdateDownloadCancelled, isNotNull);
+    expect(ZipUpdateApplier, isNotNull);
+    expect(UpdateApplyException, isNotNull);
+    expect(requiredBundleEntries, contains(bundleExecutableName));
+    expect(looksLikePeImage(const <int>[]), isFalse);
+    expect(
+      buildWindowsApplyScript(
+        installPath: r'C:\Study',
+        stagingPath: r'C:\Study.staging',
+        backupPath: r'C:\Study.backup',
+        scriptPath: r'C:\Study.apply.ps1',
+        processId: 1,
+      ),
+      contains('Rename-Item'),
+    );
     expect(AppUpdater, isNotNull);
     expect(SystemExternalOpener, isNotNull);
     expect(UpdateDialog, isNotNull);

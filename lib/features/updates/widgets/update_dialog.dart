@@ -9,6 +9,7 @@ import '../../../core/version/app_version.dart';
 import '../models/app_release.dart';
 import '../services/app_updater.dart';
 import '../services/release_downloader.dart';
+import '../services/update_applier.dart';
 import '../services/update_service.dart';
 
 /// `۱.۵.۳۱ (ساخت ۵۱)` for a version or release tag, with Persian digits.
@@ -58,6 +59,9 @@ enum _UpdatePhase {
   downloading,
   downloaded,
   downloadFailed,
+  applying,
+  applied,
+  applyFailed,
 }
 
 class _UpdateDialogState extends State<UpdateDialog> {
@@ -70,6 +74,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
   File? _savedFile;
   String? _error;
   String? _openError;
+  bool _restartScheduled = false;
 
   /// Bumped on every new check, download, cancel and dispose so a callback
   /// from an abandoned download cannot write into the current state.
@@ -99,6 +104,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       _savedFile = null;
       _error = null;
       _openError = null;
+      _restartScheduled = false;
     });
     final result = await widget.updater.check();
     if (!mounted || run != _run) return;
@@ -161,6 +167,43 @@ class _UpdateDialogState extends State<UpdateDialog> {
             : 'دریافت نسخهٔ جدید ناموفق بود.';
       });
     }
+  }
+
+  Future<void> _startApply() async {
+    final file = _savedFile;
+    if (file == null) return;
+    final run = ++_run;
+    _cancelled = true;
+    setState(() {
+      _phase = _UpdatePhase.applying;
+      _error = null;
+      _openError = null;
+    });
+    try {
+      final result = await widget.updater.applyUpdate(file);
+      if (!mounted || run != _run) return;
+      setState(() {
+        _phase = _UpdatePhase.applied;
+        _restartScheduled = result.deferred;
+      });
+      if (result.deferred) unawaited(_exitForHelper(run));
+    } catch (error) {
+      if (!mounted || run != _run) return;
+      setState(() {
+        _phase = _UpdatePhase.applyFailed;
+        _error = error is UpdateApplyException
+            ? error.message
+            : 'نصب نسخهٔ جدید ناموفق بود.';
+      });
+    }
+  }
+
+  /// Lets the applied message show for a moment, then closes the app so the
+  /// Windows helper can swap the folders and start the new build.
+  Future<void> _exitForHelper(int run) async {
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    if (!mounted || run != _run) return;
+    await widget.updater.exitApp();
   }
 
   void _cancelDownload() {
@@ -302,6 +345,51 @@ class _UpdateDialogState extends State<UpdateDialog> {
             ),
           ),
         ];
+      case _UpdatePhase.applying:
+        return [
+          Row(
+            children: [
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('در حال نصب نسخهٔ جدید…', style: muted),
+              ),
+            ],
+          ),
+        ];
+      case _UpdatePhase.applied:
+        return [
+          Text(
+            'نسخهٔ جدید نصب شد.',
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _restartScheduled
+                ? 'برنامه بسته می‌شود و نسخهٔ جدید باز می‌شود.'
+                : 'برنامه را ببند و دوباره باز کن تا نسخهٔ جدید اجرا شود.',
+            style: theme.textTheme.bodyMedium,
+          ),
+        ];
+      case _UpdatePhase.applyFailed:
+        return [
+          Text(
+            'نصب نسخهٔ جدید ناموفق بود: ${_error ?? 'خطای نامشخص'}',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.error,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'نسخهٔ قبلی دست‌نخورده ماند.',
+            style: muted,
+          ),
+        ];
     }
   }
 
@@ -357,8 +445,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
         ),
         const SizedBox(height: 4),
         Text(
-          'فایل در پوشهٔ دانلودها ذخیره می‌شود. پس از بستن برنامه، محتوای آن '
-          'را جایگزین پوشهٔ برنامه کن.',
+          'فایل در پوشهٔ دانلودها ذخیره می‌شود و از همان‌جا نسخهٔ جدید نصب '
+          'می‌شود.',
           style: muted,
         ),
       ],
@@ -389,8 +477,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
       ),
       const SizedBox(height: 10),
       Text(
-        'برنامه را ببند، فایل ZIP را در پوشهٔ برنامه باز کن و بستهٔ جدید را '
-        'جایگزین کن.',
+        'برای نصب، دکمهٔ «نصب به‌روزرسانی» را بزن. اگر نصب ممکن نشد، فایل ZIP '
+        'را در پوشهٔ برنامه باز کن و بستهٔ جدید را جایگزین کن.',
         style: muted,
       ),
     ];
@@ -442,10 +530,15 @@ class _UpdateDialogState extends State<UpdateDialog> {
       case _UpdatePhase.downloaded:
         return [
           close,
-          FilledButton(
+          TextButton(
             onPressed: _openDownloadFolder,
             child: const Text('باز کردن پوشه'),
           ),
+          if (widget.updater.canApply)
+            FilledButton(
+              onPressed: _startApply,
+              child: const Text('نصب به‌روزرسانی'),
+            ),
         ];
       case _UpdatePhase.downloadFailed:
         return [
@@ -456,6 +549,22 @@ class _UpdateDialogState extends State<UpdateDialog> {
           ),
           FilledButton(
             onPressed: _startDownload,
+            child: const Text('تلاش دوباره'),
+          ),
+        ];
+      case _UpdatePhase.applying:
+        return const <Widget>[];
+      case _UpdatePhase.applied:
+        return [close];
+      case _UpdatePhase.applyFailed:
+        return [
+          close,
+          TextButton(
+            onPressed: _openDownloadFolder,
+            child: const Text('باز کردن پوشه'),
+          ),
+          FilledButton(
+            onPressed: _startApply,
             child: const Text('تلاش دوباره'),
           ),
         ];

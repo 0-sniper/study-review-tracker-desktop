@@ -14,6 +14,7 @@ import 'package:study_review_tracker/features/review/data/review_repository.dart
 import 'package:study_review_tracker/features/updates/models/app_release.dart';
 import 'package:study_review_tracker/features/updates/services/app_updater.dart';
 import 'package:study_review_tracker/features/updates/services/release_downloader.dart';
+import 'package:study_review_tracker/features/updates/services/update_applier.dart';
 import 'package:study_review_tracker/features/updates/services/update_service.dart';
 import 'package:study_review_tracker/features/updates/widgets/update_dialog.dart';
 import 'package:study_review_tracker/shared/data/app_database.dart';
@@ -91,6 +92,40 @@ class _StubOpener implements ExternalOpener {
   }
 }
 
+class _StubApplier implements UpdateApplier {
+  final List<File> archives = [];
+  final List<Directory> targets = [];
+  Object? error;
+
+  @override
+  Future<UpdateApplyResult> apply(
+    File archive,
+    Directory installDirectory,
+  ) async {
+    archives.add(archive);
+    targets.add(installDirectory);
+    if (error != null) throw error!;
+    return UpdateApplyResult(
+      installDirectory: installDirectory,
+      appliedFiles: 32,
+    );
+  }
+
+  @override
+  Future<UpdateApplyResult> applyAfterExit(
+    File archive,
+    Directory installDirectory, {
+    required int processId,
+  }) async {
+    final result = await apply(archive, installDirectory);
+    return UpdateApplyResult(
+      installDirectory: result.installDirectory,
+      appliedFiles: result.appliedFiles,
+      deferred: true,
+    );
+  }
+}
+
 Map<String, dynamic> releaseJson(String tag) => <String, dynamic>{
       'tag_name': tag,
       'name': 'Study Review Tracker $tag',
@@ -123,11 +158,15 @@ void main() {
   group('UpdateDialog', () {
     late _StubDownloader downloader;
     late _StubOpener opener;
+    late _StubApplier applier;
+    late int exitCalls;
     late Directory temp;
 
     setUp(() async {
       downloader = _StubDownloader();
       opener = _StubOpener();
+      applier = _StubApplier();
+      exitCalls = 0;
       temp = await Directory.systemTemp.createTemp('srt_dialog_test');
     });
 
@@ -135,16 +174,27 @@ void main() {
       if (await temp.exists()) await temp.delete(recursive: true);
     });
 
-    AppUpdater updaterFor(_StubFeed feed, {bool canDownload = true}) =>
+    AppUpdater updaterFor(
+      _StubFeed feed, {
+      bool canDownload = true,
+      bool canApply = true,
+      bool isWindows = false,
+    }) =>
         AppUpdater(
           service: UpdateService(
             feed: feed,
             installedVersion: '1.5.31+51',
           ),
           downloader: downloader,
+          applier: applier,
           opener: opener,
           downloadDirectory: () async => temp,
           canDownload: canDownload,
+          canApply: canApply,
+          isWindowsPlatform: isWindows,
+          exitApp: () async {
+            exitCalls++;
+          },
         );
 
     Future<void> openDialog(WidgetTester tester, AppUpdater updater) async {
@@ -214,7 +264,7 @@ void main() {
 
       expect(find.text('نسخهٔ ۱.۵.۳۲ (ساخت ۵۲) در دسترس است.'), findsOneWidget);
       expect(
-        find.textContaining('نسخهٔ فعلی: ۱.۵.۳۲ (ساخت ۵۲)'),
+        find.textContaining('نسخهٔ فعلی: ۱.۵.۳۳ (ساخت ۵۳)'),
         findsOneWidget,
       );
       expect(find.text('اصلاح خطاها'), findsOneWidget);
@@ -240,6 +290,83 @@ void main() {
       expect(opener.folders, [temp.path]);
     });
 
+    testWidgets('a downloaded bundle installs in place and asks for a restart',
+        (tester) async {
+      final feed = _StubFeed([releaseJson('v1.5.32-52-abc1234')]);
+      final saved = File('${temp.path}/StudyReviewTracker-Windows-x64.zip');
+      downloader.file = saved;
+      await openDialog(tester, updaterFor(feed));
+
+      await tester.tap(find.text('دریافت نسخهٔ جدید'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('نصب به‌روزرسانی'), findsOneWidget);
+
+      await tester.tap(find.text('نصب به‌روزرسانی'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(applier.archives.single.path, saved.path);
+      expect(applier.targets, hasLength(1));
+      expect(find.text('نسخهٔ جدید نصب شد.'), findsOneWidget);
+      expect(
+        find.text('برنامه را ببند و دوباره باز کن تا نسخهٔ جدید اجرا شود.'),
+        findsOneWidget,
+      );
+      expect(exitCalls, 0);
+    });
+
+    testWidgets('a Windows deferred install closes the app for the helper',
+        (tester) async {
+      final feed = _StubFeed([releaseJson('v1.5.32-52-abc1234')]);
+      downloader.file = File('${temp.path}/StudyReviewTracker-Windows-x64.zip');
+      await openDialog(tester, updaterFor(feed, isWindows: true));
+
+      await tester.tap(find.text('دریافت نسخهٔ جدید'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('نصب به‌روزرسانی'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(applier.archives, hasLength(1));
+      expect(find.text('نسخهٔ جدید نصب شد.'), findsOneWidget);
+      expect(
+        find.text('برنامه بسته می‌شود و نسخهٔ جدید باز می‌شود.'),
+        findsOneWidget,
+      );
+      expect(exitCalls, 0);
+      await tester.pump(const Duration(milliseconds: 1300));
+      expect(exitCalls, 1);
+    });
+
+    testWidgets('a failed install keeps the old copy and can be retried',
+        (tester) async {
+      final feed = _StubFeed([releaseJson('v1.5.32-52-abc1234')]);
+      downloader.file = File('${temp.path}/StudyReviewTracker-Windows-x64.zip');
+      applier.error = const UpdateApplyException(
+        'فایل اجرایی یا DLL نسخهٔ جدید سالم نیست.',
+      );
+      await openDialog(tester, updaterFor(feed));
+
+      await tester.tap(find.text('دریافت نسخهٔ جدید'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('نصب به‌روزرسانی'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('نصب نسخهٔ جدید ناموفق بود'), findsOneWidget);
+      expect(find.textContaining('DLL نسخهٔ جدید سالم نیست'), findsOneWidget);
+      expect(find.text('نسخهٔ قبلی دست‌نخورده ماند.'), findsOneWidget);
+
+      applier.error = null;
+      await tester.tap(find.text('تلاش دوباره'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('نسخهٔ جدید نصب شد.'), findsOneWidget);
+    });
+
     testWidgets('no download button is offered without the Windows bundle',
         (tester) async {
       final feed = _StubFeed([releaseJson('v1.5.32-52-abc1234')]);
@@ -258,7 +385,7 @@ void main() {
       await openDialog(tester, updaterFor(feed));
 
       expect(
-        find.text('برنامه به‌روز است. نسخهٔ نصب‌شده ۱.۵.۳۲ (ساخت ۵۲) است.'),
+        find.text('برنامه به‌روز است. نسخهٔ نصب‌شده ۱.۵.۳۳ (ساخت ۵۳) است.'),
         findsOneWidget,
       );
       expect(find.text('دریافت نسخهٔ جدید'), findsNothing);
