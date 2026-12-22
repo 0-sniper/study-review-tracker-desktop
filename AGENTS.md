@@ -15,7 +15,7 @@ optional sync.
   (see the visual-testing section).
 - The other platforms (`linux/`, `macos/`, `android/`) are at the root, but Windows is the
   primary target.
-- Version: `pubspec.yaml` → `1.5.31+51`, constraint `sdk: ">=3.3.0 <4.0.0"`, Flutter stable.
+- Version: `pubspec.yaml` → `1.5.32+52`, constraint `sdk: ">=3.3.0 <4.0.0"`, Flutter stable.
 
 ## The real build / run / test commands
 
@@ -53,10 +53,11 @@ gh run list --limit 3
 ```
 
 Each successful build is published as its own release tagged `v<version>-<short-sha>` and
-produces `StudyReviewTracker-Windows-x64.zip`. Latest successful build: run `38999598726`
-(commit `c4aaa2e`, tag `v1.5.31-51-c4aaa2e`).
+produces `StudyReviewTracker-Windows-x64.zip`. Latest successful build: run `50931174087`
+(commit `1ae0647`, tag `v1.5.31-51-1ae0647`).
 
-- remote: `https://github.com/Alireza-Honarvar/study-review-tracker-desktop.git` (main branch `main`).
+- remote: `https://github.com/0-sniper/study-review-tracker-desktop.git` (main branch `main`);
+  public since 2026-12-22 so the anonymous in-app updater can read its releases.
 - `ci.yml` runs on every push to `main` (format + analyze + test + coverage) and has a separate
   assertion for Android permissions.
 - `build-windows.yml` runs only on a version tag or a manual dispatch.

@@ -4,14 +4,14 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
-## [Unreleased]
+## [1.5.32+52] - 2026-12-22
 
 ### Added
 
 - **In-app updater** - «بررسی به‌روزرسانی» in the three-dot menu opens a
   dialog that checks the newest GitHub release and compares it with the
   installed build. `AppConfig` now carries the pubspec build number
-  (`buildNumber = 51`, `installedVersion = 1.5.31+51`), so a release tag such
+  (`buildNumber = 52`, `installedVersion = 1.5.32+52`), so a release tag such
   as `v1.5.32-52-abc1234` is correctly seen as newer even when the pubspec
   version did not change; `test/version_test.dart` fails if either number
   drifts from `pubspec.yaml`. The dialog has checking, unavailable (with
