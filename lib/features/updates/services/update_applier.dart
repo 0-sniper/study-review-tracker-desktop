@@ -650,7 +650,7 @@ try {
   \$startInfo.FileName = [System.IO.Path]::Combine(\$install, '$bundleExecutableName')
   \$startInfo.WorkingDirectory = \$install
   \$startInfo.UseShellExecute = \$false
-  [System.Diagnostics.Process]::Start(\$startInfo) | Out-Null
+  [void][System.Diagnostics.Process]::Start(\$startInfo)
 } finally {
   Remove-Item -LiteralPath \$script -Force -ErrorAction SilentlyContinue
 }

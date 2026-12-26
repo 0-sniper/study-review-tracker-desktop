@@ -286,7 +286,7 @@ void main() {
     expect(scriptText, contains(r'$startInfo.WorkingDirectory = $install'));
     expect(
       scriptText,
-      contains(r'[System.Diagnostics.Process]::Start($startInfo) | Out-Null'),
+      contains(r'[void][System.Diagnostics.Process]::Start($startInfo)'),
     );
     expect(
       scriptText,
@@ -392,7 +392,7 @@ void main() {
     );
     expect(
       script,
-      contains(r'[System.Diagnostics.Process]::Start($startInfo) | Out-Null'),
+      contains(r'[void][System.Diagnostics.Process]::Start($startInfo)'),
     );
     expect(script, isNot(contains('Start-Process')));
     expect(script, isNot(contains('Join-Path')));
