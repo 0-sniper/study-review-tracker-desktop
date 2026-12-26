@@ -4,6 +4,39 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
+## [1.5.35+55] - 2026-12-26
+
+### Fixed
+
+- **Recovery after an interrupted update apply** - when a helper or the app
+  is killed between the folder moves, the next attempt now checks whether the
+  installation folder is a complete runnable app (all required bundle files,
+  non-empty, valid PE headers for the executable and DLLs). A missing or
+  half-written folder is replaced by the newest complete backup, or by the
+  newest complete staging folder when no backup is complete, before the other
+  staging folders, backups and helper scripts are removed. A broken archive
+  then leaves that complete copy in place instead of a half-installed app,
+  and the next attempt is not blocked. Tests cover a half-written install,
+  a complete staging with no backup, and an interrupted helper with a broken
+  archive.
+- **Clear Persian errors for environment failures** - a disk-full or
+  permission write during extraction is now mapped from the OS error code
+  (ENOSPC/ERROR_DISK_FULL/ERROR_HANDLE_DISK_FULL, EACCES/EPERM/EROFS/
+  ERROR_ACCESS_DENIED) to a specific Persian sentence; an unreadable archive
+  gets its own message instead of "not valid". The old app stays untouched,
+  no staging folder stays behind, and a retry after fixing the problem works
+  (tested with injected OS errors, a real read-only folder and a real
+  unreadable archive on POSIX, truncated/tampered archives). Duplicate entry
+  names are now checked against the ZIP central directory before decoding,
+  because the archive decoder replaces a same-name entry with the last one
+  and would otherwise silently accept an archive with a hidden duplicate.
+- **Truthful failure copy and version metadata** - `UpdateApplyException`
+  carries `oldCopyIntact`; when the swap cannot roll back, the dialog no
+  longer claims the old copy is untouched and instead tells the user to retry
+  to restore it. `test/version_test.dart` now also pins that
+  `latestKnownRelease` matches the installed version/build and reads as up to
+  date while 1.5.31+51 reads as outdated.
+
 ## [1.5.34+54] - 2026-12-26
 
 ### Fixed

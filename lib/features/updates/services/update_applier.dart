@@ -37,9 +37,15 @@ import '../../../core/logging/app_logger.dart';
 
 /// A failure with a Persian sentence the dialog can show as is.
 class UpdateApplyException implements Exception {
-  const UpdateApplyException(this.message);
+  const UpdateApplyException(this.message, {this.oldCopyIntact = true});
 
   final String message;
+
+  /// False only when the previous installation is not in its folder any more
+  /// (the swap could not be rolled back, or the folder was missing). The
+  /// dialog must not claim the old copy is untouched in that case. Recovery
+  /// on the next attempt restores a complete leftover backup when one exists.
+  final bool oldCopyIntact;
 
   @override
   String toString() => 'UpdateApplyException: $message';
@@ -95,6 +101,7 @@ class ZipUpdateApplier implements UpdateApplier {
     this.beforeSwapIn,
     this.startHelper,
     this.renameDirectory,
+    this.writeFile,
     this.swapAttempts = 30,
     this.swapRetryDelay = const Duration(milliseconds: 400),
   }) : assert(swapAttempts > 0);
@@ -116,6 +123,10 @@ class ZipUpdateApplier implements UpdateApplier {
   /// stays locked for a few attempts; production uses [Directory.rename].
   final Future<void> Function(Directory source, String newPath)?
       renameDirectory;
+
+  /// Writes one staged file. Tests replace it to simulate a disk or permission
+  /// failure in the middle of extraction; production writes the file itself.
+  final Future<void> Function(File target, List<int> bytes)? writeFile;
 
   /// How many times a folder move is tried before giving up.
   final int swapAttempts;
@@ -230,21 +241,46 @@ class ZipUpdateApplier implements UpdateApplier {
     await _recoverLeftovers(install, installName);
     if (!await install.exists() ||
         await FileSystemEntity.isFile(install.path)) {
-      throw const UpdateApplyException('پوشهٔ نصب برنامه پیدا نشد.');
+      throw const UpdateApplyException(
+        'پوشهٔ نصب برنامه پیدا نشد. اگر پوشه را جابه‌جا کرده‌ای آن را برگردان '
+        'یا برنامه را دوباره نصب کن.',
+        oldCopyIntact: false,
+      );
     }
 
-    final Archive decoded;
+    final List<int> archiveBytes;
     try {
-      decoded = ZipDecoder().decodeBytes(
-        await archive.readAsBytes(),
-        verify: true,
+      archiveBytes = await archive.readAsBytes();
+    } catch (error) {
+      AppLogger.instance
+          .warning('Reading the update bundle failed', error: error);
+      throw const UpdateApplyException(
+        'فایل نسخهٔ جدید خوانده نشد. اگر فایل باز یا فقط‌خواندنی است، '
+        'دسترسی آن را بررسی کن و دوباره تلاش کن.',
       );
+    }
+    final Archive decoded;
+    final decoder = ZipDecoder();
+    try {
+      decoded = decoder.decodeBytes(archiveBytes, verify: true);
     } catch (error) {
       AppLogger.instance
           .warning('Reading the update bundle failed', error: error);
       throw const UpdateApplyException(
         'فایل نسخهٔ جدید سالم نیست و باز نشد.',
       );
+    }
+    // `Archive.addFile` replaces an entry with the same name while decoding,
+    // so a duplicate hidden in the archive would silently win over the first
+    // one. Check the central-directory names before trusting the decoded
+    // archive.
+    final archiveNames = <String>{};
+    for (final header in decoder.directory.fileHeaders) {
+      final path = _safeEntryPath(header.filename);
+      if (path.isEmpty) continue;
+      if (!archiveNames.add(path)) {
+        throw const UpdateApplyException('فایل نسخهٔ جدید ساختار درستی ندارد.');
+      }
     }
 
     final entries = <_BundleEntry>[];
@@ -311,7 +347,12 @@ class ZipUpdateApplier implements UpdateApplier {
         }
         final target = File(targetPath);
         await target.parent.create(recursive: true);
-        await target.writeAsBytes(data, flush: true);
+        final writer = writeFile;
+        if (writer != null) {
+          await writer(target, data);
+        } else {
+          await target.writeAsBytes(data, flush: true);
+        }
         files++;
       }
     } on UpdateApplyException {
@@ -321,9 +362,7 @@ class ZipUpdateApplier implements UpdateApplier {
       AppLogger.instance
           .warning('Extracting the update bundle failed', error: error);
       await _discardStaging(staging);
-      throw const UpdateApplyException(
-        'استخراج نسخهٔ جدید ناموفق بود و نسخهٔ قبلی دست‌نخورده ماند.',
-      );
+      throw _writeFailure(error);
     }
     return _StagedBundle(
       install: install,
@@ -335,8 +374,15 @@ class ZipUpdateApplier implements UpdateApplier {
   }
 
   /// Handles what an interrupted or failed earlier apply left beside the
-  /// installation: restores the newest backup when the installation folder is
-  /// missing, then removes stale staging folders, backups and helper scripts.
+  /// installation.
+  ///
+  /// A healthy installation is kept and every leftover is removed. When the
+  /// installation is missing or incomplete (for example a helper was killed
+  /// between moving the old folder aside and putting the new one in place),
+  /// the newest complete backup is restored; if no backup is complete, the
+  /// newest complete staging folder is promoted. Only then are the other
+  /// staging folders, backups and helper scripts removed, so a crash during
+  /// recovery cannot lose both copies of the app.
   Future<void> _recoverLeftovers(Directory install, String installName) async {
     final parent = install.parent;
     if (!await parent.exists()) return;
@@ -345,10 +391,12 @@ class ZipUpdateApplier implements UpdateApplier {
     final scriptPrefix = '.$installName.apply-';
     final leftovers = <FileSystemEntity>[];
     final backups = <Directory>[];
+    final stagings = <Directory>[];
     await for (final entity in parent.list(followLinks: false)) {
       final name = _baseName(entity.path);
       if (entity is Directory && name.startsWith(stagingPrefix)) {
         leftovers.add(entity);
+        stagings.add(entity);
       } else if (entity is Directory && name.startsWith(backupPrefix)) {
         leftovers.add(entity);
         backups.add(entity);
@@ -360,20 +408,37 @@ class ZipUpdateApplier implements UpdateApplier {
     }
     if (leftovers.isEmpty) return;
 
-    if (!await install.exists() && backups.isNotEmpty) {
+    if (!await _looksLikeHealthyInstall(install)) {
       backups.sort((a, b) => _modifiedAt(b).compareTo(_modifiedAt(a)));
-      final newest = backups.removeAt(0);
-      leftovers.remove(newest);
-      try {
-        await _renameWithRetry(newest, install.path);
-      } catch (error) {
-        AppLogger.instance.warning(
-          'Restoring the previous installation from a leftover backup failed',
-          error: error,
-        );
-        throw const UpdateApplyException(
-          'بازیابی نسخهٔ قبلی از پوشهٔ پشتیبان ممکن نشد. برنامه را دوباره نصب کن.',
-        );
+      stagings.sort((a, b) => _modifiedAt(b).compareTo(_modifiedAt(a)));
+      // Restoring a complete old backup is preferred over promoting the fresh
+      // staging folder: if the new archive turns out to be broken, the user is
+      // still left with the complete previous app.
+      Directory? chosen;
+      for (final candidate in <Directory>[...backups, ...stagings]) {
+        if (await _looksLikeHealthyInstall(candidate)) {
+          chosen = candidate;
+          break;
+        }
+      }
+      if (chosen != null) {
+        try {
+          if (await install.exists()) {
+            await install.delete(recursive: true);
+          }
+          await _renameWithRetry(chosen, install.path);
+          leftovers.remove(chosen);
+        } catch (error) {
+          AppLogger.instance.warning(
+            'Restoring a complete copy of the app from a leftover folder failed',
+            error: error,
+          );
+          throw const UpdateApplyException(
+            'بازیابی نسخهٔ سالم برنامه از پوشهٔ باقی‌مانده ممکن نشد. '
+            'دسترسی پوشهٔ نصب را بررسی کن و دوباره تلاش کن.',
+            oldCopyIntact: false,
+          );
+        }
       }
     }
 
@@ -394,6 +459,66 @@ class ZipUpdateApplier implements UpdateApplier {
         );
       }
     }
+  }
+
+  /// Whether [directory] is a complete runnable installation: every required
+  /// bundle entry exists and is not empty, and every executable or DLL in it
+  /// has a valid PE header. Used to tell a half-written folder left by a
+  /// crash from a complete copy that is safe to restore.
+  Future<bool> _looksLikeHealthyInstall(Directory directory) async {
+    try {
+      if (!await directory.exists()) return false;
+      final separator = Platform.pathSeparator;
+      for (final required in requiredBundleEntries) {
+        final file = File(
+          '${directory.path}$separator${required.replaceAll('/', separator)}',
+        );
+        if (!await file.exists() || await file.length() <= 0) return false;
+        final lower = required.toLowerCase();
+        if ((lower.endsWith('.dll') || required == bundleExecutableName) &&
+            !looksLikePeImage(await file.readAsBytes())) {
+          return false;
+        }
+      }
+      await for (final entity in directory.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is! File) continue;
+        final lower = entity.path.toLowerCase();
+        if (lower.endsWith('.dll') || lower.endsWith('.exe')) {
+          if (!looksLikePeImage(await entity.readAsBytes())) return false;
+        }
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Maps a failed write during extraction to a clear Persian sentence.
+  UpdateApplyException _writeFailure(Object error) {
+    if (error is FileSystemException) {
+      final code = error.osError?.errorCode;
+      // ENOSPC (Linux/macOS), ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL
+      // (Windows).
+      if (code == 28 || code == 112 || code == 39) {
+        return const UpdateApplyException(
+          'فضای کافی روی دیسک برای نصب نسخهٔ جدید وجود ندارد. فضای دیسک را '
+          'آزاد کن و دوباره تلاش کن.',
+        );
+      }
+      // EACCES/EPERM/EROFS (Linux/macOS), ERROR_ACCESS_DENIED (Windows).
+      if (code == 13 || code == 1 || code == 30 || code == 5) {
+        return const UpdateApplyException(
+          'اجازهٔ نوشتن در پوشهٔ نصب وجود ندارد. فقط‌خواندنی نبودن پوشه و '
+          'فایل‌ها را بررسی کن و دوباره تلاش کن.',
+        );
+      }
+    }
+    return const UpdateApplyException(
+      'استخراج نسخهٔ جدید ناموفق بود و نسخهٔ قبلی دست‌نخورده ماند.',
+    );
   }
 
   DateTime _modifiedAt(FileSystemEntity entity) {
@@ -428,7 +553,8 @@ class ZipUpdateApplier implements UpdateApplier {
       throw UpdateApplyException(
         restored
             ? 'جایگزینی نسخهٔ جدید ممکن نشد و نسخهٔ قبلی برگشت.'
-            : 'جایگزینی نسخهٔ جدید ممکن نشد. برنامه را دوباره نصب کن.',
+            : 'جایگزینی نسخهٔ جدید ممکن نشد.',
+        oldCopyIntact: restored,
       );
     }
   }

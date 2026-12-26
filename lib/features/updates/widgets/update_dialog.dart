@@ -74,6 +74,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
   File? _savedFile;
   String? _error;
   String? _openError;
+  bool _oldCopyIntact = true;
   bool _restartScheduled = false;
 
   /// Bumped on every new check, download, cancel and dispose so a callback
@@ -104,6 +105,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       _savedFile = null;
       _error = null;
       _openError = null;
+      _oldCopyIntact = true;
       _restartScheduled = false;
     });
     final result = await widget.updater.check();
@@ -178,12 +180,14 @@ class _UpdateDialogState extends State<UpdateDialog> {
       _phase = _UpdatePhase.applying;
       _error = null;
       _openError = null;
+      _oldCopyIntact = true;
     });
     try {
       final result = await widget.updater.applyUpdate(file);
       if (!mounted || run != _run) return;
       setState(() {
         _phase = _UpdatePhase.applied;
+        _oldCopyIntact = true;
         _restartScheduled = result.deferred;
       });
       if (result.deferred) unawaited(_exitForHelper(widget.updater.exitApp));
@@ -191,6 +195,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       if (!mounted || run != _run) return;
       setState(() {
         _phase = _UpdatePhase.applyFailed;
+        _oldCopyIntact = error is! UpdateApplyException || error.oldCopyIntact;
         _error = error is UpdateApplyException
             ? error.message
             : 'نصب نسخهٔ جدید ناموفق بود.';
@@ -389,7 +394,10 @@ class _UpdateDialogState extends State<UpdateDialog> {
           ),
           const SizedBox(height: 6),
           Text(
-            'نسخهٔ قبلی دست‌نخورده ماند.',
+            _oldCopyIntact
+                ? 'نسخهٔ قبلی دست‌نخورده ماند.'
+                : 'برای بازیابی نسخهٔ سالم، «تلاش دوباره» را بزن؛ اگر درست '
+                    'نشد برنامه را دوباره نصب کن.',
             style: muted,
           ),
         ];

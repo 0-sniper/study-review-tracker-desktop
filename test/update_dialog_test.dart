@@ -264,7 +264,7 @@ void main() {
 
       expect(find.text('نسخهٔ ۱.۵.۳۲ (ساخت ۵۲) در دسترس است.'), findsOneWidget);
       expect(
-        find.textContaining('نسخهٔ فعلی: ۱.۵.۳۴ (ساخت ۵۴)'),
+        find.textContaining('نسخهٔ فعلی: ۱.۵.۳۵ (ساخت ۵۵)'),
         findsOneWidget,
       );
       expect(find.text('اصلاح خطاها'), findsOneWidget);
@@ -404,6 +404,37 @@ void main() {
       expect(find.text('نسخهٔ جدید نصب شد.'), findsOneWidget);
     });
 
+    testWidgets('a failed rollback does not claim the old copy is untouched',
+        (tester) async {
+      final feed = _StubFeed([releaseJson('v1.5.32-52-abc1234')]);
+      downloader.file = File('${temp.path}/StudyReviewTracker-Windows-x64.zip');
+      applier.error = const UpdateApplyException(
+        'جایگزینی نسخهٔ جدید ممکن نشد.',
+        oldCopyIntact: false,
+      );
+      await openDialog(tester, updaterFor(feed));
+
+      await tester.tap(find.text('دریافت نسخهٔ جدید'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('نصب به‌روزرسانی'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('نصب نسخهٔ جدید ناموفق بود'), findsOneWidget);
+      expect(find.text('نسخهٔ قبلی دست‌نخورده ماند.'), findsNothing);
+      expect(
+        find.textContaining('برای بازیابی نسخهٔ سالم'),
+        findsOneWidget,
+      );
+
+      applier.error = null;
+      await tester.tap(find.text('تلاش دوباره'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('نسخهٔ جدید نصب شد.'), findsOneWidget);
+    });
+
     testWidgets('no download button is offered without the Windows bundle',
         (tester) async {
       final feed = _StubFeed([releaseJson('v1.5.32-52-abc1234')]);
@@ -422,7 +453,7 @@ void main() {
       await openDialog(tester, updaterFor(feed));
 
       expect(
-        find.text('برنامه به‌روز است. نسخهٔ نصب‌شده ۱.۵.۳۴ (ساخت ۵۴) است.'),
+        find.text('برنامه به‌روز است. نسخهٔ نصب‌شده ۱.۵.۳۵ (ساخت ۵۵) است.'),
         findsOneWidget,
       );
       expect(find.text('دریافت نسخهٔ جدید'), findsNothing);

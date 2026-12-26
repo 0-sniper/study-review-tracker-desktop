@@ -24,6 +24,136 @@ List<int> _zip(Map<String, List<int>> files) {
   return ZipEncoder().encode(archive)!;
 }
 
+List<int> _storedZip(Map<String, List<int>> files) {
+  final archive = Archive();
+  files.forEach((name, data) {
+    archive.addFile(
+      ArchiveFile.noCompress(name, data.length, Uint8List.fromList(data)),
+    );
+  });
+  return ZipEncoder().encode(archive)!;
+}
+
+int _crc32(List<int> data) {
+  var crc = 0xFFFFFFFF;
+  for (final byte in data) {
+    crc ^= byte;
+    for (var i = 0; i < 8; i++) {
+      crc = (crc & 1) != 0 ? (crc >>> 1) ^ 0xEDB88320 : crc >>> 1;
+    }
+  }
+  return (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF;
+}
+
+/// Writes a stored (uncompressed) ZIP by hand, so the test can contain two
+/// entries with the same name; `Archive.addFile` replaces duplicates.
+List<int> _rawStoredZip(List<(String, List<int>)> entries) {
+  final out = BytesBuilder();
+  void u16(int value) => out.add(<int>[value & 0xFF, (value >> 8) & 0xFF]);
+  void u32(int value) => out.add(<int>[
+        value & 0xFF,
+        (value >> 8) & 0xFF,
+        (value >> 16) & 0xFF,
+        (value >> 24) & 0xFF,
+      ]);
+  final offsets = <int>[];
+  final names = <List<int>>[];
+  final crcs = <int>[];
+  for (final (name, data) in entries) {
+    offsets.add(out.length);
+    final nameBytes = name.codeUnits;
+    names.add(nameBytes);
+    crcs.add(_crc32(data));
+    u32(0x04034b50);
+    u16(20);
+    u16(0x0800);
+    u16(0);
+    u16(0);
+    u16(0);
+    u32(crcs.last);
+    u32(data.length);
+    u32(data.length);
+    u16(nameBytes.length);
+    u16(0);
+    out.add(nameBytes);
+    out.add(data);
+  }
+  final cdOffset = out.length;
+  for (var i = 0; i < entries.length; i++) {
+    final nameBytes = names[i];
+    final size = entries[i].$2.length;
+    u32(0x02014b50);
+    u16(20);
+    u16(20);
+    u16(0x0800);
+    u16(0);
+    u16(0);
+    u16(0);
+    u32(crcs[i]);
+    u32(size);
+    u32(size);
+    u16(nameBytes.length);
+    u16(0);
+    u16(0);
+    u16(0);
+    u16(0);
+    u32(0);
+    u32(offsets[i]);
+    out.add(nameBytes);
+  }
+  final cdSize = out.length - cdOffset;
+  u32(0x06054b50);
+  u16(0);
+  u16(0);
+  u16(entries.length);
+  u16(entries.length);
+  u32(cdSize);
+  u32(cdOffset);
+  u16(0);
+  return out.toBytes();
+}
+
+int _indexOf(List<int> haystack, List<int> needle) {
+  for (var i = 0; i + needle.length <= haystack.length; i++) {
+    var matched = true;
+    for (var j = 0; j < needle.length; j++) {
+      if (haystack[i + j] != needle[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return i;
+  }
+  return -1;
+}
+
+void _writeBundleDirectory(
+  Directory directory, {
+  String marker = 'StudyReviewTracker/1.5.33+53',
+}) {
+  _bundle(marker: marker).forEach((name, data) {
+    final file = File('${directory.path}/$name');
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync(data);
+  });
+}
+
+void _expectCompleteBundle(
+  Directory directory, {
+  String marker = 'StudyReviewTracker/1.5.33+53',
+}) {
+  _bundle(marker: marker).forEach((name, data) {
+    final file = File('${directory.path}/$name');
+    expect(file.existsSync(), isTrue, reason: name);
+    expect(
+      List<int>.from(file.readAsBytesSync()),
+      List<int>.from(data),
+      reason: name,
+    );
+  });
+  expect(File('${directory.path}/old_plugin.dll').existsSync(), isFalse);
+}
+
 Map<String, List<int>> _bundle({
   String marker = 'StudyReviewTracker/1.5.33+53',
 }) =>
@@ -54,6 +184,10 @@ void main() {
     File('${install.path}/old_plugin.dll')
       ..createSync(recursive: true)
       ..writeAsBytesSync(_pe());
+    File('${install.path}/flutter_windows.dll').writeAsBytesSync(_pe(1024));
+    File('${install.path}/data/icudtl.dat')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(List<int>.filled(64, 7));
     File('${install.path}/data/app.so')
       ..createSync(recursive: true)
       ..writeAsStringSync('StudyReviewTracker/1.5.32+52');
@@ -587,5 +721,351 @@ void main() {
     );
     expect(scriptPath, isNotNull);
     expect(File(scriptPath!).existsSync(), isTrue);
+  });
+
+  test(
+      'recovers a complete backup when the installation folder is half-written',
+      () async {
+    // A helper killed after moving the old folder aside and before removing
+    // it, while a partial extraction left a half-written install folder.
+    await install.rename('${root.path}/.Study.backup-200');
+    install.createSync();
+    File('${install.path}/$bundleExecutableName').writeAsBytesSync(_pe(256));
+    File('${install.path}/data/app.so')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('partial');
+    Directory('${root.path}/.Study.staging-200').createSync();
+    File('${root.path}/.Study.staging-200/partial.bin').writeAsStringSync('x');
+    File('${root.path}/.Study.apply-200.ps1').writeAsStringSync('# killed');
+
+    final result = await const ZipUpdateApplier().apply(archiveFile, install);
+
+    expect(result.appliedFiles, 5);
+    _expectCompleteBundle(install);
+    expect(
+      _namesIn(root),
+      <String>{'Study', archiveFile.uri.pathSegments.last},
+    );
+  });
+
+  test('promotes a complete staging folder when no backup exists', () async {
+    await install.delete(recursive: true);
+    final staging = Directory('${root.path}/.Study.staging-300')..createSync();
+    _writeBundleDirectory(staging, marker: 'StudyReviewTracker/2.0.0+99');
+
+    // With no backup, the complete staging app becomes the installation, and
+    // a broken archive is then refused without losing that complete app.
+    archiveFile.writeAsBytesSync(<int>[1, 2, 3, 4, 5, 6, 7, 8]);
+    await expectLater(
+      const ZipUpdateApplier().apply(archiveFile, install),
+      throwsA(
+        isA<UpdateApplyException>().having(
+          (error) => error.message,
+          'message',
+          contains('سالم نیست'),
+        ),
+      ),
+    );
+    _expectCompleteBundle(install, marker: 'StudyReviewTracker/2.0.0+99');
+    expect(
+      _namesIn(root),
+      <String>{'Study', archiveFile.uri.pathSegments.last},
+    );
+
+    // The next attempt with the good archive is not blocked.
+    archiveFile.writeAsBytesSync(_zip(_bundle()));
+    final result = await const ZipUpdateApplier().apply(archiveFile, install);
+    expect(result.appliedFiles, 5);
+    _expectCompleteBundle(install);
+    expect(
+      _namesIn(root),
+      <String>{'Study', archiveFile.uri.pathSegments.last},
+    );
+  });
+
+  test('an interrupted helper with a broken archive still restores the old app',
+      () async {
+    await install.rename('${root.path}/.Study.backup-400');
+    final staging = Directory('${root.path}/.Study.staging-400')..createSync();
+    _writeBundleDirectory(staging);
+    File('${root.path}/.Study.apply-400.ps1').writeAsStringSync('# killed');
+    archiveFile.writeAsBytesSync(<int>[9, 8, 7, 6, 5, 4, 3, 2, 1]);
+
+    await expectLater(
+      const ZipUpdateApplier().apply(archiveFile, install),
+      throwsA(isA<UpdateApplyException>()),
+    );
+    expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+    expect(
+      File('${install.path}/data/app.so').readAsStringSync(),
+      'StudyReviewTracker/1.5.32+52',
+    );
+    expect(File('${install.path}/flutter_windows.dll').existsSync(), isTrue);
+    expect(
+      _namesIn(root),
+      <String>{'Study', archiveFile.uri.pathSegments.last},
+    );
+
+    archiveFile.writeAsBytesSync(_zip(_bundle()));
+    final result = await const ZipUpdateApplier().apply(archiveFile, install);
+    expect(result.appliedFiles, 5);
+    _expectCompleteBundle(install);
+    expect(
+      _namesIn(root),
+      <String>{'Study', archiveFile.uri.pathSegments.last},
+    );
+  });
+
+  test('a disk-full write during extraction gives a clear Persian error',
+      () async {
+    for (final code in <int>[28, 112, 39]) {
+      var writes = 0;
+      final applier = ZipUpdateApplier(
+        writeFile: (file, bytes) async {
+          writes++;
+          if (writes == 2) {
+            throw FileSystemException(
+              'No space left on device',
+              file.path,
+              OSError('No space left on device', code),
+            );
+          }
+          await file.writeAsBytes(bytes, flush: true);
+        },
+      );
+
+      await expectLater(
+        applier.apply(archiveFile, install),
+        throwsA(
+          isA<UpdateApplyException>().having(
+            (error) => error.message,
+            'message',
+            contains('فضای کافی'),
+          ),
+        ),
+        reason: 'OS error $code',
+      );
+      expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(
+        File('${install.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.32+52',
+      );
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+        reason: 'OS error $code left staging behind',
+      );
+    }
+
+    final result = await const ZipUpdateApplier().apply(archiveFile, install);
+    expect(result.appliedFiles, 5);
+    _expectCompleteBundle(install);
+  });
+
+  test(
+      'a permission write failure during extraction gives a clear Persian error',
+      () async {
+    for (final code in <int>[13, 1, 30, 5]) {
+      final applier = ZipUpdateApplier(
+        writeFile: (file, bytes) async => throw FileSystemException(
+          'Permission denied',
+          file.path,
+          OSError('Permission denied', code),
+        ),
+      );
+
+      await expectLater(
+        applier.apply(archiveFile, install),
+        throwsA(
+          isA<UpdateApplyException>().having(
+            (error) => error.message,
+            'message',
+            contains('اجازهٔ نوشتن'),
+          ),
+        ),
+        reason: 'OS error $code',
+      );
+      expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(
+        File('${install.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.32+52',
+      );
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+        reason: 'OS error $code left staging behind',
+      );
+    }
+
+    final result = await const ZipUpdateApplier().apply(archiveFile, install);
+    expect(result.appliedFiles, 5);
+    _expectCompleteBundle(install);
+  });
+
+  test(
+    'a read-only folder gives a Persian permission message and retry works',
+    () async {
+      Process.runSync('chmod', <String>['0555', root.path]);
+      try {
+        await expectLater(
+          const ZipUpdateApplier().apply(archiveFile, install),
+          throwsA(
+            isA<UpdateApplyException>().having(
+              (error) => error.message,
+              'message',
+              contains('اجازهٔ نوشتن'),
+            ),
+          ),
+        );
+        expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+        expect(
+          File('${install.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.32+52',
+        );
+      } finally {
+        Process.runSync('chmod', <String>['0755', root.path]);
+      }
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+        reason: 'a failed extraction must not leave a staging folder',
+      );
+
+      final result = await const ZipUpdateApplier().apply(archiveFile, install);
+      expect(result.appliedFiles, 5);
+      _expectCompleteBundle(install);
+    },
+    skip: Platform.isWindows
+        ? 'POSIX folder permissions are not enforced on Windows'
+        : false,
+  );
+
+  test(
+    'an unreadable archive gives a clear error and does not block a retry',
+    () async {
+      Process.runSync('chmod', <String>['0000', archiveFile.path]);
+      try {
+        await expectLater(
+          const ZipUpdateApplier().apply(archiveFile, install),
+          throwsA(
+            isA<UpdateApplyException>().having(
+              (error) => error.message,
+              'message',
+              contains('خوانده نشد'),
+            ),
+          ),
+        );
+      } finally {
+        Process.runSync('chmod', <String>['0644', archiveFile.path]);
+      }
+      expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+      );
+
+      final result = await const ZipUpdateApplier().apply(archiveFile, install);
+      expect(result.appliedFiles, 5);
+      _expectCompleteBundle(install);
+    },
+    skip: Platform.isWindows
+        ? 'POSIX file permissions are not enforced on Windows'
+        : false,
+  );
+
+  test('truncated, tampered or duplicate-entry archives are refused cleanly',
+      () async {
+    final valid = _zip(_bundle());
+    final stored = _storedZip(_bundle());
+    final at = _indexOf(stored, 'new asset'.codeUnits);
+    expect(at, greaterThan(0));
+    stored[at] = 'X'.codeUnits.first;
+    final duplicate = _rawStoredZip(<(String, List<int>)>[
+      for (final entry in _bundle().entries) (entry.key, entry.value),
+      ('data/app.so', 'dup'.codeUnits),
+    ]);
+    final cases = <String, List<int>>{
+      'truncated': valid.sublist(0, valid.length - 16),
+      'tampered': stored,
+      'duplicate': duplicate,
+    };
+    for (final entry in cases.entries) {
+      archiveFile.writeAsBytesSync(entry.value);
+      await expectLater(
+        const ZipUpdateApplier().apply(archiveFile, install),
+        throwsA(isA<UpdateApplyException>()),
+        reason: entry.key,
+      );
+      expect(
+        File('${install.path}/old_plugin.dll').existsSync(),
+        isTrue,
+        reason: entry.key,
+      );
+      expect(
+        File('${install.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.32+52',
+        reason: entry.key,
+      );
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+        reason: '${entry.key} left temporary files behind',
+      );
+    }
+
+    archiveFile.writeAsBytesSync(valid);
+    final result = await const ZipUpdateApplier().apply(archiveFile, install);
+    expect(result.appliedFiles, 5);
+    _expectCompleteBundle(install);
+  });
+
+  test(
+      'a failed rollback says the old copy is not intact and a retry restores it',
+      () async {
+    var restoreBlocked = true;
+    final applier = ZipUpdateApplier(
+      swapAttempts: 2,
+      swapRetryDelay: const Duration(milliseconds: 1),
+      beforeSwapIn: () async {
+        final staging = root
+            .listSync()
+            .whereType<Directory>()
+            .firstWhere((dir) => dir.path.contains('.staging-'));
+        await staging.delete(recursive: true);
+      },
+      renameDirectory: (source, newPath) async {
+        if (restoreBlocked && source.path.contains('.backup-')) {
+          throw const FileSystemException('backup stays locked');
+        }
+        await source.rename(newPath);
+      },
+    );
+
+    await expectLater(
+      applier.apply(archiveFile, install),
+      throwsA(
+        isA<UpdateApplyException>().having(
+          (error) => error.oldCopyIntact,
+          'oldCopyIntact',
+          isFalse,
+        ),
+      ),
+    );
+    expect(install.existsSync(), isFalse);
+    final backups = root
+        .listSync()
+        .whereType<Directory>()
+        .where((dir) => dir.path.contains('.backup-'))
+        .toList();
+    expect(backups, hasLength(1));
+
+    restoreBlocked = false;
+    final result = await const ZipUpdateApplier().apply(archiveFile, install);
+    expect(result.appliedFiles, 5);
+    _expectCompleteBundle(install);
+    expect(
+      _namesIn(root),
+      <String>{'Study', archiveFile.uri.pathSegments.last},
+    );
   });
 }

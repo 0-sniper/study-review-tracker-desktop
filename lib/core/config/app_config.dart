@@ -9,10 +9,10 @@ class AppConfig {
   // Display version shown in the UI. Keep in sync with pubspec.yaml
   // `version:`; [buildNumber] is the number after `+`. `test/version_test.dart`
   // fails when either drifts.
-  static const String releaseVersion = '1.5.34';
-  static const int buildNumber = 54;
+  static const String releaseVersion = '1.5.35';
+  static const int buildNumber = 55;
 
-  /// The installed version in the same shape as `pubspec.yaml` (`1.5.34+54`),
+  /// The installed version in the same shape as `pubspec.yaml` (`1.5.35+55`),
   /// so the updater can compare its own build number with a release tag such
   /// as `v1.5.32-52-abc1234`. Without the build number, a rebuild from the
   /// same pubspec version would never look newer.
@@ -43,7 +43,7 @@ class AppConfig {
   /// a release goes out. The about dialog compares [releaseVersion] against it,
   /// so nothing on the startup path or on that dialog's path touches the
   /// network; leaving it empty makes the dialog report "unknown" instead.
-  static const String latestKnownRelease = 'v1.5.34-54';
+  static const String latestKnownRelease = 'v1.5.35-55';
   static const String creatorName = 'علیرضا هنرور';
   static const String creatorNameEnglish = 'Alireza Honarvar';
   static const String dbFileName = 'study_tracker.db';

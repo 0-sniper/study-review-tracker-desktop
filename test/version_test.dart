@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/core/config/app_config.dart';
+import 'package:study_review_tracker/core/version/app_version.dart';
 
 /// Guards the three places the release version lives: pubspec, the
 /// in-app display string, and the changelog header. They drifted before
@@ -45,5 +46,35 @@ void main() {
       isTrue,
       reason: 'CHANGELOG must open with ## [$pubspecVersion]',
     );
+  });
+
+  test('the known release matches the installed build and reads up to date',
+      () {
+    expect(
+      AppConfig.latestKnownRelease,
+      'v${AppConfig.releaseVersion}-${AppConfig.buildNumber}',
+      reason: 'the about dialog compares this string with releaseVersion',
+    );
+    expect(
+      VersionComparison.compare(
+        AppConfig.installedVersion,
+        AppConfig.latestKnownRelease,
+      ),
+      VersionStatus.upToDate,
+    );
+    expect(
+      VersionComparison.compare(
+        '1.5.31+51',
+        'v${AppConfig.releaseVersion}-${AppConfig.buildNumber}-abcdef0',
+      ),
+      VersionStatus.outdated,
+      reason: 'the installed 1.5.31 must see any newer published build',
+    );
+    final sentence = versionStatusSentence(
+      VersionStatus.upToDate,
+      latestKnown: AppConfig.latestKnownRelease,
+    );
+    expect(sentence, contains(AppConfig.latestKnownRelease));
+    expect(sentence, contains('یکسان'));
   });
 }
