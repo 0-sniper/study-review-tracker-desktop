@@ -53,9 +53,9 @@ gh run list --limit 3
 ```
 
 Each successful build is published as its own release tagged `v<version>-<short-sha>` and
-produces `StudyReviewTracker-Windows-x64.zip`. Latest successful build for 1.5.34+54: run
-`51877235046` (commit `9b86614`, tag `v1.5.34-54-9b86614`). The window build job also runs the
-Flutter test suite on Windows.
+produces `StudyReviewTracker-Windows-x64.zip`. Build for the 1.5.35+55 code: run
+`51897595579` (commit `5005d5f`, tag `v1.5.35-55-5005d5f`); a later docs commit rebuilds the
+same code under its own tag. The window build job also runs the Flutter test suite on Windows.
 
 - remote: `https://github.com/0-sniper/study-review-tracker-desktop.git` (main branch `main`);
   public since 2026-12-22 so the anonymous in-app updater can read its releases.
