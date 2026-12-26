@@ -275,10 +275,25 @@ void main() {
     );
     expect(
       scriptText,
+      contains('New-Object System.Diagnostics.ProcessStartInfo'),
+    );
+    expect(
+      scriptText,
       contains(
-        "Start-Process -FilePath (Join-Path \$install '$bundleExecutableName')",
+        "\$startInfo.FileName = [System.IO.Path]::Combine(\$install, '$bundleExecutableName')",
       ),
     );
+    expect(scriptText, contains(r'$startInfo.WorkingDirectory = $install'));
+    expect(
+      scriptText,
+      contains(r'[System.Diagnostics.Process]::Start($startInfo) | Out-Null'),
+    );
+    expect(
+      scriptText,
+      isNot(contains('Start-Process')),
+      reason: 'Start-Process treats brackets in a path as a wildcard',
+    );
+    expect(scriptText, isNot(contains('Join-Path')));
     expect(
       File('${install.path}/data/app.so').readAsStringSync(),
       'StudyReviewTracker/1.5.32+52',
@@ -369,7 +384,18 @@ void main() {
         "برنامه‌ها\\.Study Review Tracker''s [1405].backup-1'",
       ),
     );
-    expect(script, contains("Join-Path \$install '$bundleExecutableName'"));
+    expect(
+      script,
+      contains(
+        "\$startInfo.FileName = [System.IO.Path]::Combine(\$install, '$bundleExecutableName')",
+      ),
+    );
+    expect(
+      script,
+      contains(r'[System.Diagnostics.Process]::Start($startInfo) | Out-Null'),
+    );
+    expect(script, isNot(contains('Start-Process')));
+    expect(script, isNot(contains('Join-Path')));
     expect(script, isNot(contains('Rename-Item')));
     expect(script, isNot(contains('Split-Path')));
     expect(script, contains('function Move-DirectoryWithRetry'));
@@ -386,7 +412,7 @@ void main() {
         script.indexOf(r'Move-DirectoryWithRetry -From $install -To $backup');
     final moveIn =
         script.indexOf(r'Move-DirectoryWithRetry -From $staging -To $install');
-    final start = script.indexOf('Start-Process -FilePath');
+    final start = script.indexOf(r'[System.Diagnostics.Process]::Start');
     final removeSelf =
         script.indexOf(r'Remove-Item -LiteralPath $script -Force');
     expect(wait, greaterThanOrEqualTo(0));

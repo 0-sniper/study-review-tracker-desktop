@@ -14,8 +14,11 @@ shipped in a release build.
   BOM (Windows PowerShell 5.1 otherwise reads it in the ANSI code page and
   corrupts non-English paths), every path is single-quoted with doubled
   apostrophes, and folder moves use `[System.IO.Directory]::Move` instead of
-  `Move-Item`/`Rename-Item` with `Split-Path`, so no path is parsed as a
-  wildcard. (2) Retry after an interrupted or failed apply: before staging,
+  `Move-Item`/`Rename-Item` with `Split-Path`, and the new build starts via
+  `ProcessStartInfo` instead of `Start-Process`/`Join-Path`, which treated
+  brackets such as `[1405]` in the path as a wildcard and refused to launch
+  it. Validated with the real PowerShell parser and a real `pwsh` run on a
+  path with spaces, Persian letters, an apostrophe and brackets. (2) Retry after an interrupted or failed apply: before staging,
   leftovers for the installation (`.‹name›.staging-*`, `.‹name›.backup-*`,
   `.‹name›.apply-*.ps1`) are handled; when the installation folder is gone
   and a backup survived, the newest backup is restored first, then the

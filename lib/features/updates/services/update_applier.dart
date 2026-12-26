@@ -596,9 +596,11 @@ bool looksLikePeImage(List<int> bytes) {
 /// executable and DLLs locked briefly after the process ends.
 ///
 /// Paths are passed with single quotes and every apostrophe doubled. The
-/// script uses `[System.IO.Directory]::Move` so brackets, apostrophes, spaces
-/// and non-English letters in a folder name are taken literally instead of
-/// being parsed as PowerShell wildcards.
+/// script uses `[System.IO.Directory]::Move`, `[System.IO.Path]::Combine` and
+/// `ProcessStartInfo` so brackets, apostrophes, spaces and non-English letters
+/// in a folder name are taken literally instead of being parsed as PowerShell
+/// wildcards (`Start-Process` and `Join-Path` resolved `[1405]` as a wildcard
+/// pattern and refused to start the new build).
 String buildWindowsApplyScript({
   required String installPath,
   required String stagingPath,
@@ -644,7 +646,11 @@ try {
     throw
   }
   try { Remove-Item -LiteralPath \$backup -Recurse -Force -ErrorAction SilentlyContinue } catch {}
-  Start-Process -FilePath (Join-Path \$install '$bundleExecutableName') -WorkingDirectory \$install
+  \$startInfo = New-Object System.Diagnostics.ProcessStartInfo
+  \$startInfo.FileName = [System.IO.Path]::Combine(\$install, '$bundleExecutableName')
+  \$startInfo.WorkingDirectory = \$install
+  \$startInfo.UseShellExecute = \$false
+  [System.Diagnostics.Process]::Start(\$startInfo) | Out-Null
 } finally {
   Remove-Item -LiteralPath \$script -Force -ErrorAction SilentlyContinue
 }
