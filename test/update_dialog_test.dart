@@ -264,7 +264,7 @@ void main() {
 
       expect(find.text('نسخهٔ ۱.۵.۳۲ (ساخت ۵۲) در دسترس است.'), findsOneWidget);
       expect(
-        find.textContaining('نسخهٔ فعلی: ۱.۵.۳۳ (ساخت ۵۳)'),
+        find.textContaining('نسخهٔ فعلی: ۱.۵.۳۴ (ساخت ۵۴)'),
         findsOneWidget,
       );
       expect(find.text('اصلاح خطاها'), findsOneWidget);
@@ -282,6 +282,17 @@ void main() {
 
       expect(find.text('نسخهٔ جدید ذخیره شد.'), findsOneWidget);
       expect(find.text(saved.path), findsOneWidget);
+      expect(
+        find.textContaining(
+          'برنامه خودش فایل‌های نسخهٔ جدید را جایگزین می‌کند',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('بستهٔ جدید را جایگزین کن'),
+        findsNothing,
+        reason: 'the app installs the bundle itself; the user is not asked to',
+      );
       expect(downloader.assets.single.name, AppRelease.windowsZipName);
       expect(downloader.directories.single.path, temp.path);
 
@@ -340,6 +351,32 @@ void main() {
       expect(exitCalls, 1);
     });
 
+    testWidgets('closing the dialog before the deferred handoff still exits',
+        (tester) async {
+      final feed = _StubFeed([releaseJson('v1.5.32-52-abc1234')]);
+      downloader.file = File('${temp.path}/StudyReviewTracker-Windows-x64.zip');
+      await openDialog(tester, updaterFor(feed, isWindows: true));
+
+      await tester.tap(find.text('دریافت نسخهٔ جدید'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('نصب به‌روزرسانی'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('نسخهٔ جدید نصب شد.'), findsOneWidget);
+
+      await tester.tap(find.text('بستن'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(exitCalls, 0);
+      await tester.pump(const Duration(milliseconds: 1300));
+      expect(
+        exitCalls,
+        1,
+        reason: 'the helper must not wait for an app that never exits',
+      );
+    });
+
     testWidgets('a failed install keeps the old copy and can be retried',
         (tester) async {
       final feed = _StubFeed([releaseJson('v1.5.32-52-abc1234')]);
@@ -385,7 +422,7 @@ void main() {
       await openDialog(tester, updaterFor(feed));
 
       expect(
-        find.text('برنامه به‌روز است. نسخهٔ نصب‌شده ۱.۵.۳۳ (ساخت ۵۳) است.'),
+        find.text('برنامه به‌روز است. نسخهٔ نصب‌شده ۱.۵.۳۴ (ساخت ۵۴) است.'),
         findsOneWidget,
       );
       expect(find.text('دریافت نسخهٔ جدید'), findsNothing);

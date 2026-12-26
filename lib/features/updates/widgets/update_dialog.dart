@@ -186,7 +186,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
         _phase = _UpdatePhase.applied;
         _restartScheduled = result.deferred;
       });
-      if (result.deferred) unawaited(_exitForHelper(run));
+      if (result.deferred) unawaited(_exitForHelper(widget.updater.exitApp));
     } catch (error) {
       if (!mounted || run != _run) return;
       setState(() {
@@ -200,10 +200,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
   /// Lets the applied message show for a moment, then closes the app so the
   /// Windows helper can swap the folders and start the new build.
-  Future<void> _exitForHelper(int run) async {
+  ///
+  /// This does not depend on the dialog staying open: closing it while the
+  /// message is shown must not leave the helper waiting for a process that
+  /// never exits.
+  Future<void> _exitForHelper(Future<void> Function() exitApp) async {
     await Future<void>.delayed(const Duration(milliseconds: 1200));
-    if (!mounted || run != _run) return;
-    await widget.updater.exitApp();
+    await exitApp();
   }
 
   void _cancelDownload() {
@@ -477,8 +480,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
       ),
       const SizedBox(height: 10),
       Text(
-        'برای نصب، دکمهٔ «نصب به‌روزرسانی» را بزن. اگر نصب ممکن نشد، فایل ZIP '
-        'را در پوشهٔ برنامه باز کن و بستهٔ جدید را جایگزین کن.',
+        'برای نصب، دکمهٔ «نصب به‌روزرسانی» را بزن. برنامه خودش فایل‌های نسخهٔ '
+        'جدید را جایگزین می‌کند و نسخهٔ قبلی را نگه می‌دارد تا اگر نصب نشد '
+        'برگرداند.',
         style: muted,
       ),
     ];

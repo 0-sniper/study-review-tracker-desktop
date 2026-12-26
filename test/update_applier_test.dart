@@ -253,18 +253,25 @@ void main() {
     expect(arguments, contains('-ExecutionPolicy'));
     expect(workingDirectory, root.path);
     expect(scriptPath, isNotNull);
+    expect(
+      File(scriptPath!).readAsBytesSync().take(3),
+      <int>[0xEF, 0xBB, 0xBF],
+      reason:
+          'Windows PowerShell 5.1 needs the UTF-8 BOM for non-English paths',
+    );
+    expect(scriptText, contains("\$ErrorActionPreference = 'Stop'"));
     expect(scriptText, contains('Wait-Process -Id 4242'));
     expect(
       scriptText,
-      contains(
-        "Rename-Item -LiteralPath \$install -NewName (Split-Path -Leaf \$backup)",
-      ),
+      contains(r'Move-DirectoryWithRetry -From $install -To $backup'),
     );
     expect(
       scriptText,
-      contains(
-        "Rename-Item -LiteralPath \$staging -NewName (Split-Path -Leaf \$install)",
-      ),
+      contains(r'Move-DirectoryWithRetry -From $staging -To $install'),
+    );
+    expect(
+      scriptText,
+      contains(r'[System.IO.Directory]::Move($From, $To)'),
     );
     expect(
       scriptText,
@@ -326,7 +333,7 @@ void main() {
     expect(
       script,
       contains(
-        r'Rename-Item -LiteralPath $backup -NewName (Split-Path -Leaf $install)',
+        r'Move-DirectoryWithRetry -From $backup -To $install',
       ),
     );
     expect(
@@ -334,5 +341,225 @@ void main() {
       contains(r'Remove-Item -LiteralPath $backup -Recurse -Force'),
     );
     expect(script, contains(r'Remove-Item -LiteralPath $script -Force'));
+  });
+
+  test(
+      'the helper quotes spaces, non-English letters, apostrophes and brackets',
+      () {
+    const parent = r'C:\Users\Ali Reza\AppData\Local\Programs\برنامه‌ها';
+    const installName = "Study Review Tracker's [1405]";
+    final script = buildWindowsApplyScript(
+      installPath: '$parent\\$installName',
+      stagingPath: '$parent\\.$installName.staging-1',
+      backupPath: '$parent\\.$installName.backup-1',
+      scriptPath: '$parent\\.$installName.apply-1.ps1',
+      processId: 4242,
+    );
+    expect(
+      script,
+      contains(
+        "\$install = 'C:\\Users\\Ali Reza\\AppData\\Local\\Programs\\"
+        "برنامه‌ها\\Study Review Tracker''s [1405]'",
+      ),
+    );
+    expect(
+      script,
+      contains(
+        "\$backup = 'C:\\Users\\Ali Reza\\AppData\\Local\\Programs\\"
+        "برنامه‌ها\\.Study Review Tracker''s [1405].backup-1'",
+      ),
+    );
+    expect(script, contains("Join-Path \$install '$bundleExecutableName'"));
+    expect(script, isNot(contains('Rename-Item')));
+    expect(script, isNot(contains('Split-Path')));
+    expect(script, contains('function Move-DirectoryWithRetry'));
+    expect(script, contains(r'[System.IO.Directory]::Move($From, $To)'));
+    expect(script, contains('-le 40'));
+    expect(script, contains('Start-Sleep -Milliseconds 500'));
+    expect(script, contains("throw 'Update staging folder is missing.'"));
+
+    // The wait comes first, then the old folder moves aside, then the staged
+    // folder takes its place, then the new build starts, then the script
+    // removes itself.
+    final wait = script.indexOf('Wait-Process -Id 4242');
+    final moveAside =
+        script.indexOf(r'Move-DirectoryWithRetry -From $install -To $backup');
+    final moveIn =
+        script.indexOf(r'Move-DirectoryWithRetry -From $staging -To $install');
+    final start = script.indexOf('Start-Process -FilePath');
+    final removeSelf =
+        script.indexOf(r'Remove-Item -LiteralPath $script -Force');
+    expect(wait, greaterThanOrEqualTo(0));
+    expect(moveAside, greaterThan(wait));
+    expect(moveIn, greaterThan(moveAside));
+    expect(start, greaterThan(moveIn));
+    expect(removeSelf, greaterThan(start));
+  });
+
+  test('applies into a folder with spaces, non-English letters and a quote',
+      () async {
+    final customRoot = Directory('${root.path}/Ali Reza/برنامه‌ها')
+      ..createSync(recursive: true);
+    final customInstall = Directory(
+      "${customRoot.path}/Study Review Tracker's [1405]",
+    )..createSync(recursive: true);
+    File('${customInstall.path}/$bundleExecutableName')
+        .writeAsBytesSync(_pe(128));
+    File('${customInstall.path}/old_plugin.dll').writeAsBytesSync(_pe());
+    File('${customInstall.path}/data/app.so')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('StudyReviewTracker/1.5.32+52');
+
+    final result =
+        await const ZipUpdateApplier().apply(archiveFile, customInstall);
+
+    expect(result.appliedFiles, 5);
+    expect(
+      File('${customInstall.path}/data/app.so').readAsStringSync(),
+      'StudyReviewTracker/1.5.33+53',
+    );
+    expect(File('${customInstall.path}/old_plugin.dll').existsSync(), isFalse);
+    expect(
+      File('${customInstall.path}/data/flutter_assets/new_asset.txt')
+          .readAsStringSync(),
+      'new asset',
+    );
+    expect(
+      _namesIn(customRoot),
+      <String>{"Study Review Tracker's [1405]"},
+      reason: 'no staging or backup folder may stay beside the app',
+    );
+  });
+
+  test('a retry recovers the previous app from a leftover backup', () async {
+    // Simulates a crash after the old folder was moved aside but before the
+    // staged folder took its place: only the backup and a stale staging and
+    // script are left, and the installation folder is gone.
+    await install.rename('${root.path}/.Study.backup-100');
+    Directory('${root.path}/.Study.staging-100').createSync();
+    File('${root.path}/.Study.staging-100/partial.txt').writeAsStringSync('x');
+    File('${root.path}/.Study.apply-100.ps1').writeAsStringSync('# stale');
+    expect(install.existsSync(), isFalse);
+
+    final result = await const ZipUpdateApplier().apply(archiveFile, install);
+
+    expect(result.appliedFiles, 5);
+    expect(
+      File('${install.path}/data/app.so').readAsStringSync(),
+      'StudyReviewTracker/1.5.33+53',
+    );
+    expect(File('${install.path}/old_plugin.dll').existsSync(), isFalse);
+    expect(
+      _namesIn(root),
+      <String>{'Study', archiveFile.uri.pathSegments.last},
+      reason: 'stale staging, backup and script must be removed',
+    );
+  });
+
+  test('a retry after a failed apply removes stale staging, backup and script',
+      () async {
+    Directory('${root.path}/.Study.staging-1').createSync();
+    File('${root.path}/.Study.staging-1/partial.txt').writeAsStringSync('x');
+    Directory('${root.path}/.Study.backup-1').createSync();
+    File('${root.path}/.Study.backup-1/old.txt').writeAsStringSync('x');
+    File('${root.path}/.Study.apply-1.ps1').writeAsStringSync('# stale');
+
+    final result = await const ZipUpdateApplier().apply(archiveFile, install);
+
+    expect(result.appliedFiles, 5);
+    expect(
+      File('${install.path}/data/app.so').readAsStringSync(),
+      'StudyReviewTracker/1.5.33+53',
+    );
+    expect(
+      _namesIn(root),
+      <String>{'Study', archiveFile.uri.pathSegments.last},
+    );
+  });
+
+  test('a transiently locked folder is retried until the swap succeeds',
+      () async {
+    var lockedFailures = 0;
+    final applier = ZipUpdateApplier(
+      swapAttempts: 5,
+      swapRetryDelay: const Duration(milliseconds: 1),
+      renameDirectory: (source, newPath) async {
+        if (source.path.contains('.staging-') &&
+            newPath == install.absolute.path &&
+            lockedFailures < 2) {
+          lockedFailures++;
+          throw const FileSystemException('locked by another process');
+        }
+        await source.rename(newPath);
+      },
+    );
+
+    final result = await applier.apply(archiveFile, install);
+
+    expect(result.appliedFiles, 5);
+    expect(lockedFailures, 2);
+    expect(
+      File('${install.path}/data/app.so').readAsStringSync(),
+      'StudyReviewTracker/1.5.33+53',
+    );
+    expect(
+      _namesIn(root),
+      <String>{'Study', archiveFile.uri.pathSegments.last},
+    );
+  });
+
+  test('a folder that stays locked gives up and leaves the old app intact',
+      () async {
+    var attempts = 0;
+    final applier = ZipUpdateApplier(
+      swapAttempts: 3,
+      swapRetryDelay: const Duration(milliseconds: 1),
+      renameDirectory: (source, newPath) async {
+        if (newPath.contains('.backup-')) {
+          attempts++;
+          throw const FileSystemException('still locked');
+        }
+        await source.rename(newPath);
+      },
+    );
+
+    await expectLater(
+      applier.apply(archiveFile, install),
+      throwsA(isA<UpdateApplyException>()),
+    );
+    expect(attempts, 3);
+    expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+    expect(
+      File('${install.path}/data/app.so').readAsStringSync(),
+      'StudyReviewTracker/1.5.32+52',
+    );
+    expect(
+      _namesIn(root),
+      <String>{'Study', archiveFile.uri.pathSegments.last},
+    );
+  });
+
+  test('a deferred apply cleans leftovers from an earlier helper first',
+      () async {
+    Directory('${root.path}/.Study.staging-7').createSync();
+    File('${root.path}/.Study.apply-7.ps1').writeAsStringSync('# stale');
+    String? scriptPath;
+    final applier = ZipUpdateApplier(
+      startHelper: (exe, args, cwd) async {
+        scriptPath = args[args.indexOf('-File') + 1];
+      },
+    );
+
+    final result =
+        await applier.applyAfterExit(archiveFile, install, processId: 99);
+
+    expect(result.deferred, isTrue);
+    expect(File('${root.path}/.Study.apply-7.ps1').existsSync(), isFalse);
+    expect(
+      Directory('${root.path}/.Study.staging-7').existsSync(),
+      isFalse,
+    );
+    expect(scriptPath, isNotNull);
+    expect(File(scriptPath!).existsSync(), isTrue);
   });
 }

@@ -199,7 +199,7 @@ void main() {
         scriptPath: r'C:\Study.apply.ps1',
         processId: 1,
       ),
-      contains('Rename-Item'),
+      contains('Move-DirectoryWithRetry'),
     );
     expect(AppUpdater, isNotNull);
     expect(SystemExternalOpener, isNotNull);

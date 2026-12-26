@@ -10,10 +10,22 @@
 /// to the previous installation and removes the staging, backup and helper
 /// script, so a failed apply leaves no half-installed app or temporary files.
 ///
+/// Before a retry, leftovers of an interrupted apply are handled: when the
+/// installation folder is gone but a backup folder survived, the newest backup
+/// is moved back into place first; stale staging folders, backups and helper
+/// scripts for this installation are removed so the retry starts clean.
+///
+/// Folder moves retry for a while on every retryable failure, because Windows
+/// can keep an executable or DLL locked briefly after the app exits or while
+/// another process still reads it.
+///
 /// On Windows the running app keeps its own executable and DLLs locked, so
 /// [ZipUpdateApplier.applyAfterExit] stages the bundle and hands the folder
-/// swap to a PowerShell helper that waits for the app to exit, swaps the
-/// folders, restarts the new build and removes itself.
+/// swap to a PowerShell helper that waits for the app to exit, retries the
+/// folder moves until the lock is released, swaps the folders, restarts the
+/// new build and removes itself. The script is written as UTF-8 with a BOM so
+/// Windows PowerShell 5.1 reads paths with non-English letters correctly, and
+/// every path is single-quoted with doubled apostrophes.
 library;
 
 import 'dart:io';
@@ -82,7 +94,10 @@ class ZipUpdateApplier implements UpdateApplier {
   const ZipUpdateApplier({
     this.beforeSwapIn,
     this.startHelper,
-  });
+    this.renameDirectory,
+    this.swapAttempts = 30,
+    this.swapRetryDelay = const Duration(milliseconds: 400),
+  }) : assert(swapAttempts > 0);
 
   /// Hook called after the old installation was moved aside and before the
   /// staged folder takes its place. Tests use it to force a failed swap and
@@ -96,6 +111,19 @@ class ZipUpdateApplier implements UpdateApplier {
     List<String> arguments,
     String workingDirectory,
   )? startHelper;
+
+  /// Folder move used by the swap. Tests replace it to simulate a folder that
+  /// stays locked for a few attempts; production uses [Directory.rename].
+  final Future<void> Function(Directory source, String newPath)?
+      renameDirectory;
+
+  /// How many times a folder move is tried before giving up.
+  final int swapAttempts;
+
+  /// Delay between two folder-move attempts.
+  final Duration swapRetryDelay;
+
+  static int _sequence = 0;
 
   @override
   Future<UpdateApplyResult> apply(
@@ -124,7 +152,7 @@ class ZipUpdateApplier implements UpdateApplier {
   }) async {
     final staged = await _stage(archive, installDirectory);
     final parent = staged.install.parent;
-    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final stamp = _uniqueStamp();
     final separator = Platform.pathSeparator;
     final script = File(
       '${parent.path}$separator.${staged.installName}.apply-$stamp.ps1',
@@ -137,7 +165,10 @@ class ZipUpdateApplier implements UpdateApplier {
       processId: processId,
     );
     try {
-      await script.writeAsString(text, flush: true);
+      // Windows PowerShell 5.1 reads a script without a BOM in the active
+      // ANSI code page, which corrupts non-English paths. The BOM makes it
+      // read the file as UTF-8 on every supported PowerShell.
+      await script.writeAsString('\uFEFF$text', flush: true);
       await (startHelper ?? _startDetached)(
         'powershell.exe',
         <String>[
@@ -187,10 +218,6 @@ class ZipUpdateApplier implements UpdateApplier {
       throw const UpdateApplyException('فایل نسخهٔ جدید پیدا نشد.');
     }
     final install = installDirectory.absolute;
-    if (!await install.exists() ||
-        await FileSystemEntity.isFile(install.path)) {
-      throw const UpdateApplyException('پوشهٔ نصب برنامه پیدا نشد.');
-    }
     final parent = install.parent;
     if (parent.path == install.path) {
       throw const UpdateApplyException('پوشهٔ نصب برنامه معتبر نیست.');
@@ -198,6 +225,12 @@ class ZipUpdateApplier implements UpdateApplier {
     final installName = _baseName(install.path);
     if (installName.isEmpty) {
       throw const UpdateApplyException('پوشهٔ نصب برنامه معتبر نیست.');
+    }
+
+    await _recoverLeftovers(install, installName);
+    if (!await install.exists() ||
+        await FileSystemEntity.isFile(install.path)) {
+      throw const UpdateApplyException('پوشهٔ نصب برنامه پیدا نشد.');
     }
 
     final Archive decoded;
@@ -244,7 +277,7 @@ class ZipUpdateApplier implements UpdateApplier {
       }
     }
 
-    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final stamp = _uniqueStamp();
     final staging = Directory(
       '${parent.path}${Platform.pathSeparator}.$installName.staging-$stamp',
     );
@@ -301,11 +334,81 @@ class ZipUpdateApplier implements UpdateApplier {
     );
   }
 
+  /// Handles what an interrupted or failed earlier apply left beside the
+  /// installation: restores the newest backup when the installation folder is
+  /// missing, then removes stale staging folders, backups and helper scripts.
+  Future<void> _recoverLeftovers(Directory install, String installName) async {
+    final parent = install.parent;
+    if (!await parent.exists()) return;
+    final stagingPrefix = '.$installName.staging-';
+    final backupPrefix = '.$installName.backup-';
+    final scriptPrefix = '.$installName.apply-';
+    final leftovers = <FileSystemEntity>[];
+    final backups = <Directory>[];
+    await for (final entity in parent.list(followLinks: false)) {
+      final name = _baseName(entity.path);
+      if (entity is Directory && name.startsWith(stagingPrefix)) {
+        leftovers.add(entity);
+      } else if (entity is Directory && name.startsWith(backupPrefix)) {
+        leftovers.add(entity);
+        backups.add(entity);
+      } else if (entity is File &&
+          name.startsWith(scriptPrefix) &&
+          name.endsWith('.ps1')) {
+        leftovers.add(entity);
+      }
+    }
+    if (leftovers.isEmpty) return;
+
+    if (!await install.exists() && backups.isNotEmpty) {
+      backups.sort((a, b) => _modifiedAt(b).compareTo(_modifiedAt(a)));
+      final newest = backups.removeAt(0);
+      leftovers.remove(newest);
+      try {
+        await _renameWithRetry(newest, install.path);
+      } catch (error) {
+        AppLogger.instance.warning(
+          'Restoring the previous installation from a leftover backup failed',
+          error: error,
+        );
+        throw const UpdateApplyException(
+          'بازیابی نسخهٔ قبلی از پوشهٔ پشتیبان ممکن نشد. برنامه را دوباره نصب کن.',
+        );
+      }
+    }
+
+    for (final entity in leftovers) {
+      try {
+        if (entity is Directory) {
+          if (await entity.exists()) await entity.delete(recursive: true);
+        } else if (await entity.exists()) {
+          await entity.delete();
+        }
+      } catch (error) {
+        AppLogger.instance.warning(
+          'Removing a leftover from a previous update failed',
+          error: error,
+        );
+        throw const UpdateApplyException(
+          'پاک کردن باقی‌ماندهٔ نصب قبلی ممکن نشد. برنامه را ببند و دوباره تلاش کن.',
+        );
+      }
+    }
+  }
+
+  DateTime _modifiedAt(FileSystemEntity entity) {
+    try {
+      return entity.statSync().modified;
+    } catch (_) {
+      return DateTime.fromMillisecondsSinceEpoch(0);
+    }
+  }
+
   /// Swaps the staged folder into the installation with the old folder kept
   /// as a backup until the new one is in place.
   Future<void> _swap(_StagedBundle staged) async {
     try {
-      await staged.install.rename(staged.backup.path);
+      await _renameWithRetry(staged.install, staged.backup.path);
     } catch (error) {
       AppLogger.instance
           .warning('Moving the old installation aside failed', error: error);
@@ -315,7 +418,7 @@ class ZipUpdateApplier implements UpdateApplier {
     }
     try {
       if (beforeSwapIn != null) await beforeSwapIn!();
-      await staged.staging.rename(staged.install.path);
+      await _renameWithRetry(staged.staging, staged.install.path);
     } catch (error) {
       AppLogger.instance.warning(
         'Putting the new installation in place failed',
@@ -332,13 +435,41 @@ class ZipUpdateApplier implements UpdateApplier {
 
   Future<bool> _restoreBackup(_StagedBundle staged) async {
     try {
-      await staged.backup.rename(staged.install.path);
+      await _renameWithRetry(staged.backup, staged.install.path);
       return true;
     } catch (error) {
       AppLogger.instance
           .warning('Restoring the previous installation failed', error: error);
       return false;
     }
+  }
+
+  /// Moves [source] to [newPath], retrying while the folder stays locked.
+  ///
+  /// Windows keeps executables and DLLs locked briefly after a process exits
+  /// and while antivirus or indexing tools read them. A single failed rename
+  /// would otherwise abort an apply that would succeed a moment later.
+  Future<void> _renameWithRetry(Directory source, String newPath) async {
+    Object? lastError;
+    StackTrace? lastStack;
+    for (var attempt = 1; attempt <= swapAttempts; attempt++) {
+      try {
+        final override = renameDirectory;
+        if (override != null) {
+          await override(source, newPath);
+        } else {
+          await source.rename(newPath);
+        }
+        return;
+      } catch (error, stack) {
+        lastError = error;
+        lastStack = stack;
+        if (attempt < swapAttempts) {
+          await Future<void>.delayed(swapRetryDelay);
+        }
+      }
+    }
+    Error.throwWithStackTrace(lastError!, lastStack!);
   }
 
   Future<void> _removeBackup(Directory backup) async {
@@ -359,6 +490,11 @@ class ZipUpdateApplier implements UpdateApplier {
       AppLogger.instance
           .warning('Removing the update staging folder failed', error: error);
     }
+  }
+
+  static String _uniqueStamp() {
+    _sequence++;
+    return '${DateTime.now().microsecondsSinceEpoch}-$_sequence';
   }
 
   static Future<void> _startDetached(
@@ -454,13 +590,23 @@ bool looksLikePeImage(List<int> bytes) {
 ///
 /// It waits for the old process, moves the old folder to the backup name,
 /// moves the staged folder into place, restarts the executable and removes the
-/// backup and itself. When the swap fails it puts the old folder back.
+/// backup and itself. When the swap fails it puts the old folder back. Every
+/// folder move retries for up to [swapAttempts] times with a pause of
+/// [swapDelayMilliseconds] between tries, because Windows can keep the
+/// executable and DLLs locked briefly after the process ends.
+///
+/// Paths are passed with single quotes and every apostrophe doubled. The
+/// script uses `[System.IO.Directory]::Move` so brackets, apostrophes, spaces
+/// and non-English letters in a folder name are taken literally instead of
+/// being parsed as PowerShell wildcards.
 String buildWindowsApplyScript({
   required String installPath,
   required String stagingPath,
   required String backupPath,
   required String scriptPath,
   required int processId,
+  int swapAttempts = 40,
+  int swapDelayMilliseconds = 500,
 }) {
   String quote(String value) => "'${value.replaceAll("'", "''")}'";
   return '''
@@ -469,16 +615,31 @@ String buildWindowsApplyScript({
 \$staging = ${quote(stagingPath)}
 \$backup = ${quote(backupPath)}
 \$script = ${quote(scriptPath)}
+function Move-DirectoryWithRetry {
+  param([string]\$From, [string]\$To)
+  \$last = \$null
+  for (\$i = 1; \$i -le $swapAttempts; \$i++) {
+    try {
+      [System.IO.Directory]::Move(\$From, \$To)
+      return
+    } catch {
+      \$last = \$_
+      Start-Sleep -Milliseconds $swapDelayMilliseconds
+    }
+  }
+  throw \$last
+}
 try {
   try { Wait-Process -Id $processId -Timeout 180 -ErrorAction SilentlyContinue } catch {}
   Start-Sleep -Milliseconds 800
-  if (Test-Path -LiteralPath \$backup) { Remove-Item -LiteralPath \$backup -Recurse -Force }
-  Rename-Item -LiteralPath \$install -NewName (Split-Path -Leaf \$backup)
+  if ([System.IO.Directory]::Exists(\$backup)) { Remove-Item -LiteralPath \$backup -Recurse -Force }
+  if (-not [System.IO.Directory]::Exists(\$staging)) { throw 'Update staging folder is missing.' }
+  Move-DirectoryWithRetry -From \$install -To \$backup
   try {
-    Rename-Item -LiteralPath \$staging -NewName (Split-Path -Leaf \$install)
+    Move-DirectoryWithRetry -From \$staging -To \$install
   } catch {
-    if (-not (Test-Path -LiteralPath \$install)) {
-      Rename-Item -LiteralPath \$backup -NewName (Split-Path -Leaf \$install)
+    if (-not [System.IO.Directory]::Exists(\$install)) {
+      try { Move-DirectoryWithRetry -From \$backup -To \$install } catch {}
     }
     throw
   }

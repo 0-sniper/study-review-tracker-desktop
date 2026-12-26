@@ -4,6 +4,28 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
+## [1.5.34+54] - 2026-12-26
+
+### Fixed
+
+- **Update apply on hard Windows conditions** - `ZipUpdateApplier` now
+  handles three real-world cases. (1) Paths with spaces, non-English letters,
+  apostrophes or brackets: the PowerShell helper is written as UTF-8 with a
+  BOM (Windows PowerShell 5.1 otherwise reads it in the ANSI code page and
+  corrupts non-English paths), every path is single-quoted with doubled
+  apostrophes, and folder moves use `[System.IO.Directory]::Move` instead of
+  `Move-Item`/`Rename-Item` with `Split-Path`, so no path is parsed as a
+  wildcard. (2) Retry after an interrupted or failed apply: before staging,
+  leftovers for the installation (`.‹name›.staging-*`, `.‹name›.backup-*`,
+  `.‹name›.apply-*.ps1`) are handled; when the installation folder is gone
+  and a backup survived, the newest backup is restored first, then the
+  stale folders and script are removed. (3) Locked executable/DLLs: folder
+  moves retry (`swapAttempts`, `swapRetryDelay`) in the applier, and the
+  helper script retries each move up to 40 times with a 500 ms pause after
+  `Wait-Process` for the old app. The downloaded-bundle copy no longer tells
+  the user to replace the ZIP by hand. Pinned by
+  `test/update_applier_test.dart` and `test/update_dialog_test.dart`.
+
 ## [1.5.33+53] - 2026-12-22
 
 ### Added
