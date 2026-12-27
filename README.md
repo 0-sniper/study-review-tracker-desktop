@@ -156,11 +156,15 @@ newest published release from the GitHub releases API
 (`AppConfig.updateRepository`, overridable with
 `--dart-define=UPDATE_REPOSITORY=owner/name`), compares its tag with the
 installed version and offers the release page. The installed version carries
-the pubspec build number (`AppConfig.installedVersion`, `1.5.35+55`), so a
+the pubspec build number (`AppConfig.installedVersion`, `1.5.36+56`), so a
 rebuild from the same pubspec version is still seen as newer. On Windows the
 dialog can also download `StudyReviewTracker-Windows-x64.zip` into the
 Downloads folder, shows progress, verifies the declared size and the
 SHA-256 digest GitHub publishes for the asset, and offers «نصب به‌روزرسانی».
+The downloader checks free disk space before requesting bytes, resumes a
+dropped stream with an HTTP `Range` request (restarting cleanly if the server
+ignores it), drops any stale `.part` from an earlier run first, and maps
+disk-full or permission write errors to clear Persian messages.
 `ZipUpdateApplier` checks every entry first (no absolute paths, drive
 letters, `..`, symlinks or duplicates; executable, DLLs, `data/app.so` and
 `data/icudtl.dat` present; every executable and DLL carries a valid `MZ` and

@@ -453,6 +453,386 @@ void main() {
       expect(await file.readAsBytes(), payload);
     });
 
+    test('a download that cannot fit is refused before the request', () async {
+      var requests = 0;
+      handler = (request) async {
+        requests++;
+        await request.response.close();
+      };
+      final asset = AppReleaseAsset(
+        name: 'update.zip',
+        downloadUrl: assetUrl(),
+        size: payload.length,
+        sha256: sha256.convert(payload).toString(),
+      );
+      await expectLater(
+        HttpReleaseDownloader(
+          freeSpaceBytes: (_) async => payload.length - 1,
+        ).download(asset, directory: directory),
+        throwsA(
+          isA<UpdateDownloadException>().having(
+            (e) => e.message,
+            'message',
+            contains('فضای کافی'),
+          ),
+        ),
+      );
+      expect(requests, 0, reason: 'no byte is requested when it cannot fit');
+      expect(directory.listSync(), isEmpty);
+
+      servePayload();
+      final file = await HttpReleaseDownloader(
+        freeSpaceBytes: (_) async => payload.length,
+      ).download(asset, directory: directory);
+      expect(await file.readAsBytes(), payload);
+    });
+
+    test('an unknown free-space value does not block the download', () async {
+      servePayload();
+      final asset = AppReleaseAsset(
+        name: 'update.zip',
+        downloadUrl: assetUrl(),
+        size: payload.length,
+        sha256: sha256.convert(payload).toString(),
+      );
+      final file = await HttpReleaseDownloader(
+        freeSpaceBytes: (_) async => null,
+      ).download(asset, directory: directory);
+      expect(await file.readAsBytes(), payload);
+    });
+
+    test('a full-disk OS error during write is mapped and cleaned up',
+        () async {
+      final asset = AppReleaseAsset(
+        name: 'update.zip',
+        downloadUrl: assetUrl(),
+        size: payload.length,
+      );
+      for (final code in <int>[28, 112, 39]) {
+        servePayload();
+        await expectLater(
+          HttpReleaseDownloader(
+            retryDelay: Duration.zero,
+            openPart: (part, mode) => throw FileSystemException(
+              'write failed',
+              part.path,
+              OSError('disk full', code),
+            ),
+          ).download(asset, directory: directory),
+          throwsA(
+            isA<UpdateDownloadException>().having(
+              (e) => e.message,
+              'message',
+              contains('فضای کافی'),
+            ),
+          ),
+        );
+        expect(directory.listSync(), isEmpty, reason: 'code $code');
+      }
+
+      servePayload();
+      await expectLater(
+        HttpReleaseDownloader(
+          retryDelay: Duration.zero,
+          openPart: (part, mode) => part.open(mode: mode),
+          writeChunk: (file, chunk) async {
+            throw FileSystemException(
+              'write failed',
+              file.path,
+              const OSError('disk full', 28),
+            );
+          },
+        ).download(asset, directory: directory),
+        throwsA(
+          isA<UpdateDownloadException>().having(
+            (e) => e.message,
+            'message',
+            contains('فضای کافی'),
+          ),
+        ),
+      );
+      expect(directory.listSync(), isEmpty);
+    });
+
+    test('a permission OS error during write is mapped and cleaned up',
+        () async {
+      final asset = AppReleaseAsset(
+        name: 'update.zip',
+        downloadUrl: assetUrl(),
+        size: payload.length,
+      );
+      for (final code in <int>[13, 1, 30, 5]) {
+        servePayload();
+        await expectLater(
+          HttpReleaseDownloader(
+            retryDelay: Duration.zero,
+            openPart: (part, mode) => throw FileSystemException(
+              'write failed',
+              part.path,
+              OSError('denied', code),
+            ),
+          ).download(asset, directory: directory),
+          throwsA(
+            isA<UpdateDownloadException>().having(
+              (e) => e.message,
+              'message',
+              contains('اجازهٔ نوشتن'),
+            ),
+          ),
+        );
+        expect(directory.listSync(), isEmpty, reason: 'code $code');
+      }
+    });
+
+    test(
+      'a read-only download folder gives the permission message',
+      () async {
+        final parent = await Directory.systemTemp.createTemp('srt_dl_ro');
+        addTearDown(() async {
+          Process.runSync('chmod', <String>['0755', parent.path]);
+          if (await parent.exists()) await parent.delete(recursive: true);
+        });
+        final locked = Directory('${parent.path}/sub');
+        Process.runSync('chmod', <String>['0555', parent.path]);
+        try {
+          await expectLater(
+            HttpReleaseDownloader().download(
+              AppReleaseAsset(
+                name: 'update.zip',
+                downloadUrl: assetUrl(),
+                size: payload.length,
+              ),
+              directory: locked,
+            ),
+            throwsA(
+              isA<UpdateDownloadException>().having(
+                (e) => e.message,
+                'message',
+                contains('اجازهٔ نوشتن'),
+              ),
+            ),
+          );
+        } finally {
+          Process.runSync('chmod', <String>['0755', parent.path]);
+        }
+        expect(parent.listSync(), isEmpty);
+      },
+      skip: Platform.isWindows
+          ? 'POSIX folder permissions are not enforced on Windows'
+          : false,
+    );
+
+    test(
+      'a read-only existing download folder maps its open error',
+      () async {
+        final locked = await Directory.systemTemp.createTemp('srt_dl_ro2');
+        addTearDown(() async {
+          Process.runSync('chmod', <String>['0755', locked.path]);
+          if (await locked.exists()) await locked.delete(recursive: true);
+        });
+        servePayload();
+        Process.runSync('chmod', <String>['0555', locked.path]);
+        try {
+          await expectLater(
+            HttpReleaseDownloader().download(
+              AppReleaseAsset(
+                name: 'update.zip',
+                downloadUrl: assetUrl(),
+                size: payload.length,
+                sha256: sha256.convert(payload).toString(),
+              ),
+              directory: locked,
+            ),
+            throwsA(
+              isA<UpdateDownloadException>().having(
+                (e) => e.message,
+                'message',
+                contains('اجازهٔ نوشتن'),
+              ),
+            ),
+          );
+          expect(locked.listSync(), isEmpty);
+        } finally {
+          Process.runSync('chmod', <String>['0755', locked.path]);
+        }
+      },
+      skip: Platform.isWindows
+          ? 'POSIX folder permissions are not enforced on Windows'
+          : false,
+    );
+
+    test('a dropped stream resumes with Range and verifies the full file',
+        () async {
+      final ranges = <String?>[];
+      handler = (request) async {
+        final range = request.headers.value(HttpHeaders.rangeHeader);
+        ranges.add(range);
+        if (range == null) {
+          request.response.add(payload.sublist(0, 2000));
+          await request.response.close();
+        } else {
+          request.response.statusCode = HttpStatus.partialContent;
+          request.response.headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes 2000-${payload.length - 1}/${payload.length}',
+          );
+          request.response.contentLength = payload.length - 2000;
+          request.response.add(payload.sublist(2000));
+          await request.response.close();
+        }
+      };
+      final asset = AppReleaseAsset(
+        name: 'update.zip',
+        downloadUrl: assetUrl(),
+        size: payload.length,
+        sha256: sha256.convert(payload).toString(),
+      );
+      final progress = <int>[];
+      final file = await HttpReleaseDownloader(
+        retryDelay: Duration.zero,
+      ).download(
+        asset,
+        directory: directory,
+        onProgress: (received, total) => progress.add(received),
+      );
+      expect(ranges, <String?>[null, 'bytes=2000-']);
+      expect(await file.readAsBytes(), payload);
+      expect(progress.last, payload.length);
+      expect(await File('${file.path}.part').exists(), isFalse);
+    });
+
+    test('a stale partial from an earlier run is deleted before requesting',
+        () async {
+      final stale = File('${directory.path}/update.zip.part')
+        ..writeAsBytesSync(List<int>.filled(1200, 7));
+      expect(await stale.exists(), isTrue);
+      final ranges = <String?>[];
+      handler = (request) async {
+        ranges.add(request.headers.value(HttpHeaders.rangeHeader));
+        request.response.headers.contentLength = payload.length;
+        request.response.add(payload);
+        await request.response.close();
+      };
+      final asset = AppReleaseAsset(
+        name: 'update.zip',
+        downloadUrl: assetUrl(),
+        size: payload.length,
+        sha256: sha256.convert(payload).toString(),
+      );
+      final file = await HttpReleaseDownloader(
+        retryDelay: Duration.zero,
+      ).download(asset, directory: directory);
+      expect(ranges, <String?>[null]);
+      expect(await file.readAsBytes(), payload);
+      expect(await File('${file.path}.part').exists(), isFalse);
+    });
+
+    test('a server that ignores Range restarts the part from zero', () async {
+      final ranges = <String?>[];
+      handler = (request) async {
+        final range = request.headers.value(HttpHeaders.rangeHeader);
+        ranges.add(range);
+        if (range == null) {
+          request.response.add(payload.sublist(0, 2000));
+          await request.response.close();
+        } else {
+          request.response.headers.contentLength = payload.length;
+          request.response.add(payload);
+          await request.response.close();
+        }
+      };
+      final asset = AppReleaseAsset(
+        name: 'update.zip',
+        downloadUrl: assetUrl(),
+        size: payload.length,
+        sha256: sha256.convert(payload).toString(),
+      );
+      final file = await HttpReleaseDownloader(
+        retryDelay: Duration.zero,
+      ).download(asset, directory: directory);
+      expect(ranges, <String?>[null, 'bytes=2000-']);
+      expect(await file.readAsBytes(), payload);
+      expect(await File('${file.path}.part').exists(), isFalse);
+    });
+
+    test('bad bytes after a resume trigger one fresh verified attempt',
+        () async {
+      final ranges = <String?>[];
+      handler = (request) async {
+        final range = request.headers.value(HttpHeaders.rangeHeader);
+        ranges.add(range);
+        if (ranges.length == 1) {
+          request.response.add(List<int>.filled(2000, 9));
+          await request.response.close();
+        } else if (range != null) {
+          request.response.statusCode = HttpStatus.partialContent;
+          request.response.headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes 2000-${payload.length - 1}/${payload.length}',
+          );
+          request.response.contentLength = payload.length - 2000;
+          request.response.add(payload.sublist(2000));
+          await request.response.close();
+        } else {
+          request.response.headers.contentLength = payload.length;
+          request.response.add(payload);
+          await request.response.close();
+        }
+      };
+      final asset = AppReleaseAsset(
+        name: 'update.zip',
+        downloadUrl: assetUrl(),
+        size: payload.length,
+        sha256: sha256.convert(payload).toString(),
+      );
+      final file = await HttpReleaseDownloader(
+        retryDelay: Duration.zero,
+      ).download(asset, directory: directory);
+      expect(ranges, <String?>[null, 'bytes=2000-', null]);
+      expect(await file.readAsBytes(), payload);
+      expect(await File('${file.path}.part').exists(), isFalse);
+    });
+
+    test('a stream that keeps stalling gives the interrupted message',
+        () async {
+      handler = (request) async {
+        request.response.add(payload.sublist(0, 500));
+        await request.response.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        try {
+          await request.response.close();
+        } catch (_) {
+          // The client already gave up.
+        }
+      };
+      final asset = AppReleaseAsset(
+        name: 'update.zip',
+        downloadUrl: assetUrl(),
+        size: payload.length,
+      );
+      await expectLater(
+        HttpReleaseDownloader(
+          timeout: const Duration(milliseconds: 120),
+          maxAttempts: 2,
+          retryDelay: Duration.zero,
+        ).download(asset, directory: directory),
+        throwsA(
+          isA<UpdateDownloadException>().having(
+            (e) => e.message,
+            'message',
+            contains('قطع شد'),
+          ),
+        ),
+      );
+      expect(directory.listSync(), isEmpty);
+    });
+
+    test('the real free-space probe answers for a folder here', () async {
+      final bytes = await availableDiskBytes(directory.path);
+      expect(bytes, isNotNull);
+      expect(bytes!, greaterThan(0));
+    });
+
     test('safeAssetFileName strips folders and rejects dot-only names', () {
       expect(safeAssetFileName('../../a b.zip'), 'a_b.zip');
       expect(safeAssetFileName(r'C:\temp\bundle.zip'), 'bundle.zip');

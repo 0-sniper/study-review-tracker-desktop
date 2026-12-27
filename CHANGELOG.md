@@ -4,6 +4,34 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
+## [1.5.36+56] - 2026-12-26
+
+### Fixed
+
+- **Download preflight and truthful write errors** - before any byte is
+  requested the downloader checks that the disk has room for the remaining
+  bytes (Windows `GetDiskFreeSpaceExW`, POSIX `df`, injectable in tests; an
+  unknown value does not block). Disk-full and permission failures while
+  creating the folder, opening or flushing the `.part` file now map from the
+  OS error code (ENOSPC/ERROR_DISK_FULL/ERROR_HANDLE_DISK_FULL,
+  EACCES/EPERM/EROFS/ERROR_ACCESS_DENIED) to specific Persian sentences
+  instead of the internet-error message, and folder-creation errors are
+  wrapped too. The `.part` file is written through an awaited
+  `RandomAccessFile` instead of an `IOSink`, because a lazy sink reported a
+  real read-only-folder error as an unhandled asynchronous error while the
+  network stream was still awaited (found by the live probe). Failures leave
+  no `.part` or target file behind.
+- **Dropped connections resume instead of starting over** - when the stream
+  ends early or fails mid-transfer, the next request sends
+  `Range: bytes=<written>-` and appends to the same `.part` after checking
+  the `206` `Content-Range`; a server that ignores `Range` (200) makes it
+  restart the part from zero cleanly. A `.part` left by an earlier run is
+  never trusted (it may belong to another release with the same name) and is
+  deleted before the first request. Size and SHA-256 are verified over the
+  finished file; a mismatch after a resume triggers one fresh attempt. Cancel
+  and final failure still remove the partial file; the download folder and
+  account name may contain spaces, Persian letters, apostrophes and brackets.
+
 ## [1.5.35+55] - 2026-12-26
 
 ### Fixed
