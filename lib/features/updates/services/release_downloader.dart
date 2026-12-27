@@ -254,6 +254,14 @@ class HttpReleaseDownloader implements ReleaseDownloader {
           await _closeFileQuietly(file);
           file = null;
           connectionFailed = true;
+        } finally {
+          // A cancel or any other error must release the handle before the
+          // partial file can be deleted: Windows refuses to delete an open
+          // file (the Linux job could not see this).
+          if (file != null) {
+            await _closeFileQuietly(file);
+            file = null;
+          }
         }
 
         if (isCancelled?.call() ?? false) {
