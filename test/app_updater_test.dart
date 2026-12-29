@@ -970,12 +970,43 @@ void main() {
       expect(result.appliedFiles, 32);
       expect(updater.canApply, isTrue);
     });
+
+    test('recoverInterruptedUpdate repairs the install folder at startup',
+        () async {
+      final temp = await Directory.systemTemp.createTemp('srt_updater_test');
+      addTearDown(() async {
+        if (await temp.exists()) await temp.delete(recursive: true);
+      });
+      final install = Directory('${temp.path}/Study')..createSync();
+      final applier = _RecordingApplier();
+      final updater = AppUpdater(
+        applier: applier,
+        isWindowsPlatform: false,
+      );
+
+      final result = await updater.recoverInterruptedUpdate(
+        installDirectory: install,
+      );
+
+      expect(applier.recoveryTargets.single.path, install.absolute.path);
+      expect(result.restoredFrom, UpdateRecoverySource.backup);
+      expect(result.removedLeftovers, 2);
+      expect(result.recovered, isTrue);
+      expect(result.foundLeftovers, isTrue);
+
+      await updater.recoverInterruptedUpdate();
+      expect(
+        applier.recoveryTargets.last.path,
+        File(Platform.resolvedExecutable).parent.absolute.path,
+      );
+    });
   });
 }
 
 class _RecordingApplier implements UpdateApplier {
   final List<File> appliedArchives = [];
   final List<Directory> appliedTargets = [];
+  final List<Directory> recoveryTargets = [];
   int deferredCalls = 0;
   int? lastProcessId;
 
@@ -1006,6 +1037,18 @@ class _RecordingApplier implements UpdateApplier {
       installDirectory: installDirectory,
       appliedFiles: 32,
       deferred: true,
+    );
+  }
+
+  @override
+  Future<UpdateRecoveryResult> recoverInterruptedApply(
+    Directory installDirectory,
+  ) async {
+    recoveryTargets.add(installDirectory);
+    return UpdateRecoveryResult(
+      installDirectory: installDirectory,
+      restoredFrom: UpdateRecoverySource.backup,
+      removedLeftovers: 2,
     );
   }
 }

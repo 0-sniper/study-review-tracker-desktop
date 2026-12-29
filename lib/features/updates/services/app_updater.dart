@@ -95,6 +95,19 @@ class AppUpdater {
     return _applier.apply(archive, target);
   }
 
+  /// Repairs what an interrupted apply left beside the installation folder.
+  ///
+  /// Called at app startup so a crash or power loss in the middle of an update
+  /// never leaves the app half-installed: the complete old backup or new
+  /// staging folder is restored into place and every leftover is removed
+  /// before any window or database opens.
+  Future<UpdateRecoveryResult> recoverInterruptedUpdate({
+    Directory? installDirectory,
+  }) async {
+    final target = (installDirectory ?? await _installDirectory()).absolute;
+    return _applier.recoverInterruptedApply(target);
+  }
+
   Future<bool> openUrl(Uri uri) => _opener.openUrl(uri);
 
   Future<bool> openFolder(String path) => _opener.openFolder(path);

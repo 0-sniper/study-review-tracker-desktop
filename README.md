@@ -156,7 +156,7 @@ newest published release from the GitHub releases API
 (`AppConfig.updateRepository`, overridable with
 `--dart-define=UPDATE_REPOSITORY=owner/name`), compares its tag with the
 installed version and offers the release page. The installed version carries
-the pubspec build number (`AppConfig.installedVersion`, `1.5.37+57`), so a
+the pubspec build number (`AppConfig.installedVersion`, `1.5.38+58`), so a
 rebuild from the same pubspec version is still seen as newer. On Windows the
 dialog can also download `StudyReviewTracker-Windows-x64.zip` into the
 Downloads folder, shows progress, verifies the declared size and the
@@ -185,7 +185,11 @@ the newest complete backup (or the newest complete staging folder when no
 backup is complete), removes stale staging folders, backups and helper
 scripts, and maps disk-full or permission failures during extraction to
 clear Persian messages while keeping the old app untouched and the next
-retry unblocked. The updater is the only code path
+retry unblocked. The same recovery runs automatically at startup (before the
+window or database opens), so a crash or power loss mid-update is repaired on
+the next start: a healthy folder is kept while stale staging, backups and
+scripts are removed, and a missing or half-written folder is restored from the
+newest complete backup (or complete staging when no backup survived). The updater is the only code path
 that contacts the network, only after the user opens the dialog. A 404 (private repository) or an
 offline error reads as "بررسی به‌روزرسانی ممکن نشد" with a retry and the
 releases page. Pinned by `test/app_updater_test.dart`,

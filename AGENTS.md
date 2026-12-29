@@ -15,7 +15,7 @@ optional sync.
   (see the visual-testing section).
 - The other platforms (`linux/`, `macos/`, `android/`) are at the root, but Windows is the
   primary target.
-- Version: `pubspec.yaml` → `1.5.37+57`, constraint `sdk: ">=3.3.0 <4.0.0"`, Flutter stable.
+- Version: `pubspec.yaml` → `1.5.38+58`, constraint `sdk: ">=3.3.0 <4.0.0"`, Flutter stable.
 
 ## The real build / run / test commands
 
@@ -23,7 +23,7 @@ optional sync.
 flutter pub get
 dart format --output=none .        # what CI gates on
 flutter analyze --no-fatal-infos  # exactly what CI runs
-flutter test                       # 112 test files, 1162 tests (23 skipped on Linux with pwsh, 27 without; 26 on Windows)
+flutter test                       # 112 test files, 1174 tests (23 skipped on Linux with pwsh, 30 without; 26 on Windows)
 flutter test --coverage
 ```
 

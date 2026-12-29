@@ -73,6 +73,42 @@ class UpdateApplyResult {
   final bool deferred;
 }
 
+/// Where a recovered installation was restored from.
+enum UpdateRecoverySource {
+  /// The installation folder was already complete; nothing was restored.
+  none,
+
+  /// A complete old copy was moved back from a leftover backup folder.
+  backup,
+
+  /// A complete new copy was moved in from a leftover staging folder because
+  /// no complete backup was left.
+  staging,
+}
+
+/// Result of [UpdateApplier.recoverInterruptedApply].
+class UpdateRecoveryResult {
+  const UpdateRecoveryResult({
+    required this.installDirectory,
+    this.restoredFrom = UpdateRecoverySource.none,
+    this.removedLeftovers = 0,
+  });
+
+  final Directory installDirectory;
+
+  /// Which copy was moved into the installation folder, if any.
+  final UpdateRecoverySource restoredFrom;
+
+  /// Number of staging folders, backups and helper scripts removed.
+  final int removedLeftovers;
+
+  /// True when a complete copy had to be moved into the installation folder.
+  bool get recovered => restoredFrom != UpdateRecoverySource.none;
+
+  /// True when an interrupted apply had left anything to clean or restore.
+  bool get foundLeftovers => recovered || removedLeftovers > 0;
+}
+
 /// The executable the build workflow packs at the root of the Windows bundle.
 const String bundleExecutableName = 'StudyReviewTracker.exe';
 
@@ -97,6 +133,13 @@ abstract interface class UpdateApplier {
     Directory installDirectory, {
     required int processId,
   });
+
+  /// Cleans up and repairs what an interrupted apply left beside
+  /// [installDirectory]. Called on app startup so the app always starts from a
+  /// complete copy, whether an old backup or a new staging folder is restored.
+  Future<UpdateRecoveryResult> recoverInterruptedApply(
+    Directory installDirectory,
+  );
 }
 
 /// Real applier for the Windows ZIP published by the build workflow.
@@ -221,6 +264,22 @@ class ZipUpdateApplier implements UpdateApplier {
       appliedFiles: staged.files,
       deferred: true,
     );
+  }
+
+  @override
+  Future<UpdateRecoveryResult> recoverInterruptedApply(
+    Directory installDirectory,
+  ) async {
+    final install = installDirectory.absolute;
+    final parent = install.parent;
+    if (parent.path == install.path) {
+      return UpdateRecoveryResult(installDirectory: install);
+    }
+    final installName = _baseName(install.path);
+    if (installName.isEmpty) {
+      return UpdateRecoveryResult(installDirectory: install);
+    }
+    return _recoverLeftovers(install, installName);
   }
 
   /// Validates [archive] and extracts it into a fresh staging folder beside
@@ -407,9 +466,14 @@ class ZipUpdateApplier implements UpdateApplier {
   /// newest complete staging folder is promoted. Only then are the other
   /// staging folders, backups and helper scripts removed, so a crash during
   /// recovery cannot lose both copies of the app.
-  Future<void> _recoverLeftovers(Directory install, String installName) async {
+  Future<UpdateRecoveryResult> _recoverLeftovers(
+    Directory install,
+    String installName,
+  ) async {
     final parent = install.parent;
-    if (!await parent.exists()) return;
+    if (!await parent.exists()) {
+      return UpdateRecoveryResult(installDirectory: install);
+    }
     final stagingPrefix = '.$installName.staging-';
     final backupPrefix = '.$installName.backup-';
     final scriptPrefix = '.$installName.apply-';
@@ -430,11 +494,20 @@ class ZipUpdateApplier implements UpdateApplier {
         leftovers.add(entity);
       }
     }
-    if (leftovers.isEmpty) return;
+    if (leftovers.isEmpty) {
+      return UpdateRecoveryResult(installDirectory: install);
+    }
 
+    int compareNewest(FileSystemEntity a, FileSystemEntity b) {
+      final byTime = _modifiedAt(b).compareTo(_modifiedAt(a));
+      if (byTime != 0) return byTime;
+      return _baseName(b.path).compareTo(_baseName(a.path));
+    }
+
+    var restoredFrom = UpdateRecoverySource.none;
     if (!await _looksLikeHealthyInstall(install)) {
-      backups.sort((a, b) => _modifiedAt(b).compareTo(_modifiedAt(a)));
-      stagings.sort((a, b) => _modifiedAt(b).compareTo(_modifiedAt(a)));
+      backups.sort(compareNewest);
+      stagings.sort(compareNewest);
       // Restoring a complete old backup is preferred over promoting the fresh
       // staging folder: if the new archive turns out to be broken, the user is
       // still left with the complete previous app.
@@ -447,11 +520,16 @@ class ZipUpdateApplier implements UpdateApplier {
       }
       if (chosen != null) {
         try {
-          if (await install.exists()) {
+          if (await FileSystemEntity.isFile(install.path)) {
+            await File(install.path).delete();
+          } else if (await install.exists()) {
             await install.delete(recursive: true);
           }
           await _renameWithRetry(chosen, install.path);
           leftovers.remove(chosen);
+          restoredFrom = backups.contains(chosen)
+              ? UpdateRecoverySource.backup
+              : UpdateRecoverySource.staging;
         } catch (error) {
           AppLogger.instance.warning(
             'Restoring a complete copy of the app from a leftover folder failed',
@@ -466,12 +544,17 @@ class ZipUpdateApplier implements UpdateApplier {
       }
     }
 
+    var removed = 0;
     for (final entity in leftovers) {
       try {
         if (entity is Directory) {
-          if (await entity.exists()) await entity.delete(recursive: true);
+          if (await entity.exists()) {
+            await entity.delete(recursive: true);
+            removed++;
+          }
         } else if (await entity.exists()) {
           await entity.delete();
+          removed++;
         }
       } catch (error) {
         AppLogger.instance.warning(
@@ -483,6 +566,11 @@ class ZipUpdateApplier implements UpdateApplier {
         );
       }
     }
+    return UpdateRecoveryResult(
+      installDirectory: install,
+      restoredFrom: restoredFrom,
+      removedLeftovers: removed,
+    );
   }
 
   /// Whether [directory] is a complete runnable installation: every required

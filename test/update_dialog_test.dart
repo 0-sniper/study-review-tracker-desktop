@@ -124,6 +124,12 @@ class _StubApplier implements UpdateApplier {
       deferred: true,
     );
   }
+
+  @override
+  Future<UpdateRecoveryResult> recoverInterruptedApply(
+    Directory installDirectory,
+  ) async =>
+      UpdateRecoveryResult(installDirectory: installDirectory);
 }
 
 Map<String, dynamic> releaseJson(String tag) => <String, dynamic>{
@@ -264,7 +270,7 @@ void main() {
 
       expect(find.text('نسخهٔ ۱.۵.۳۲ (ساخت ۵۲) در دسترس است.'), findsOneWidget);
       expect(
-        find.textContaining('نسخهٔ فعلی: ۱.۵.۳۷ (ساخت ۵۷)'),
+        find.textContaining('نسخهٔ فعلی: ۱.۵.۳۸ (ساخت ۵۸)'),
         findsOneWidget,
       );
       expect(find.text('اصلاح خطاها'), findsOneWidget);
@@ -453,7 +459,7 @@ void main() {
       await openDialog(tester, updaterFor(feed));
 
       expect(
-        find.text('برنامه به‌روز است. نسخهٔ نصب‌شده ۱.۵.۳۷ (ساخت ۵۷) است.'),
+        find.text('برنامه به‌روز است. نسخهٔ نصب‌شده ۱.۵.۳۸ (ساخت ۵۸) است.'),
         findsOneWidget,
       );
       expect(find.text('دریافت نسخهٔ جدید'), findsNothing);

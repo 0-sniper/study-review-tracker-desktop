@@ -146,7 +146,7 @@ Future<void> _writeNewStaging(
   File('${staging.path}/flutter_windows.dll').writeAsBytesSync(_pe(1024));
   File('${staging.path}/data/app.so')
     ..createSync(recursive: true)
-    ..writeAsStringSync('StudyReviewTracker/1.5.37+57');
+    ..writeAsStringSync('StudyReviewTracker/1.5.38+58');
   File('${staging.path}/data/icudtl.dat').writeAsBytesSync(
     List<int>.filled(64, 2),
   );
@@ -191,34 +191,34 @@ Future<int> _exitedProcessId(String powerShell) async {
   return child.pid;
 }
 
+List<String> _helperArguments(File script) => Platform.isWindows
+    ? <String>[
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-WindowStyle',
+        'Hidden',
+        '-File',
+        script.path,
+      ]
+    : <String>[
+        '-NoProfile',
+        '-NonInteractive',
+        '-File',
+        script.path,
+      ];
+
 Future<ProcessResult> _runHelper(
   String powerShell,
   File script,
   Directory parent,
-) {
-  final arguments = Platform.isWindows
-      ? <String>[
-          '-NoProfile',
-          '-NonInteractive',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-WindowStyle',
-          'Hidden',
-          '-File',
-          script.path,
-        ]
-      : <String>[
-          '-NoProfile',
-          '-NonInteractive',
-          '-File',
-          script.path,
-        ];
-  return Process.run(
-    powerShell,
-    arguments,
-    workingDirectory: parent.path,
-  ).timeout(const Duration(seconds: 45));
-}
+) =>
+    Process.run(
+      powerShell,
+      _helperArguments(script),
+      workingDirectory: parent.path,
+    ).timeout(const Duration(seconds: 45));
 
 void main() {
   final powerShell = _findPowerShell();
@@ -287,7 +287,7 @@ void main() {
         );
         expect(
           File('${install.path}/data/app.so').readAsStringSync(),
-          'StudyReviewTracker/1.5.37+57',
+          'StudyReviewTracker/1.5.38+58',
         );
         expect(
           File('${install.path}/data/flutter_assets/new_asset.txt')
@@ -431,7 +431,7 @@ void main() {
         );
         expect(
           File('${install.path}/data/app.so').readAsStringSync(),
-          'StudyReviewTracker/1.5.37+57',
+          'StudyReviewTracker/1.5.38+58',
         );
         expect(File('${install.path}/old_plugin.dll').existsSync(), isFalse);
         final marker = File('${install.path}/launched.marker');
@@ -443,6 +443,242 @@ void main() {
       skip: !Platform.isWindows
           ? 'File locks block folder moves only on Windows'
           : noPowerShell,
+    );
+
+    test(
+      'a real helper killed before the swap is cleaned up at startup',
+      () async {
+        final sleeper = await Process.start(powerShell!, <String>[
+          '-NoProfile',
+          '-Command',
+          'Start-Sleep -Seconds 30',
+        ]);
+        final script = _writeHelper(
+          parent,
+          install: install,
+          staging: staging,
+          backup: backup,
+          processId: sleeper.pid,
+        );
+        final helper = await Process.start(
+          powerShell,
+          _helperArguments(script),
+          workingDirectory: parent.path,
+        );
+        addTearDown(() async {
+          try {
+            helper.kill();
+          } catch (_) {}
+          await helper.exitCode;
+          try {
+            sleeper.kill();
+          } catch (_) {}
+          await sleeper.exitCode;
+        });
+
+        // The helper waits for the sleeping app process, so it has not
+        // touched the folders yet when it is killed.
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        expect(await backup.exists(), isFalse);
+        expect(await script.exists(), isTrue);
+        helper.kill();
+        await helper.exitCode;
+
+        expect(
+          File('${install.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.31+51',
+        );
+        expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+        expect(await staging.exists(), isTrue);
+        expect(await script.exists(), isTrue);
+
+        final result =
+            await const ZipUpdateApplier().recoverInterruptedApply(install);
+        expect(result.restoredFrom, UpdateRecoverySource.none);
+        expect(result.removedLeftovers, 2);
+        expect(result.recovered, isFalse);
+        expect(result.foundLeftovers, isTrue);
+        expect(
+          File('${install.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.31+51',
+        );
+        expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+        expect(
+          File('${install.path}/data/flutter_assets/old_asset.txt')
+              .readAsStringSync(),
+          'old asset',
+        );
+        expect(
+          File('${install.path}/data/flutter_assets/new_asset.txt')
+              .existsSync(),
+          isFalse,
+        );
+        expect(_namesIn(parent), <String>{installName});
+        expect(await staging.exists(), isFalse);
+        expect(await backup.exists(), isFalse);
+        expect(await script.exists(), isFalse);
+      },
+      skip: noPowerShell,
+    );
+
+    test(
+      'startup recovery restores the old app after a crash between the moves',
+      () async {
+        final script = _writeHelper(
+          parent,
+          install: install,
+          staging: staging,
+          backup: backup,
+          processId: await _exitedProcessId(powerShell!),
+        );
+        // A real PowerShell performs the first folder move, like a helper
+        // that is killed right after moving the old folder aside.
+        final moved = await Process.run(
+          powerShell,
+          <String>[
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            r'[System.IO.Directory]::Move($env:SRC,$env:DST)',
+          ],
+          environment: <String, String>{
+            'SRC': install.path,
+            'DST': backup.path,
+          },
+        );
+        expect(
+          moved.exitCode,
+          0,
+          reason: 'stdout: ${moved.stdout}\nstderr: ${moved.stderr}',
+        );
+        expect(await install.exists(), isFalse);
+        expect(await backup.exists(), isTrue);
+        expect(await staging.exists(), isTrue);
+        expect(await script.exists(), isTrue);
+
+        final result =
+            await const ZipUpdateApplier().recoverInterruptedApply(install);
+        expect(result.restoredFrom, UpdateRecoverySource.backup);
+        expect(result.removedLeftovers, 2);
+        expect(result.recovered, isTrue);
+        expect(
+          File('${install.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.31+51',
+        );
+        expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+        expect(
+          File('${install.path}/data/flutter_assets/old_asset.txt')
+              .readAsStringSync(),
+          'old asset',
+        );
+        expect(
+          File('${install.path}/data/flutter_assets/new_asset.txt')
+              .existsSync(),
+          isFalse,
+        );
+        expect(File('${install.path}/launched.marker').existsSync(), isFalse);
+        expect(_namesIn(parent), <String>{installName});
+        expect(await staging.exists(), isFalse);
+        expect(await backup.exists(), isFalse);
+        expect(await script.exists(), isFalse);
+      },
+      skip: noPowerShell,
+    );
+
+    test(
+      'startup recovery keeps a complete new install and removes the backup',
+      () async {
+        Future<void> move(String from, String to) async {
+          final moved = await Process.run(
+            powerShell!,
+            <String>[
+              '-NoProfile',
+              '-NonInteractive',
+              '-Command',
+              r'[System.IO.Directory]::Move($env:SRC,$env:DST)',
+            ],
+            environment: <String, String>{'SRC': from, 'DST': to},
+          );
+          expect(
+            moved.exitCode,
+            0,
+            reason: 'stdout: ${moved.stdout}\nstderr: ${moved.stderr}',
+          );
+        }
+
+        // Both swap moves succeeded and only cleanup was interrupted.
+        await move(install.path, backup.path);
+        await move(staging.path, install.path);
+        // On POSIX the test staging uses a shell shim for the exe; give the
+        // recovered new install a real PE header like the published bundle.
+        File('${install.path}/$bundleExecutableName')
+            .writeAsBytesSync(_pe(512));
+        final staleStaging = Directory(
+          '${parent.path}${Platform.pathSeparator}.$installName.staging-stale',
+        )..createSync();
+        final script = _writeHelper(
+          parent,
+          install: install,
+          staging: staging,
+          backup: backup,
+          processId: await _exitedProcessId(powerShell!),
+        );
+
+        final result =
+            await const ZipUpdateApplier().recoverInterruptedApply(install);
+        expect(result.restoredFrom, UpdateRecoverySource.none);
+        expect(result.removedLeftovers, 3);
+        expect(result.recovered, isFalse);
+        expect(result.foundLeftovers, isTrue);
+        expect(
+          File('${install.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.38+58',
+        );
+        expect(
+          File('${install.path}/data/flutter_assets/new_asset.txt')
+              .readAsStringSync(),
+          'new asset',
+        );
+        expect(File('${install.path}/old_plugin.dll').existsSync(), isFalse);
+        expect(
+          File('${install.path}/data/flutter_assets/old_asset.txt')
+              .existsSync(),
+          isFalse,
+        );
+        expect(_namesIn(parent), <String>{installName});
+        expect(await backup.exists(), isFalse);
+        expect(await staging.exists(), isFalse);
+        expect(await staleStaging.exists(), isFalse);
+        expect(await script.exists(), isFalse);
+      },
+      skip: noPowerShell,
+    );
+
+    test(
+      'startup recovery leaves a healthy install and its files untouched',
+      () async {
+        await staging.delete(recursive: true);
+        final before = File('${install.path}/data/app.so').readAsStringSync();
+
+        final result =
+            await const ZipUpdateApplier().recoverInterruptedApply(install);
+        expect(result.restoredFrom, UpdateRecoverySource.none);
+        expect(result.removedLeftovers, 0);
+        expect(result.recovered, isFalse);
+        expect(result.foundLeftovers, isFalse);
+        expect(
+          File('${install.path}/data/app.so').readAsStringSync(),
+          before,
+        );
+        expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+        expect(
+          File('${install.path}/data/flutter_assets/old_asset.txt')
+              .readAsStringSync(),
+          'old asset',
+        );
+        expect(_namesIn(parent), <String>{installName});
+      },
+      skip: noPowerShell,
     );
   });
 }

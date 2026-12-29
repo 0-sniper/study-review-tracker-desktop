@@ -4,6 +4,27 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
+## [1.5.38+58] - 2026-12-29
+
+### Fixed
+
+- **Automatic recovery of a half-finished update at startup** - the app now
+  repairs the installation folder before any window or database opens. A
+  healthy installation is kept and stale staging folders, backups and helper
+  scripts are removed; a missing or half-written installation is restored
+  from the newest complete backup (or the newest complete staging folder when
+  no backup survived), and only then are the remaining leftovers removed.
+  Startup never fails because of a recovery error: the problem is logged and
+  the app keeps opening.
+- **Interrupted apply tests with real PowerShell** - startup recovery is
+  covered for a healthy install, a crash before the swap, a crash between the
+  two folder moves, a half-written install, a completed new install with a
+  leftover backup, a missing backup, and an incomplete staging folder. The
+  PowerShell helper tests also stop the real helper script before the swap
+  and use real PowerShell folder moves to reproduce a crash between the swap
+  moves, then verify that startup recovery restores a complete, repeatable
+  result and removes every leftover.
+
 ## [1.5.37+57] - 2026-12-27
 
 ### Fixed

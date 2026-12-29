@@ -21,6 +21,26 @@ import './features/settings/services/theme_preference_service.dart';
 import './shared/theme/app_theme.dart';
 import './shared/widgets/common/async_state_view.dart';
 import './features/review/windows/review_overlay.dart';
+import './features/updates/services/app_updater.dart';
+
+/// Repairs a half-finished update before the window or database opens, so a
+/// crash or power loss during an update cannot block the next start.
+Future<void> _recoverInterruptedUpdate() async {
+  try {
+    final result = await AppUpdater().recoverInterruptedUpdate();
+    if (result.foundLeftovers) {
+      AppLogger.instance.info(
+        'Startup: update recovery restored=${result.restoredFrom.name} '
+        'removed=${result.removedLeftovers}',
+      );
+    }
+  } catch (error) {
+    AppLogger.instance.warning(
+      'Startup: recovering an interrupted update failed',
+      error: error,
+    );
+  }
+}
 
 Future<void> main() async {
   final startupStopwatch = Stopwatch()..start();
@@ -40,6 +60,7 @@ Future<void> main() async {
   AppLogger.instance.info(
     'Starting up: v${AppConfig.releaseVersion} (db v${AppConfig.dbVersion})',
   );
+  await _recoverInterruptedUpdate();
 
   // A protected minimum size and remembered geometry. window_manager was
   // already a dependency but only the overlay used it, so the main window reset

@@ -1136,4 +1136,232 @@ void main() {
       <String>{'Study', archiveFile.uri.pathSegments.last},
     );
   });
+
+  group('startup recovery', () {
+    test('does nothing for a healthy install with no leftovers', () async {
+      final result =
+          await const ZipUpdateApplier().recoverInterruptedApply(install);
+
+      expect(result.installDirectory.path, install.absolute.path);
+      expect(result.restoredFrom, UpdateRecoverySource.none);
+      expect(result.removedLeftovers, 0);
+      expect(result.recovered, isFalse);
+      expect(result.foundLeftovers, isFalse);
+      expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(
+        File('${install.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.32+52',
+      );
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+      );
+    });
+
+    test(
+        'keeps the old app and removes staging and script left before the swap',
+        () async {
+      final staging = Directory('${root.path}/.Study.staging-500')
+        ..createSync();
+      _writeBundleDirectory(staging);
+      final script = File('${root.path}/.Study.apply-500.ps1')
+        ..writeAsStringSync('# killed before the swap');
+
+      final result =
+          await const ZipUpdateApplier().recoverInterruptedApply(install);
+
+      expect(result.restoredFrom, UpdateRecoverySource.none);
+      expect(result.removedLeftovers, 2);
+      expect(result.recovered, isFalse);
+      expect(result.foundLeftovers, isTrue);
+      expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(
+        File('${install.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.32+52',
+      );
+      expect(
+        File('${install.path}/data/flutter_assets/new_asset.txt').existsSync(),
+        isFalse,
+      );
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+      );
+      expect(staging.existsSync(), isFalse);
+      expect(script.existsSync(), isFalse);
+
+      // Running startup recovery again changes nothing and is repeatable.
+      final again =
+          await const ZipUpdateApplier().recoverInterruptedApply(install);
+      expect(again.restoredFrom, UpdateRecoverySource.none);
+      expect(again.removedLeftovers, 0);
+      expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+      );
+    });
+
+    test(
+        'keeps a complete new install and removes a leftover backup, staging '
+        'and script', () async {
+      await install.delete(recursive: true);
+      install.createSync();
+      _writeBundleDirectory(install);
+      final backup = Directory('${root.path}/.Study.backup-600')..createSync();
+      _writeBundleDirectory(backup, marker: 'StudyReviewTracker/1.5.32+52');
+      final staging = Directory('${root.path}/.Study.staging-600')
+        ..createSync();
+      final script = File('${root.path}/.Study.apply-600.ps1')
+        ..writeAsStringSync('# killed before cleanup');
+
+      final result =
+          await const ZipUpdateApplier().recoverInterruptedApply(install);
+
+      expect(result.restoredFrom, UpdateRecoverySource.none);
+      expect(result.removedLeftovers, 3);
+      expect(result.recovered, isFalse);
+      expect(result.foundLeftovers, isTrue);
+      _expectCompleteBundle(install);
+      expect(backup.existsSync(), isFalse);
+      expect(staging.existsSync(), isFalse);
+      expect(script.existsSync(), isFalse);
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+      );
+    });
+
+    test('restores the old app when the install is missing between moves',
+        () async {
+      final backup = Directory('${root.path}/.Study.backup-700');
+      await install.rename(backup.path);
+      final staging = Directory('${root.path}/.Study.staging-700')
+        ..createSync();
+      _writeBundleDirectory(staging);
+      final script = File('${root.path}/.Study.apply-700.ps1')
+        ..writeAsStringSync('# killed between the folder moves');
+      expect(install.existsSync(), isFalse);
+
+      final result =
+          await const ZipUpdateApplier().recoverInterruptedApply(install);
+
+      expect(result.restoredFrom, UpdateRecoverySource.backup);
+      expect(result.removedLeftovers, 2);
+      expect(result.recovered, isTrue);
+      expect(result.foundLeftovers, isTrue);
+      expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(
+        File('${install.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.32+52',
+      );
+      expect(
+        File('${install.path}/data/flutter_assets/old_asset.txt')
+            .readAsStringSync(),
+        'old',
+      );
+      expect(
+        File('${install.path}/data/flutter_assets/new_asset.txt').existsSync(),
+        isFalse,
+      );
+      expect(backup.existsSync(), isFalse);
+      expect(staging.existsSync(), isFalse);
+      expect(script.existsSync(), isFalse);
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+      );
+
+      final again =
+          await const ZipUpdateApplier().recoverInterruptedApply(install);
+      expect(again.restoredFrom, UpdateRecoverySource.none);
+      expect(again.removedLeftovers, 0);
+    });
+
+    test('restores the complete backup over a half-written install', () async {
+      final backup = Directory('${root.path}/.Study.backup-710');
+      await install.rename(backup.path);
+      install.createSync();
+      File('${install.path}/$bundleExecutableName').writeAsBytesSync(_pe(256));
+      File('${install.path}/data/app.so')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('partial');
+      final staging = Directory('${root.path}/.Study.staging-710')
+        ..createSync();
+      _writeBundleDirectory(staging);
+      final script = File('${root.path}/.Study.apply-710.ps1')
+        ..writeAsStringSync('# killed between the folder moves');
+
+      final result =
+          await const ZipUpdateApplier().recoverInterruptedApply(install);
+
+      expect(result.restoredFrom, UpdateRecoverySource.backup);
+      expect(result.removedLeftovers, 2);
+      expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(
+        File('${install.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.32+52',
+      );
+      expect(File('${install.path}/flutter_windows.dll').existsSync(), isTrue);
+      expect(backup.existsSync(), isFalse);
+      expect(staging.existsSync(), isFalse);
+      expect(script.existsSync(), isFalse);
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+      );
+    });
+
+    test('promotes a complete staging folder when no backup survived',
+        () async {
+      await install.delete(recursive: true);
+      final staging = Directory('${root.path}/.Study.staging-720')
+        ..createSync();
+      _writeBundleDirectory(staging, marker: 'StudyReviewTracker/2.0.0+99');
+      final script = File('${root.path}/.Study.apply-720.ps1')
+        ..writeAsStringSync('# killed between the folder moves');
+      expect(install.existsSync(), isFalse);
+
+      final result =
+          await const ZipUpdateApplier().recoverInterruptedApply(install);
+
+      expect(result.restoredFrom, UpdateRecoverySource.staging);
+      expect(result.removedLeftovers, 1);
+      expect(result.recovered, isTrue);
+      _expectCompleteBundle(install, marker: 'StudyReviewTracker/2.0.0+99');
+      expect(staging.existsSync(), isFalse);
+      expect(script.existsSync(), isFalse);
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+      );
+    });
+
+    test('removes an incomplete staging folder and keeps the old app',
+        () async {
+      final staging = Directory('${root.path}/.Study.staging-730')
+        ..createSync();
+      File('${staging.path}/partial.bin').writeAsStringSync('x');
+      final script = File('${root.path}/.Study.apply-730.ps1')
+        ..writeAsStringSync('# killed during staging');
+
+      final result =
+          await const ZipUpdateApplier().recoverInterruptedApply(install);
+
+      expect(result.restoredFrom, UpdateRecoverySource.none);
+      expect(result.removedLeftovers, 2);
+      expect(result.recovered, isFalse);
+      expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(
+        File('${install.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.32+52',
+      );
+      expect(staging.existsSync(), isFalse);
+      expect(script.existsSync(), isFalse);
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+      );
+    });
+  });
 }
