@@ -165,6 +165,18 @@ Map<String, List<int>> _bundle({
       'data/flutter_assets/new_asset.txt': 'new asset'.codeUnits,
     };
 
+/// A launcher-layout release archive: the stable launcher and small
+/// compatibility stubs at the root, the real Flutter bundle under `app/`.
+List<int> _launcherZip(Map<String, List<int>> appFiles) => _zip(
+      <String, List<int>>{
+        bundleExecutableName: _pe(640),
+        'flutter_windows.dll': _pe(256),
+        'data/app.so': 'root app stub'.codeUnits,
+        'data/icudtl.dat': 'root icu stub'.codeUnits,
+        for (final entry in appFiles.entries) 'app/${entry.key}': entry.value,
+      },
+    );
+
 Set<String> _namesIn(Directory directory) => directory
     .listSync()
     .map((entity) => entity.uri.pathSegments.where((s) => s.isNotEmpty).last)
@@ -1364,4 +1376,146 @@ void main() {
       );
     });
   });
+
+  group('launcher layout', () {
+    late Directory layoutRoot;
+    late Directory appDir;
+    late File launcher;
+
+    setUp(() {
+      layoutRoot = Directory('${root.path}/Launcher')..createSync();
+      launcher = File('${layoutRoot.path}/$bundleExecutableName')
+        ..writeAsBytesSync(_pe(640));
+      File('${layoutRoot.path}/flutter_windows.dll').writeAsBytesSync(_pe(256));
+      File('${layoutRoot.path}/data/app.so')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('root app stub');
+      File('${layoutRoot.path}/data/icudtl.dat')
+          .writeAsStringSync('root icu stub');
+      appDir = Directory('${layoutRoot.path}/$launcherAppFolderName')
+        ..createSync();
+      _writeBundleDirectory(appDir, marker: 'StudyReviewTracker/1.5.32+52');
+      File('${appDir.path}/old_plugin.dll').writeAsBytesSync(_pe());
+      archiveFile.writeAsBytesSync(_launcherZip(_bundle()));
+    });
+
+    test('extracts only the app subtree and leaves the launcher in place',
+        () async {
+      final result = await const ZipUpdateApplier().apply(archiveFile, appDir);
+
+      expect(result.appliedFiles, 5);
+      expect(result.deferred, isFalse);
+      expect(result.installDirectory.path, appDir.absolute.path);
+      _expectCompleteBundle(appDir);
+      expect(File('${appDir.path}/old_plugin.dll').existsSync(), isFalse);
+      expect(
+        File('${appDir.path}/flutter_windows.dll').readAsBytesSync(),
+        _bundle()['flutter_windows.dll'],
+      );
+      expect(
+        File('${appDir.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.33+53',
+      );
+      // The stable launcher and the root compatibility stubs are untouched.
+      expect(launcher.readAsBytesSync(), _pe(640));
+      expect(
+        File('${layoutRoot.path}/flutter_windows.dll').readAsBytesSync(),
+        _pe(256),
+      );
+      expect(
+        _namesIn(layoutRoot),
+        <String>{bundleExecutableName, 'flutter_windows.dll', 'data', 'app'},
+        reason: 'no staging or backup may stay beside the app folder',
+      );
+    });
+
+    test('refuses an incomplete launcher archive and keeps the old app',
+        () async {
+      final broken = _bundle()..remove('data/app.so');
+      archiveFile.writeAsBytesSync(_launcherZip(broken));
+
+      await expectLater(
+        const ZipUpdateApplier().apply(archiveFile, appDir),
+        throwsA(
+          isA<UpdateApplyException>().having(
+            (error) => error.message,
+            'message',
+            contains('کامل نیست'),
+          ),
+        ),
+      );
+      expect(
+        File('${appDir.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.32+52',
+      );
+      expect(File('${appDir.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(launcher.readAsBytesSync(), _pe(640));
+      expect(
+        _namesIn(layoutRoot),
+        <String>{bundleExecutableName, 'flutter_windows.dll', 'data', 'app'},
+      );
+    });
+
+    test('deferred apply targets the app folder inside the launcher layout',
+        () async {
+      String? scriptPath;
+      final applier = ZipUpdateApplier(
+        startHelper: (executable, args, cwd) async {
+          scriptPath = args[args.indexOf('-File') + 1];
+        },
+      );
+
+      final result =
+          await applier.applyAfterExit(archiveFile, appDir, processId: 77);
+
+      expect(result.deferred, isTrue);
+      expect(scriptPath, isNotNull);
+      expect(scriptPath, startsWith(layoutRoot.path));
+      expect(_baseNameForTest(scriptPath!), startsWith('.app.apply-'));
+      expect(File(scriptPath!).existsSync(), isTrue);
+      expect(launcher.existsSync(), isTrue);
+      expect(
+        _namesIn(layoutRoot),
+        containsAll(<String>[
+          bundleExecutableName,
+          'flutter_windows.dll',
+          'data',
+          'app',
+        ]),
+      );
+    });
+
+    test('startup recovery restores the app folder beside an intact launcher',
+        () async {
+      // A crash between the two folder moves leaves `app` missing while the
+      // launcher at the installation root is still there to start recovery.
+      await appDir.rename('${layoutRoot.path}/.app.backup-900');
+      final staging = Directory('${layoutRoot.path}/.app.staging-900')
+        ..createSync();
+      _writeBundleDirectory(staging, marker: 'StudyReviewTracker/1.5.33+53');
+      File('${layoutRoot.path}/.app.apply-900.ps1')
+          .writeAsStringSync('# killed between the folder moves');
+      expect(appDir.existsSync(), isFalse);
+
+      final result =
+          await const ZipUpdateApplier().recoverInterruptedApply(appDir);
+
+      expect(result.restoredFrom, UpdateRecoverySource.backup);
+      expect(result.removedLeftovers, 2);
+      expect(result.recovered, isTrue);
+      expect(
+        File('${appDir.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.32+52',
+      );
+      expect(File('${appDir.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(launcher.readAsBytesSync(), _pe(640));
+      expect(
+        _namesIn(layoutRoot),
+        <String>{bundleExecutableName, 'flutter_windows.dll', 'data', 'app'},
+      );
+    });
+  });
 }
+
+String _baseNameForTest(String path) =>
+    path.split(RegExp(r'[\\/]')).where((part) => part.isNotEmpty).last;

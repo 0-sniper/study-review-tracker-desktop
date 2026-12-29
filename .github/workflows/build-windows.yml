@@ -115,9 +115,56 @@ jobs:
           Get-Item (Join-Path $root 'StudyReviewTracker.exe') | Select-Object Name, Length
           Get-FileHash -Algorithm SHA256 (Join-Path $root 'StudyReviewTracker.exe') |
             Format-List
-      - name: Package executable bundle
+      # The installation root keeps a stable launcher (StudyReviewTracker.exe)
+      # and the real Flutter bundle lives in `app/`. Updates replace only the
+      # inner folder, so the root and launcher never disappear when a crash
+      # interrupts the swap and the launcher can restore a complete bundle on
+      # the next run.
+      - name: Package launcher and executable bundle
         shell: pwsh
-        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath StudyReviewTracker-Windows-x64.zip -Force
+        run: |
+          $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if (!(Test-Path $csc)) {
+            $csc = "$env:SystemRoot\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+          }
+          if (!(Test-Path $csc)) {
+            Write-Error 'csc.exe was not found to build the launcher'
+            exit 1
+          }
+          $package = 'package'
+          if (Test-Path $package) { Remove-Item -Recurse -Force $package }
+          New-Item -ItemType Directory -Force -Path "$package\app", "$package\data" | Out-Null
+          Copy-Item -Recurse -Path 'build\windows\x64\runner\Release\*' -Destination "$package\app"
+          $frameworkDir = Split-Path -Parent $csc
+          & $csc /nologo /target:winexe /optimize+ /reference:"$frameworkDir\System.Windows.Forms.dll" /out:"$package\StudyReviewTracker.exe" tool\windows_launcher.cs
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error 'Building the Windows launcher failed'
+            exit 1
+          }
+          # Older updaters (through 1.5.38) expect the bundle files at the ZIP
+          # root: a valid PE at StudyReviewTracker.exe, a valid PE
+          # flutter_windows.dll and non-empty data files. The launcher is the
+          # PE executable; these small placeholders satisfy the old checks
+          # without duplicating the large real files. Older updaters extract
+          # the whole ZIP, then start the launcher, which runs app\*.
+          $pe = New-Object byte[] 512
+          $pe[0] = 0x4D
+          $pe[1] = 0x5A
+          [BitConverter]::GetBytes([int]0x80).CopyTo($pe, 0x3C)
+          $pe[0x80] = 0x50
+          $pe[0x81] = 0x45
+          [IO.File]::WriteAllBytes((Join-Path $PWD "$package\flutter_windows.dll"), $pe)
+          [IO.File]::WriteAllText((Join-Path $PWD "$package\data\app.so"), 'StudyReviewTracker app bundle is in the app folder.')
+          [IO.File]::WriteAllText((Join-Path $PWD "$package\data\icudtl.dat"), 'ICU data is in the app folder.')
+          foreach ($required in 'package\StudyReviewTracker.exe', 'package\app\StudyReviewTracker.exe', 'package\app\flutter_windows.dll', 'package\app\data\app.so', 'package\app\data\icudtl.dat', 'package\flutter_windows.dll') {
+            if (!(Test-Path $required)) {
+              Write-Error "Packaged bundle is missing $required"
+              exit 1
+            }
+          }
+          Compress-Archive -Path "$package\*" -DestinationPath StudyReviewTracker-Windows-x64.zip -Force
+          Get-Item "$package\StudyReviewTracker.exe", "$package\app\StudyReviewTracker.exe" | Select-Object Name, Length
+          Get-FileHash -Algorithm SHA256 "$package\StudyReviewTracker.exe" | Format-List
 
       # Every manual build gets its own KEPT, published release:
       # tag = pubspec version + short SHA, unique per commit, so builds

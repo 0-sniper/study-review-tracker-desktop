@@ -156,7 +156,7 @@ newest published release from the GitHub releases API
 (`AppConfig.updateRepository`, overridable with
 `--dart-define=UPDATE_REPOSITORY=owner/name`), compares its tag with the
 installed version and offers the release page. The installed version carries
-the pubspec build number (`AppConfig.installedVersion`, `1.5.38+58`), so a
+the pubspec build number (`AppConfig.installedVersion`, `1.5.39+59`), so a
 rebuild from the same pubspec version is still seen as newer. On Windows the
 dialog can also download `StudyReviewTracker-Windows-x64.zip` into the
 Downloads folder, shows progress, verifies the declared size and the
@@ -189,7 +189,22 @@ retry unblocked. The same recovery runs automatically at startup (before the
 window or database opens), so a crash or power loss mid-update is repaired on
 the next start: a healthy folder is kept while stale staging, backups and
 scripts are removed, and a missing or half-written folder is restored from the
-newest complete backup (or complete staging when no backup survived). The updater is the only code path
+newest complete backup (or complete staging when no backup survived).
+
+Since 1.5.39 the published Windows ZIP uses a launcher layout: a small stable
+launcher (`StudyReviewTracker.exe`, source `tool/windows_launcher.cs`) sits at
+the installation root and the real Flutter bundle lives in the `app/` folder
+beside it. Updates replace only the `app/` folder, so the installation root
+and the launcher never disappear while folders are swapped. If a crash leaves
+`app/` missing or incomplete, the next run of the launcher restores the
+newest complete `.app.backup-*` (or `.app.staging-*` when no backup survived)
+and starts the app; the app startup recovery then removes the remaining
+leftovers. The ZIP root also carries small compatibility placeholder files
+under the old names (`flutter_windows.dll`, `data/app.so`, `data/icudtl.dat`)
+so updaters up to 1.5.38, which expect those names at the archive root, can
+install the new release and start the launcher. The new updater extracts only
+the `app/` subtree from such an archive; older flat bundles are still
+accepted. The updater is the only code path
 that contacts the network, only after the user opens the dialog. A 404 (private repository) or an
 offline error reads as "بررسی به‌روزرسانی ممکن نشد" with a retry and the
 releases page. Pinned by `test/app_updater_test.dart`,

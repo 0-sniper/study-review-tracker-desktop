@@ -51,6 +51,18 @@ Future<void> _waitForFile(
   }
 }
 
+String? _findCsc() {
+  final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+  final candidates = <String>[
+    '$systemRoot\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe',
+    '$systemRoot\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe',
+  ];
+  for (final candidate in candidates) {
+    if (File(candidate).existsSync()) return candidate;
+  }
+  return null;
+}
+
 /// Writes a runnable `StudyReviewTracker.exe` that drops [markerName] in its
 /// working directory. On Windows a tiny C# program is compiled with the .NET
 /// Framework `csc.exe`; elsewhere a shell script stands in for the Windows
@@ -63,18 +75,7 @@ Future<void> _writeRunnable(
   final exe =
       File('${install.path}${Platform.pathSeparator}$bundleExecutableName');
   if (Platform.isWindows) {
-    final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
-    final candidates = <String>[
-      '$systemRoot\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe',
-      '$systemRoot\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe',
-    ];
-    String? csc;
-    for (final candidate in candidates) {
-      if (File(candidate).existsSync()) {
-        csc = candidate;
-        break;
-      }
-    }
+    final csc = _findCsc();
     if (csc == null) {
       throw StateError('csc.exe was not found to build the marker executable');
     }
@@ -146,7 +147,7 @@ Future<void> _writeNewStaging(
   File('${staging.path}/flutter_windows.dll').writeAsBytesSync(_pe(1024));
   File('${staging.path}/data/app.so')
     ..createSync(recursive: true)
-    ..writeAsStringSync('StudyReviewTracker/1.5.38+58');
+    ..writeAsStringSync('StudyReviewTracker/1.5.39+59');
   File('${staging.path}/data/icudtl.dat').writeAsBytesSync(
     List<int>.filled(64, 2),
   );
@@ -287,7 +288,7 @@ void main() {
         );
         expect(
           File('${install.path}/data/app.so').readAsStringSync(),
-          'StudyReviewTracker/1.5.38+58',
+          'StudyReviewTracker/1.5.39+59',
         );
         expect(
           File('${install.path}/data/flutter_assets/new_asset.txt')
@@ -431,7 +432,7 @@ void main() {
         );
         expect(
           File('${install.path}/data/app.so').readAsStringSync(),
-          'StudyReviewTracker/1.5.38+58',
+          'StudyReviewTracker/1.5.39+59',
         );
         expect(File('${install.path}/old_plugin.dll').existsSync(), isFalse);
         final marker = File('${install.path}/launched.marker');
@@ -632,7 +633,7 @@ void main() {
         expect(result.foundLeftovers, isTrue);
         expect(
           File('${install.path}/data/app.so').readAsStringSync(),
-          'StudyReviewTracker/1.5.38+58',
+          'StudyReviewTracker/1.5.39+59',
         );
         expect(
           File('${install.path}/data/flutter_assets/new_asset.txt')
@@ -652,6 +653,255 @@ void main() {
         expect(await script.exists(), isFalse);
       },
       skip: noPowerShell,
+    );
+
+    test(
+      'helper swaps only the app folder and leaves the launcher in place',
+      () async {
+        final layoutRoot = Directory('${root.path}/launcher-layout')
+          ..createSync();
+        final launcher = File(
+          '${layoutRoot.path}${Platform.pathSeparator}$bundleExecutableName',
+        )..writeAsBytesSync(_pe(640));
+        File('${layoutRoot.path}${Platform.pathSeparator}flutter_windows.dll')
+            .writeAsBytesSync(_pe(256));
+        final app = Directory('${layoutRoot.path}${Platform.pathSeparator}app');
+        final appStaging = Directory(
+          '${layoutRoot.path}${Platform.pathSeparator}.app.staging-1',
+        );
+        final appBackup = Directory(
+          '${layoutRoot.path}${Platform.pathSeparator}.app.backup-1',
+        );
+        await _writeOldInstall(app);
+        await _writeNewStaging(appStaging, scratch: root);
+        final script = _writeHelper(
+          layoutRoot,
+          install: app,
+          staging: appStaging,
+          backup: appBackup,
+          processId: await _exitedProcessId(powerShell!),
+        );
+
+        final result = await _runHelper(powerShell, script, layoutRoot);
+        expect(
+          result.exitCode,
+          0,
+          reason: 'stdout: ${result.stdout}\nstderr: ${result.stderr}',
+        );
+
+        final marker = File(
+          '${app.path}${Platform.pathSeparator}launched.marker',
+        );
+        await _waitForFile(marker);
+        expect(await marker.exists(), isTrue);
+        expect(
+          File('${app.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.39+59',
+        );
+        expect(
+          File('${app.path}/data/flutter_assets/new_asset.txt')
+              .readAsStringSync(),
+          'new asset',
+        );
+        expect(File('${app.path}/old_plugin.dll').existsSync(), isFalse);
+        expect(
+          launcher.readAsBytesSync(),
+          _pe(640),
+          reason: 'the stable launcher must stay byte-identical',
+        );
+        expect(
+          File('${layoutRoot.path}${Platform.pathSeparator}flutter_windows.dll')
+              .readAsBytesSync(),
+          _pe(256),
+        );
+        expect(
+          _namesIn(layoutRoot),
+          <String>{bundleExecutableName, 'flutter_windows.dll', 'app'},
+          reason: 'no staging, backup or script may remain in the root',
+        );
+      },
+      skip: noPowerShell,
+    );
+
+    test(
+      'startup recovery restores the app folder beside an intact launcher',
+      () async {
+        final layoutRoot = Directory('${root.path}/launcher-layout')
+          ..createSync();
+        final sep = Platform.pathSeparator;
+        final launcher = File('${layoutRoot.path}$sep$bundleExecutableName')
+          ..writeAsBytesSync(_pe(640));
+        final app = Directory('${layoutRoot.path}${sep}app');
+        final appStaging = Directory(
+          '${layoutRoot.path}$sep.app.staging-1',
+        );
+        final appBackup = Directory(
+          '${layoutRoot.path}$sep.app.backup-1',
+        );
+        await _writeOldInstall(app);
+        await _writeNewStaging(appStaging, scratch: root);
+        final script = _writeHelper(
+          layoutRoot,
+          install: app,
+          staging: appStaging,
+          backup: appBackup,
+          processId: await _exitedProcessId(powerShell!),
+        );
+        // A real PowerShell performs the first move, like a helper killed
+        // right after moving the old app folder aside.
+        final moved = await Process.run(
+          powerShell,
+          <String>[
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            r'[System.IO.Directory]::Move($env:SRC,$env:DST)',
+          ],
+          environment: <String, String>{
+            'SRC': app.path,
+            'DST': appBackup.path,
+          },
+        );
+        expect(
+          moved.exitCode,
+          0,
+          reason: 'stdout: ${moved.stdout}\nstderr: ${moved.stderr}',
+        );
+        expect(await app.exists(), isFalse);
+        expect(await appBackup.exists(), isTrue);
+        expect(await appStaging.exists(), isTrue);
+        expect(await launcher.exists(), isTrue);
+
+        final result =
+            await const ZipUpdateApplier().recoverInterruptedApply(app);
+        expect(result.restoredFrom, UpdateRecoverySource.backup);
+        expect(result.removedLeftovers, 2);
+        expect(
+          File('${app.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.31+51',
+        );
+        expect(File('${app.path}/old_plugin.dll').existsSync(), isTrue);
+        expect(File('${app.path}/launched.marker').existsSync(), isFalse);
+        expect(launcher.readAsBytesSync(), _pe(640));
+        expect(
+          _namesIn(layoutRoot),
+          <String>{bundleExecutableName, 'app'},
+        );
+        expect(await appBackup.exists(), isFalse);
+        expect(await appStaging.exists(), isFalse);
+        expect(await script.exists(), isFalse);
+      },
+      skip: noPowerShell,
+    );
+
+    test(
+      'Windows launcher restores a complete backup and starts the app',
+      () async {
+        final csc = _findCsc();
+        expect(csc, isNotNull, reason: 'csc.exe must be available on Windows');
+        final layoutRoot = Directory('${root.path}/launcher-exe')..createSync();
+        final sep = Platform.pathSeparator;
+        final launcher = File('${layoutRoot.path}$sep$bundleExecutableName');
+        final built = await Process.run(csc!, <String>[
+          '/nologo',
+          '/target:winexe',
+          '/optimize+',
+          '/reference:${File(csc).parent.path}${Platform.pathSeparator}System.Windows.Forms.dll',
+          '/out:${launcher.path}',
+          File('tool/windows_launcher.cs').path,
+        ]);
+        expect(
+          built.exitCode,
+          0,
+          reason: 'csc failed: ${built.stdout} ${built.stderr}',
+        );
+        final backup = Directory('${layoutRoot.path}$sep.app.backup-2')
+          ..createSync();
+        await _writeNewStaging(backup, scratch: root);
+        final staging = Directory('${layoutRoot.path}$sep.app.staging-1')
+          ..createSync();
+        await _writeNewStaging(staging, scratch: root);
+        File('${staging.path}/data/app.so')
+            .writeAsStringSync('StudyReviewTracker/9.9.9+99');
+        final app = Directory('${layoutRoot.path}${sep}app');
+        expect(app.existsSync(), isFalse);
+
+        final run = await Process.run(
+          launcher.path,
+          <String>[],
+          workingDirectory: layoutRoot.path,
+        ).timeout(const Duration(seconds: 20));
+        expect(
+          run.exitCode,
+          0,
+          reason: 'launcher stdout: ${run.stdout}\n${run.stderr}',
+        );
+        final marker = File('${app.path}${sep}launched.marker');
+        await _waitForFile(marker);
+        expect(await marker.exists(), isTrue);
+        expect(
+          File('${app.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.39+59',
+          reason: 'the launcher must prefer the complete backup',
+        );
+        expect(
+          File('${layoutRoot.path}$sep$bundleExecutableName').readAsBytesSync(),
+          launcher.readAsBytesSync(),
+        );
+      },
+      skip: !Platform.isWindows
+          ? 'The C# Windows launcher runs only on Windows'
+          : false,
+    );
+
+    test(
+      'Windows launcher promotes a complete staging folder when no backup exists',
+      () async {
+        final csc = _findCsc();
+        expect(csc, isNotNull, reason: 'csc.exe must be available on Windows');
+        final layoutRoot = Directory('${root.path}/launcher-exe')..createSync();
+        final sep = Platform.pathSeparator;
+        final launcher = File('${layoutRoot.path}$sep$bundleExecutableName');
+        final built = await Process.run(csc!, <String>[
+          '/nologo',
+          '/target:winexe',
+          '/optimize+',
+          '/reference:${File(csc).parent.path}${Platform.pathSeparator}System.Windows.Forms.dll',
+          '/out:${launcher.path}',
+          File('tool/windows_launcher.cs').path,
+        ]);
+        expect(
+          built.exitCode,
+          0,
+          reason: 'csc failed: ${built.stdout} ${built.stderr}',
+        );
+        final staging = Directory('${layoutRoot.path}$sep.app.staging-5')
+          ..createSync();
+        await _writeNewStaging(staging, scratch: root);
+
+        final run = await Process.run(
+          launcher.path,
+          <String>[],
+          workingDirectory: layoutRoot.path,
+        ).timeout(const Duration(seconds: 20));
+        expect(
+          run.exitCode,
+          0,
+          reason: 'launcher stdout: ${run.stdout}\n${run.stderr}',
+        );
+        final app = Directory('${layoutRoot.path}${sep}app');
+        final marker = File('${app.path}${sep}launched.marker');
+        await _waitForFile(marker);
+        expect(await marker.exists(), isTrue);
+        expect(
+          File('${app.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.39+59',
+        );
+        expect(staging.existsSync(), isFalse);
+      },
+      skip: !Platform.isWindows
+          ? 'The C# Windows launcher runs only on Windows'
+          : false,
     );
 
     test(

@@ -4,6 +4,33 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
+## [1.5.39+59] - 2026-12-29
+
+### Fixed
+
+- **Stable launcher closes the unlaunchable-app gap during updates** - the
+  Windows ZIP now has a small launcher (`StudyReviewTracker.exe`, built from
+  `tool/windows_launcher.cs`) at the installation root and the real Flutter
+  bundle in the `app/` folder. Updates swap only `app/`, so the installation
+  root and launcher never disappear at any point of the update cycle. If a
+  crash leaves `app/` missing or incomplete, the next run of the launcher
+  restores the newest complete `.app.backup-*` (or `.app.staging-*` when no
+  backup survived) and starts the app; the existing startup recovery then
+  removes the remaining staging, backup and script files.
+- **Updater accepts both archive layouts** - the new release archive keeps the
+  launcher at its root plus small compatibility placeholders at the old names
+  (`flutter_windows.dll`, `data/app.so`, `data/icudtl.dat`) so updaters through
+  1.5.38 can still validate, extract and start the new release. The new
+  updater extracts only the `app/` subtree from that archive, validates its
+  required files and PE headers, and still accepts legacy flat bundles.
+- **Tests for the launcher layout** - unit tests cover extracting only the app
+  subtree, rejecting an incomplete launcher archive, deferred apply targeting
+  `app/`, and startup recovery beside an intact launcher. Real PowerShell
+  tests swap the `app/` folder while checking the launcher stays
+  byte-identical and reproduce a crash between the two folder moves; Windows
+  tests compile and run the real C# launcher and verify backup restoration,
+  staging promotion and that the restored app starts.
+
 ## [1.5.38+58] - 2026-12-29
 
 ### Fixed

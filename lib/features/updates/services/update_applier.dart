@@ -112,6 +112,15 @@ class UpdateRecoveryResult {
 /// The executable the build workflow packs at the root of the Windows bundle.
 const String bundleExecutableName = 'StudyReviewTracker.exe';
 
+/// Folder inside the launcher layout that holds the versioned Flutter bundle.
+///
+/// The published ZIP keeps a stable launcher named [bundleExecutableName] at
+/// the installation root and puts the real app in this `app/` folder. Updates
+/// replace only this inner folder, so the launcher and the installation root
+/// stay in place when a crash interrupts the swap; the launcher restores a
+/// complete copy and starts the app on the next run.
+const String launcherAppFolderName = 'app';
+
 /// Files every published Windows bundle must carry and that must not be empty.
 const List<String> requiredBundleEntries = <String>[
   bundleExecutableName,
@@ -367,8 +376,32 @@ class ZipUpdateApplier implements UpdateApplier {
     final byPath = <String, _BundleEntry>{
       for (final entry in entries) entry.path: entry,
     };
+    // Newer releases ship the stable launcher at the ZIP root and the real
+    // app under `app/`. Legacy bundles keep the app files at the root. Pick the
+    // layout once, by the presence of the prefixed executable, and extract only
+    // that app subtree so staging is always a complete bundle for the install
+    // folder. Root stubs and the launcher are compatibility entries for older
+    // updaters and are not copied into the app folder.
+    final prefix =
+        byPath['$launcherAppFolderName/$bundleExecutableName'] == null
+            ? ''
+            : '$launcherAppFolderName/';
+    final bundleEntries = <_BundleEntry>[];
+    for (final entry in entries) {
+      if (prefix.isEmpty) {
+        bundleEntries.add(entry);
+      } else if (entry.path.startsWith(prefix)) {
+        final stripped = entry.path.substring(prefix.length);
+        if (stripped.isEmpty) continue;
+        bundleEntries
+            .add(_BundleEntry(stripped, entry.file, entry.isDirectory));
+      }
+    }
+    final bundleByPath = <String, _BundleEntry>{
+      for (final entry in bundleEntries) entry.path: entry,
+    };
     for (final required in requiredBundleEntries) {
-      final entry = byPath[required];
+      final entry = bundleByPath[required];
       if (entry == null || entry.isDirectory || entry.file.size <= 0) {
         throw const UpdateApplyException(
           'فایل نسخهٔ جدید کامل نیست و نصب نشد.',
@@ -387,7 +420,7 @@ class ZipUpdateApplier implements UpdateApplier {
     var files = 0;
     try {
       await staging.create(recursive: false);
-      for (final entry in entries) {
+      for (final entry in bundleEntries) {
         final targetPath =
             '${staging.path}${Platform.pathSeparator}${entry.path.replaceAll('/', Platform.pathSeparator)}';
         if (entry.isDirectory) {
