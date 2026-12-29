@@ -802,13 +802,17 @@ void main() {
         final layoutRoot = Directory('${root.path}/launcher-exe')..createSync();
         final sep = Platform.pathSeparator;
         final launcher = File('${layoutRoot.path}$sep$bundleExecutableName');
+        final launcherSource = File('${root.path}${sep}windows_launcher.cs')
+          ..writeAsStringSync(
+            File('tool/windows_launcher.cs').readAsStringSync(),
+          );
         final built = await Process.run(csc!, <String>[
           '/nologo',
           '/target:winexe',
           '/optimize+',
           '/reference:${File(csc).parent.path}${Platform.pathSeparator}System.Windows.Forms.dll',
           '/out:${launcher.path}',
-          File('tool/windows_launcher.cs').path,
+          launcherSource.path,
         ]);
         expect(
           built.exitCode,
@@ -862,13 +866,17 @@ void main() {
         final layoutRoot = Directory('${root.path}/launcher-exe')..createSync();
         final sep = Platform.pathSeparator;
         final launcher = File('${layoutRoot.path}$sep$bundleExecutableName');
+        final launcherSource = File('${root.path}${sep}windows_launcher.cs')
+          ..writeAsStringSync(
+            File('tool/windows_launcher.cs').readAsStringSync(),
+          );
         final built = await Process.run(csc!, <String>[
           '/nologo',
           '/target:winexe',
           '/optimize+',
           '/reference:${File(csc).parent.path}${Platform.pathSeparator}System.Windows.Forms.dll',
           '/out:${launcher.path}',
-          File('tool/windows_launcher.cs').path,
+          launcherSource.path,
         ]);
         expect(
           built.exitCode,
