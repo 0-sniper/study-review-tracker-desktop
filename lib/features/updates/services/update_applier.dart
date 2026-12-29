@@ -32,8 +32,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 
 import '../../../core/logging/app_logger.dart';
+
+const String _stagedMismatchMessage =
+    'فایل‌های نسخهٔ جدید کامل روی دیسک نوشته نشدند و نصب انجام نشد. دوباره تلاش کن.';
 
 /// A failure with a Persian sentence the dialog can show as is.
 class UpdateApplyException implements Exception {
@@ -320,6 +324,7 @@ class ZipUpdateApplier implements UpdateApplier {
     final backup = Directory(
       '${parent.path}${Platform.pathSeparator}.$installName.backup-$stamp',
     );
+    final written = <_StagedFile>[];
     var files = 0;
     try {
       await staging.create(recursive: false);
@@ -353,7 +358,26 @@ class ZipUpdateApplier implements UpdateApplier {
         } else {
           await target.writeAsBytes(data, flush: true);
         }
+        written.add(
+          _StagedFile(entry.path, data.length, sha256.convert(data)),
+        );
         files++;
+      }
+      // The archive is CRC-checked, but the copy on disk is what gets swapped
+      // in. Check every staged file's size and SHA-256 against the archive
+      // entry, so a short or corrupted write can never become the running
+      // app.
+      for (final expected in written) {
+        final staged = File(
+          '${staging.path}${Platform.pathSeparator}${expected.path.replaceAll('/', Platform.pathSeparator)}',
+        );
+        if (!await staged.exists() || await staged.length() != expected.size) {
+          throw const UpdateApplyException(_stagedMismatchMessage);
+        }
+        final actual = await sha256.bind(staged.openRead()).first;
+        if (actual != expected.digest) {
+          throw const UpdateApplyException(_stagedMismatchMessage);
+        }
       }
     } on UpdateApplyException {
       await _discardStaging(staging);
@@ -637,6 +661,14 @@ class ZipUpdateApplier implements UpdateApplier {
   }
 }
 
+class _StagedFile {
+  const _StagedFile(this.path, this.size, this.digest);
+
+  final String path;
+  final int size;
+  final Digest digest;
+}
+
 class _StagedBundle {
   const _StagedBundle({
     required this.install,
@@ -757,26 +789,68 @@ function Move-DirectoryWithRetry {
   }
   throw \$last
 }
+function Test-InstallComplete {
+  param([string]\$Dir)
+  if (-not [System.IO.Directory]::Exists(\$Dir)) { return \$false }
+  \$files = @(
+    [System.IO.Path]::Combine(\$Dir, '$bundleExecutableName'),
+    [System.IO.Path]::Combine(\$Dir, 'flutter_windows.dll'),
+    [System.IO.Path]::Combine(\$Dir, 'data', 'app.so'),
+    [System.IO.Path]::Combine(\$Dir, 'data', 'icudtl.dat')
+  )
+  foreach (\$entry in \$files) {
+    if (-not [System.IO.File]::Exists(\$entry)) { return \$false }
+    if (([System.IO.FileInfo]::new(\$entry)).Length -le 0) { return \$false }
+  }
+  return \$true
+}
+\$newInPlace = \$false
 try {
   try { Wait-Process -Id $processId -Timeout 180 -ErrorAction SilentlyContinue } catch {}
   Start-Sleep -Milliseconds 800
+  if (-not (Test-InstallComplete -Dir \$staging)) { throw 'Update staging folder is incomplete.' }
+  if (-not [System.IO.Directory]::Exists(\$install)) { throw 'Update installation folder is missing.' }
   if ([System.IO.Directory]::Exists(\$backup)) { Remove-Item -LiteralPath \$backup -Recurse -Force }
-  if (-not [System.IO.Directory]::Exists(\$staging)) { throw 'Update staging folder is missing.' }
   Move-DirectoryWithRetry -From \$install -To \$backup
   try {
     Move-DirectoryWithRetry -From \$staging -To \$install
+    \$newInPlace = \$true
   } catch {
     if (-not [System.IO.Directory]::Exists(\$install)) {
       try { Move-DirectoryWithRetry -From \$backup -To \$install } catch {}
     }
     throw
   }
+  try {
+    \$startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    \$startInfo.FileName = [System.IO.Path]::Combine(\$install, '$bundleExecutableName')
+    \$startInfo.WorkingDirectory = \$install
+    \$startInfo.UseShellExecute = \$false
+    \$process = [System.Diagnostics.Process]::Start(\$startInfo)
+    if (\$null -eq \$process) { throw 'Starting the new build failed.' }
+  } catch {
+    try { Remove-Item -LiteralPath \$install -Recurse -Force } catch {}
+    if (-not [System.IO.Directory]::Exists(\$install)) {
+      try {
+        Move-DirectoryWithRetry -From \$backup -To \$install
+        \$newInPlace = \$false
+      } catch {}
+    }
+    throw
+  }
   try { Remove-Item -LiteralPath \$backup -Recurse -Force -ErrorAction SilentlyContinue } catch {}
-  \$startInfo = New-Object System.Diagnostics.ProcessStartInfo
-  \$startInfo.FileName = [System.IO.Path]::Combine(\$install, '$bundleExecutableName')
-  \$startInfo.WorkingDirectory = \$install
-  \$startInfo.UseShellExecute = \$false
-  [void][System.Diagnostics.Process]::Start(\$startInfo)
+} catch {
+  try {
+    if ([System.IO.Directory]::Exists(\$staging)) {
+      Remove-Item -LiteralPath \$staging -Recurse -Force -ErrorAction SilentlyContinue
+    }
+  } catch {}
+  if (-not \$newInPlace -and [System.IO.Directory]::Exists(\$backup)) {
+    if (Test-InstallComplete -Dir \$install) {
+      try { Remove-Item -LiteralPath \$backup -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+    }
+  }
+  throw
 } finally {
   Remove-Item -LiteralPath \$script -Force -ErrorAction SilentlyContinue
 }

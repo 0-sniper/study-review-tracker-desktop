@@ -156,7 +156,7 @@ newest published release from the GitHub releases API
 (`AppConfig.updateRepository`, overridable with
 `--dart-define=UPDATE_REPOSITORY=owner/name`), compares its tag with the
 installed version and offers the release page. The installed version carries
-the pubspec build number (`AppConfig.installedVersion`, `1.5.36+56`), so a
+the pubspec build number (`AppConfig.installedVersion`, `1.5.37+57`), so a
 rebuild from the same pubspec version is still seen as newer. On Windows the
 dialog can also download `StudyReviewTracker-Windows-x64.zip` into the
 Downloads folder, shows progress, verifies the declared size and the
@@ -172,8 +172,11 @@ letters, `..`, symlinks or duplicates; executable, DLLs, `data/app.so` and
 installation, swaps folders with the old copy kept as a backup, and rolls
 back plus removes every staging/backup/helper file on failure. The running
 app cannot replace its own locked files on Windows, so there the bundle is
-staged and a PowerShell helper waits for the app to exit, swaps the folders,
-restarts the new build and deletes itself. The helper script is saved as
+staged and a PowerShell helper waits for the app to exit, checks the staged
+files are complete, swaps the folders, starts the new build and deletes
+itself. The helper keeps the old backup until the new executable starts and
+restores it if the new build cannot start; staged files are also checked
+against the archive size and SHA-256 before the swap. The helper script is saved as
 UTF-8 with a BOM and all paths are single-quoted (apostrophes doubled), so
 spaces, non-English letters, apostrophes and brackets in the install path
 work; folder moves retry while Windows keeps an exe or DLL locked. A retry

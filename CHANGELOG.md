@@ -4,6 +4,31 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
+## [1.5.37+57] - 2026-12-27
+
+### Fixed
+
+- **Staged files are verified against the archive before the swap** - after
+  extraction each staged file is checked for its exact size and SHA-256
+  against the archive entry, so a short or corrupted write can never become
+  the running app. A mismatch removes the staging folder, leaves the old
+  installation untouched and can be retried.
+- **The Windows helper never drops the old copy before the new build starts** -
+  the generated PowerShell script now checks that the staging folder has every
+  required non-empty file before touching the installation, keeps the backup
+  until `StudyReviewTracker.exe` actually starts, and if the new build cannot
+  start it removes the broken folder, moves the backup back and exits non-zero.
+  An incomplete staging folder fails before any folder move. In both failure
+  cases the staging folder and the script are cleaned up and no partial
+  install remains.
+- **Automated PowerShell helper proof** - `test/windows_helper_apply_test.dart`
+  runs the real generated helper script end to end: it waits for a process,
+  swaps a complete staged bundle, starts the new build and checks that the
+  old files were replaced and staging, backup and script are gone; it also
+  checks an incomplete staging folder and a new build that cannot start
+  (rollback), and on Windows a file locked by another process while the folder
+  moves are retried.
+
 ## [1.5.36+56] - 2026-12-26
 
 ### Fixed

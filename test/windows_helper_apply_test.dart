@@ -1,0 +1,448 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:study_review_tracker/features/updates/services/update_applier.dart';
+
+/// Finds a PowerShell to run the generated Windows helper script with.
+/// Windows CI always has `powershell.exe`; on POSIX the tests run when `pwsh`
+/// is installed (set `PWSH` or put `pwsh` on PATH), otherwise they are skipped.
+String? _findPowerShell() {
+  if (Platform.isWindows) {
+    final result = Process.runSync('where', <String>['powershell.exe']);
+    if (result.exitCode == 0) return 'powershell.exe';
+    return null;
+  }
+  final fromEnv = Platform.environment['PWSH'];
+  if (fromEnv != null && fromEnv.isNotEmpty && File(fromEnv).existsSync()) {
+    return fromEnv;
+  }
+  final which = Process.runSync('sh', <String>['-c', 'command -v pwsh']);
+  if (which.exitCode == 0) {
+    final path = which.stdout.toString().trim();
+    if (path.isNotEmpty && File(path).existsSync()) return path;
+  }
+  return null;
+}
+
+List<int> _pe([int length = 256]) {
+  final bytes = Uint8List(length < 256 ? 256 : length);
+  bytes[0] = 0x4D;
+  bytes[1] = 0x5A;
+  ByteData.sublistView(bytes).setUint32(0x3C, 0x80, Endian.little);
+  bytes[0x80] = 0x50;
+  bytes[0x81] = 0x45;
+  return bytes;
+}
+
+Set<String> _namesIn(Directory directory) => directory
+    .listSync()
+    .map((entity) => entity.uri.pathSegments.where((s) => s.isNotEmpty).last)
+    .toSet();
+
+Future<void> _waitForFile(
+  File file, {
+  Duration timeout = const Duration(seconds: 8),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (DateTime.now().isBefore(deadline)) {
+    if (await file.exists()) return;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+}
+
+/// Writes a runnable `StudyReviewTracker.exe` that drops [markerName] in its
+/// working directory. On Windows a tiny C# program is compiled with the .NET
+/// Framework `csc.exe`; elsewhere a shell script stands in for the Windows
+/// executable because a PE image cannot run on Linux.
+Future<void> _writeRunnable(
+  Directory install,
+  String markerName,
+  Directory scratch,
+) async {
+  final exe =
+      File('${install.path}${Platform.pathSeparator}$bundleExecutableName');
+  if (Platform.isWindows) {
+    final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+    final candidates = <String>[
+      '$systemRoot\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe',
+      '$systemRoot\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe',
+    ];
+    String? csc;
+    for (final candidate in candidates) {
+      if (File(candidate).existsSync()) {
+        csc = candidate;
+        break;
+      }
+    }
+    if (csc == null) {
+      throw StateError('csc.exe was not found to build the marker executable');
+    }
+    final source = File(
+      '${scratch.path}${Platform.pathSeparator}marker_$markerName.cs',
+    )..writeAsStringSync(
+        'using System.IO;\n'
+        'class Program {\n'
+        '  static void Main() {\n'
+        '    File.WriteAllText(Path.Combine('
+        'System.Environment.CurrentDirectory, "$markerName"), "started");\n'
+        '  }\n'
+        '}\n',
+      );
+    final compiled = File(
+      '${scratch.path}${Platform.pathSeparator}marker_$markerName.exe',
+    );
+    final build = await Process.run(csc, <String>[
+      '/nologo',
+      '/target:exe',
+      '/out:${compiled.path}',
+      source.path,
+    ]);
+    expect(
+      build.exitCode,
+      0,
+      reason: 'csc failed: ${build.stdout} ${build.stderr}',
+    );
+    await compiled.copy(exe.path);
+    source.deleteSync();
+    if (await compiled.exists()) compiled.deleteSync();
+  } else {
+    exe.writeAsStringSync(
+      '#!/bin/sh\nprintf started > "\$(dirname "\$0")/$markerName"\n',
+    );
+    final chmod = await Process.run('chmod', <String>['+x', exe.path]);
+    expect(chmod.exitCode, 0);
+  }
+}
+
+Future<void> _writeOldInstall(Directory install) async {
+  await install.create(recursive: true);
+  File('${install.path}/$bundleExecutableName').writeAsBytesSync(_pe(512));
+  File('${install.path}/flutter_windows.dll').writeAsBytesSync(_pe(512));
+  File('${install.path}/old_plugin.dll').writeAsBytesSync(_pe());
+  File('${install.path}/data/app.so')
+    ..createSync(recursive: true)
+    ..writeAsStringSync('StudyReviewTracker/1.5.31+51');
+  File('${install.path}/data/icudtl.dat').writeAsBytesSync(
+    List<int>.filled(64, 1),
+  );
+  File('${install.path}/data/flutter_assets/old_asset.txt')
+    ..createSync(recursive: true)
+    ..writeAsStringSync('old asset');
+}
+
+Future<void> _writeNewStaging(
+  Directory staging, {
+  required Directory scratch,
+  bool runnable = true,
+}) async {
+  await staging.create(recursive: true);
+  if (runnable) {
+    await _writeRunnable(staging, 'launched.marker', scratch);
+  } else {
+    File('${staging.path}/$bundleExecutableName')
+        .writeAsStringSync('not a runnable executable');
+  }
+  File('${staging.path}/flutter_windows.dll').writeAsBytesSync(_pe(1024));
+  File('${staging.path}/data/app.so')
+    ..createSync(recursive: true)
+    ..writeAsStringSync('StudyReviewTracker/1.5.37+57');
+  File('${staging.path}/data/icudtl.dat').writeAsBytesSync(
+    List<int>.filled(64, 2),
+  );
+  File('${staging.path}/data/flutter_assets/new_asset.txt')
+    ..createSync(recursive: true)
+    ..writeAsStringSync('new asset');
+}
+
+File _writeHelper(
+  Directory parent, {
+  required Directory install,
+  required Directory staging,
+  required Directory backup,
+  required int processId,
+  int swapAttempts = 20,
+}) {
+  final script = File(
+    '${parent.path}${Platform.pathSeparator}'
+    '.${install.uri.pathSegments.where((s) => s.isNotEmpty).last}'
+    '.apply-test.ps1',
+  );
+  final text = buildWindowsApplyScript(
+    installPath: install.path,
+    stagingPath: staging.path,
+    backupPath: backup.path,
+    scriptPath: script.path,
+    processId: processId,
+    swapAttempts: swapAttempts,
+    swapDelayMilliseconds: 150,
+  );
+  script.writeAsStringSync('\uFEFF$text');
+  return script;
+}
+
+Future<int> _exitedProcessId(String powerShell) async {
+  final child = await Process.start(powerShell, <String>[
+    '-NoProfile',
+    '-Command',
+    'Start-Sleep -Milliseconds 150',
+  ]);
+  await child.exitCode;
+  return child.pid;
+}
+
+Future<ProcessResult> _runHelper(
+  String powerShell,
+  File script,
+  Directory parent,
+) {
+  final arguments = Platform.isWindows
+      ? <String>[
+          '-NoProfile',
+          '-NonInteractive',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-WindowStyle',
+          'Hidden',
+          '-File',
+          script.path,
+        ]
+      : <String>[
+          '-NoProfile',
+          '-NonInteractive',
+          '-File',
+          script.path,
+        ];
+  return Process.run(
+    powerShell,
+    arguments,
+    workingDirectory: parent.path,
+  ).timeout(const Duration(seconds: 45));
+}
+
+void main() {
+  final powerShell = _findPowerShell();
+  final noPowerShell = powerShell == null
+      ? 'PowerShell is not available on this machine'
+      : false;
+
+  group('PowerShell apply helper', () {
+    late Directory root;
+    late Directory parent;
+    late Directory install;
+    late Directory staging;
+    late Directory backup;
+    late String installName;
+
+    setUp(() async {
+      root = await Directory.systemTemp.createTemp('srt_helper_e2e');
+      final sep = Platform.pathSeparator;
+      parent = Directory(
+        <String>[
+          root.path,
+          'Ali Reza',
+          'برنامه‌ها',
+          "Helper Test [1405]'s",
+        ].join(sep),
+      )..createSync(recursive: true);
+      installName = "Study Review Tracker's [1405]";
+      install = Directory('${parent.path}$sep$installName');
+      staging = Directory('${parent.path}$sep.$installName.staging-1');
+      backup = Directory('${parent.path}$sep.$installName.backup-1');
+      await _writeOldInstall(install);
+      await _writeNewStaging(staging, scratch: root);
+    });
+
+    tearDown(() async {
+      try {
+        if (await root.exists()) await root.delete(recursive: true);
+      } catch (_) {
+        // A still-running started app holds the folder briefly on Windows.
+      }
+    });
+
+    test(
+      'swaps a staged bundle, starts the new build and cleans up',
+      () async {
+        final script = _writeHelper(
+          parent,
+          install: install,
+          staging: staging,
+          backup: backup,
+          processId: await _exitedProcessId(powerShell!),
+        );
+        final result = await _runHelper(powerShell, script, parent);
+        expect(
+          result.exitCode,
+          0,
+          reason: 'stdout: ${result.stdout}\nstderr: ${result.stderr}',
+        );
+
+        final marker = File('${install.path}/launched.marker');
+        await _waitForFile(marker);
+        expect(
+          await marker.exists(),
+          isTrue,
+          reason: 'the new build must have started from the swapped folder',
+        );
+        expect(
+          File('${install.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.37+57',
+        );
+        expect(
+          File('${install.path}/data/flutter_assets/new_asset.txt')
+              .readAsStringSync(),
+          'new asset',
+        );
+        expect(File('${install.path}/old_plugin.dll').existsSync(), isFalse);
+        expect(
+          File('${install.path}/data/flutter_assets/old_asset.txt')
+              .existsSync(),
+          isFalse,
+        );
+        expect(_namesIn(parent), <String>{installName});
+        expect(await staging.exists(), isFalse);
+        expect(await backup.exists(), isFalse);
+        expect(await script.exists(), isFalse);
+      },
+      skip: noPowerShell,
+    );
+
+    test(
+      'an incomplete staging folder leaves the old app and no leftovers',
+      () async {
+        File('${staging.path}/data/app.so').deleteSync();
+        final script = _writeHelper(
+          parent,
+          install: install,
+          staging: staging,
+          backup: backup,
+          processId: await _exitedProcessId(powerShell!),
+        );
+        final result = await _runHelper(powerShell, script, parent);
+        expect(result.exitCode, isNot(0));
+
+        expect(
+          File('${install.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.31+51',
+        );
+        expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+        expect(
+          File('${install.path}/data/flutter_assets/old_asset.txt')
+              .readAsStringSync(),
+          'old asset',
+        );
+        expect(
+          File('${install.path}/data/flutter_assets/new_asset.txt')
+              .existsSync(),
+          isFalse,
+        );
+        expect(File('${install.path}/launched.marker').existsSync(), isFalse);
+        expect(_namesIn(parent), <String>{installName});
+        expect(await staging.exists(), isFalse);
+        expect(await backup.exists(), isFalse);
+        expect(await script.exists(), isFalse);
+      },
+      skip: noPowerShell,
+    );
+
+    test(
+      'a new build that cannot start is rolled back and the old app runs',
+      () async {
+        await staging.delete(recursive: true);
+        await _writeNewStaging(staging, scratch: root, runnable: false);
+        final script = _writeHelper(
+          parent,
+          install: install,
+          staging: staging,
+          backup: backup,
+          processId: await _exitedProcessId(powerShell!),
+        );
+        final result = await _runHelper(powerShell, script, parent);
+        expect(result.exitCode, isNot(0));
+
+        expect(
+          File('${install.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.31+51',
+        );
+        expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+        expect(
+          File('${install.path}/data/flutter_assets/old_asset.txt')
+              .readAsStringSync(),
+          'old asset',
+        );
+        expect(
+          File('${install.path}/data/flutter_assets/new_asset.txt')
+              .existsSync(),
+          isFalse,
+        );
+        expect(File('${install.path}/launched.marker').existsSync(), isFalse);
+        expect(_namesIn(parent), <String>{installName});
+        expect(await staging.exists(), isFalse);
+        expect(await backup.exists(), isFalse);
+        expect(await script.exists(), isFalse);
+      },
+      skip: noPowerShell,
+    );
+
+    test(
+      'retries folder moves while another process locks a file',
+      () async {
+        final lockedFile = File(
+          '${install.path}${Platform.pathSeparator}data${Platform.pathSeparator}app.so',
+        );
+        final flag = File('${root.path}${Platform.pathSeparator}lock_ready');
+        final locker = await Process.start(
+          powerShell!,
+          <String>[
+            '-NoProfile',
+            '-Command',
+            r'$f=[System.IO.File]::Open($env:LOCKPATH,'
+                r'[System.IO.FileMode]::Open,[System.IO.FileAccess]::Read,'
+                r'[System.IO.FileShare]::Read); '
+                r'[System.IO.File]::WriteAllText($env:LOCKFLAG,"locked"); '
+                r'Start-Sleep -Milliseconds 1800; $f.Close()',
+          ],
+          environment: <String, String>{
+            'LOCKPATH': lockedFile.path,
+            'LOCKFLAG': flag.path,
+          },
+        );
+        addTearDown(() async {
+          locker.kill();
+          await locker.exitCode;
+        });
+        await _waitForFile(flag, timeout: const Duration(seconds: 10));
+        expect(await flag.exists(), isTrue, reason: 'the locker never started');
+
+        final script = _writeHelper(
+          parent,
+          install: install,
+          staging: staging,
+          backup: backup,
+          processId: await _exitedProcessId(powerShell),
+          swapAttempts: 30,
+        );
+        final result = await _runHelper(powerShell, script, parent);
+        expect(
+          result.exitCode,
+          0,
+          reason: 'stdout: ${result.stdout}\nstderr: ${result.stderr}',
+        );
+        expect(
+          File('${install.path}/data/app.so').readAsStringSync(),
+          'StudyReviewTracker/1.5.37+57',
+        );
+        expect(File('${install.path}/old_plugin.dll').existsSync(), isFalse);
+        final marker = File('${install.path}/launched.marker');
+        await _waitForFile(marker);
+        expect(await marker.exists(), isTrue);
+        expect(_namesIn(parent), <String>{installName});
+        expect(await script.exists(), isFalse);
+      },
+      skip: !Platform.isWindows
+          ? 'File locks block folder moves only on Windows'
+          : noPowerShell,
+    );
+  });
+}

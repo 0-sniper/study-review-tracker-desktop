@@ -420,8 +420,10 @@ void main() {
     expect(scriptText, contains(r'$startInfo.WorkingDirectory = $install'));
     expect(
       scriptText,
-      contains(r'[void][System.Diagnostics.Process]::Start($startInfo)'),
+      contains(r'$process = [System.Diagnostics.Process]::Start($startInfo)'),
     );
+    expect(scriptText, contains(r'if ($null -eq $process)'));
+    expect(scriptText, contains('function Test-InstallComplete'));
     expect(
       scriptText,
       isNot(contains('Start-Process')),
@@ -526,8 +528,9 @@ void main() {
     );
     expect(
       script,
-      contains(r'[void][System.Diagnostics.Process]::Start($startInfo)'),
+      contains(r'$process = [System.Diagnostics.Process]::Start($startInfo)'),
     );
+    expect(script, contains(r'if ($null -eq $process)'));
     expect(script, isNot(contains('Start-Process')));
     expect(script, isNot(contains('Join-Path')));
     expect(script, isNot(contains('Rename-Item')));
@@ -536,24 +539,89 @@ void main() {
     expect(script, contains(r'[System.IO.Directory]::Move($From, $To)'));
     expect(script, contains('-le 40'));
     expect(script, contains('Start-Sleep -Milliseconds 500'));
-    expect(script, contains("throw 'Update staging folder is missing.'"));
+    expect(script, contains("throw 'Update staging folder is incomplete.'"));
+    expect(script, contains(r'Test-InstallComplete -Dir $staging'));
+    expect(
+      script,
+      contains(r'Remove-Item -LiteralPath $install -Recurse -Force'),
+    );
+    expect(
+      script,
+      contains(r'Move-DirectoryWithRetry -From $backup -To $install'),
+    );
 
-    // The wait comes first, then the old folder moves aside, then the staged
-    // folder takes its place, then the new build starts, then the script
-    // removes itself.
+    // The wait and staging check come first, then the old folder moves aside,
+    // then the staged folder takes its place, then the new build starts and is
+    // confirmed, and only then is the backup removed; the script removes
+    // itself last.
     final wait = script.indexOf('Wait-Process -Id 4242');
+    final validate = script.indexOf('Test-InstallComplete -Dir \$staging');
     final moveAside =
         script.indexOf(r'Move-DirectoryWithRetry -From $install -To $backup');
     final moveIn =
         script.indexOf(r'Move-DirectoryWithRetry -From $staging -To $install');
     final start = script.indexOf(r'[System.Diagnostics.Process]::Start');
+    final finalBackupRemoval = script.lastIndexOf(
+      r'Remove-Item -LiteralPath $backup -Recurse -Force',
+    );
     final removeSelf =
         script.indexOf(r'Remove-Item -LiteralPath $script -Force');
     expect(wait, greaterThanOrEqualTo(0));
-    expect(moveAside, greaterThan(wait));
+    expect(validate, greaterThan(wait));
+    expect(moveAside, greaterThan(validate));
     expect(moveIn, greaterThan(moveAside));
     expect(start, greaterThan(moveIn));
+    expect(finalBackupRemoval, greaterThan(start));
     expect(removeSelf, greaterThan(start));
+  });
+
+  test('staged files that do not match the archive are refused before swap',
+      () async {
+    for (final corrupt in <String>['truncated', 'changed']) {
+      final applier = ZipUpdateApplier(
+        writeFile: (file, bytes) async {
+          if (file.path.endsWith('new_asset.txt')) {
+            if (corrupt == 'truncated') {
+              await file.writeAsBytes(
+                bytes.sublist(0, bytes.length - 2),
+                flush: true,
+              );
+            } else {
+              final changed = List<int>.from(bytes)..[0] = bytes[0] ^ 0xFF;
+              await file.writeAsBytes(changed, flush: true);
+            }
+          } else {
+            await file.writeAsBytes(bytes, flush: true);
+          }
+        },
+      );
+
+      await expectLater(
+        applier.apply(archiveFile, install),
+        throwsA(
+          isA<UpdateApplyException>().having(
+            (error) => error.message,
+            'message',
+            contains('کامل روی دیسک نوشته نشدند'),
+          ),
+        ),
+        reason: corrupt,
+      );
+      expect(File('${install.path}/old_plugin.dll').existsSync(), isTrue);
+      expect(
+        File('${install.path}/data/app.so').readAsStringSync(),
+        'StudyReviewTracker/1.5.32+52',
+      );
+      expect(
+        _namesIn(root),
+        <String>{'Study', archiveFile.uri.pathSegments.last},
+        reason: '$corrupt write left staging behind',
+      );
+    }
+
+    final result = await const ZipUpdateApplier().apply(archiveFile, install);
+    expect(result.appliedFiles, 5);
+    _expectCompleteBundle(install);
   });
 
   test('applies into a folder with spaces, non-English letters and a quote',
