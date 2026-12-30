@@ -26,7 +26,8 @@ shipped in a release build.
 ### Fixed
 
 - **Launcher error path and cleanup** - `tool/windows_launcher.cs` prints the
-  Persian error to stderr and shows a native `MessageBoxW` dialog on Windows
+  Persian error to stderr as UTF-8 (so the windowed exe does not turn it
+  into question marks) and shows a native `MessageBoxW` dialog on Windows
   (skipped when `SRT_LAUNCHER_NO_DIALOG=1` for automated tests) before
   exiting 1, instead of silently failing. It checks the real nested paths
   (`data/app.so`, `data/icudtl.dat`) so the same source builds and runs in

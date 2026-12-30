@@ -223,7 +223,7 @@ The C# launcher tests compile and run the real `tool/windows_launcher.cs`
 backup restore, staging promotion and the error branch: when no healthy copy
 or complete backup exists, the launcher removes broken `app`, incomplete
 backup/staging folders and stale apply scripts, writes the Persian error to
-stderr (and shows a `MessageBoxW` dialog on Windows unless
+stderr as UTF-8 (and shows a `MessageBoxW` dialog on Windows unless
 `SRT_LAUNCHER_NO_DIALOG=1` is set for tests), and exits non-zero. The real
 download and helper apply ran on this machine, and the launcher was compiled
 and run here through the dotnet fallback; a visible Windows message box and

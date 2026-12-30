@@ -278,8 +278,16 @@ internal static class Launcher
     {
         try
         {
-            Console.Error.WriteLine(
-                "Study Review Tracker launcher error: " + message);
+            // The windowed exe inherits a redirected stderr pipe without a
+            // console code page; write UTF-8 bytes directly so the Persian
+            // message reaches the caller unchanged instead of turning into
+            // question marks under the ANSI/OEM code page.
+            byte[] line = Encoding.UTF8.GetBytes(
+                "Study Review Tracker launcher error: " + message +
+                Environment.NewLine);
+            Stream stderr = Console.OpenStandardError();
+            stderr.Write(line, 0, line.Length);
+            stderr.Flush();
         }
         catch
         {
