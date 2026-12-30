@@ -215,8 +215,13 @@ and the real latest release, extracts the old flat layout, and on Windows
 launches the real published 1.5.38 `StudyReviewTracker.exe` there and drives
 its own update dialog (menu, update check, download and install) through
 Windows UI Automation using the small compiled driver
-`test/fixtures/old_updater_ui_driver.cs`; the real helper then swaps folders
-and starts the new build. The test checks the root launcher and `app/` folder
+`test/fixtures/old_updater_ui_driver.cs`. The old executable starts its
+helper with a detached `powershell.exe` call; on the Windows test runner that
+direct launch does not run the generated script, so the test puts a
+transparent `powershell.exe` proxy (`test/fixtures/powershell_proxy.cs`) first
+on the old app's PATH. It records the exact arguments the old executable
+passes and runs them unchanged with real Windows PowerShell; the old updater
+is not modified. The real helper then swaps folders and starts the new build. The test checks the root launcher and `app/` folder
 match the latest release byte for byte, the old files and leftovers are
 gone, the new app window opens, and the result is healthy for the current
 startup recovery. Non-Windows systems cannot execute a Windows PE, so there

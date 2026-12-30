@@ -1,7 +1,10 @@
-// Tiny diagnostic proxy named powershell.exe used by the Windows old-updater
-// test. It records the exact command line received from the real v1.5.38
-// executable, forwards it to Windows PowerShell, and records the helper's
-// output and exit code.
+// Tiny transparent proxy named powershell.exe used by the Windows
+// old-updater test. The real v1.5.38 executable starts its update helper with
+// a detached powershell.exe call; on the Windows test runner that direct
+// launch does not run the generated script. This proxy sits first on the old
+// app's PATH, records the exact command line the old executable passes,
+// forwards it unchanged to real Windows PowerShell, and records the helper's
+// output and exit code. The old updater is not modified.
 using System;
 using System.Diagnostics;
 using System.IO;

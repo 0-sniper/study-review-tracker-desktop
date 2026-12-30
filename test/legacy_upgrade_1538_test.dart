@@ -162,6 +162,15 @@ Future<File> _compileDriver(
   return compiled;
 }
 
+/// Builds a transparent `powershell.exe` proxy for the old app's helper.
+///
+/// The real v1.5.38 executable starts its update helper with a detached
+/// `powershell.exe` call. On the Windows test runner that direct detached
+/// launch does not execute the generated script (the script and staging stay
+/// untouched), while a normal Windows PowerShell launch of the same script
+/// works. The proxy sits first on the old app's PATH, records the exact
+/// arguments the old executable passes, and runs the same arguments with
+/// Windows PowerShell. The old updater itself is not modified.
 Future<File> _compileProxy(String csc, Directory scratch) async {
   final sep = Platform.pathSeparator;
   final source = File('test/fixtures/powershell_proxy.cs');
@@ -364,9 +373,9 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 100));
         }
         if (proxyLog.existsSync()) {
-          // ignore: avoid_print
-          print('PROXY_LOG_BEGIN\n${proxyLog.readAsStringSync()}\nPROXY_LOG_END');
-          output += '\nPROXY_LOG:\n${proxyLog.readAsStringSync()}';
+          final log = proxyLog.readAsStringSync();
+          expect(log, contains('CHILD_EXIT=0'));
+          output += '\nPROXY_LOG:\n$log';
         }
         expect(
           run.exitCode,

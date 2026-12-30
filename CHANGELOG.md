@@ -13,8 +13,12 @@ shipped in a release build.
   at the root), launches the real published 1.5.38 `StudyReviewTracker.exe`
   on Windows and drives its own update dialog (menu, update check, download
   and install) with a compiled UI Automation driver
-  (`test/fixtures/old_updater_ui_driver.cs`), executes the real PowerShell
-  apply helper, and then proves the install has the root
+  (`test/fixtures/old_updater_ui_driver.cs`). Because the old executable's
+  detached `powershell.exe` launch does not run the generated script on the
+  Windows test runner, a transparent `powershell.exe` proxy
+  (`test/fixtures/powershell_proxy.cs`) records the exact arguments the old
+  executable passes and runs them unchanged with real Windows PowerShell; the
+  old updater is not modified. The test then proves the install has the root
   `StudyReviewTracker.exe` launcher, the `app/` folder byte-identical to the
   latest release, the old files removed, no staging/backup/script leftovers,
   the new app window started, and a healthy result for the current startup
