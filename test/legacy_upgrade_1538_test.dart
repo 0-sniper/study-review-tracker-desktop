@@ -399,8 +399,7 @@ void main() {
             if (_namesIn(parent).difference(<String>{installName}).isNotEmpty) {
               return false;
             }
-            return _treeDigests(appDir).toString() ==
-                expectedAppDigests.toString();
+            return _sameDigests(_treeDigests(appDir), expectedAppDigests);
           },
           timeout: const Duration(seconds: 60),
         );
