@@ -1,3 +1,4 @@
+import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -96,6 +97,8 @@ class _LauncherRunner {
         <String>[...prefixArgs, ...args],
         workingDirectory: layoutRoot.path,
         environment: const <String, String>{'SRT_LAUNCHER_NO_DIALOG': '1'},
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
       ).timeout(const Duration(seconds: 30));
 }
 
