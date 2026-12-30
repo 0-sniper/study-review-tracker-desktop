@@ -140,9 +140,9 @@ Future<File> _compileDriver(
     '/target:exe',
     '/codepage:65001',
     '/out:${compiled.path}',
-    '/r:"$uiaDirectory\\UIAutomationClient.dll"',
-    '/r:"$uiaDirectory\\UIAutomationTypes.dll"',
-    '/r:"$uiaDirectory\\WindowsBase.dll"',
+    '/r:$uiaDirectory\\UIAutomationClient.dll',
+    '/r:$uiaDirectory\\UIAutomationTypes.dll',
+    '/r:$uiaDirectory\\WindowsBase.dll',
     copied.path,
   ]);
   expect(
