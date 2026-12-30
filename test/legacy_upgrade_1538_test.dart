@@ -119,6 +119,14 @@ Map<String, String> _treeDigests(Directory directory) {
   return out;
 }
 
+bool _sameDigests(Map<String, String> left, Map<String, String> right) {
+  if (left.length != right.length) return false;
+  for (final entry in left.entries) {
+    if (right[entry.key] != entry.value) return false;
+  }
+  return true;
+}
+
 Set<String> _namesIn(Directory directory) => directory
     .listSync()
     .map((entity) => entity.uri.pathSegments.where((s) => s.isNotEmpty).last)
@@ -348,8 +356,16 @@ void main() {
           stderrEncoding: utf8,
         ).timeout(const Duration(minutes: 8));
         var output = '${run.stdout}\n${run.stderr}';
-        await Future<void>.delayed(const Duration(milliseconds: 600));
+        final proxyDeadline = DateTime.now().add(
+          const Duration(seconds: 4),
+        );
+        while (!proxyLog.existsSync() &&
+            DateTime.now().isBefore(proxyDeadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
         if (proxyLog.existsSync()) {
+          // ignore: avoid_print
+          print('PROXY_LOG_BEGIN\n${proxyLog.readAsStringSync()}\nPROXY_LOG_END');
           output += '\nPROXY_LOG:\n${proxyLog.readAsStringSync()}';
         }
         expect(
