@@ -154,6 +154,30 @@ Future<File> _compileDriver(
   return compiled;
 }
 
+Future<File> _compileProxy(String csc, Directory scratch) async {
+  final sep = Platform.pathSeparator;
+  final source = File('test/fixtures/powershell_proxy.cs');
+  expect(source.existsSync(), isTrue);
+  final dir = Directory('${scratch.path}${sep}powershell_proxy')
+    ..createSync(recursive: true);
+  final compiled = File('${dir.path}${sep}powershell.exe');
+  final copied = File('${scratch.path}${sep}powershell_proxy.cs')
+    ..writeAsStringSync(source.readAsStringSync());
+  final build = await Process.run(csc, <String>[
+    '/nologo',
+    '/target:exe',
+    '/codepage:65001',
+    '/out:${compiled.path}',
+    copied.path,
+  ]);
+  expect(
+    build.exitCode,
+    0,
+    reason: 'csc proxy build failed: ${build.stdout} ${build.stderr}',
+  );
+  return compiled;
+}
+
 Future<bool> _waitUntil(
   FutureOr<bool> Function() check, {
   Duration timeout = const Duration(seconds: 90),
@@ -302,6 +326,8 @@ void main() {
 
       try {
         final driver = await _compileDriver(csc, uiaDirectory!, root);
+        final proxy = await _compileProxy(csc, root);
+        final proxyLog = File('${root.path}${sep}proxy.log');
         final run = await Process.run(
           driver.path,
           <String>[
@@ -314,12 +340,18 @@ void main() {
             _retryButton,
             _newAppTitle,
             _compactMenuLabel,
+            proxy.parent.path,
+            proxyLog.path,
           ],
           workingDirectory: root.path,
           stdoutEncoding: utf8,
           stderrEncoding: utf8,
         ).timeout(const Duration(minutes: 8));
-        final output = '${run.stdout}\n${run.stderr}';
+        var output = '${run.stdout}\n${run.stderr}';
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        if (proxyLog.existsSync()) {
+          output += '\nPROXY_LOG:\n${proxyLog.readAsStringSync()}';
+        }
         expect(
           run.exitCode,
           0,

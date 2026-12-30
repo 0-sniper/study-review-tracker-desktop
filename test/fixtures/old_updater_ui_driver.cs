@@ -79,13 +79,16 @@ static class OldUpdaterUiDriver
             string retryButton = args[6];
             string newAppTitle = args[7];
             string compactMenuLabel = args[8];
+            string proxyDir = args.Length > 9 ? args[9] : "";
+            string proxyLog = args.Length > 10 ? args[10] : "";
 
             if (!File.Exists(oldExe))
             {
                 throw new Exception("Old executable not found: " + oldExe);
             }
 
-            Process oldApp = LaunchOldApp(oldExe, installRoot);
+            Process oldApp = LaunchOldApp(
+                oldExe, installRoot, proxyDir, proxyLog);
             Log("OLD_PID=" + oldApp.Id);
             AutomationElement window = WaitForMainWindow(oldApp, 90000);
             Log("OLD_WINDOW_READY=1");
@@ -113,12 +116,19 @@ static class OldUpdaterUiDriver
         }
     }
 
-    private static Process LaunchOldApp(string oldExe, string installRoot)
+    private static Process LaunchOldApp(
+        string oldExe, string installRoot, string proxyDir, string proxyLog)
     {
         ProcessStartInfo info = new ProcessStartInfo(oldExe);
         info.WorkingDirectory = installRoot;
         info.UseShellExecute = false;
         info.EnvironmentVariables["SRT_LAUNCHER_NO_DIALOG"] = "1";
+        if (!string.IsNullOrEmpty(proxyDir))
+        {
+            string currentPath = Environment.GetEnvironmentVariable("PATH") ?? "";
+            info.EnvironmentVariables["PATH"] = proxyDir + ";" + currentPath;
+            info.EnvironmentVariables["SRT_PROXY_LOG"] = proxyLog;
+        }
         Process process = Process.Start(info);
         if (process == null)
         {
