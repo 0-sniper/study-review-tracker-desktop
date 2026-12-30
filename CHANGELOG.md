@@ -10,12 +10,16 @@ shipped in a release build.
 
 - **Real old-install upgrade test** - `test/legacy_upgrade_1538_test.dart`
   starts from a flat 1.5.38 layout (real old release: exe, DLLs and `data/`
-  at the root), runs the exact 1.5.38 updater logic (committed fixture from
-  that release) against the real latest published Windows ZIP, executes the
-  real PowerShell apply helper, and then proves the install has the root
+  at the root), launches the real published 1.5.38 `StudyReviewTracker.exe`
+  on Windows and drives its own update dialog (menu, update check, download
+  and install) with a compiled UI Automation driver
+  (`test/fixtures/old_updater_ui_driver.cs`), executes the real PowerShell
+  apply helper, and then proves the install has the root
   `StudyReviewTracker.exe` launcher, the `app/` folder byte-identical to the
-  release, the old files removed, no staging/backup/script leftovers, a
-  started app, and a healthy result for the current startup recovery.
+  latest release, the old files removed, no staging/backup/script leftovers,
+  the new app window started, and a healthy result for the current startup
+  recovery. Non-Windows systems take a documented fallback that checks both
+  real published bundles because they cannot execute a Windows PE.
 - **Launcher error-branch test** - the C# launcher tests now compile and run
   the real launcher on non-Windows machines through a `dotnet` SDK fallback
   (in addition to `csc.exe` on Windows) and cover the no-healthy-copy case:

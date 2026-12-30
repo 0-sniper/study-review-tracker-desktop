@@ -211,13 +211,17 @@ releases page. Pinned by `test/app_updater_test.dart`,
 `test/update_dialog_test.dart` and `test/update_applier_test.dart`. The
 upgrade from an old flat 1.5.38 install is pinned by
 `test/legacy_upgrade_1538_test.dart`: it downloads the real 1.5.38 release
-and the real latest release, extracts the old flat layout, stages the new
-archive with the exact 1.5.38 updater logic (kept in
-`test/fixtures/legacy_update_applier_1538.dart`), runs the real PowerShell
-helper, and checks the result has the root launcher, the `app/` folder
-matching the release and no leftovers; Windows runs the published root
-launcher with a marker app, while non-Windows machines use a documented shell
-shim for the launcher start step because they cannot execute a PE launcher.
+and the real latest release, extracts the old flat layout, and on Windows
+launches the real published 1.5.38 `StudyReviewTracker.exe` there and drives
+its own update dialog (menu, update check, download and install) through
+Windows UI Automation using the small compiled driver
+`test/fixtures/old_updater_ui_driver.cs`; the real helper then swaps folders
+and starts the new build. The test checks the root launcher and `app/` folder
+match the latest release byte for byte, the old files and leftovers are
+gone, the new app window opens, and the result is healthy for the current
+startup recovery. Non-Windows systems cannot execute a Windows PE, so there
+the test takes a documented fallback: it verifies both real published
+bundles have the flat and launcher layouts the upgrade depends on.
 The C# launcher tests compile and run the real `tool/windows_launcher.cs`
 (`csc.exe` on Windows, a `dotnet` SDK on other machines when present) for
 backup restore, staging promotion and the error branch: when no healthy copy

@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -7,25 +9,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:study_review_tracker/features/updates/services/update_applier.dart'
     as current;
 
-import 'fixtures/legacy_update_applier_1538.dart' as legacy;
+const List<String> _requiredEntries = <String>[
+  'StudyReviewTracker.exe',
+  'flutter_windows.dll',
+  'data/app.so',
+  'data/icudtl.dat',
+];
 
-String? _findPowerShell() {
-  if (Platform.isWindows) {
-    final result = Process.runSync('where', <String>['powershell.exe']);
-    if (result.exitCode == 0) return 'powershell.exe';
-    return null;
-  }
-  final fromEnv = Platform.environment['PWSH'];
-  if (fromEnv != null && fromEnv.isNotEmpty && File(fromEnv).existsSync()) {
-    return fromEnv;
-  }
-  final which = Process.runSync('sh', <String>['-c', 'command -v pwsh']);
-  if (which.exitCode == 0) {
-    final path = which.stdout.toString().trim();
-    if (path.isNotEmpty && File(path).existsSync()) return path;
-  }
-  return null;
-}
+const String _menuLabel = 'تنظیمات و داده‌ها';
+const String _compactMenuLabel = 'نمایش منو';
+const String _updateMenuItem = 'بررسی به‌روزرسانی';
+const String _downloadButton = 'دریافت نسخهٔ جدید';
+const String _installButton = 'نصب به‌روزرسانی';
+const String _retryButton = 'تلاش دوباره';
+const String _newAppTitle = 'ردیاب مرور مطالعه';
 
 String? _findCsc() {
   final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
@@ -34,6 +31,37 @@ String? _findCsc() {
     '$systemRoot\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe',
   ]) {
     if (File(candidate).existsSync()) return candidate;
+  }
+  return null;
+}
+
+String? _findUiaDirectory(String csc) {
+  final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+  final programFilesX86 =
+      Platform.environment['ProgramFiles(x86)'] ?? r'C:\Program Files (x86)';
+  final cscDir = File(csc).parent.path;
+  final candidates = <String>[
+    '$cscDir\\WPF',
+    '$systemRoot\\Microsoft.NET\\Framework64\\v4.0.30319\\WPF',
+    '$systemRoot\\Microsoft.NET\\Framework\\v4.0.30319\\WPF',
+    for (final version in <String>[
+      'v4.8',
+      'v4.7.2',
+      'v4.7.1',
+      'v4.7',
+      'v4.6.2',
+      'v4.6.1',
+    ])
+      '$programFilesX86\\Reference Assemblies\\Microsoft\\Framework\\.NETFramework\\$version\\WPF',
+  ];
+  for (final directory in candidates) {
+    final sep = Platform.pathSeparator;
+    final complete = <String>[
+      'UIAutomationClient.dll',
+      'UIAutomationTypes.dll',
+      'WindowsBase.dll',
+    ].every((name) => File('$directory$sep$name').existsSync());
+    if (complete) return directory;
   }
   return null;
 }
@@ -96,142 +124,69 @@ Set<String> _namesIn(Directory directory) => directory
     .map((entity) => entity.uri.pathSegments.where((s) => s.isNotEmpty).last)
     .toSet();
 
-Future<void> _waitForFile(
-  File file, {
-  Duration timeout = const Duration(seconds: 10),
-}) async {
-  final deadline = DateTime.now().add(timeout);
-  while (DateTime.now().isBefore(deadline)) {
-    if (await file.exists()) return;
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-  }
-}
-
-Future<void> _writeBytesWithRetry(File file, List<int> bytes) async {
-  Object? lastError;
-  for (var attempt = 0; attempt < 80; attempt++) {
-    try {
-      await file.writeAsBytes(bytes, flush: true);
-      return;
-    } catch (error) {
-      lastError = error;
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-  }
-  Error.throwWithStackTrace(lastError!, StackTrace.current);
-}
-
-Future<void> _writeMarkerApp(
-  Directory appDir,
+Future<File> _compileDriver(
+  String csc,
+  String uiaDirectory,
   Directory scratch,
-  String markerName,
 ) async {
-  if (!Platform.isWindows) return;
-  final csc = _findCsc();
-  if (csc == null) {
-    throw StateError('csc.exe was not found to build the marker executable');
-  }
   final sep = Platform.pathSeparator;
-  final source = File('${scratch.path}${sep}legacy_marker.cs')
-    ..writeAsStringSync(
-      'using System.IO;\n'
-      'class Program {\n'
-      '  static void Main() {\n'
-      '    File.WriteAllText(Path.Combine(\n'
-      '      System.Environment.CurrentDirectory, "$markerName"), "started");\n'
-      '  }\n'
-      '}\n',
-    );
-  final compiled = File('${scratch.path}${sep}legacy_marker.exe');
+  final source = File('test/fixtures/old_updater_ui_driver.cs');
+  expect(source.existsSync(), isTrue);
+  final copied = File('${scratch.path}${sep}old_updater_ui_driver.cs')
+    ..writeAsStringSync(source.readAsStringSync());
+  final compiled = File('${scratch.path}${sep}old_updater_ui_driver.exe');
   final build = await Process.run(csc, <String>[
     '/nologo',
     '/target:exe',
+    '/codepage:65001',
     '/out:${compiled.path}',
-    source.path,
+    '/r:"$uiaDirectory\\UIAutomationClient.dll"',
+    '/r:"$uiaDirectory\\UIAutomationTypes.dll"',
+    '/r:"$uiaDirectory\\WindowsBase.dll"',
+    copied.path,
   ]);
   expect(
     build.exitCode,
     0,
-    reason: 'csc failed: ${build.stdout} ${build.stderr}',
+    reason: 'csc driver build failed: ${build.stdout} ${build.stderr}',
   );
-  await compiled.copy(
-    '${appDir.path}$sep${current.bundleExecutableName}',
-  );
+  expect(compiled.existsSync(), isTrue);
+  return compiled;
 }
 
-void _writePosixLauncherShim(File launcher) {
-  launcher.writeAsStringSync(
-    '#!/bin/sh\n'
-    'root="\$(cd "\$(dirname "\$0")" && pwd)"\n'
-    'if [ -s "\$root/app/StudyReviewTracker.exe" ] && '
-    '[ -s "\$root/app/flutter_windows.dll" ] && '
-    '[ -s "\$root/app/data/app.so" ] && '
-    '[ -s "\$root/app/data/icudtl.dat" ]; then\n'
-    '  printf started > "\$root/app/launched.marker"\n'
-    'fi\n'
-    'exit 0\n',
-  );
-  final chmod = Process.runSync('chmod', <String>['+x', launcher.path]);
-  expect(chmod.exitCode, 0);
+Future<bool> _waitUntil(
+  FutureOr<bool> Function() check, {
+  Duration timeout = const Duration(seconds: 90),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (DateTime.now().isBefore(deadline)) {
+    if (await check()) return true;
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+  return check();
 }
 
-Future<int> _exitedProcessId(String powerShell) async {
-  final child = await Process.start(powerShell, <String>[
-    '-NoProfile',
-    '-Command',
-    'Start-Sleep -Milliseconds 150',
-  ]);
-  await child.exitCode;
-  return child.pid;
+Future<void> _deleteWithRetry(Directory directory) async {
+  for (var attempt = 0; attempt < 30; attempt++) {
+    try {
+      if (await directory.exists()) await directory.delete(recursive: true);
+      return;
+    } catch (_) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+  }
 }
-
-List<String> _helperArguments(File script) => Platform.isWindows
-    ? <String>[
-        '-NoProfile',
-        '-NonInteractive',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-WindowStyle',
-        'Hidden',
-        '-File',
-        script.path,
-      ]
-    : <String>[
-        '-NoProfile',
-        '-NonInteractive',
-        '-File',
-        script.path,
-      ];
-
-const List<String> _requiredEntries = <String>[
-  'StudyReviewTracker.exe',
-  'flutter_windows.dll',
-  'data/app.so',
-  'data/icudtl.dat',
-];
 
 void main() {
-  final powerShell = _findPowerShell();
-  final noPowerShell = powerShell == null
-      ? 'PowerShell is not available on this machine'
-      : false;
-
   test(
-    'v1.5.38 flat install upgrades with the legacy updater to the published launcher layout',
-    timeout: const Timeout(Duration(minutes: 3)),
+    'the real published v1.5.38 executable upgrades a flat install through its update dialog',
     () async {
-      final pwsh = powerShell!;
+      final root = await Directory.systemTemp.createTemp('srt_legacy_exe');
+      addTearDown(() => _deleteWithRetry(root));
       final sep = Platform.pathSeparator;
-      final root = await Directory.systemTemp.createTemp('srt_legacy_1538');
-      addTearDown(() async {
-        try {
-          if (await root.exists()) await root.delete(recursive: true);
-        } catch (_) {
-          // A still-running started app may hold the folder briefly.
-        }
-      });
       final archives = Directory('${root.path}${sep}archives')
         ..createSync(recursive: true);
+
       final downloads = await Future.wait(<Future<File>>[
         _download(
           'https://github.com/0-sniper/study-review-tracker-desktop/'
@@ -245,18 +200,62 @@ void main() {
           File('${archives.path}${sep}latest.zip'),
         ),
       ]);
-      final oldZip = downloads[0];
-      final newZip = downloads[1];
-
-      // The old release has the flat layout 1.5.38 installed: the real exe,
-      // DLLs and data/ sit directly in the install root.
-      final oldEntries = _fileEntries(oldZip);
-      expect(
-        oldEntries.keys,
-        containsAll(_requiredEntries),
-      );
+      final oldEntries = _fileEntries(downloads[0]);
+      expect(oldEntries.keys, containsAll(_requiredEntries));
       expect(oldEntries.keys.where((name) => name.startsWith('app/')), isEmpty);
+      expect(
+        current.looksLikePeImage(oldEntries['StudyReviewTracker.exe']!),
+        isTrue,
+      );
 
+      final newEntries = _fileEntries(downloads[1]);
+      final rootEntries = <String, List<int>>{};
+      final appEntries = <String, List<int>>{};
+      for (final entry in newEntries.entries) {
+        if (entry.key.startsWith('app/')) {
+          appEntries[entry.key.substring(4)] = entry.value;
+        } else {
+          rootEntries[entry.key] = entry.value;
+        }
+      }
+      expect(rootEntries.keys, containsAll(_requiredEntries));
+      expect(appEntries.keys, containsAll(_requiredEntries));
+      expect(
+        current.looksLikePeImage(appEntries['StudyReviewTracker.exe']!),
+        isTrue,
+      );
+
+      if (!Platform.isWindows) {
+        // Documented fallback: the published v1.5.38 executable is a Windows
+        // PE and cannot run on this system. The real executable is launched
+        // from the update dialog on Windows CI; here we still check the two
+        // real published bundles have the flat and launcher layouts that the
+        // upgrade depends on, including the root compatibility files.
+        expect(
+          current.looksLikePeImage(rootEntries['StudyReviewTracker.exe']!),
+          isTrue,
+        );
+        expect(
+          current.looksLikePeImage(rootEntries['flutter_windows.dll']!),
+          isTrue,
+        );
+        expect(
+          oldEntries['StudyReviewTracker.exe']!.length,
+          greaterThan(100000),
+        );
+        return;
+      }
+
+      final csc = _findCsc();
+      expect(csc, isNotNull, reason: 'csc.exe is required on Windows');
+      final uiaDirectory = _findUiaDirectory(csc!);
+      expect(
+        uiaDirectory,
+        isNotNull,
+        reason: 'UIAutomationClient assemblies were not found',
+      );
+
+      // Build the old flat install exactly as 1.5.38 shipped it.
       final parent = Directory(
         <String>[
           root.path,
@@ -275,189 +274,148 @@ void main() {
         file.parent.createSync(recursive: true);
         file.writeAsBytesSync(entry.value);
       }
-      File('${install.path}${sep}old_plugin.dll').writeAsBytesSync(_pe());
+      final oldPlugin = File('${install.path}${sep}old_plugin.dll')
+        ..writeAsBytesSync(_pe());
+      final oldExe = File('${install.path}${sep}StudyReviewTracker.exe');
       expect(
-        _treeDigests(install)['old_plugin.dll'],
-        _sha(_pe()),
+        _sha(oldExe.readAsBytesSync()),
+        _sha(oldEntries['StudyReviewTracker.exe']!),
       );
 
-      // The latest published asset must be the new launcher layout.
-      final newEntries = _fileEntries(newZip);
-      final rootEntries = <String, List<int>>{};
-      final appEntries = <String, List<int>>{};
-      for (final entry in newEntries.entries) {
-        if (entry.key.startsWith('app/')) {
-          appEntries[entry.key.substring(4)] = entry.value;
-        } else {
-          rootEntries[entry.key] = entry.value;
-        }
+      // Save and restore a pre-existing download with the same asset name so
+      // running the real old updater never destroys a user's file.
+      final profile = Platform.environment['USERPROFILE']!;
+      final downloadsDir = Directory('$profile\\Downloads');
+      final downloadedZip = File(
+        '${downloadsDir.path}\\StudyReviewTracker-Windows-x64.zip',
+      );
+      final downloadedPart = File('${downloadedZip.path}.part');
+      final backupSuffix = '.srt-test-backup-$pid';
+      final backupZip = File('${downloadedZip.path}$backupSuffix');
+      final backupPart = File('${downloadedPart.path}$backupSuffix');
+      if (await downloadedZip.exists()) {
+        await downloadedZip.rename(backupZip.path);
       }
-      expect(
-        rootEntries.keys,
-        containsAll(_requiredEntries),
-      );
-      expect(appEntries.keys, containsAll(_requiredEntries));
-      expect(
-        current.looksLikePeImage(rootEntries['StudyReviewTracker.exe']!),
-        isTrue,
-      );
-      expect(
-        current.looksLikePeImage(rootEntries['flutter_windows.dll']!),
-        isTrue,
-      );
-
-      // Stage the real published archive with the real v1.5.38 applier.
-      String? scriptPath;
-      final legacyApplier = legacy.ZipUpdateApplier(
-        startHelper: (executable, args, cwd) async {
-          scriptPath = args[args.indexOf('-File') + 1];
-        },
-      );
-      final staged = await legacyApplier.applyAfterExit(
-        newZip,
-        install,
-        processId: await _exitedProcessId(pwsh),
-      );
-      expect(staged.deferred, isTrue);
-      expect(staged.appliedFiles, newEntries.length);
-      expect(scriptPath, isNotNull);
-      final script = File(scriptPath!);
-      expect(script.existsSync(), isTrue);
-      final stagingDirs = parent
-          .listSync()
-          .whereType<Directory>()
-          .where(
-            (dir) => dir.uri.pathSegments
-                .where((s) => s.isNotEmpty)
-                .last
-                .startsWith('.$installName.staging-'),
-          )
-          .toList();
-      expect(stagingDirs, hasLength(1));
-      final staging = stagingDirs.single;
-      expect(
-        _treeDigests(install),
-        <String, String>{
-          ..._digests(oldEntries),
-          'old_plugin.dll': _sha(_pe()),
-        },
-        reason: 'the legacy staging step must not touch the old install',
-      );
-      expect(
-        File('${staging.path}${sep}flutter_windows.dll').readAsBytesSync(),
-        rootEntries['flutter_windows.dll'],
-        reason: 'the root compatibility stub must be staged as shipped',
-      );
-      expect(
-        File(
-          '${staging.path}${sep}app${sep}flutter_windows.dll',
-        ).readAsBytesSync(),
-        appEntries['flutter_windows.dll'],
-      );
-
-      // The old helper starts the root StudyReviewTracker.exe after the swap.
-      // Windows runs the real published launcher and a marker app; POSIX
-      // cannot execute a PE launcher, so a documented shell shim stands in for
-      // the start step only.
-      final markerName = 'launched.marker';
-      if (Platform.isWindows) {
-        await _writeMarkerApp(
-          Directory('${staging.path}${sep}app'),
-          root,
-          markerName,
-        );
-      } else {
-        _writePosixLauncherShim(
-          File('${staging.path}$sep${current.bundleExecutableName}'),
-        );
+      if (await downloadedPart.exists()) {
+        await downloadedPart.rename(backupPart.path);
       }
-      final helper = await Process.run(
-        pwsh,
-        _helperArguments(script),
-        workingDirectory: parent.path,
-      ).timeout(const Duration(seconds: 60));
-      expect(
-        helper.exitCode,
-        0,
-        reason: 'stdout: ${helper.stdout}\nstderr: ${helper.stderr}',
-      );
 
-      final appDir = Directory('${install.path}${sep}app');
-      final marker = File('${appDir.path}$sep$markerName');
-      await _waitForFile(marker);
-      expect(
-        await marker.exists(),
-        isTrue,
-        reason: 'the upgraded root launcher must start the app folder',
-      );
-      expect(await marker.readAsString(), 'started');
-
-      // Put the real published files back after the marker/shim execution so
-      // the final upgraded installation is byte-identical to the release.
-      if (!Platform.isWindows) {
-        await _writeBytesWithRetry(
-          File('${install.path}$sep${current.bundleExecutableName}'),
-          rootEntries['StudyReviewTracker.exe']!,
-        );
-      } else {
-        await _writeBytesWithRetry(
-          File('${appDir.path}$sep${current.bundleExecutableName}'),
-          appEntries['StudyReviewTracker.exe']!,
-        );
-      }
-      await marker.delete();
-
-      expect(_namesIn(parent), <String>{installName});
-      expect(_namesIn(install), <String>{
-        'StudyReviewTracker.exe',
-        'flutter_windows.dll',
-        'data',
-        'app',
-      });
-      expect(
-        _namesIn(install).where(
-          (name) => name.startsWith('.app.') || name == 'old_plugin.dll',
-        ),
-        isEmpty,
-      );
-      expect(
-        _treeDigests(appDir),
-        _digests(appEntries),
-        reason: 'the upgraded app folder must match the published bundle',
-      );
-      expect(
-        File('${install.path}${sep}StudyReviewTracker.exe').readAsBytesSync(),
-        rootEntries['StudyReviewTracker.exe'],
-        reason: 'the root launcher must be the published stable launcher',
-      );
-      expect(
-        File('${install.path}${sep}flutter_windows.dll').readAsBytesSync(),
-        rootEntries['flutter_windows.dll'],
-      );
-      for (final name in <String>['data/app.so', 'data/icudtl.dat']) {
+      try {
+        final driver = await _compileDriver(csc, uiaDirectory!, root);
+        final run = await Process.run(
+          driver.path,
+          <String>[
+            oldExe.path,
+            install.path,
+            _menuLabel,
+            _updateMenuItem,
+            _downloadButton,
+            _installButton,
+            _retryButton,
+            _newAppTitle,
+            _compactMenuLabel,
+          ],
+          workingDirectory: root.path,
+          stdoutEncoding: utf8,
+          stderrEncoding: utf8,
+        ).timeout(const Duration(minutes: 8));
+        final output = '${run.stdout}\n${run.stderr}';
         expect(
-          File(
-            '${install.path}$sep${name.replaceAll('/', sep)}',
-          ).readAsBytesSync(),
-          rootEntries[name],
-          reason: name,
+          run.exitCode,
+          0,
+          reason: 'the real old updater UI run failed:\n$output',
         );
-      }
+        expect(output, contains('CLICKED_MENU=1'));
+        expect(output, contains('CLICKED_UPDATE_ITEM=1'));
+        expect(output, contains('CLICKED_DOWNLOAD=1'));
+        expect(output, contains('CLICKED_INSTALL=1'));
+        expect(output, contains('OLD_EXIT=0'));
+        expect(output, contains('NEW_APP_PID='));
+        expect(output, contains('NEW_WINDOW=$_newAppTitle'));
 
-      // The current startup recovery sees the upgraded app folder as healthy
-      // and leaves the launcher and app untouched.
-      final recovery =
-          await const current.ZipUpdateApplier().recoverInterruptedApply(
-        appDir,
-      );
-      expect(recovery.foundLeftovers, isFalse);
-      expect(recovery.recovered, isFalse);
-      expect(
-        File('${install.path}${sep}StudyReviewTracker.exe').readAsBytesSync(),
-        rootEntries['StudyReviewTracker.exe'],
-      );
-      expect(_treeDigests(appDir), _digests(appEntries));
+        final appDir = Directory('${install.path}${sep}app');
+        final expectedRoot = <String>{
+          'StudyReviewTracker.exe',
+          'flutter_windows.dll',
+          'data',
+          'app',
+        };
+        final expectedAppDigests = _digests(appEntries);
+        final cleaned = await _waitUntil(
+          () async {
+            if (!await install.exists()) return false;
+            if (!await appDir.exists()) return false;
+            if (_namesIn(install).difference(expectedRoot).isNotEmpty) {
+              return false;
+            }
+            if (_namesIn(parent).difference(<String>{installName}).isNotEmpty) {
+              return false;
+            }
+            return _treeDigests(appDir).toString() ==
+                expectedAppDigests.toString();
+          },
+          timeout: const Duration(seconds: 60),
+        );
+        expect(
+          cleaned,
+          isTrue,
+          reason: 'the upgraded install still has leftovers or wrong contents: '
+              'install=${_namesIn(install)} parent=${_namesIn(parent)} '
+              'appFiles=${_treeDigests(appDir).length}',
+        );
+
+        expect(_namesIn(install), expectedRoot);
+        expect(_namesIn(parent), <String>{installName});
+        expect(await oldPlugin.exists(), isFalse);
+        expect(_treeDigests(appDir), expectedAppDigests);
+        expect(
+          File('${install.path}${sep}StudyReviewTracker.exe').readAsBytesSync(),
+          rootEntries['StudyReviewTracker.exe'],
+        );
+        expect(
+          File('${install.path}${sep}flutter_windows.dll').readAsBytesSync(),
+          rootEntries['flutter_windows.dll'],
+        );
+        for (final name in <String>['data/app.so', 'data/icudtl.dat']) {
+          expect(
+            File(
+              '${install.path}$sep${name.replaceAll('/', sep)}',
+            ).readAsBytesSync(),
+            rootEntries[name],
+            reason: name,
+          );
+        }
+
+        final recovery =
+            await const current.ZipUpdateApplier().recoverInterruptedApply(
+          appDir,
+        );
+        expect(recovery.foundLeftovers, isFalse);
+        expect(recovery.recovered, isFalse);
+        expect(
+          File('${install.path}${sep}StudyReviewTracker.exe').readAsBytesSync(),
+          rootEntries['StudyReviewTracker.exe'],
+        );
+        expect(_treeDigests(appDir), expectedAppDigests);
+      } finally {
+        try {
+          if (await downloadedZip.exists()) await downloadedZip.delete();
+        } catch (_) {}
+        try {
+          if (await downloadedPart.exists()) await downloadedPart.delete();
+        } catch (_) {}
+        try {
+          if (await backupZip.exists()) {
+            await backupZip.rename(downloadedZip.path);
+          }
+        } catch (_) {}
+        try {
+          if (await backupPart.exists()) {
+            await backupPart.rename(downloadedPart.path);
+          }
+        } catch (_) {}
+      }
     },
-    skip: noPowerShell,
+    timeout: const Timeout(Duration(minutes: 12)),
   );
 }
