@@ -292,7 +292,7 @@ static class OldUpdaterUiDriver
         Process app = null;
         HashSet<string> loggedPaths = new HashSet<string>();
         Stopwatch watch = Stopwatch.StartNew();
-        while (watch.ElapsedMilliseconds < 150000 && app == null)
+        while (watch.ElapsedMilliseconds < 90000 && app == null)
         {
             Process[] processes = Process.GetProcessesByName("StudyReviewTracker");
             foreach (Process candidate in processes)
@@ -313,15 +313,7 @@ static class OldUpdaterUiDriver
                     }
                     bool exact = string.Equals(
                         path, expectedExe, StringComparison.OrdinalIgnoreCase);
-                    string parentName = Path.GetFileName(
-                        Path.GetDirectoryName(path));
-                    string fileName = Path.GetFileName(path);
-                    bool looksLikeApp =
-                        string.Equals(parentName, "app",
-                            StringComparison.OrdinalIgnoreCase) &&
-                        string.Equals(fileName, "StudyReviewTracker.exe",
-                            StringComparison.OrdinalIgnoreCase);
-                    if (exact || looksLikeApp)
+                    if (exact)
                     {
                         app = candidate;
                         Log("MATCHED_APP_PATH=" + path);
@@ -346,34 +338,48 @@ static class OldUpdaterUiDriver
 
         string title = "";
         watch.Restart();
+        bool newAppExited = false;
         while (watch.ElapsedMilliseconds < 90000)
         {
-            app.Refresh();
-            if (app.HasExited)
+            try
             {
-                throw new Exception(
-                    "New app exited before showing a window, code " +
-                    app.ExitCode);
-            }
-            if (app.MainWindowHandle != IntPtr.Zero)
-            {
-                try
+                app.Refresh();
+                if (app.HasExited)
                 {
-                    AutomationElement element =
-                        AutomationElement.FromHandle(app.MainWindowHandle);
-                    string name = element.Current.Name;
-                    if (!string.IsNullOrEmpty(name))
+                    newAppExited = true;
+                    break;
+                }
+                if (app.MainWindowHandle != IntPtr.Zero)
+                {
+                    try
                     {
-                        title = name;
-                        break;
+                        AutomationElement element =
+                            AutomationElement.FromHandle(app.MainWindowHandle);
+                        string name = element.Current.Name;
+                        if (!string.IsNullOrEmpty(name))
+                        {
+                            title = name;
+                            break;
+                        }
+                    }
+                    catch (ElementNotAvailableException)
+                    {
+                        // Window is still being created; retry.
                     }
                 }
-                catch (ElementNotAvailableException)
-                {
-                    // Window is still being created; retry.
-                }
             }
-            Thread.Sleep(300);
+            catch (InvalidOperationException)
+            {
+                newAppExited = true;
+                break;
+            }
+            Thread.Sleep(250);
+        }
+        if (newAppExited)
+        {
+            throw new Exception(
+                "New app exited before showing a window\n" +
+                DescribeState(installRoot));
         }
         Log("NEW_WINDOW=" + title);
         if (title.IndexOf(newAppTitle, StringComparison.Ordinal) < 0)
