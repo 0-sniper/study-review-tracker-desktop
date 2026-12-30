@@ -53,8 +53,8 @@ gh run list --limit 3
 ```
 
 Each successful build is published as its own release tagged `v<version>-<short-sha>` and
-produces `StudyReviewTracker-Windows-x64.zip`. Build for the 1.5.39+59 code: run
-`52459826159` (commit `fbc3d86`, tag `v1.5.39-59-fbc3d86`); a later docs commit rebuilds the
+produces `StudyReviewTracker-Windows-x64.zip`. Build for the 1.5.40+60 code: run
+`52662870448` (commit `efeccb7`, tag `v1.5.40-60-efeccb7`); a later docs commit rebuilds the
 same code under its own tag. The window build job also runs the Flutter test suite on Windows.
 
 - remote: `https://github.com/0-sniper/study-review-tracker-desktop.git` (main branch `main`);
