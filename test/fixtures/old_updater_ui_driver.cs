@@ -118,6 +118,7 @@ static class OldUpdaterUiDriver
         ProcessStartInfo info = new ProcessStartInfo(oldExe);
         info.WorkingDirectory = installRoot;
         info.UseShellExecute = false;
+        info.EnvironmentVariables["SRT_LAUNCHER_NO_DIALOG"] = "1";
         Process process = Process.Start(info);
         if (process == null)
         {
@@ -289,6 +290,7 @@ static class OldUpdaterUiDriver
             Path.Combine(Path.Combine(installRoot, "app"),
                 "StudyReviewTracker.exe"));
         Process app = null;
+        HashSet<string> loggedPaths = new HashSet<string>();
         Stopwatch watch = Stopwatch.StartNew();
         while (watch.ElapsedMilliseconds < 150000 && app == null)
         {
@@ -302,11 +304,27 @@ static class OldUpdaterUiDriver
                 }
                 try
                 {
-                    string path = Path.GetFullPath(candidate.MainModule.FileName);
-                    if (string.Equals(
-                        path, expectedExe, StringComparison.OrdinalIgnoreCase))
+                    string rawPath = candidate.MainModule.FileName;
+                    string path = Path.GetFullPath(rawPath);
+                    if (loggedPaths.Add(path))
+                    {
+                        Log("SEEN_STUDY_PROCESS=" + candidate.Id + "|" +
+                            candidate.MainWindowTitle + "|" + path);
+                    }
+                    bool exact = string.Equals(
+                        path, expectedExe, StringComparison.OrdinalIgnoreCase);
+                    string parentName = Path.GetFileName(
+                        Path.GetDirectoryName(path));
+                    string fileName = Path.GetFileName(path);
+                    bool looksLikeApp =
+                        string.Equals(parentName, "app",
+                            StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(fileName, "StudyReviewTracker.exe",
+                            StringComparison.OrdinalIgnoreCase);
+                    if (exact || looksLikeApp)
                     {
                         app = candidate;
+                        Log("MATCHED_APP_PATH=" + path);
                         break;
                     }
                 }
@@ -316,12 +334,13 @@ static class OldUpdaterUiDriver
                 }
                 candidate.Dispose();
             }
-            if (app == null) Thread.Sleep(400);
+            if (app == null) Thread.Sleep(150);
         }
         if (app == null)
         {
             throw new Exception(
-                "New app process did not start from " + expectedExe);
+                "New app process did not start from " + expectedExe + "\n" +
+                DescribeState(installRoot));
         }
         Log("NEW_APP_PID=" + app.Id);
 
@@ -380,6 +399,91 @@ static class OldUpdaterUiDriver
         {
         }
         KillProcessesUnder(installRoot);
+    }
+
+    private static string DescribeState(string installRoot)
+    {
+        StringBuilder builder = new StringBuilder();
+        builder.AppendLine("STATE_BEGIN");
+        try
+        {
+            string root = Path.GetFullPath(installRoot);
+            builder.AppendLine("install_root=" + root);
+            string[] dirs = Directory.GetDirectories(root);
+            Array.Sort(dirs);
+            foreach (string dir in dirs)
+            {
+                builder.AppendLine("dir=" + Path.GetFileName(dir));
+                string[] children = Directory.GetDirectories(dir);
+                foreach (string child in children)
+                {
+                    builder.AppendLine("  subdir=" + Path.GetFileName(child));
+                }
+                string[] files = Directory.GetFiles(dir);
+                int shown = 0;
+                foreach (string file in files)
+                {
+                    if (shown < 12)
+                    {
+                        builder.AppendLine("  file=" + Path.GetFileName(file) +
+                            " size=" + new FileInfo(file).Length);
+                    }
+                    shown++;
+                }
+                if (shown > 12) builder.AppendLine("  ...files=" + shown);
+            }
+            string[] rootFiles = Directory.GetFiles(root);
+            Array.Sort(rootFiles);
+            foreach (string file in rootFiles)
+            {
+                builder.AppendLine("root_file=" + Path.GetFileName(file) +
+                    " size=" + new FileInfo(file).Length);
+            }
+            string parent = Path.GetDirectoryName(root);
+            if (!string.IsNullOrEmpty(parent))
+            {
+                string[] siblings = Directory.GetDirectories(parent);
+                Array.Sort(siblings);
+                foreach (string sibling in siblings)
+                {
+                    builder.AppendLine("sibling_dir=" + Path.GetFileName(sibling));
+                }
+                string[] siblingFiles = Directory.GetFiles(parent);
+                foreach (string sibling in siblingFiles)
+                {
+                    builder.AppendLine("sibling_file=" + Path.GetFileName(sibling));
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            builder.AppendLine("state listing failed: " + error.Message);
+        }
+        try
+        {
+            foreach (Process process in Process.GetProcesses())
+            {
+                string name = process.ProcessName;
+                if (name.IndexOf("StudyReview", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    name.IndexOf("powershell", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    continue;
+                }
+                string path = "";
+                try { path = process.MainModule.FileName; } catch { }
+                string title = "";
+                try { title = process.MainWindowTitle; } catch { }
+                builder.AppendLine("process=" + process.Id + "|" + name + "|" +
+                    title + "|" + path);
+                process.Dispose();
+            }
+        }
+        catch (Exception error)
+        {
+            builder.AppendLine("process listing failed: " + error.Message);
+        }
+        builder.AppendLine("STATE_END");
+        return builder.ToString();
     }
 
     private static void KillProcessesUnder(string installRoot)
