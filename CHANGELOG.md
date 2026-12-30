@@ -4,6 +4,34 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates
 are when a change was made in this repository, not necessarily when it
 shipped in a release build.
 
+## [1.5.40+60] - 2026-12-29
+
+### Added
+
+- **Real old-install upgrade test** - `test/legacy_upgrade_1538_test.dart`
+  starts from a flat 1.5.38 layout (real old release: exe, DLLs and `data/`
+  at the root), runs the exact 1.5.38 updater logic (committed fixture from
+  that release) against the real latest published Windows ZIP, executes the
+  real PowerShell apply helper, and then proves the install has the root
+  `StudyReviewTracker.exe` launcher, the `app/` folder byte-identical to the
+  release, the old files removed, no staging/backup/script leftovers, a
+  started app, and a healthy result for the current startup recovery.
+- **Launcher error-branch test** - the C# launcher tests now compile and run
+  the real launcher on non-Windows machines through a `dotnet` SDK fallback
+  (in addition to `csc.exe` on Windows) and cover the no-healthy-copy case:
+  the launcher shows a clear Persian error, exits non-zero, removes a broken
+  `app/`, incomplete `.app.backup-*`/`.app.staging-*` folders and stale
+  apply scripts, and keeps complete copies and unrelated files intact.
+
+### Fixed
+
+- **Launcher error path and cleanup** - `tool/windows_launcher.cs` prints the
+  Persian error to stderr and shows a native `MessageBoxW` dialog on Windows
+  (skipped when `SRT_LAUNCHER_NO_DIALOG=1` for automated tests) before
+  exiting 1, instead of silently failing. It checks the real nested paths
+  (`data/app.so`, `data/icudtl.dat`) so the same source builds and runs in
+  the cross-platform launcher tests.
+
 ## [1.5.39+59] - 2026-12-29
 
 ### Fixed

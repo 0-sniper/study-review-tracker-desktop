@@ -270,7 +270,7 @@ void main() {
 
       expect(find.text('نسخهٔ ۱.۵.۳۲ (ساخت ۵۲) در دسترس است.'), findsOneWidget);
       expect(
-        find.textContaining('نسخهٔ فعلی: ۱.۵.۳۹ (ساخت ۵۹)'),
+        find.textContaining('نسخهٔ فعلی: ۱.۵.۴۰ (ساخت ۶۰)'),
         findsOneWidget,
       );
       expect(find.text('اصلاح خطاها'), findsOneWidget);
@@ -459,7 +459,7 @@ void main() {
       await openDialog(tester, updaterFor(feed));
 
       expect(
-        find.text('برنامه به‌روز است. نسخهٔ نصب‌شده ۱.۵.۳۹ (ساخت ۵۹) است.'),
+        find.text('برنامه به‌روز است. نسخهٔ نصب‌شده ۱.۵.۴۰ (ساخت ۶۰) است.'),
         findsOneWidget,
       );
       expect(find.text('دریافت نسخهٔ جدید'), findsNothing);

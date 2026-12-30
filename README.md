@@ -156,7 +156,7 @@ newest published release from the GitHub releases API
 (`AppConfig.updateRepository`, overridable with
 `--dart-define=UPDATE_REPOSITORY=owner/name`), compares its tag with the
 installed version and offers the release page. The installed version carries
-the pubspec build number (`AppConfig.installedVersion`, `1.5.39+59`), so a
+the pubspec build number (`AppConfig.installedVersion`, `1.5.40+60`), so a
 rebuild from the same pubspec version is still seen as newer. On Windows the
 dialog can also download `StudyReviewTracker-Windows-x64.zip` into the
 Downloads folder, shows progress, verifies the declared size and the
@@ -208,10 +208,26 @@ accepted. The updater is the only code path
 that contacts the network, only after the user opens the dialog. A 404 (private repository) or an
 offline error reads as "بررسی به‌روزرسانی ممکن نشد" with a retry and the
 releases page. Pinned by `test/app_updater_test.dart`,
-`test/update_dialog_test.dart` and `test/update_applier_test.dart`; the
-real download and apply were run against the public release in this
-environment, while the Windows helper launch and browser launch are not
-verified here.
+`test/update_dialog_test.dart` and `test/update_applier_test.dart`. The
+upgrade from an old flat 1.5.38 install is pinned by
+`test/legacy_upgrade_1538_test.dart`: it downloads the real 1.5.38 release
+and the real latest release, extracts the old flat layout, stages the new
+archive with the exact 1.5.38 updater logic (kept in
+`test/fixtures/legacy_update_applier_1538.dart`), runs the real PowerShell
+helper, and checks the result has the root launcher, the `app/` folder
+matching the release and no leftovers; Windows runs the published root
+launcher with a marker app, while non-Windows machines use a documented shell
+shim for the launcher start step because they cannot execute a PE launcher.
+The C# launcher tests compile and run the real `tool/windows_launcher.cs`
+(`csc.exe` on Windows, a `dotnet` SDK on other machines when present) for
+backup restore, staging promotion and the error branch: when no healthy copy
+or complete backup exists, the launcher removes broken `app`, incomplete
+backup/staging folders and stale apply scripts, writes the Persian error to
+stderr (and shows a `MessageBoxW` dialog on Windows unless
+`SRT_LAUNCHER_NO_DIALOG=1` is set for tests), and exits non-zero. The real
+download and helper apply ran on this machine, and the launcher was compiled
+and run here through the dotnet fallback; a visible Windows message box and
+the browser launch are not observed here.
 
 ### Publishing updates
 

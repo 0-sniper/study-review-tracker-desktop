@@ -135,8 +135,7 @@ jobs:
           if (Test-Path $package) { Remove-Item -Recurse -Force $package }
           New-Item -ItemType Directory -Force -Path "$package\app", "$package\data" | Out-Null
           Copy-Item -Recurse -Path 'build\windows\x64\runner\Release\*' -Destination "$package\app"
-          $frameworkDir = Split-Path -Parent $csc
-          & $csc /nologo /target:winexe /optimize+ /reference:"$frameworkDir\System.Windows.Forms.dll" /out:"$package\StudyReviewTracker.exe" tool\windows_launcher.cs
+          & $csc /nologo /target:winexe /optimize+ /out:"$package\StudyReviewTracker.exe" tool\windows_launcher.cs
           if ($LASTEXITCODE -ne 0) {
             Write-Error 'Building the Windows launcher failed'
             exit 1

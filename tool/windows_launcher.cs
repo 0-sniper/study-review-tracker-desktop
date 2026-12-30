@@ -15,8 +15,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
-using System.Windows.Forms;
 
 internal static class Launcher
 {
@@ -29,9 +29,13 @@ internal static class Launcher
     {
         "StudyReviewTracker.exe",
         "flutter_windows.dll",
-        "data\\app.so",
-        "data\\icudtl.dat",
+        "data/app.so",
+        "data/icudtl.dat",
     };
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int MessageBoxW(
+        IntPtr hWnd, string text, string caption, uint type);
 
     [STAThread]
     private static int Main(string[] args)
@@ -70,8 +74,10 @@ internal static class Launcher
             string appExe = Path.Combine(appDir, Executable);
             if (!IsComplete(appDir) || !File.Exists(appExe))
             {
+                CleanupBrokenState(root, appDir);
                 ShowError(
-                    "پوشهٔ سالم برنامه پیدا نشد. برنامه را دوباره نصب کن.");
+                    "پوشهٔ سالم برنامه پیدا نشد و نسخهٔ کاملی هم برای بازیابی " +
+                    "وجود ندارد. برنامه را دوباره نصب کن.");
                 return 1;
             }
 
@@ -215,20 +221,84 @@ internal static class Launcher
         return builder.ToString();
     }
 
+    /// Removes a broken app folder, incomplete backup/staging folders and
+    /// stale helper scripts when no complete copy can be restored. Complete
+    /// copies are kept because they may still be recoverable by hand. The
+    /// launcher itself and any unrelated files are never removed.
+    private static void CleanupBrokenState(string root, string appDir)
+    {
+        try
+        {
+            if (Directory.Exists(appDir) && !IsComplete(appDir))
+            {
+                try { Directory.Delete(appDir, true); }
+                catch { }
+            }
+            else if (File.Exists(appDir))
+            {
+                try { File.Delete(appDir); }
+                catch { }
+            }
+        }
+        catch { }
+        try
+        {
+            foreach (string directory in Directory.GetDirectories(root))
+            {
+                string name = Path.GetFileName(directory);
+                if (!name.StartsWith(BackupPrefix, StringComparison.Ordinal) &&
+                    !name.StartsWith(StagingPrefix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                if (IsComplete(directory)) continue;
+                try { Directory.Delete(directory, true); }
+                catch { }
+            }
+            foreach (string file in Directory.GetFiles(root))
+            {
+                string name = Path.GetFileName(file);
+                if (!name.StartsWith(".app.apply-", StringComparison.Ordinal) ||
+                    !name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                try { File.Delete(file); }
+                catch { }
+            }
+        }
+        catch
+        {
+            // Keep whatever could not be removed; the error still reports the
+            // missing healthy app and the exit code is non-zero.
+        }
+    }
+
     private static void ShowError(string message)
     {
         try
         {
-            MessageBox.Show(
-                message,
-                "Study Review Tracker",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
+            Console.Error.WriteLine(
+                "Study Review Tracker launcher error: " + message);
         }
         catch
         {
-            // No interactive desktop is available; the exit code still
-            // reports the failure.
+            // A windowed exe without a redirected stderr has no stream to
+            // write; the dialog and exit code still report the failure.
+        }
+        if (Environment.GetEnvironmentVariable(
+                "SRT_LAUNCHER_NO_DIALOG") == "1")
+        {
+            return;
+        }
+        try
+        {
+            MessageBoxW(IntPtr.Zero, message, "Study Review Tracker", 0x10u);
+        }
+        catch
+        {
+            // No interactive desktop is available; stderr and the exit code
+            // still report the failure.
         }
     }
 }
